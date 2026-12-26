@@ -13,6 +13,7 @@ var lost := 0.0
 var end := Vector3.ZERO # where the beam ends, and how much longer it is shown
 var end_was := Vector3.ZERO
 var beam_t := 0.0
+var _held := ""
 var _tick := 0.0
 var _left := 0          # bolts still to come in this burst
 var _tell := 0.0
@@ -29,7 +30,7 @@ func _over() -> float: return 1.35 if r.over_t > 0.0 else 1.0
 
 ## Runs on the Deck that owns the robot, every tick the weapon is in its hands.
 func tick(w: Dictionary, s: Dictionary, dt: float, edge: bool) -> void:
-	if r.swap_t > 0.0: r.wind = 0.0; foe = null; _left = 0; return
+	if r.swap_t > 0.0 or _held != s.id: _held = s.id; r.wind = 0.0; foe = null; _left = 0; return
 	if r.fire and s.mag <= 0 and r.cool <= 0.0 and _left == 0: # spent: draw the other weapon
 		r.wind = 0.0; if edge: Sfx.play("empty", r.global_position)
 		var o: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); if o and o.mag + o.res > 0: r.swap()
@@ -384,7 +385,7 @@ static func bot(b: Bot, dt: float, off: float, held: bool) -> void:
 			elif o.wind < 1.0: b.firing = true; e._nerve = randf_range(0.0, 0.25)
 			else:
 				e._nerve -= dt; b.firing = e._nerve > 0.0 or off > maxf(deg_to_rad(b.T.slack) * 0.5, 0.35 / d)
-				if not b.firing: e.go = true; b._burst = 0.0; b._rest = b._pick("rest")
+				if not b.firing: e.go = true; b._burst = 0.0; b._rest = b._pick("rest") * 0.5 # charging was half the pause
 		"pulse": b.firing = b.firing and d < float(w.reach)
 		"thermal": # lets it cool before it has to
 			if o.wind > 0.88: e._rest = true

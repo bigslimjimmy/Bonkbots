@@ -1,6 +1,6 @@
 extends Node
 ## Dev only: measures the bot tiers, so that the table in Defs.TIERS can be tuned to something you can feel.
-## godot --headless --fixed-fps 60 --path . -- --sandbox --duel [--rounds=40] [--map=7]
+## godot --headless --fixed-fps 60 --path . -- --sandbox --duel [--rounds=40] [--map=7] [--guns=coil,pulse]
 ## First every tier shoots at a robot that dodges but never shoots back, then neighbouring tiers fight each other.
 func _ready() -> void: process_physics_priority = -50; _run.call_deferred()
 var g: Match; var dummy: Robot; var bot: Robot; var t := 0.0; var phase := ""; var hits := 0; var shots := 0; var first := -1.0; var was_mag := 0; var hp := 0.0; var strafe := 1.0; var st := 0.0
@@ -12,7 +12,7 @@ func _run() -> void:
 	get_parent().start({mode = 1, bots = 1, diff = 0, map = map, rounds = 1, minutes = 60.0, cap = 0, mallet = 1}, false); g = get_parent().game
 	while g.state != "live": await get_tree().physics_frame
 	dummy = g.player; bot = g.robots[1]; dummy.pilot.set_process(false); g.set_physics_process(false); dummy.traits = {}; bot.traits = {}
-	for gun: String in ["rifle", "smg", "sniper"]:
+	for gun: String in arg("guns", "rifle,smg,sniper").split(","):
 		for s in Defs.TIERS.size():
 			var ttk := []; var acc := 0.0; var react := []; var never := 0
 			for k in n:

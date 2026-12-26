@@ -16,8 +16,8 @@ func go() -> void:
 	var ids := Array(env("ONLY", "coil,pulse,thermal,chrono,gravity").split(",")); var what := env("WHAT", "one,sheet,hold"); var side := float(env("SIDE", "1"))
 	if "one" in what:
 		for id: String in ids:
-			var m := gun(id, Vector3.ZERO, -PI / 2 * side); var f: Array = {"coil": [-0.20, 1.30, 0.55], "pulse": [-0.06, 0.92, 0.42], "thermal": [-0.08, 1.02, 0.42], "chrono": [-0.05, 0.92, 0.42], "gravity": [0.02, 0.66, 0.30]}[id] # muzzle left, seen a little from the front and above
-			c.position = Vector3((f[0] - f[2]) * side, 0.40 * f[1], -f[1]); c.look_at(Vector3(f[0] * side, 0.025, 0)); await shot("one_" + id + ("" if side > 0.0 else "_r")); m.queue_free()
+			var m := gun(id, Vector3.ZERO, -PI / 2 * side); var f: Array = {"coil": [0.15, 1.45, -0.62], "pulse": [0.05, 1.12, -0.48], "thermal": [0.10, 1.25, -0.50], "chrono": [0.04, 1.12, -0.46], "gravity": [0.07, 0.72, -0.32]}[id] # muzzle left, seen a little from the front and above
+			c.position = Vector3((f[0] - f[2]) * side, 0.40 * f[1], -f[1]); c.look_at(Vector3(f[0] * side, 0.0, 0)); await shot("one_" + id + ("" if side > 0.0 else "_r")); m.queue_free()
 	if "sheet" in what:
 		var ms := []; for i in ids.size(): ms.append(gun(ids[i], [Vector3(0.38, 0.40, 0), Vector3(-0.62, 0.40, 0), Vector3(0.38, 0.0, 0), Vector3(-0.62, 0.0, 0), Vector3(0.0, -0.40, 0)][i], -PI / 2))
 		c.position = Vector3(-1.2, 1.1, -4.0); c.look_at(Vector3(-0.02, 0.0, 0)); c.fov = 19; await shot("sheet"); c.fov = 30; for m: Node in ms: m.queue_free()
@@ -29,7 +29,7 @@ func go() -> void:
 			for k in 8: rig.animate(0.1, Vector3.ZERO, true, 0.0, false, 0.0)
 		for v in 3:
 			for rig: Node3D in rigs: rig.rotation.y = [0.45, 1.35, -0.9][v]
-			c.position = Vector3(0, 1.55, -4.6); c.look_at(Vector3(0, 1.12, 0)); await shot("hold%d" % v)
+			c.position = Vector3(0, 1.6, -5.6); c.look_at(Vector3(0, 1.05, 0)); await shot("hold%d" % v)
 	busy = false
 func shot(k: String) -> void:
 	for i in 8: await process_frame
