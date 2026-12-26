@@ -12,6 +12,7 @@ varying vec3 wp; varying vec3 wn; varying vec3 wu;
 void vertex() { // COLOR: brightness, path, open sky
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = mat3(MODEL_MATRIX) * NORMAL;
 	wu = mode == 1 ? normalize(VERTEX - core) : (mode == 2 ? -normalize(vec3(VERTEX.xy, 0.0)) : vec3(0.0, 1.0, 0.0));
+	if (IN_SHADOW_PASS) VERTEX -= NORMAL * 0.14; // casts from just under its own surface, so it never shades itself in patches
 }
 void tri(float layer, vec3 w, out vec4 c, inout vec4 k, inout vec3 dn, float amt) {
 	float s = 1.0 / TILE[int(layer + 0.5)]; vec3 p = wp * s; c = vec4(0.0);

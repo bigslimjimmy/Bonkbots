@@ -132,6 +132,7 @@ static func hang(a: Arena, L: Array) -> void:
 		var free: float = (e[0] as Vector3).y - a.height(e[0].x, e[0].z) - 0.5; if free < 1.4: continue # nothing hangs into the ground
 		e[1] = minf(e[1], free); var w: float = 0.7 + float(e[1]) * 0.26; var out: Vector3 = e[2]
 		for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, atan2(out.x, out.z) + (0.35 if k else -0.35)), (e[0] as Vector3) + out * (0.15 + 0.2 * k) - Vector3.UP * (float(e[1]) - 0.4)), w, e[1], 0.62 + 0.2 * k, 0.0, 0.0, Arena.CARD.vine, (out + Vector3.UP * 0.4).normalized())
+	if b.v.is_empty(): return
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = a._leaf_mat(true, "20300f", a.cfg.get("ivy", "e8f0d8"), 0.03, 400.0); mi.visibility_range_end = 170.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 
 ## Water running over the ground along P: calm where it is level, white where it drops. COLOR.r is how steep.
@@ -183,7 +184,7 @@ static func shard(a: Arena, at: Vector3, R: float, seed_: float, turn: Basis) ->
 	for i in U + T:
 		for q in C:
 			var w := i * C + q; var x := i * C + (q + 1) % C
-			for v: int in [w, w + C, x, x, w + C, x + C]: st.add_index(v)
+			for v: int in [w, x, w + C, x, x + C, w + C]: st.add_index(v)
 	st.generate_normals(); var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = a._ground_mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi); mi.set_instance_shader_parameter("core", at - turn.y * 4000.0)
 	var r := RandomNumberGenerator.new(); r.seed = int(seed_ * 1000.0); var trees := []; var t0: Dictionary = a.cfg.trees; var vines := Parts.Builder.new()
 	for k in int(R * 3.4):

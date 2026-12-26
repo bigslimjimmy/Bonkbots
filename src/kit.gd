@@ -17,6 +17,7 @@ var base := Parts.Builder.new()
 var det := Parts.Builder.new()   # small parts, only drawn close up
 var dec := Parts.Builder.new()   # stencils
 var vine := Parts.Builder.new()
+var far := Parts.Builder.new()   # what stands in for `base` a long way off, for small things there are many of
 var leafy := 0.0
 var lamps: Array = []
 var rng := RandomNumberGenerator.new()

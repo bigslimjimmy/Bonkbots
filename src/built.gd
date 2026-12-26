@@ -125,7 +125,7 @@ const RUIN := [[Vector3(-3.6, 1.0, -0.8), Vector3(0.6, 3.6, 4.4)], [Vector3(-2.5
 # ---------------------------------------------------------------- what you see
 
 static func draw(k: Kit, what: String) -> void:
-	var b := k.base; var dark := Parts.solid("26292a"); var rust := Parts.solid("8a5a3c"); var glass := Parts.solid("1a2c33"); var sand := k.main.lerp(Parts.solid("cbb48e"), 0.6); sand.a = 0.0
+	var b := k.base; var dark := Parts.solid("26292a"); var rust := Parts.solid("8a5a3c"); var glass := Parts.solid("1f2a28"); var sand := k.main.lerp(Parts.solid("cbb48e"), 0.6); sand.a = 0.0
 	match what.get_slice("_", 0):
 		"aqueduct": _aqueduct(k, bridge(what), sand, what.ends_with("_"))
 		"dome": _dome(k)
@@ -196,6 +196,7 @@ static func masonry(k: Kit, t: Transform3D, x0: float, x1: float, y0: float, y1:
 
 ## Three metres of dry-stone wall: a face of small stones, some of them proud, under a row of big rough copes.
 static func _drywall(k: Kit, H: float, T: float, sand: Color) -> void:
+	cube(k.far, I, Vector3(0, H * 0.5 - 0.44, 0), Vector3(3.05, H + 0.52, T - 0.06), k.shade(sand, 0.80), STONE); cube(k.far, I, Vector3(0, H - 0.10, 0), Vector3(3.05, 0.17, T + 0.08), k.shade(sand, 0.96), SLAB)
 	var b := k.base; var top := H - 0.17; cube(b, I, Vector3(0, top * 0.5 - 0.35, 0), Vector3(3.04, top + 0.7, T - 0.20), k.shade(sand, 0.42), SLAB); var x := -1.52
 	while x < 1.45: # copes
 		var w := minf(k.rng.randf_range(0.42, 0.86), 1.54 - x); var h := k.rng.randf_range(0.15, 0.24); k.bx(b, I, Vector3(x + w * 0.5, top + h * 0.42, k.rng.randf_range(-0.03, 0.03)), Vector3(w - 0.025, h, T + k.rng.randf_range(0.02, 0.14)), k.vary(sand, 0.16), SLAB, 0.05, Vector3(k.rng.randf_range(-0.04, 0.04), k.rng.randf_range(-0.07, 0.07), k.rng.randf_range(-0.05, 0.05))); x += w
@@ -203,6 +204,7 @@ static func _drywall(k: Kit, H: float, T: float, sand: Color) -> void:
 		var t := Transform3D(Basis(Vector3.UP, s * PI), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, T * 0.5 - 0.09)); masonry(k, t, -1.52, 1.52, -0.45, top, sand)
 
 static func _bank(k: Kit, sand: Color) -> void: # the retaining wall of a terrace, seen from below; its foot is at y 0 and the field behind at 1.7
+	cube(k.far, I, Vector3(0, 0.55, -0.10), Vector3(3.06, 2.5, 0.44), k.shade(sand, 0.80), STONE); cube(k.far, I, Vector3(0, 1.87, -0.12), Vector3(3.06, 0.17, 0.56), k.shade(sand, 0.96), SLAB)
 	var b := k.base; cube(b, I, Vector3(0, 0.55, -0.14), Vector3(3.06, 2.5, 0.40), k.shade(sand, 0.45), SLAB); var x := -1.53
 	while x < 1.46: var w := minf(k.rng.randf_range(0.5, 1.0), 1.55 - x); var h := k.rng.randf_range(0.14, 0.22); k.bx(b, I, Vector3(x + w * 0.5, 1.8 + h * 0.4, -0.12), Vector3(w - 0.02, h, k.rng.randf_range(0.50, 0.62)), k.vary(sand, 0.16), SLAB, 0.05, Vector3(0, k.rng.randf_range(-0.06, 0.06), k.rng.randf_range(-0.03, 0.03))); x += w
 	masonry(k, Transform3D(Basis(), Vector3(0, 0, 0.07)), -1.53, 1.53, -0.5, 1.8, sand, 1.15)
@@ -221,7 +223,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 			var a0 := PI * i / M; var a1 := PI * (i + 1) / M; var p0 := Vector2(cx + cos(a0) * r, ys + sin(a0) * B.rise); var p1 := Vector2(cx + cos(a1) * r, ys + sin(a1) * B.rise)
 			for s in [-1, 1]: quad(b, Vector3(p0.x, p0.y, s * Z), Vector3(p1.x, p1.y, s * Z), Vector3(p1.x, -0.5, s * Z), Vector3(p0.x, -0.5, s * Z), Vector3(cx, -1, 0), sand, STONE)
 			var n0 := -Vector3(cos(a0) * B.rise, sin(a0) * r, 0).normalized(); var n1 := -Vector3(cos(a1) * B.rise, sin(a1) * r, 0).normalized() # underside, smooth
-			for e: Array in [[p0, -Z, n0], [p1, Z, n1], [p1, -Z, n1], [p0, -Z, n0], [p0, Z, n0], [p1, Z, n1]]: b.v.append(Vector3(e[0].x, e[0].y, e[1])); b.n.append(e[2]); b.c.append(k.shade(sand, 0.8)); b.uv.append(STONE); b.uv2.append(Vector2(e[1], (a0 if e[0] == p0 else a1) * r))
+			for e: Array in [[p0, -Z, n0], [p1, -Z, n1], [p1, Z, n1], [p0, -Z, n0], [p1, Z, n1], [p0, Z, n0]]: b.v.append(Vector3(e[0].x, e[0].y, e[1])); b.n.append(e[2]); b.c.append(k.shade(sand, 0.8)); b.uv.append(STONE); b.uv2.append(Vector2(e[1], (a0 if e[0] == p0 else a1) * r))
 		for i in 15:
 			var a := PI * (i + 0.5) / 15.0; var c := Vector3(cx + cos(a) * (r + 0.24), ys + sin(a) * (B.rise + 0.24), 0); var tilt := atan2(sin(a) * r, cos(a) * B.rise)
 			for s in [-1, 1]: cube(b, I, c + Vector3(0, 0, s * (Z + 0.02)), Vector3(0.56 if i != 7 else 0.8, PI * r / 15.0 * 0.94, 0.16), k.vary(pale if i % 2 else worn, 0.10), SLAB, Vector3(0, 0, tilt))
@@ -240,7 +242,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 
 ## A pale round house: a drum under a wide saucer of a roof, a smaller drum with a band of glass, a dome and a lantern.
 static func _dome(k: Kit) -> void:
-	var b := k.base; var wall := Parts.solid("e6dcc6"); var roof := Parts.solid("b7ae9c"); var rust := Parts.solid("8a5a3c"); var glass := Parts.solid("16262c"); var dark := Parts.solid("2a2d2d"); var warm := Color(1.0, 0.62, 0.28, 0.35)
+	var b := k.base; var wall := Parts.solid("e6dcc6"); var roof := Parts.solid("b7ae9c"); var rust := Parts.solid("8a5a3c"); var glass := Parts.solid("1b2624"); var dark := Parts.solid("2a2d2d"); var warm := Color(1.0, 0.62, 0.28, 0.35)
 	b.lathe([[-1.6, 7.3], [0.10, 7.25], [0.2, 7.12], [0.2, 0.05]], 36, Parts.solid("a89c88"), CONC); var doors := [[PI * 0.5, 1.05, 0.2, 2.85], [-PI * 0.5, 1.05, 0.2, 2.85]]; var holes := doors.duplicate()
 	for a: float in [0.0, 0.62, -0.62, PI, PI - 0.62, PI + 0.62]: holes.append([a, 1.3, 1.45, 2.6])
 	shell(k, 6.0, 0.45, 0.2, 3.7, 36, holes, wall, PLASTER)
@@ -264,14 +266,14 @@ static func _dome(k: Kit) -> void:
 	for q in 11: cube(k.det, Transform3D(Basis(Vector3.RIGHT, 0.448), Vector3(9.3, 1.88, 2.55)), Vector3(0, 0.16, q * 0.82 - 4.1), Vector3(1.9, 0.05, 0.09), rust, STEEL)
 	for e: Vector3 in [Vector3(8.4, 1.3, 0.2), Vector3(10.2, 1.3, 0.2), Vector3(8.4, 1.5, -4.0), Vector3(10.2, 1.5, -4.0)]: k.bx(b, I, e, Vector3(0.36, 4.4, 0.36), k.shade(deck, 0.8), CONC, 0.05)
 	b.lathe([[0.2, 0.78], [0.9, 0.7], [1.06, 0.86], [1.2, 0.84], [1.2, 0.02]], 18, dark, STEEL); b.lathe([[1.21, 0.62], [1.21, 0.02]], 18, k.lit, LIT); k.lamps.append([Vector3(0, 2.7, 0), 1.3]) # inside: a chart table, crates, pipes, a ring of light
-	b.lathe([[3.40, 2.2], [3.32, 2.2], [3.32, 2.5], [3.40, 2.5]], 24, Color(1.0, 0.78, 0.5, 0.9), LIT); k.bx(b, I, Vector3(-4.2, 0.65, 2.0), Vector3(1.3, 0.9, 1.3), k.main, STEEL, 0.05, Vector3(0, 0.5, 0)); k.decal(6, 0, 0, 0.7, 0.7, Transform3D(Basis(Vector3.UP, 0.5), Vector3(-4.2, 0.65, 2.0)), Color.WHITE, 0.67); b.lathe([[3.68, 5.6], [3.68, 0.02]], 24, k.shade(roof, 0.7), CONC)
+	b.lathe([[3.40, 2.2], [3.32, 2.2], [3.32, 2.5], [3.40, 2.5]], 24, Color(1.0, 0.78, 0.5, 0.9), LIT); k.bx(b, I, Vector3(-4.2, 0.65, 2.0), Vector3(1.3, 0.9, 1.3), k.main, STEEL, 0.05, Vector3(0, 0.5, 0)); k.decal(6, 0, 0, 0.7, 0.7, Transform3D(Basis(Vector3.UP, 0.5), Vector3(-4.2, 0.65, 2.0)), Color.WHITE, 0.67); b.lathe([[3.68, 0.02], [3.68, 5.6]], 24, k.shade(roof, 0.7), CONC)
 	for q in 3: b.sweep([Vector3(-5.3, 0.3 + q * 0.3, -1.4), Vector3(-5.35, 0.3 + q * 0.3, 0.4), Vector3(-5.0, 0.3 + q * 0.3, 1.4)], 0.08, rust if q % 2 else dark, STEEL, I, 7, 2)
 	for e: Array in [[0.35, 0.3], [2.4, 0.9], [4.1, 0.5]]: var a: float = e[0]; b.sweep([Vector3(cos(a) * 6.12, -0.4, sin(a) * 6.12), Vector3(cos(a) * 6.12, 3.4, sin(a) * 6.12), Vector3(cos(a) * 6.6, 3.62, sin(a) * 6.6)], 0.09, rust, Kit.RUST, I, 7, 2)
 	b.sweep([Vector3(-3.6, 4.2, 2.2), Vector3(-3.6, 8.6, 2.2)], [0.05, 0.02], dark, STEEL, I, 5, 1); k.bx(b, I, Vector3(-4.6, 4.5, 2.6), Vector3(1.2, 0.8, 0.9), dark, STEEL, 0.05, Vector3(0, 0.6, 0))
 	if k.leafy > 0.0: for q in 9: var a := q * 0.71 + 0.3; Wild.creeper(k, Vector3(cos(a) * 8.0, 3.75, sin(a) * 8.0), k.rng.randf_range(0.7, 2.2), Vector3(cos(a), 0, sin(a)), 0.55)
 
 static func _pod(k: Kit, f: Transform3D, r: float, h: float, v: int) -> void:
-	var b := k.base; var wall := k.vary(Parts.solid("e2d8c2"), 0.04); var roof := k.vary(Parts.solid("ada392"), 0.05); var rust := Parts.solid("8a5a3c"); var dark := Parts.solid("262a2a"); var glass := Parts.solid("14242a")
+	var b := k.base; var wall := k.vary(Parts.solid("e2d8c2"), 0.04); var roof := k.vary(Parts.solid("ada392"), 0.05); var rust := Parts.solid("8a5a3c"); var dark := Parts.solid("262a2a"); var glass := Parts.solid("192422")
 	b.lathe([[-1.5, r + 0.4], [0.12, r + 0.36], [0.2, r + 0.2]], 24, Parts.solid("a89c88"), CONC, f); b.lathe([[0.2, r + 0.36], [0.2, r - 0.3]], 24, Parts.solid("a89c88"), CONC, f); var rows := []
 	for q in 7: var t := q / 6.0; var rr := r * (0.93 + 0.07 * sin(t * PI)); var row := PackedVector3Array(); for i in 24: var a := i * TAU / 24; row.append(Vector3(cos(a) * rr, 0.15 + t * (h - 0.2), sin(a) * rr)); if i == 23: rows.append(row)
 	b.skin(rows, wall, PLASTER, f, false); b.lathe([[h - 0.1, r * 0.9], [h - 0.02, r + 0.66]], 24, k.shade(roof, 0.6), CONC, f); b.lathe([[h - 0.02, r + 0.66], [h + 0.02, r + 0.78], [h + 0.18, r + 0.78], [h + 0.26, r + 0.62], [h + 0.62, r * 0.45]], 24, roof, CONC, f)
@@ -288,7 +290,7 @@ static func _pod(k: Kit, f: Transform3D, r: float, h: float, v: int) -> void:
 
 ## The landmark: ribbons of white steel winding both ways round a mast, on top of a round machine house.
 static func _lattice(k: Kit) -> void:
-	var b := k.base; var white := Parts.solid("e4e2da"); var grey := Parts.solid("9ea19c"); var wall := Parts.solid("e6dcc6"); var roof := Parts.solid("b7ae9c"); var dark := Parts.solid("2a2d2d"); var glass := Parts.solid("16262c")
+	var b := k.base; var white := Parts.solid("e4e2da"); var grey := Parts.solid("9ea19c"); var wall := Parts.solid("e6dcc6"); var roof := Parts.solid("b7ae9c"); var dark := Parts.solid("2a2d2d"); var glass := Parts.solid("1b2624")
 	b.lathe([[-1.6, 5.5], [0.18, 5.4], [0.3, 5.25], [0.3, 4.0]], 28, Parts.solid("a89c88"), CONC); b.lathe([[0.3, 4.3], [1.5, 4.3]], 28, wall, PLASTER); b.lathe([[1.5, 4.18], [2.5, 4.18]], 28, glass, GLASS); b.lathe([[2.5, 4.3], [3.5, 4.3]], 28, wall, PLASTER); for q in 14: var a := q * TAU / 14; k.bx(b, Transform3D(Basis(Vector3.UP, -a), Vector3.ZERO), Vector3(4.28, 1.9, 0), Vector3(0.26, 3.2, 0.3), roof, CONC, 0.05)
 	b.lathe([[3.5, 4.2], [3.42, 4.9], [3.5, 5.08], [3.78, 5.08], [3.9, 4.8], [4.25, 3.3]], 28, roof, CONC); b.lathe([[4.25, 3.3], [5.2, 2.75], [6.3, 2.45], [6.3, 0.3]], 28, wall, PLASTER)
 	var R := func(y: float) -> float: var t: float = (y - 6.0) / 25.0; return lerpf(2.35, 1.35, smoothstep(0.0, 0.42, t)) + 1.15 * smoothstep(0.42, 0.88, t) - 0.75 * smoothstep(0.88, 1.0, t)
@@ -373,7 +375,7 @@ static func mat_for(a: Arena, part: String) -> Material: return a._build_mat("")
 static func lot(a: Arena, what: String, variant: int, xs: Array, reach: float, shadow := true) -> void:
 	if xs.is_empty(): return
 	var d := a._design(what, variant, ""); var T := xs.map(func(x: Array) -> Transform3D: return x[0])
-	if not d.has("lod"): d.lod = d.kit.base.done_lod()
+	if not d.has("lod"): d.lod = d.kit.base.done_far(d.kit.far, 0.075) if d.kit.far.v.size() else (d.kit.base.done() if what == "slabs" else d.kit.base.done_lod()) # thinned out by machine, a wall comes apart: walls bring their own far version
 	a._multi(d.lod, mat_for(a, "base"), T, reach, shadow); if d.det: a._multi(d.det, mat_for(a, "det"), T, 38.0)
 	for x: Array in xs: for s: Array in d.boxes: a._hit(s[0], x[1] * s[1])
 

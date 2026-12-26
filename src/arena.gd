@@ -196,9 +196,9 @@ func _environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(cfg.sun); sun.light_energy = cfg.sun_e; sun.light_angular_distance = 0.0
 	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)), 0)
-	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2; sun.shadow_normal_bias = 2.0; sun.shadow_bias = 0.06
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 110.0
+	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2; sun.shadow_normal_bias = 2.6; sun.shadow_bias = 0.06
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.07; sun.directional_shadow_split_2 = 0.20; sun.directional_shadow_split_3 = 0.45 # with two, the far one was too coarse: its pattern crawled over the ground
+	sun.directional_shadow_max_distance = 110.0; sun.directional_shadow_fade_start = 0.86
 	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
@@ -337,7 +337,7 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 	if not _cache.has(key):
 		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
 		_rec = d; _blocks(what, Transform3D.IDENTITY); _rec = null
-		if not what.begins_with("wall") and not what.begins_with("lid"): d.kit.dress(what)
+		if not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
 		else: d.kit.panel(what, variant)
 		d.lamps = d.kit.lamps
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
