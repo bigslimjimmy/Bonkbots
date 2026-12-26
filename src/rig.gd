@@ -23,7 +23,7 @@ var _lean := Vector2.ZERO
 var _look := {}
 func _part(parent: Node3D, mesh: Mesh, at: Vector3, mud := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a, _look.b, _look.glow)
-	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", 3.0 if style == "synth" else 0.0)
+	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", R.finish); m.set_instance_shader_parameter("state", _state)
 	parent.add_child(m); meshes.append(m); return m
 
 func build(look: Dictionary) -> void:
@@ -37,8 +37,7 @@ func build(look: Dictionary) -> void:
 	aim.position = Vector3(0, R.aim, 0); torso.add_child(aim)
 	for i in 2:
 		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0)); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0))])
-		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0)); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 1.0); legs.append([l, k, _part(k, p.foot[i], Vector3(0, -R.shin, 0), 2.0)])
-	if style == "infantry": var w := MeshInstance3D.new(); w.mesh = Models.part("infantry", "pouch"); Models.dress(w, look.a, look.b, look.glow); legs[1][0].add_child(w)
+		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0)); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), R.hips - R.thigh); legs.append([l, k, _part(k, p.foot[i], Vector3(0, -R.shin, 0), R.hips - R.thigh - R.shin)])
 	sling = MeshInstance3D.new(); sling.mesh = Models.gun("sling"); gun.add_child(sling); aim.add_child(gun)
 	hold(holding)
 
@@ -60,6 +59,25 @@ func shield(v: float) -> void:
 
 func flash(v: float) -> void:
 	for m: MeshInstance3D in meshes: m.set_instance_shader_parameter("flash", v)
+
+## What its lights and its paint say about it. Cheap to call every frame: nothing is sent unless something changed.
+var _state := Vector4(0, 0, 0, randf()) # mood, damage, hit, its own number
+func _tell(k: String, v: Variant) -> void:
+	for m: MeshInstance3D in meshes: m.set_instance_shader_parameter(k, v)
+## Colour of the eyes and the little chips of armour. build() takes the look's glow, which is the team's colour in Red v Blue.
+func badge(c: Color) -> void: _tell("team_c", c)
+## 0 calm, 1 enemy seen, 2 hurt, 3 about to go off.
+func mood(alert: int) -> void:
+	if int(_state.x) != alert: _state.x = alert; _tell("state", _state)
+## 0 fresh to 1 falling apart: loose lights, scorch, bare metal, embers.
+func damage(v: float) -> void:
+	v = snappedf(clampf(v, 0.0, 1.0), 0.05)
+	if v != _state.y: _state.y = v; _tell("state", _state)
+## Lights up for a tenth of a second: that one landed.
+func blip() -> void: _state.z = 1.0; _tell("state", _state); set_process(true)
+func _process(dt: float) -> void:
+	if _state.z <= 0.0: set_process(false); return
+	_state.z = maxf(0.0, _state.z - dt * 9.0); _tell("state", _state)
 
 ## Bends one arm so its hand closes on a point given in the aim node's space.
 func _reach(i: int, to: Vector3, elbow: Vector3) -> void:

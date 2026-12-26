@@ -2,19 +2,22 @@ class_name Models
 ## Robots and weapons. The meshes are modelled in dev/forge_bots.gd and dev/forge_guns.gd after the M-09 sheets and baked
 ## into models/; here they are only looked up and painted.
 
-const HEADS := ["sensor", "louver", "tinker", "visor", "mirror", "garden"]
-const HEAD_FOR := {"scout": "louver", "loader": "tinker", "infantry": "sensor", "synth": "mirror", "enforcer": "visor"}
+const HEADS := ["recon", "cyclops", "helmet", "mask", "riot", "sensor", "louver", "tinker", "visor", "mirror", "garden"]
+const HEAD_FOR := {"scout": "recon", "loader": "cyclops", "infantry": "helmet", "synth": "mask", "enforcer": "riot"}
 ## One skeleton, five people. Metres. Everybody is between 1.5 and 2.0 tall. The rig, the hitboxes and dev/forge_bots.gd all
 ## read this table. hips: height of the hip joints standing straight. hipw: hip joint to the middle. neck: neck joint above
 ## the torso's origin, which sits 4 cm above the hips. aim: shoulder line above the torso's origin. shoulder: shoulder joint
 ## to the middle. chin and belt: where the head and the core begin, for hits. core: how wide the core is.
+## finish: 0 satin machine paint, 1 flat military paint, 2 polished shell.
 const RIG := {
-	"scout": {height = 1.74, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.290, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.25},
-	"loader": {height = 1.94, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.325, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.29},
-	"infantry": {height = 1.84, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.335, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.27},
-	"synth": {height = 1.78, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.235, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.24},
-	"enforcer": {height = 1.98, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.335, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.29},
+	"scout": {height = 1.74, hips = 0.935, thigh = 0.425, shin = 0.425, hipw = 0.120, neck = 0.490, aim = 0.435, shoulder = 0.205, armu = 0.275, arml = 0.340, chin = 1.40, belt = 0.95, core = 0.20, finish = 0.0},
+	"loader": {height = 1.94, hips = 1.020, thigh = 0.455, shin = 0.470, hipw = 0.155, neck = 0.605, aim = 0.490, shoulder = 0.268, armu = 0.300, arml = 0.375, chin = 1.58, belt = 1.05, core = 0.27, finish = 0.0},
+	"infantry": {height = 1.84, hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.135, neck = 0.555, aim = 0.440, shoulder = 0.225, armu = 0.285, arml = 0.355, chin = 1.48, belt = 0.98, core = 0.235, finish = 1.0},
+	"synth": {height = 1.78, hips = 0.945, thigh = 0.430, shin = 0.435, hipw = 0.112, neck = 0.520, aim = 0.415, shoulder = 0.195, armu = 0.275, arml = 0.340, chin = 1.43, belt = 0.96, core = 0.19, finish = 2.0},
+	"enforcer": {height = 1.98, hips = 1.035, thigh = 0.460, shin = 0.475, hipw = 0.165, neck = 0.630, aim = 0.500, shoulder = 0.285, armu = 0.305, arml = 0.385, chin = 1.62, belt = 1.07, core = 0.29, finish = 0.4},
 }
+## Every head is this tall above the neck joint, aerials apart, so any head on any body stands exactly `height`.
+const CROWN := 0.275
 static func rig(body: String) -> Dictionary: return RIG.get(body, RIG.infantry)
 const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
 ## Where the hands go, how high the eye looks through the sight, where the barrel ends and how high it sits.
@@ -55,9 +58,9 @@ static func robot(look: Dictionary) -> Dictionary:
 ## Paint for one mesh: two coats and the colour of its lights.
 static func dress(m: MeshInstance3D, a: Variant, b: Variant, g: Variant, view := false) -> void:
 	m.material_override = Parts.material("mechview" if view else "mech")
-	m.set_instance_shader_parameter("paint_a", Color(a)); m.set_instance_shader_parameter("paint_b", Color(b)); m.set_instance_shader_parameter("glow_c", Color(g))
+	m.set_instance_shader_parameter("paint_a", Color(a)); m.set_instance_shader_parameter("paint_b", Color(b)); m.set_instance_shader_parameter("glow_c", Color(g)); m.set_instance_shader_parameter("team_c", Color(g))
 static func skin(m: MeshInstance3D, s: Dictionary, view := false) -> void: dress(m, s.a, s.b, s.g, view)
-static func copy_paint(from: MeshInstance3D, to: MeshInstance3D) -> void: for k: String in ["paint_a", "paint_b", "glow_c", "mud", "finish"]: to.set_instance_shader_parameter(k, from.get_instance_shader_parameter(k))
+static func copy_paint(from: MeshInstance3D, to: MeshInstance3D) -> void: for k: String in ["paint_a", "paint_b", "glow_c", "team_c", "mud", "finish", "state"]: to.set_instance_shader_parameter(k, from.get_instance_shader_parameter(k))
 
 # ---------------------------------------------------------------- shapes shared with the buildings
 

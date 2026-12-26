@@ -1,31 +1,30 @@
 extends SceneTree
 ## Dev only: bakes every robot part and weapon into models/*.res, and the stencil atlas into tex/stencil.res.
 ## godot --headless --path . --script dev/forge.gd -- [name filter]     (the atlas needs a GPU: add --atlas)
-var Bots: GDScript; var Guns: GDScript; var Smith: GDScript # loaded late, once the game's own singletons exist
+var Bots: GDScript; var Guns: GDScript; var Smith: GDScript; var M: GDScript # loaded late, once the game's own singletons exist
 var only := ""; var busy := false; var n := 0
 func _process(_d: float) -> bool: n += 1; return n > 3 and not busy # a script error must not leave the engine idling
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
-	Bots = load("res://dev/forge_bots.gd"); Guns = load("res://dev/forge_guns.gd"); Smith = load("res://dev/smith.gd")
+	Bots = load("res://dev/forge_bots.gd"); Guns = load("res://dev/forge_guns.gd"); Smith = load("res://dev/smith.gd"); M = load("res://src/models.gd")
 	for a in OS.get_cmdline_user_args(): if not a.begins_with("--"): only = a
 	if "--atlas" in OS.get_cmdline_user_args(): busy = true; atlas.call_deferred(); return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://models"))
-	for body: String in Bots.ST:
+	for body: String in Bots.BODIES:
 		put("%s_torso" % bot(body), func(): return Bots.torso(body))
-		for limb: String in ["armu", "arml", "legu", "legl", "foot"]:
-			if want("%s_%s" % [bot(body), limb]): var b = Callable(Bots, limb).call(body); put("%s_%s_r" % [bot(body), limb], func(): return b); put("%s_%s_l" % [bot(body), limb], func(): return b.mirrored())
-	put("SK_Bot_Infantry_pouch", func(): var b = Smith.new(); Bots.pouch(b, 1.10); return b)
-	for h: String in ["sensor", "louver", "tinker", "visor", "garden", "mirror"]:
-		if not want(bot("Head_" + h.capitalize())): continue
-		var e: Array = Bots.head(h); put(bot("Head_" + h.capitalize()), func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%s_glass.res" % bot("Head_" + h.capitalize()), ResourceSaver.FLAG_COMPRESS)
-	for g in 2: put("SK_Bot_Sleeve_" + ["l", "r"][g], func(): return Bots.sleeve(g == 0))
+		for limb: String in M.LIMBS:
+			for left: bool in [false, true]: put("%s_%s_%s" % [bot(body), limb, "l" if left else "r"], func(): var b = Callable(Bots, limb).call(body, left); return b.mirrored() if left else b)
+	for h: String in M.HEADS:
+		var id := bot("Head_" + h.capitalize()); if not want(id): continue
+		var e: Array = Bots.head(h); put(id, func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%s_glass.res" % id, ResourceSaver.FLAG_COMPRESS)
 	for g: String in Guns.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
 	quit()
 func bot(body: String) -> String: return "SK_Bot_" + (body if body.contains("_") else body.capitalize())
 func want(n: String) -> bool: return only == "" or n.contains(only)
 func put(n: String, f: Callable) -> void:
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05 if n.begins_with("SM_Weapon") or n.contains("Sleeve") else 0.085, 0.05 if n.begins_with("SM_Weapon") else 0.09); ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-18s %6d tris, %6d split, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else b.bake()
+	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 
 class Sheet extends Control:
 	var T: Array; var f := FontFile.new() # kept: a font freed before the frame is drawn leaves white boxes

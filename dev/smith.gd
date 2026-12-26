@@ -1,6 +1,7 @@
 extends Parts.Builder
 ## Dev only: solid-modelling kit used by dev/forge.gd. Everything is a bevelled solid, so edges catch the light.
 ## A material is [tint, Vector2(metal + 2 * code, roughness)]. code: 1 first paint, 2 second paint, 3 glow, +4 worn edge, +8 stencil.
+## Two codes are special: 7 is a light that shows the team (eyes, visors), 11 a chip of armour in the team's colour.
 ## Tints are stored as square roots; the vertex alpha is baked ambient occlusion.
 
 const TEXT := ["M-09 COMBAT", "CAUTION: ACTUATOR", "T4-COMBAT", "SOLARIS AR-6", "C-14 BREACHER", "LR-9", "H-24 HEAVY", "SMG-4", "P-8", "M-12", "NO STEP", "HYD. PRESSURE 210 BAR", "SERVICE HATCH 04", "WARNING: MOVING PARTS", "LIFT HERE", "SN 0934-771-B",
@@ -19,10 +20,16 @@ static var H := mt("c4c8cc", 1.0, 0.14)     # hydraulic rod
 static var Y := mt("8a6236", 0.85, 0.42)    # bronze
 static var T := mt("7a6a48", 0.0, 0.92)     # webbing
 static var L := mt("0a1018", 0.45, 0.05)    # lens glass
+static var E := mt("ffffff", 0.0, 0.5, 7)    # eyes and visors, lit in the team's colour
+static var C := mt("ffffff", 0.0, 0.55, 11)  # small chips of armour in the team's colour
+static var W := mt("d8cba6", 0.0, 0.95, 1)   # cloth dyed to go with the first paint
+static var U := mt("1b1c1f", 0.0, 0.86)      # ribbed undersuit
+static var AE := mt("1a1a1b", 0.0, 0.77)     # aerials: dev/test.gd tells them from the body by this roughness
 static var P1 := mt("0d1a33", 0.5, 0.14)    # solar cells
 static var P2 := mt("132646", 0.5, 0.16)
 
-static func edge(m: Array) -> Array: return [m[0], m[1] + Vector2(8.0, 0.0)]
+static func code(m: Array) -> int: return int((m[1].x + 0.1) * 0.5)
+static func edge(m: Array) -> Array: return [m[0], m[1] + Vector2(8.0, 0.0)] if code(m) & 7 < 3 else m
 static func at(p: Vector3, rot := Vector3.ZERO) -> Transform3D: return Transform3D(Basis.from_euler(rot), p)
 ## Frame with +z along `z`, and +y as close to `up` as it goes.
 static func face(p: Vector3, z: Vector3, up := Vector3.UP) -> Transform3D:
@@ -152,11 +159,11 @@ func sten(row: int, p: Vector3, z: Vector3, w: float, up := Vector3.UP, m := A) 
 func solar(f: Transform3D, w: float, h: float, nx: int, ny: int, fr := D) -> void: # framed cells, facing +z
 	ext(rect(0, 0, w + 0.008, h + 0.008), 0.0, 0.004, fr, 0.0012, f); var g := 0.0012
 	for i in nx: for j in ny: var cw := w / nx; var ch := h / ny; ext(rect((i + 0.5) * cw - w / 2, (j + 0.5) * ch - h / 2, cw - g, ch - g), 0.004, 0.0052, P1 if (i + j) % 2 else P2, 0.0, f)
-func optic(p: Vector3, z: Vector3, r: float, m := D, lit := 0.0) -> void: # lens in its barrel, looking along z
+func optic(p: Vector3, z: Vector3, r: float, m := D, lit := 0.0, lamp := G) -> void: # lens in its barrel, looking along z
 	var f := along(p, p + z); turn([[-r * 0.9, r * 1.18], [0.0, r * 1.18], [0.0, r * 0.90], [-r * 0.35, r * 0.82], [-r * 0.35, r * 0.60], [-r * 0.5, r * 0.55]], m, f, 18, r * 0.08)
 	var rows := []; for q in 5: var a := q / 4.0 * PI * 0.48; var row := PackedVector3Array(); for i in 16: var t := i * TAU / 16; row.append(Vector3(cos(t) * cos(a) * r * 0.80, sin(a) * r * 0.22 - r * 0.32, sin(t) * cos(a) * r * 0.80)); if i == 15: rows.append(row)
 	skin(rows, L[0], L[1], f)
-	if lit > 0.0: turn([[-r * 0.09, 0.0], [-r * 0.09, r * lit], [-r * 0.06, r * lit * 0.5], [-r * 0.06, 0.0]], G, f, 10, 0.0)
+	if lit > 0.0: turn([[-r * 0.09, 0.0], [-r * 0.09, r * lit], [-r * 0.06, r * lit * 0.5], [-r * 0.06, 0.0]], lamp, f, 10, 0.0)
 func disc(p: Vector3, ax: Vector3, r: float, w: float, m := D, hub := A) -> void: # joint cover: rim, groove, hub and screws, facing along ax
 	var f := along(p, p + ax); turn([[0.0, r], [w, r], [w, r * 0.80], [w * 0.62, r * 0.76], [w * 0.62, r * 0.66]], m, f, 22, r * 0.05); turn([[w * 0.4, r * 0.67], [w * 0.92, r * 0.62], [w * 0.92, r * 0.30], [w * 0.7, r * 0.26], [w * 0.7, 0.0]], hub, f, 20, r * 0.04)
 	for q in 5: var t := q * TAU / 5; cap(f * Vector3(cos(t) * r * 0.46, w * 0.92, sin(t) * r * 0.46), ax, r * 0.075)
@@ -173,7 +180,8 @@ func loop_(p: Vector3, up: Vector3, w: float, h: float, r: float, m := D, ax := 
 func mirrored() -> RefCounted:
 	var b = get_script().new(); var F := Vector3(-1, 1, 1)
 	for i in range(0, v.size(), 3):
-		for q: int in [i, i + 2, i + 1]: b.v.append(v[q] * F); b.n.append(n[q] * F); b.c.append(c[q]); b.uv.append(uv[q]); b.uv2.append(uv2[q])
+		var txt := int((uv[i].x + 0.1) * 0.5) in [8, 9, 10]; var cell := floorf((uv2[i].x + uv2[i + 1].x + uv2[i + 2].x) / 1.5) * 0.5 # lettering is turned round again so it stays readable
+		for q: int in [i, i + 2, i + 1]: b.v.append(v[q] * F); b.n.append(n[q] * F); b.c.append(c[q]); b.uv.append(uv[q]); b.uv2.append(Vector2(cell * 2.0 + 0.5 - uv2[q].x, uv2[q].y) if txt else uv2[q])
 	return b
 
 ## Splits long triangles, bakes occlusion into the vertex alpha, builds levels of detail.
@@ -197,4 +205,219 @@ func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
 			for d: Vector3 in dirs: var w: float = d.y + 0.15; sum += w; var h := tm.intersect_ray(o, f * d); if h: s += w * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
 			seen[key] = 1.0 - s / sum
 		c[i].a = seen[key]
+	var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); st.optimize_indices_for_cache(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(40.0, 25.0, []); return im.get_mesh()
+
+# ---------------------------------------------------------------- robots only
+
+## Any closed solid: points, and faces as [loop of point numbers, material]. Convex edges are cut back by `bev` and shaded round;
+## a null material leaves a face out. Hollows are fine, unlike in hull().
+func solid(P: Array, faces: Array, bev := 0.003, xf := Transform3D.IDENTITY) -> void:
+	var same := []
+	for i in P.size(): # points in the same place are one point
+		var k := i
+		for j in i:
+			if P[j].distance_squared_to(P[i]) < 1e-9: k = same[j]; break
+		same.append(k)
+	var L := []; var M := []; var N := []; var vol := 0.0
+	for f: Array in faces:
+		var l := []
+		for i: int in f[0]:
+			if l.is_empty() or same[i] != l[-1]: l.append(same[i])
+		if l.size() > 1 and l[0] == l[-1]: l.pop_back()
+		if l.size() < 3: continue
+		var nn := Vector3.ZERO
+		for i in l.size(): nn += P[l[i]].cross(P[l[(i + 1) % l.size()]])
+		if nn.length_squared() < 1e-14: continue
+		vol += nn.dot(P[l[0]]); L.append(l); M.append(f[1]); N.append(nn.normalized())
+	if vol < 0.0:
+		for i in L.size(): L[i].reverse(); N[i] = -N[i]
+	var own := {} # directed edge: the face it belongs to
+	for f in L.size():
+		for i in L[f].size(): own[Vector2i(L[f][i], L[f][(i + 1) % L[f].size()])] = f
+	var W := {} # how far each edge is cut back
+	for e: Vector2i in own:
+		if W.has(e): continue
+		var w := 0.0; var f: int = own[e]; var g: int = own.get(Vector2i(e.y, e.x), -1)
+		if g >= 0 and bev > 0.0 and M[f] != null and M[g] != null and N[f].dot(N[g]) < 0.955:
+			var d: Vector3 = (P[e.y] - P[e.x]).normalized(); var cg := Vector3.ZERO
+			for i: int in L[g]: cg += (P[i] - P[e.x]) / L[g].size()
+			if N[f].dot(cg) < 0.0:
+				w = minf(bev, P[e.x].distance_to(P[e.y]) * 0.4)
+				for h: int in [f, g]:
+					var t: Vector3 = N[h].cross(d); var x := 0.0
+					for i: int in L[h]: x = maxf(x, absf(t.dot(P[i] - P[e.x])))
+					w = minf(w, x * 0.36)
+		W[e] = w; W[Vector2i(e.y, e.x)] = w
+	var In := [] # each face's own corners, pulled in
+	for f in L.size():
+		var o := []; var cn: int = L[f].size()
+		for i in cn:
+			var a: int = L[f][(i + cn - 1) % cn]; var b: int = L[f][i]; var d: int = L[f][(i + 1) % cn]; var m1: Vector3 = N[f].cross(P[b] - P[a]).normalized(); var m2: Vector3 = N[f].cross(P[d] - P[b]).normalized()
+			var w1: float = W[Vector2i(a, b)]; var w2: float = W[Vector2i(b, d)]; var k := m1.dot(m2); var det := 1.0 - k * k
+			o.append(P[b] + (m1 * maxf(w1, w2) if det < 0.004 else m1 * ((w1 - k * w2) / det) + m2 * ((w2 - k * w1) / det)))
+		In.append(o)
+		if M[f] == null: continue
+		var nf: Vector3 = N[f]
+		if cn <= 4: emit(o, o.map(func(_q: Vector3) -> Vector3: return nf), nf, M[f], xf); continue
+		var fr := face(Vector3.ZERO, nf).basis.inverse(); var flat := PackedVector2Array()
+		for q: Vector3 in o: var z := fr * q; flat.append(Vector2(z.x, z.y))
+		var t := Geometry2D.triangulate_polygon(flat)
+		for i in range(0, t.size(), 3): emit([o[t[i]], o[t[i + 1]], o[t[i + 2]]], [nf, nf, nf], nf, M[f], xf)
+	for e: Vector2i in own:
+		if e.x > e.y or W[e] <= 0.0: continue
+		var f: int = own[e]; var g: int = own[Vector2i(e.y, e.x)]
+		emit([In[f][L[f].find(e.x)], In[f][L[f].find(e.y)], In[g][L[g].find(e.y)], In[g][L[g].find(e.x)]], [N[f], N[f], N[g], N[g]], N[f] + N[g], edge(M[f]), xf)
+	for p in P.size(): # and the little faces that close the corners
+		var f0 := -1
+		for f in L.size():
+			if p in L[f]: f0 = f; break
+		if f0 < 0: continue
+		var ring := []; var rn := []; var f := f0; var mm = null; var out := Vector3.ZERO
+		for guard in 16:
+			var i: int = L[f].find(p); var q: Vector3 = In[f][i]; if M[f] != null: mm = M[f]
+			if ring.is_empty() or (ring[-1].distance_squared_to(q) > 1e-10 and ring[0].distance_squared_to(q) > 1e-10): ring.append(q); rn.append(N[f]); out += N[f]
+			f = own.get(Vector2i(p, L[f][(i + L[f].size() - 1) % L[f].size()]), -1)
+			if f < 0 or f == f0: break
+		if ring.size() > 2 and mm != null: emit(ring, rn, out, edge(mm), xf)
+
+## Solid through a stack of rings with the same number of points. m: one material, or one for every step between rings.
+## ends: materials for the first and last ring, null for none, 0 for the same as next to it.
+func form(R: Array, m: Array, bev := 0.003, xf := Transform3D.IDENTITY, ends := [0, 0]) -> void:
+	var P := []; var F := []; var k: int = R[0].size(); var one: bool = m[0] is Color
+	for r in R: P.append_array(Array(r))
+	for i in R.size() - 1:
+		for q in k: var e := (q + 1) % k; F.append([[i * k + q, i * k + e, (i + 1) * k + e, (i + 1) * k + q], m if one else m[i]])
+	for e in 2:
+		var mm = ends[e]; if mm is int: mm = m if one else m[-e]
+		F.append([range(k - 1, -1, -1) if e == 0 else range((R.size() - 1) * k, R.size() * k), mm])
+	solid(P, F, bev, xf)
+
+## Level ring, the same on both sides. H runs down the right side from front to back: [x, z] or [x, z, rise].
+static func rg(y: float, H: Array) -> Array:
+	var o := []
+	for p: Array in H: o.append(Vector3(p[0], y + (p[2] if p.size() > 2 else 0.0), p[1]))
+	for i in range(H.size() - 1, -1, -1): var p: Array = H[i]; o.append(Vector3(-p[0], y + (p[2] if p.size() > 2 else 0.0), p[1]))
+	return o
+## Eight-sided level rings as in octo(): [y, half width, front z, back z, corner cut in x, corner cut in z, x offset].
+func octs(secs: Array, m: Array, bev := 0.004, xf := Transform3D.IDENTITY, ends := [0, 0]) -> void: form(secs.map(func(q: Array) -> Array: return octo([q])), m, bev, xf, ends)
+## Hull of points given as [half width, y, z] on both sides.
+func pair(H: Array, m: Array, bev := 0.004, xf := Transform3D.IDENTITY) -> void:
+	var o := []
+	for p: Array in H: o.append(Vector3(p[0], p[1], p[2])); o.append(Vector3(-p[0], p[1], p[2]))
+	hull(o, m, bev, xf)
+
+## Paint on a flat face: outline in the frame's x, y.
+func paint(poly: Array, m: Array, f: Transform3D, lift := 0.0005) -> void:
+	var fl := PackedVector2Array(poly); var t := Geometry2D.triangulate_polygon(fl); var u3 := [Vector3.BACK, Vector3.BACK, Vector3.BACK]
+	for i in range(0, t.size(), 3): emit(range(3).map(func(q: int) -> Vector3: return Vector3(fl[t[i + q]].x, fl[t[i + q]].y, lift)), u3, Vector3.BACK, m, f)
+func hazard(poly: Array, m: Array, f: Transform3D, step := 0.05, tilt := 0.8) -> void: # slanted stripes cut to an outline
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p: Vector2 in poly: box = box.expand(p)
+	var x := box.position.x - box.size.y * tilt; var y0 := box.position.y; var y1 := box.end.y
+	while x < box.end.x:
+		for q: PackedVector2Array in Geometry2D.intersect_polygons(PackedVector2Array(poly), PackedVector2Array([Vector2(x, y0), Vector2(x + step * 0.5, y0), Vector2(x + step * 0.5 + box.size.y * tilt, y1), Vector2(x + box.size.y * tilt, y1)])): paint(Array(q), m, f)
+		x += step
+
+## Smooth shape: sections [y, half width, front z, back z, squareness (2 round, 4 boxy), x offset], asked for a point with an angle
+## in turns (0 is front, 0.25 the right side) and a height. Everything curved on the synth and the helmets is cut from one of these.
+class Soft:
+	var s: Array
+	func _init(secs: Array) -> void: s = secs
+	func at(u: float, y: float) -> Vector3:
+		var i := 0
+		while i < s.size() - 2 and y > s[i + 1][0]: i += 1
+		var h: float = s[i + 1][0] - s[i][0]; var t := clampf((y - s[i][0]) / h, 0.0, 1.0); var g := []
+		for k in range(1, 6):
+			var p := []
+			for j: int in [maxi(i - 1, 0), i, i + 1, mini(i + 2, s.size() - 1)]: p.append(float(s[j][k]) if s[j].size() > k else (2.4 if k == 4 else 0.0))
+			var m0: float = (p[2] - p[0]) / maxf(1e-4, s[i + 1][0] - s[maxi(i - 1, 0)][0]) * h; var m1: float = (p[3] - p[1]) / maxf(1e-4, s[mini(i + 2, s.size() - 1)][0] - s[i][0]) * h # Hermite, so uneven spacing doesn't ripple
+			g.append(p[1] * (2 * t * t * t - 3 * t * t + 1) + m0 * (t * t * t - 2 * t * t + t) + p[2] * (3 * t * t - 2 * t * t * t) + m1 * (t * t * t - t * t))
+		var ca := -cos(u * TAU); var sa := sin(u * TAU); var e: float = 2.0 / g[3]; var mid: float = (g[1] + g[2]) * 0.5; var d: float = (g[2] - g[1]) * 0.5
+		return Vector3(signf(sa) * pow(absf(sa), e) * g[0] + g[4], y, mid + signf(ca) * pow(absf(ca), e) * d)
+	func out(u: float, y: float) -> Vector3:
+		var e := 0.004; var y0 := maxf(y - e, s[0][0]); var y1 := minf(y + e, s[-1][0])
+		return (at(u + e, y) - at(u - e, y)).cross(at(u, y1) - at(u, y0)).normalized() * -1.0
+
+## A sheet of armour lying on a Soft shape. V: rows [height, first angle, last angle, rise in the middle] from bottom to top. t: how far it stands
+## off the shape, sink: how deep its edge folds back. The rim is rounded and worn.
+func shell(S: Soft, V: Array, nu: int, t: float, m: Array, sink := 0.004, xf := Transform3D.IDENTITY, rim := 0.0022) -> void:
+	var R := V.size(); var closed := absf(absf(V[0][2] - V[0][1]) - 1.0) < 1e-4; var top := []; var nn := []; var In := []; var T := []
+	for r in R:
+		var a := []; var b := []; var c_ := []; var run := 0.0
+		for q in nu + 1:
+			var k := q / float(nu); var u := lerpf(V[r][1], V[r][2], k); var y: float = V[r][0] + (V[r][3] * (1.0 - pow(2.0 * k - 1.0, 2.0)) if V[r].size() > 3 else 0.0)
+			var o := S.out(u, y); a.append(S.at(u, y) + o * t); b.append(o); if q: run += a[q].distance_to(a[q - 1])
+			c_.append(Vector2(run, y))
+		top.append(a); nn.append(b); T.append(c_)
+	for r in R: # the rim is pulled in a little and rounded over
+		var a := []
+		for q in nu + 1:
+			var p: Vector3 = top[r][q]
+			if r == 0: p += (top[1][q] - p).normalized() * rim
+			if r == R - 1: p += (top[R - 2][q] - p).normalized() * rim
+			if not closed and q == 0: p += (top[r][1] - p).normalized() * rim
+			if not closed and q == nu: p += (top[r][nu - 1] - p).normalized() * rim
+			a.append(p)
+		In.append(a)
+	for r in R - 1:
+		for q in nu: emit([In[r][q], In[r][q + 1], In[r + 1][q + 1], In[r + 1][q]], [nn[r][q], nn[r][q + 1], nn[r + 1][q + 1], nn[r + 1][q]], nn[r][q] + nn[r + 1][q + 1], m, xf, [T[r][q], T[r][q + 1], T[r + 1][q + 1], T[r + 1][q]])
+	var loop := [] # two ends of a piece of rim, and a point further in
+	for q in nu: loop.append([[0, q], [0, q + 1], [1, q]]); loop.append([[R - 1, q], [R - 1, q + 1], [R - 2, q]])
+	if not closed:
+		for r in R - 1: loop.append([[r, 0], [r + 1, 0], [r, 1]]); loop.append([[r, nu], [r + 1, nu], [r, nu - 1]])
+	for e: Array in loop:
+		var a: Array = e[0]; var b: Array = e[1]; var pa: Vector3 = top[a[0]][a[1]]; var pb: Vector3 = top[b[0]][b[1]]; var na: Vector3 = nn[a[0]][a[1]]; var nb: Vector3 = nn[b[0]][b[1]]
+		var sd: Vector3 = pa - top[e[2][0]][e[2][1]]; var al := (pb - pa).normalized(); sd = (sd - na * sd.dot(na) - al * sd.dot(al)).normalized(); pa -= na * rim; pb -= nb * rim
+		emit([In[a[0]][a[1]], In[b[0]][b[1]], pb, pa], [na, nb, (nb + sd * 1.4).normalized(), (na + sd * 1.4).normalized()], na + sd, edge(m), xf); emit([pa, pb, pb - nb * sink, pa - na * sink], [sd, sd, sd, sd], sd, m, xf)
+## Closed smooth body with rings at the given heights.
+func body(S: Soft, ys: Array, nu: int, m: Array, xf := Transform3D.IDENTITY, caps_ := true) -> void: skin(ys.map(func(y: float) -> PackedVector3Array: return PackedVector3Array(range(nu).map(func(q: int) -> Vector3: return S.at(q / float(nu), y)))), m[0], m[1], xf, caps_)
+
+func _copy(w: RefCounted, q: int) -> void: v.append(w.v[q]); n.append(w.n[q]); c.append(w.c[q]); uv.append(w.uv[q]); uv2.append(w.uv2[q])
+static func _key(a: Vector3, b: Vector3) -> Array: a = a.snappedf(0.0002); b = b.snappedf(0.0002); return [a, b] if a < b else [b, a]
+func _mix(w: RefCounted, i: int, q: int, shade: Callable) -> void: # 0 to 2 are corners, 3 to 5 the middles of the sides after them
+	if q < 3: _copy(w, i + q); return
+	var a := i + q - 3; var b := i + (q - 2) % 3; var p: Vector3 = (w.v[a] + w.v[b]) * 0.5; var nn: Vector3 = (w.n[a] + w.n[b]).normalized(); var k: Color = w.c[a]; k.a = shade.call(p, nn)
+	v.append(p); n.append(nn); c.append(k); uv.append(w.uv[a]); uv2.append((w.uv2[a] + w.uv2[b]) * 0.5)
+
+## finish() for robots: takes out every triangle that other pieces of the same part hide, darkens the hollows, and cuts a triangle
+## only where the shade changes along its side.
+func bake(reach := 0.09, tol := 0.10, fine := 0.035) -> ArrayMesh:
+	var tm := done().generate_triangle_mesh(); var seen := {}; var dirs := []
+	for q in 30: var y := 1.0 - (q + 0.5) / 30.0; var t := q * 2.39996; dirs.append(Vector3(cos(t) * sqrt(1.0 - y * y), y, sin(t) * sqrt(1.0 - y * y)))
+	var frame := func(nn: Vector3) -> Basis: var f := Basis(nn.cross(Vector3.UP if absf(nn.y) < 0.9 else Vector3.RIGHT).normalized(), nn, Vector3.ZERO); f.z = f.x.cross(f.y); return f
+	var w: RefCounted = get_script().new()
+	for i in range(0, v.size(), 3):
+		var g := (v[i + 2] - v[i]).cross(v[i + 1] - v[i]).normalized(); var f: Basis = frame.call(g); var free := false; var mid := (v[i] + v[i + 1] + v[i + 2]) / 3.0
+		for o: Vector3 in [mid, mid.lerp(v[i], 0.9), mid.lerp(v[i + 1], 0.9), mid.lerp(v[i + 2], 0.9)]:
+			for d: Vector3 in dirs:
+				if not tm.intersect_ray(o + g * 0.0006, f * d): free = true; break
+			if free: break
+		if free: w._copy(self, i); w._copy(self, i + 1); w._copy(self, i + 2)
+	var shade := func(p: Vector3, nn: Vector3) -> float:
+		var key := [p.snappedf(0.0004), nn.snappedf(0.05)]
+		if not seen.has(key):
+			var o := p + nn * 0.0012; var f: Basis = frame.call(nn); var s := 0.0; var sum := 0.0
+			for d: Vector3 in dirs:
+				var k: float = d.y + 0.15; sum += k; var h := tm.intersect_ray(o, f * d); if h: s += k * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
+			seen[key] = 1.0 - s / sum
+		return seen[key]
+	for i in w.v.size(): var k: Color = w.c[i]; k.a = shade.call(w.v[i], w.n[i]); w.c[i] = k
+	for pass_ in 3:
+		var cut := {}; var x: RefCounted = get_script().new()
+		for i in range(0, w.v.size(), 3):
+			if int((w.uv[i].x + 0.1) * 0.5) >= 8: continue
+			for q in 3:
+				var a: int = i + q; var b: int = i + (q + 1) % 3
+				if w.v[a].distance_to(w.v[b]) < fine: continue
+				var key := _key(w.v[a], w.v[b])
+				if not cut.has(key) and absf(shade.call((w.v[a] + w.v[b]) * 0.5, (w.n[a] + w.n[b]).normalized()) - (w.c[a].a + w.c[b].a) * 0.5) > tol: cut[key] = true
+		if cut.is_empty(): break
+		for i in range(0, w.v.size(), 3):
+			var on := [cut.has(_key(w.v[i], w.v[i + 1])), cut.has(_key(w.v[i + 1], w.v[i + 2])), cut.has(_key(w.v[i + 2], w.v[i]))]; var k := on.count(true); var t := [[0, 1, 2]]
+			if k == 3: t = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
+			elif k == 1: var s := on.find(true); t = [[s, 3 + s, (s + 2) % 3], [3 + s, (s + 1) % 3, (s + 2) % 3]]
+			elif k == 2: var s := (on.find(false) + 1) % 3; var e := (s + 1) % 3; t = [[3 + s, e, 3 + e], [s, 3 + s, 3 + e], [s, 3 + e, (s + 2) % 3]]
+			for l: Array in t: for q: int in l: x._mix(w, i, q, shade)
+		w = x
+	v = w.v; n = w.n; c = w.c; uv = w.uv; uv2 = w.uv2
 	var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); st.optimize_indices_for_cache(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(40.0, 25.0, []); return im.get_mesh()

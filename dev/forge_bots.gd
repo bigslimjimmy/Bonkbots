@@ -1,439 +1,372 @@
 extends RefCounted
-## Dev only: the robots, after the M-09 chassis sheet. Metres, facing -z. See dev/forge.gd.
+## Dev only: the robots, after the five-man line-up. Metres, facing -z. Proportions come from Models.RIG. See dev/forge.gd.
+## Limbs hang down -y with their outer face to +x; the left ones are mirrored. Torso y counts from the torso's origin, 4 cm above the hips.
 const F := Vector3.FORWARD
 const Z := Vector3.BACK
 const X := Vector3.RIGHT
 const Y := Vector3.UP
+const GG := [-1.0, 1.0]
 const Smith := preload("res://dev/smith.gd")
-const ST := { # w half chest, k limb thickness, s half shoulder span
-	"infantry": {w = 0.235, k = 1.10, s = 0.335}, "scout": {w = 0.200, k = 0.96, s = 0.290}, "loader": {w = 0.235, k = 1.04, s = 0.325}, "synth": {w = 0.165, k = 0.80, s = 0.235}, "enforcer": {w = 0.245, k = 1.14, s = 0.335}}
-static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var H = Smith.H; static var Br = Smith.Y; static var T = Smith.T; static var L = Smith.L
+const BODIES := ["scout", "loader", "infantry", "synth", "enforcer"]
+static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var E = Smith.E; static var C = Smith.C; static var W = Smith.W; static var U = Smith.U; static var AE = Smith.AE
+static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var H = Smith.H; static var Br = Smith.Y; static var T = Smith.T; static var L = Smith.L
 static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
 static func u(x: float, y: float) -> Vector2: return Vector2(x, y)
 
-static func torso(body: String) -> RefCounted:
-	var b = Smith.new(); var q: Dictionary = ST[body]; var w: float = q.w; var k: float = q.k; var s: float = q.s
-	# pelvis: a wedge between two bearing rings
-	b.secs_([[0.0, 0.088 * k, -0.075, 0.080, 0.03], [-0.028, 0.118 * k, -0.105, 0.098, 0.035], [-0.075, 0.118 * k, -0.118, 0.100, 0.04], [-0.135, 0.076 * k, -0.100, 0.082, 0.03], [-0.195, 0.034 * k, -0.062, 0.056, 0.014]], A, 0.005)
-	b.ext([u(-0.066, 0.030), u(0.066, 0.030), u(0.052, -0.040), u(0.024, -0.075), u(-0.024, -0.075), u(-0.052, -0.040)], 0.0, 0.010, A2, 0.003, b.face(v(0, -0.082, -0.112), v(0, -0.16, -1)), 0.94)
-	b.caps([v(-0.048, -0.066, -0.125), v(0.048, -0.066, -0.125), v(0, -0.142, -0.112)], v(0, -0.16, -1), 0.005); b.sten(0, v(0, -0.092, -0.1215), v(0, -0.16, -1), 0.062)
-	for g: float in [-1.0, 1.0]:
-		b.hoop(v(g * 0.112 * k, -0.045, 0), X, 0.080 * k, 0.022, 0.030, D, 26, 0.003); b.hoop(v(g * 0.128 * k, -0.045, 0), X, 0.062 * k, 0.012, 0.012, D2, 22)
-		b.secs_([[0.012, 0.030, -0.060, 0.060, 0.012], [-0.012, 0.040, -0.074, 0.074, 0.014]], A2, 0.004, b.at(v(g * 0.080 * k, 0.004, 0)))
-		b.wire([v(g * 0.052, -0.13, -0.088), v(g * 0.085, -0.155, -0.080), v(g * 0.112, -0.115, -0.066)], 0.0065, K); b.ram(v(g * 0.045, -0.165, 0.050), v(g * 0.122 * k, -0.105, 0.060), 0.011)
-		b.ext(b.rect(0, 0, 0.060, 0.050, 0.010), 0.0, 0.016, D, 0.003, b.face(v(g * 0.062, -0.052, 0.098), Z)); b.cap(v(g * 0.062, -0.052, 0.114), Z, 0.009, S)
-	# waist: spine, bellows, four rams and the wiring between them
-	b.cyl(v(0, -0.01, 0.018), v(0, 0.21, 0.010), 0.040, D, 16)
-	for i in 7:
-		b.turn([[-0.011, 0.040], [-0.004, 0.060 - absf(i - 3) * 0.002], [0.004, 0.060 - absf(i - 3) * 0.002], [0.011, 0.040]], K, b.at(v(0, 0.022 + i * 0.026, 0.016)), 18, 0.002)
-	for g: float in [-1.0, 1.0]:
-		b.ram(v(g * 0.070 * k, 0.0, -0.058), v(g * 0.100 * k, 0.200, -0.078), 0.0135); b.ram(v(g * 0.074 * k, 0.0, 0.064), v(g * 0.094 * k, 0.200, 0.072), 0.012, 0.45)
-		b.wire([v(g * 0.030, 0.0, -0.055), v(g * 0.044, 0.07, -0.070), v(g * 0.026, 0.14, -0.066), v(g * 0.036, 0.21, -0.080)], 0.0075, K, 7, 5); b.wire([v(g * 0.050, 0.0, -0.040), v(g * 0.076, 0.08, -0.018), v(g * 0.066, 0.20, -0.02)], 0.009, K, 7, 6)
-	b.secs_([[0.070, 0.026, -0.076, -0.040, 0.008], [0.165, 0.038, -0.092, -0.040, 0.010]], D2, 0.003)
-	for i in 4:
-		b.blk(v(0, 0.082 + i * 0.022, -0.080 - i * 0.004), v(0.046 + i * 0.005, 0.009, 0.014), D, 0.002)
-	# shoulder bearings
-	for g: float in [-1.0, 1.0]:
-		b.cyl(v(g * (w - 0.075), 0.44, 0), v(g * (s - 0.03), 0.44, 0), 0.052 * k, D, 20); b.hoop(v(g * (w - 0.010), 0.44, 0.0), X, 0.094 * k, 0.026, 0.034, D, 28, 0.004); b.hoop(v(g * (w + 0.010), 0.44, 0.0), X, 0.074 * k, 0.014, 0.016, D2, 26, 0.002)
-		for i in 8:
-			var t := i * TAU / 8 + 0.2
-			b.cap(v(g * (w + 0.007), 0.44 + sin(t) * 0.081 * k, cos(t) * 0.081 * k), X * g, 0.005, S)
-		b.ram(v(g * w * 0.66, 0.548, -0.045), v(g * (s - 0.012), 0.515, -0.040), 0.011); b.ram(v(g * w * 0.62, 0.548, 0.060), v(g * (s - 0.012), 0.510, 0.045), 0.010)
-	match body:
-		"scout": _chest_vector(b, w)
-		"loader": _chest_relic(b, w)
-		"synth": _chest_wraith(b, w)
-		_: _chest_m09(b, w)
-	# collar around the neck
-	b.hoop(v(0, 0.572, 0.012), Y, 0.092, 0.024, 0.040, D, 26, 0.004); b.turn([[0.545, 0.0], [0.560, 0.066], [0.572, 0.050], [0.572, 0.0]], K, b.at(v(0, 0, 0.012)), 20)
-	return b
+# ---------------------------------------------------------------- machinery they all share
 
-static func _pack(b, w: float, z: float, m: Array) -> void: # power pack: radiator, battery door, solar lid, aerials
-	b.secs_([[0.215, w * 0.60, z - 0.02, z + 0.070, 0.022], [0.245, w * 0.72, z - 0.02, z + 0.088, 0.024], [0.475, w * 0.72, z - 0.02, z + 0.080, 0.024], [0.525, w * 0.56, z - 0.02, z + 0.045, 0.020]], m, 0.005)
-	b.solar(b.face(v(0, 0.405, z + 0.083), v(0, 0.035, 1)), w * 1.06, 0.105, 6, 3)
-	for g: float in [-1.0, 1.0]:
-		b.vents(b.face(v(g * w * 0.36, 0.300, z + 0.087), Z), w * 0.50, 0.066, 4); b.cyl(v(g * w * 0.60, 0.225, z + 0.030), v(g * w * 0.60, 0.170, z + 0.030), 0.020, D, 16, 0.003); b.cyl(v(g * w * 0.60, 0.172, z + 0.030), v(g * w * 0.60, 0.166, z + 0.030), 0.014, G, 14)
-		b.wire([v(g * w * 0.50, 0.225, z + 0.03), v(g * w * 0.40, 0.150, z + 0.02), v(g * 0.045, 0.080, 0.055)], 0.011, K, 8, 6); b.caps([v(g * w * 0.62, 0.500, z + 0.066), v(g * w * 0.62, 0.262, z + 0.0865)], Z, 0.005)
-	b.sten(20, v(0, 0.340, z + 0.0868), Z, 0.070); b.blk(v(0, 0.262, z + 0.088), v(0.030, 0.014, 0.014), D, 0.003)
+## Slewing ring with its bolts, as on an excavator: shoulders and hips.
+static func bearing(b, p: Vector3, ax: Vector3, r: float, bolts := 12) -> void:
+	b.hoop(p, ax, r, r * 0.24, r * 0.42, D, 30, 0.003); b.hoop(p + ax * r * 0.10, ax, r * 0.77, r * 0.10, r * 0.36, S, 28, 0.0015); b.hoop(p + ax * r * 0.06, ax, r * 0.67, r * 0.12, r * 0.40, D2, 26, 0.002); b.cyl(p - ax * r * 0.3, p + ax * r * 0.14, r * 0.56, D, 24, 0.003)
+	var f: Transform3D = b.along(p, p + ax)
+	for i in bolts: var t := i * TAU / bolts; b.cap(f * v(cos(t) * r * 0.88, r * 0.20, sin(t) * r * 0.88), ax, r * 0.058, S)
+## Flat joint cover with a groove and one screw.
+static func knob(b, p: Vector3, ax: Vector3, r: float, w: float, m: Array, hub: Array) -> void:
+	var f: Transform3D = b.along(p, p + ax); b.turn([[0.0, r], [w, r], [w, r * 0.80], [w * 0.55, r * 0.74], [w * 0.55, r * 0.60], [w * 0.85, r * 0.55], [w * 0.85, 0.0]], m, f, 22, r * 0.045); b.turn([[w * 0.8, r * 0.50], [w * 1.02, r * 0.46], [w * 1.02, 0.0]], hub, f, 18, r * 0.03); b.cap(f * v(0, w * 1.02, 0), ax, r * 0.16)
+## Rubber boot over a joint: rings in a row from a to c.
+static func boot(b, a: Vector3, c: Vector3, r0: float, r1: float, k: int) -> void:
+	var pr := [[0.0, r0 * 0.8]]; var l := a.distance_to(c)
+	for i in k: var t := (i + 0.5) / k; var r := lerpf(r0, r1, t); var h := l / k; pr.append_array([[t * l - h * 0.42, r * 0.86], [t * l - h * 0.16, r], [t * l + h * 0.16, r], [t * l + h * 0.42, r * 0.86]])
+	pr.append([l, r1 * 0.8]); b.turn(pr, K, b.along(a, c), 24, 0.0012)
+## A band of plate round a corner. Stations: [x, z, bottom, top, outward x, outward z].
+static func band(b, st: Array, t: float, m: Array, bev := 0.004, g := 1.0) -> void:
+	b.form(st.map(func(q: Array) -> Array: var n := v(q[4] * g, 0, q[5]).normalized() * t; var p := v(q[0] * g, 0, q[1]); return [p + Y * q[2], p + Y * q[3], p - n + Y * (q[3] - t * 0.25), p - n + Y * (q[2] + t * 0.2)]), m, bev)
+## Outline in the frame, raised and narrowed at the top, with a screw near each named corner.
+static func hatch(b, f: Transform3D, poly: Array, h: float, m: Array, screws := [], r := 0.0045) -> void:
+	b.ext(poly, -0.003, h, m, minf(0.003, h * 0.45), f, 0.97); var mid := Vector2.ZERO
+	for p: Vector2 in poly: mid += p / poly.size()
+	for i: int in screws: var p: Vector2 = mid.lerp(poly[i], 0.80); b.cap(f * v(p.x, p.y, h), f.basis.z, r)
+## Plate with a sunken dark middle: a grille, a port, a tool socket.
+static func port(b, f: Transform3D, w: float, h: float, m: Array, slats := 0, rim := 0.006) -> void:
+	var o: Array = b.rect(0, 0, w, h, minf(w, h) * 0.2); var i: Array = b.rect(0, 0, w - rim * 2, h - rim * 2, minf(w, h) * 0.16); var r := func(p: Array, z: float) -> Array: return p.map(func(q: Vector2) -> Vector3: return v(q.x, q.y, z))
+	b.form([r.call(o, -0.002), r.call(o, 0.006), r.call(i, 0.006), r.call(i, -0.0016)], [m, m, m, K], 0.0016, f, [null, K])
+	for q in slats: b.ext(b.rect(0, (q + 0.5 - slats * 0.5) * (h - rim * 2) / slats, w - rim * 2, (h - rim * 2) / slats * 0.5), 0.0, 0.0044, D2, 0.0008, f)
+## Frames on flat faces. fz: a front or back face leaning from (y1, z1) to (y2, z2). fx: a flank leaning from (y1, x1) to (y2, x2). f3: through three points, facing away from the middle.
+static func fz(b, y1: float, z1: float, y2: float, z2: float, y: float, x := 0.0) -> Transform3D: var k := (z2 - z1) / (y2 - y1); var o := signf(z1 + z2); return b.face(v(x, y, z1 + k * (y - y1)), v(0, -k * o, o))
+static func fx(b, y1: float, x1: float, y2: float, x2: float, y: float, z := 0.0) -> Transform3D: var k := (x2 - x1) / (y2 - y1); var o := signf(x1 + x2); return b.face(v(x1 + k * (y - y1), y, z), v(o, -k * o, 0))
+static func f3(b, p: Vector3, q: Vector3, r: Vector3, x := 0.0, y := 0.0) -> Transform3D:
+	var m := (p + q + r) / 3.0; var n := (q - p).cross(r - p).normalized(); if n.dot(m * v(1, 0, 1)) < 0.0: n = -n
+	var f: Transform3D = b.face(m, n); f.origin = f * v(x, y, 0); return f
+static func hexa(r: float, sq := 1.0) -> Array: return range(6).map(func(i: int) -> Vector2: return u(cos(i * TAU / 6) * r, sin(i * TAU / 6) * r * sq))
+static func scaled(poly: Array, kx: float, ky := -1.0) -> Array: return poly.map(func(q: Vector2) -> Vector2: return u(q.x * kx, q.y * (ky if ky > 0.0 else kx)))
+## Strap or bar through stations [point, half width along ax]: flat, t thick, facing away from `mid`.
+static func strap(b, P: Array, hw: float, t: float, m: Array, ax: Vector3, bev := 0.002) -> void:
+	var R := []
+	for i in P.size():
+		var d: Vector3 = (P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]).normalized(); var n := d.cross(ax).normalized(); R.append([P[i] - ax * hw, P[i] - ax * hw + n * t, P[i] + ax * hw + n * t, P[i] + ax * hw])
+	b.form(R, m, bev)
+## Cloth pouch with a flap and a buckle, facing +z of the frame.
+static func pouch(b, f: Transform3D, w: float, h: float, d: float, m := W) -> void:
+	b.ext(b.rect(0, 0, w, h, w * 0.12), 0.0, d, m, 0.005, f, 0.93); b.ext([u(-w * 0.51, h * 0.51), u(w * 0.51, h * 0.51), u(w * 0.51, h * 0.10), u(w * 0.36, h * 0.0), u(-w * 0.36, h * 0.0), u(-w * 0.51, h * 0.10)], d * 0.30, d + 0.005, Smith.mt("c6b892", 0.0, 0.95, 1), 0.004, f, 0.95)
+	b.ext(b.rect(0, h * 0.12, w * 0.26, h * 0.92), d * 0.6, d + 0.0065, U, 0.001, f); b.ext(b.rect(0, h * 0.04, w * 0.34, h * 0.13, 0.002), d, d + 0.010, K, 0.0015, f)
+static func aerial(b, a: Vector3, h: float, lean := Vector3.ZERO) -> void: b.cyl(a, a + Y * 0.030, 0.0085, AE, 12, 0.002); b.cyl(a + Y * 0.03, a + Y * 0.055, 0.0055, AE, 10); b.cyl(a + Y * 0.05, a + Y * h + lean, 0.0036, AE, 7, 0.0, 0.0018)
+## Ring for a limb: inner x, outer x, front z, back z, corner cut.
+static func ob(y: float, xi: float, xo: float, f: float, bk: float, c: float) -> Array: return [y, (xo - xi) * 0.5, f, bk, c, c, (xo + xi) * 0.5]
 
-static func _aerial(b, a: Vector3, h: float, lean := Vector3.ZERO) -> void: b.cyl(a, a + Y * 0.030, 0.0095, D, 12, 0.002); b.cyl(a + Y * 0.03, a + Y * 0.055, 0.0062, D2, 10); b.cyl(a + Y * 0.05, a + Y * h + lean, 0.0038, K, 7, 0.0, 0.0018)
-
-static func _chest_m09(b, w: float) -> void:
-	b.secs_([[0.165, w * 0.42, -0.092, 0.080, 0.03], [0.215, w * 0.62, -0.118, 0.100, 0.060, 0.045], [0.375, w * 0.98, -0.146, 0.110, 0.120, 0.080], [0.470, w * 1.02, -0.142, 0.110, 0.130, 0.085], [0.555, w * 0.74, -0.080, 0.092, 0.080, 0.045]], A, 0.006)
-	var n := v(0, 0.04, -1); var top := v(0, 0.62, -1) # breast plates: a broad centre and two folded wings
-	b.ext([u(-0.098, 0.052), u(0.098, 0.052), u(0.112, 0.0), u(0.066, -0.078), u(-0.066, -0.078), u(-0.112, 0.0)], -0.004, 0.012, A2, 0.0035, b.face(v(0, 0.418, -0.1525), n), 0.965)
-	b.ext([u(-0.080, 0.028), u(0.080, 0.028), u(0.098, -0.028), u(-0.098, -0.028)], -0.004, 0.010, A, 0.003, b.face(v(0, 0.512, -0.1165), top), 0.96)
-	for g: float in [-1.0, 1.0]:
-		var wn := v(g * 0.78, 0.02, -1); b.ext([u(-g * -0.040, 0.050), u(g * -0.046, 0.044), u(g * -0.052, -0.020), u(g * -0.020, -0.074), u(-g * -0.018, -0.080)], -0.004, 0.010, A, 0.003, b.face(v(g * w * 0.775, 0.420, -0.1085), wn), 0.95)
-		b.caps([v(g * 0.090, 0.408, -0.163), v(g * 0.060, 0.352, -0.1645), v(g * 0.082, 0.460, -0.161)], n, 0.0058); b.ext(b.rect(0, 0, 0.034, 0.042, 0.008), 0.0, 0.007, D, 0.002, b.face(v(g * 0.120, 0.474, -0.142), v(g * 0.45, 0.35, -1))) # lifting eyes
-		b.loop_(v(g * 0.122, 0.462, -0.152), v(g * 0.05, 1, -0.35).normalized(), 0.026, 0.034, 0.0048, D2); b.caps([v(g * w * 0.86, 0.372, -0.124), v(g * w * 0.62, 0.300, -0.140)], v(g * 0.6, -0.1, -1), 0.0055)
-		b.blk(v(g * 0.118, 0.566, 0.010), v(0.066, 0.040, 0.120), A2, 0.006, v(0, 0, -g * 0.28), Vector2(0.7, 0.84)); b.vents(b.face(v(g * 0.132, 0.578, -0.044), v(g * 0.30, 0.42, -1)), 0.044, 0.030, 3); b.loop_(v(g * 0.116, 0.585, 0.030), Y, 0.062, 0.040, 0.0062, D, Z)
-		b.vents(b.face(v(g * w * 0.86, 0.300, 0.0), v(g, -0.75, 0)), 0.090, 0.055, 4)
-		b.seam(v(g * w * 0.985, 0.36, -0.072), v(g * w * 1.0, 0.47, -0.066), v(g, 0, -0.1)); b.seam(v(g * w * 0.985, 0.36, 0.060), v(g * w * 1.0, 0.47, 0.050), v(g, 0, 0))
-	# abdomen box with the core window
-	b.secs_([[0.175, 0.060, -0.152, -0.09, 0.012], [0.200, 0.084, -0.176, -0.09, 0.016], [0.262, 0.090, -0.180, -0.09, 0.018], [0.292, 0.072, -0.160, -0.09, 0.014]], A2, 0.005)
-	b.ext(b.rect(0, 0, 0.112, 0.036, 0.008), 0.0, 0.005, D, 0.002, b.face(v(0, 0.232, -0.1775), v(0, 0.06, -1)))
-	for i in 5:
-		b.ext(b.rect((i - 2) * 0.020, 0, 0.0145, 0.020), 0.004, 0.0062, G if i in [1, 2, 3] else K, 0.0, b.face(v(0, 0.232, -0.1775), v(0, 0.06, -1)))
-	b.sten(1, v(0, 0.302, -0.1535), v(0, 0.35, -1), 0.074); b.sten(0, v(0, 0.436, -0.1632), n, 0.082); b.sten(12, v(0, 0.512, -0.1255), top, 0.070); b.sten(28, v(0, 0.352, -0.1645), n, 0.060)
-	_pack(b, w, 0.100, B); _aerial(b, v(-w * 0.70, 0.520, 0.120), 0.42, v(-0.02, 0, 0.03))
-
-static func _chest_vector(b, w: float) -> void: # scout: keel, intakes, thin wings
-	b.secs_([[0.165, w * 0.44, -0.082, 0.070, 0.03], [0.260, w * 0.70, -0.130, 0.090, 0.060], [0.420, w * 1.02, -0.150, 0.100, 0.110, 0.080], [0.490, w * 1.00, -0.128, 0.100, 0.100, 0.070], [0.560, w * 0.66, -0.070, 0.084, 0.050, 0.040]], A, 0.006)
-	b.hull([v(0, 0.545, -0.105), v(0, 0.430, -0.182), v(0, 0.250, -0.160), v(-0.034, 0.520, -0.105), v(0.034, 0.520, -0.105), v(-0.048, 0.420, -0.146), v(0.048, 0.420, -0.146), v(-0.026, 0.240, -0.120), v(0.026, 0.240, -0.120)], A2, 0.004)
-	for g: float in [-1.0, 1.0]:
-		var n := v(g * 0.62, 0.10, -1); b.vents(b.face(v(g * 0.086, 0.360, -0.138), v(g * 0.45, -0.2, -1)), 0.050, 0.060, 4); b.ext([u(g * 0.052, 0.034), u(-g * 0.050, 0.040), u(-g * 0.060, -0.010), u(g * 0.040, -0.038)], -0.004, 0.012, B, 0.003, b.face(v(g * 0.124, 0.462, -0.112), n), 0.92)
-		b.ext(b.rect(0, 0, 0.050, 0.006), 0.010, 0.0125, G, 0.0, b.face(v(g * 0.122, 0.440, -0.116), n)); b.caps([v(g * 0.076, 0.300, -0.132), v(g * 0.140, 0.400, -0.118)], n, 0.0052)
-		b.blk(v(g * 0.104, 0.564, 0.016), v(0.050, 0.030, 0.130), B, 0.006, v(0.1, 0, -g * 0.34), Vector2(0.6, 0.8)); b.seam(v(g * w * 0.99, 0.40, -0.05), v(g * w * 0.99, 0.49, -0.05), v(g, 0, 0))
-	b.optic(v(0, 0.300, -0.172), v(0, -0.12, -1), 0.020, D, 0.45); b.sten(16, v(0.0, 0.200, -0.112), v(0, -0.3, -1), 0.056)
-	_pack(b, w, 0.088, A2)
-	for g: float in [-1.0, 1.0]:
-		# folded solar wings
-		var f: Transform3D = b.face(v(g * w * 0.98, 0.400, 0.168), v(g * 0.42, 0.10, 1)); b.ext([u(-0.060, 0.150), u(0.052, 0.110), u(0.062, -0.130), u(-0.040, -0.185)], -0.004, 0.0, D, 0.0, f); b.solar(f, 0.094, 0.225, 3, 7, B)
-	_aerial(b, v(w * 0.66, 0.520, 0.110), 0.34, v(0.03, 0, 0.05))
-
-static func _chest_relic(b, w: float) -> void: # first of the line: a riveted boiler with a porthole
-	b.turn([[0.165, 0.0], [0.165, 0.105], [0.215, 0.150], [0.300, 0.178], [0.440, 0.182], [0.515, 0.158], [0.555, 0.105], [0.555, 0.0]], A, Transform3D(Basis.from_scale(v(1.24, 1, 0.94)), v(0, 0, -0.010)), 36, 0.012)
-	for y: float in [0.300, 0.458]:
-		b.turn([[-0.010, 0.176], [-0.010, 0.188], [0.010, 0.188], [0.010, 0.176]], D2, Transform3D(Basis.from_scale(v(1.24, 1, 0.94)), v(0, y, -0.010)), 36, 0.002)
-		for i in 26:
-			var t := i * TAU / 26
-			b.cap(v(cos(t) * 0.188 * 1.24, y, sin(t) * 0.188 * 0.94 - 0.010), v(cos(t), 0, sin(t) * 1.2), 0.0046, S)
-	b.hoop(v(0, 0.380, -0.178), Z, 0.080, 0.020, 0.032, Br, 30, 0.004)
-	b.hoop(v(0, 0.380, -0.190), Z, 0.062, 0.008, 0.020, D, 28)
-	for i in 8:
-		var t := i * TAU / 8
-		b.cap(v(cos(t) * 0.070, 0.380 + sin(t) * 0.070, -0.193), F, 0.0050, S)
-	b.cyl(v(0, 0.380, -0.165), v(0, 0.380, -0.184), 0.054, K, 26)
-	for i in 5:
-		b.ext(b.rect(0, (i - 2) * 0.019, [0.060, 0.084, 0.092, 0.084, 0.060][i], 0.010), 0.0, 0.0024, G, 0.0, b.face(v(0, 0.380, -0.184), F))
-	for g: float in [-1.0, 1.0]:
-		b.wire([v(g * 0.150, 0.230, -0.120), v(g * 0.206, 0.300, -0.110), v(g * 0.214, 0.420, -0.092), v(g * 0.165, 0.520, -0.070)], 0.013, Br, 10, 6)
-		for y: float in [0.300, 0.440]:
-			b.hoop(v(g * 0.211, y, -0.104), Y, 0.019, 0.006, 0.014, D)
-		b.blk(v(g * 0.110, 0.560, 0.010), v(0.060, 0.034, 0.110), B, 0.006, v(0, 0, -g * 0.30), Vector2(0.7, 0.8)); b.loop_(v(g * 0.110, 0.574, 0.030), Y, 0.056, 0.036, 0.006, D, Z)
-	b.sten(15, v(0, 0.250, -0.1615), v(0, -0.25, -1), 0.074); b.turn([[0, 0.018], [0.010, 0.018], [0.010, 0.014], [0.007, 0.0]], S, b.along(v(0.112, 0.262, -0.146), v(0.16, 0.26, -0.30)), 16)
-	_pack(b, w, 0.140, B); _aerial(b, v(-w * 0.62, 0.520, 0.150), 0.36)
-
-static func _chest_wraith(b, w: float) -> void: # stripped to the frame
-	b.secs_([[0.175, w * 0.34, -0.062, 0.062, 0.02], [0.320, w * 0.62, -0.094, 0.080, 0.035], [0.470, w * 0.92, -0.106, 0.088, 0.050], [0.555, w * 0.60, -0.066, 0.074, 0.036]], D, 0.005)
-	b.hull([v(0, 0.560, -0.082), v(0, 0.440, -0.156), v(0, 0.210, -0.110), v(-0.030, 0.545, -0.076), v(0.030, 0.545, -0.076), v(-0.036, 0.430, -0.120), v(0.036, 0.430, -0.120), v(-0.014, 0.205, -0.086), v(0.014, 0.205, -0.086)], A, 0.004)
-	b.ext([u(-0.007, 0.075), u(0.007, 0.075), u(0.004, -0.080), u(-0.004, -0.080)], -0.012, 0.0045, G, 0.0, b.face(v(0, 0.345, -0.138), v(0, -0.17, -1)))
-	for g: float in [-1.0, 1.0]:
-		for i in 4:
-			var y := 0.475 - i * 0.062
-			var r := w * (0.98 - i * 0.13)
-			b.wire([v(g * 0.030, y - 0.008, -0.128 + i * 0.008), v(g * r * 0.72, y + 0.006, -0.122 + i * 0.010), v(g * r * 1.04, y + 0.020, -0.050), v(g * r * 0.90, y + 0.020, 0.050)], [0.010, 0.014, 0.012, 0.007], A2, 8, 5, 0.55)
-		b.ext([u(-g * 0.006, 0.040), u(g * 0.066, 0.052), u(g * 0.090, -0.004), u(g * 0.012, -0.026)], -0.006, 0.010, A, 0.003, b.face(v(g * -0.0 + g * 0.030, 0.520, -0.086), v(g * 0.35, 0.5, -1)), 0.92)
-		for i in 3:
-			b.hull([v(g * w * 0.55, 0.500 - i * 0.085, 0.080), v(g * w * 0.72, 0.475 - i * 0.085, 0.080), v(g * w * 0.60, 0.455 - i * 0.085, 0.110), v(g * (w + 0.105 - i * 0.022), 0.640 - i * 0.110, 0.225), v(g * (w + 0.100 - i * 0.022), 0.625 - i * 0.110, 0.228)], B, 0.002)
-	b.blk(v(0, 0.360, 0.105), v(w * 1.0, 0.26, 0.070), B, 0.010, Vector3.ZERO, Vector2(0.8, 0.8)); b.solar(b.face(v(0, 0.370, 0.141), Z), w * 0.70, 0.150, 3, 6); b.sten(29, v(0, 0.250, 0.1405), Z, 0.05)
-	for i in 6:
-		b.blk(v(0, 0.245 + i * 0.052, 0.150 - i * 0.004), v(0.020, 0.030, 0.026), D2, 0.004, v(0.4, 0, 0)) if i == 0 or i == 5 else null
-
-## Limbs hang down -y. The outer face is +x; the other side is mirrored.
-static func armu(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k; var slim := body == "synth"
-	b.cyl(v(-0.052 * k, 0, 0), v(0.044 * k, 0, 0), 0.050 * k, D, 20, 0.004); b.disc(v(0, 0.0, -0.030 * k), F, 0.054 * k, 0.036 * k, D2, A2); b.disc(v(0, 0.0, 0.030 * k), Z, 0.050 * k, 0.030 * k, D2, A2)
-	b.cyl(v(0, -0.03, 0), v(0, -0.265, 0), 0.027 * k, D, 14)
-	b.cyl(v(0, -0.075, 0), v(0, -0.185, 0), 0.040 * k, D2, 20, 0.004)
-	for i in 3:
-		b.hoop(v(0, -0.095 - i * 0.034, 0), Y, 0.0425 * k, 0.006, 0.010, D, 20)
-	b.ram(v(-0.006, -0.050, -0.044 * k), v(0, -0.262, -0.030 * k), 0.0120 * k); b.ram(v(-0.006, -0.050, 0.046 * k), v(0, -0.262, 0.032 * k), 0.0135 * k); b.wire([v(-0.034 * k, -0.03, 0.01), v(-0.050 * k, -0.13, 0.014), v(-0.034 * k, -0.25, 0.012)], 0.0075, K)
-	# outer shell
-	b.hull([v(0.026, -0.070, -0.052 * k), v(0.026, -0.070, 0.052 * k), v(0.066 * k, -0.082, -0.036 * k), v(0.066 * k, -0.082, 0.036 * k), v(0.022, -0.225, -0.036 * k), v(0.022, -0.225, 0.036 * k), v(0.052 * k, -0.212, -0.026 * k), v(0.052 * k, -0.212, 0.026 * k)], A, 0.005)
-	b.ext(b.rect(0, 0, 0.038 * k, 0.080, 0.008), 0.0, 0.004, A2, 0.0015, b.face(v(0.0600 * k, -0.148, 0), v(1, -0.108 / k, 0))); b.caps([v(0.0625 * k, -0.118, 0), v(0.0585 * k, -0.178, 0)], v(1, -0.1, 0), 0.0045)
-	# shoulder guard hung outside
-	if slim:
-		b.hull([v(0.010, 0.060, -0.052), v(0.010, 0.060, 0.050), v(0.056, 0.020, -0.052), v(0.062, -0.060, -0.026), v(0.062, -0.060, 0.030), v(0.056, 0.026, 0.060), v(0.040, 0.160, 0.095), v(0.034, 0.150, 0.100), v(0.018, 0.0, 0.0)], A, 0.004); b.sten(28, v(0.0625, -0.02, 0.006), v(1, 0.05, 0), 0.04)
-	else:
-		var x0 := 0.046 * k; var x1 := 0.094 * k; var r := body == "loader"
-		b.hull([v(x0, 0.096, -0.056 * k), v(x0, 0.096, 0.056 * k), v(x0 + 0.010, 0.106, -0.040 * k), v(x0 + 0.010, 0.106, 0.040 * k), v(x1, 0.066, -0.060 * k), v(x1, 0.066, 0.060 * k), v(x1, -0.052, -0.060 * k), v(x1, -0.052, 0.060 * k), v(x1, 0.020, -0.076 * k), v(x1, 0.020, 0.076 * k), v(x0, 0.020, -0.076 * k), v(x0, 0.020, 0.076 * k), v(x0, -0.082, -0.044 * k), v(x0, -0.082, 0.044 * k), v(x1 - 0.012, -0.086, -0.038 * k), v(x1 - 0.012, -0.086, 0.038 * k)], B if body == "scout" else A, 0.007 if not r else 0.016)
-		b.ext(b.rect(0, 0, 0.092 * k, 0.084, 0.014), 0.0, 0.0045, A2, 0.002, b.face(v(x1, 0.004, 0), X)); b.caps([v(x1 + 0.0045, 0.036, -0.036 * k), v(x1 + 0.0045, 0.036, 0.036 * k), v(x1 + 0.0045, -0.028, -0.036 * k), v(x1 + 0.0045, -0.028, 0.036 * k)], X, 0.0048); b.sten([28, 16, 15, 0][["infantry", "scout", "loader", "synth"].find(body)], v(x1 + 0.0045, 0.016, 0), X, 0.068); b.sten(14, v(x1 + 0.0045, -0.006, 0), X, 0.052)
-		b.blk(v(x0 + 0.004, 0.0, 0), v(0.028, 0.060, 0.080 * k), D, 0.004); b.loop_(v(x0 + 0.030, 0.094, 0), Y, 0.040, 0.020, 0.0045, D, Z)
-	# elbow
-	b.cyl(v(-0.034 * k, -0.29, 0), v(0.034 * k, -0.29, 0), 0.032 * k, D, 18, 0.003); b.disc(v(0.030 * k, -0.29, 0), X, 0.044 * k, 0.018, D2, A2); b.disc(v(-0.030 * k, -0.29, 0), -X, 0.044 * k, 0.018, D2, A2); b.blk(v(0, -0.262, 0), v(0.050 * k, 0.050, 0.052 * k), D, 0.005)
-	return b
-
-static func arml(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k
-	b.cyl(v(0, 0, 0), v(0, -0.31, 0), 0.022 * k, D, 14); b.blk(v(0, -0.030, 0), v(0.046 * k, 0.060, 0.056 * k), D, 0.005)
-	b.secs_([[-0.038, 0.034 * k, -0.034 * k, 0.050 * k, 0.012], [-0.072, 0.050 * k, -0.056 * k, 0.062 * k, 0.018], [-0.155, 0.050 * k, -0.056 * k, 0.058 * k, 0.018], [-0.262, 0.036 * k, -0.038 * k, 0.040 * k, 0.013]], A, 0.005)
-	for g: float in [-1.0, 1.0]:
-		var n := v(g, -0.09, 0); b.ext([u(-0.030 * k, 0.050), u(0.030 * k, 0.050), u(0.036 * k, 0.030), u(0.022 * k, -0.082), u(-0.022 * k, -0.082), u(-0.036 * k, 0.030)], 0.0, 0.006, A2, 0.002, b.face(v(g * 0.0475 * k, -0.150, 0.001), n), 0.95); b.caps([v(g * 0.0560 * k, -0.115, -0.020 * k), v(g * 0.0560 * k, -0.115, 0.022 * k), v(g * 0.0480 * k, -0.216, 0.0)], n, 0.0042)
-	b.sten(5 if body == "infantry" else 12, v(0.0555 * k, -0.150, 0.001), v(1, -0.09, 0), 0.050, Z); b.seam(v(-0.034 * k, -0.170, -0.0565 * k), v(0.034 * k, -0.170, -0.0565 * k), F); b.blk(v(0, -0.105, -0.058 * k), v(0.044 * k, 0.058, 0.012), D, 0.003); b.ext(b.rect(0, 0, 0.026 * k, 0.005), 0.0, 0.002, G, 0.0, b.face(v(0, -0.092, -0.064 * k), F)); b.vents(b.face(v(0, -0.115, 0.061 * k), Z), 0.046 * k, 0.050, 3)
-	b.ram(v(0.0, -0.045, 0.070 * k), v(0, -0.270, 0.046 * k), 0.010 * k); b.hoop(v(0, -0.274, 0), Y, 0.040 * k, 0.016, 0.018, D, 20, 0.003); b.hoop(v(0, -0.292, 0), Y, 0.032 * k, 0.012, 0.014, D2, 18)
-	if body == "synth": b.hull([v(0.010, -0.20, 0.030), v(-0.010, -0.20, 0.030), v(0.012, -0.05, 0.050), v(-0.012, -0.05, 0.050), v(0, -0.06, 0.080), v(0, 0.13, 0.135)], B, 0.002)
-	hand(b, 0.62 + k * 0.42)
-	return b
-
-## Closed round a grip: palm toward -x, knuckles along z.
-static func hand(b, h: float) -> void:
-	b.cyl(v(0, -0.30, 0), v(0, -0.33, 0), 0.022 * h, D, 14); b.secs_([[-0.320, 0.020 * h, -0.030 * h, 0.030 * h, 0.008], [-0.338, 0.026 * h, -0.044 * h, 0.044 * h, 0.010], [-0.384, 0.024 * h, -0.047 * h, 0.047 * h, 0.010]], D, 0.004)
-	b.ext(b.rect(0, 0, 0.074 * h, 0.040, 0.008), 0.0, 0.007, A2, 0.003, b.face(v(0.0255 * h, -0.358, 0), X), 0.86)
+## Closed round a grip that runs through (-0.014, -l) along z. Outer face, the back of the hand, to +x. h: size, m: plate.
+static func hand(b, l: float, h: float, m: Array, big := 1.0) -> void:
+	var o := v(0, -l, 0); b.cyl(o + v(0.004, 0.105, 0), o + v(0.008, 0.055, 0), 0.0215 * h, D, 16); boot(b, o + v(0.003, 0.098, 0), o + v(0.006, 0.064, 0), 0.027 * h, 0.025 * h, 3)
+	b.form([[0.070, 0.021, 0.029], [0.052, 0.024, 0.041], [-0.006, 0.022, 0.045], [-0.020, 0.013, 0.043]].map(func(q: Array) -> Array: var c := 0.008 * h; var w: float = q[1] * h * 0.62; var d: float = q[2] * h; var x := 0.012 * h; return [v(x + w, 0, c - d), v(x + w, 0, d - c), v(x + w - c, 0, d), v(x - w, 0, d - c), v(x - w, 0, c - d), v(x + w - c, 0, -d)].map(func(p: Vector3) -> Vector3: return p + o + Y * float(q[0]) * h)), D, 0.003)
+	var bk: Transform3D = b.face(o + v(0.0262 * h, 0.024 * h, 0), X); hatch(b, bk, [u(-0.036, -0.030), u(0.036, -0.030), u(0.041, -0.016), u(0.034, 0.028), u(-0.034, 0.028), u(-0.041, -0.016)].map(func(q: Vector2) -> Vector2: return q * h * big), 0.009, m, [3, 4], 0.0042)
+	b.paint(b.rect(0, 0.006, 0.030 * h, 0.006 * h), C, bk, 0.0095)
 	for q in 4:
-		var z := (q - 1.5) * 0.0235 * h; var P := [v(0.016 * h, -0.384, z), v(0.020 * h, -0.412, z), v(-0.012 * h, -0.430, z), v(-0.038 * h, -0.412, z), v(-0.038 * h, -0.388, z)]
-		for i in 4:
-			var r: float = [0.0100, 0.0098, 0.0090, 0.0078][i] * h; var a: Vector3 = P[i]; var c: Vector3 = P[i + 1]; b.cyl(a, c, r * 0.72, K, 8); b.cyl(a - Z * r * 1.05, a + Z * r * 1.05, r * 0.98, D2, 10, 0.001)
-			var f: Transform3D = b.along(a, c); var o := (f.basis.y.cross(Z)).normalized(); if o.dot(v(0.0, -0.400, z) - (a + c) / 2) > 0.0: o = -o
-			b.ext(b.rect(0, 0, r * 1.9, a.distance_to(c) * 0.74, 0.002), -r * 0.4, r * 1.05, D if i == 3 else A2 if i == 1 else D2, 0.0015, b.face((a + c) / 2, o, f.basis.y), 0.8)
-	var t := [v(-0.004, -0.340, -0.046 * h), v(-0.030 * h, -0.360, -0.060 * h), v(-0.046 * h, -0.388, -0.050 * h)]
-	for i in 2:
-		b.cyl(t[i], t[i + 1], 0.0115 * h, D2, 10, 0.003, 0.0095 * h)
-		b.ball_(t[i + 1], 0.0118 * h, D, 1.0, 10)
+		var z := (q - 1.5) * 0.0232 * h; var s: float = [0.93, 1.0, 1.0, 0.86][q]; var P := [v(0.017, -0.019, 0), v(-0.006, -0.0395 * s, 0), v(-0.036, -0.030 * s, 0), v(-0.043, -0.002, 0)].map(func(p: Vector3) -> Vector3: return o + p * h + Z * z)
+		b.cyl(P[0] - Z * 0.0104 * h, P[0] + Z * 0.0104 * h, 0.0112 * h, D2, 12, 0.0012); b.ball_(P[3], 0.0072 * h, K, 1.0, 9, 5)
+		for i in 3:
+			var a: Vector3 = P[i]; var c: Vector3 = P[i + 1]; var r: float = [0.0106, 0.0098, 0.0088][i] * h; b.cyl(a, c, r * 0.72, K, 9)
+			if i: b.cyl(a - Z * r * 1.02, a + Z * r * 1.02, r * 0.96, D2, 11, 0.001)
+			var y := (c - a).normalized(); var out := y.cross(Z); if out.dot(a + c - 2.0 * (o + v(-0.014, 0, z))) < 0.0: out = -out
+			var f: Transform3D = b.face((a + c) / 2, out, y); var w := r * 1.02; var l2 := a.distance_to(c) * 0.36; b.ext([u(-w, -l2), u(w, -l2), u(w, l2 * 0.7), u(w * 0.6, l2), u(-w * 0.6, l2), u(-w, l2 * 0.7)], -r * 0.25, r * 1.12, m if i == 0 else (D2 if i == 1 else D), 0.0015, f, 0.84)
+	var t := [v(0.004, 0.034, -0.040), v(-0.022, 0.026, -0.050), v(-0.042, 0.012, -0.040), v(-0.048, -0.006, -0.026)].map(func(p: Vector3) -> Vector3: return o + p * h)
+	b.ball_(t[0], 0.0145 * h, D2, 1.0, 12, 7)
+	for i in 3:
+		var r: float = [0.0118, 0.0106, 0.0094][i] * h; b.cyl(t[i], t[i + 1], r * 0.8, K, 9); b.ball_(t[i + 1], r * 0.95, D2, 1.0, 10, 5)
+		var y: Vector3 = (t[i + 1] - t[i]).normalized(); var out := (F - y * F.dot(y) - X * 0.3).normalized(); b.ext(b.rect(0, 0, r * 2.0, t[i].distance_to(t[i + 1]) * 0.74, r * 0.4), -r * 0.2, r * 1.1, m if i == 0 else D2, 0.0016, b.face((t[i] + t[i + 1]) / 2, out, y), 0.84)
 
-static func legu(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k
-	b.cyl(v(-0.030 * k, 0, 0), v(0.062 * k, 0, 0), 0.058 * k, D, 22, 0.004); b.disc(v(0.060 * k, 0, 0), X, 0.064 * k, 0.026, A2, D2)
-	b.cyl(v(0, -0.02, 0), v(0, -0.43, 0), 0.034 * k, D, 16)
-	# thigh: front shell, dark flank with the workings behind, rear shell
-	b.secs_([[0.050, 0.046 * k, -0.056 * k, 0.030 * k, 0.018], [0.020, 0.058 * k, -0.084 * k, 0.046 * k, 0.024], [-0.082, 0.070 * k, -0.102 * k, 0.052 * k, 0.026], [-0.200, 0.068 * k, -0.096 * k, 0.050 * k, 0.026], [-0.345, 0.052 * k, -0.074 * k, 0.040 * k, 0.018], [-0.368, 0.044 * k, -0.062 * k, 0.034 * k, 0.014]], A, 0.006)
-	b.secs_([[-0.090, 0.050 * k, 0.040 * k, 0.090 * k, 0.018], [-0.180, 0.054 * k, 0.040 * k, 0.094 * k, 0.018], [-0.300, 0.042 * k, 0.030 * k, 0.072 * k, 0.014]], A2, 0.005)
-	var tn := v(0, -0.10, -1); b.ext([u(-0.038 * k, 0.100), u(0.038 * k, 0.100), u(0.044 * k, 0.070), u(0.030 * k, -0.110), u(0.014 * k, -0.128), u(-0.014 * k, -0.128), u(-0.030 * k, -0.110), u(-0.044 * k, 0.070)], -0.004, 0.008, A2, 0.003, b.face(v(0, -0.205, -0.0935 * k), tn), 0.95)
-	b.caps([v(-0.030 * k, -0.118, -0.1105 * k), v(0.030 * k, -0.118, -0.1105 * k), v(0.0, -0.310, -0.0905 * k)], tn, 0.0052); b.sten(2, v(0, -0.145, -0.1080 * k), tn, 0.056 * k); b.sten(13, v(0, -0.158, -0.1068 * k), tn, 0.044 * k)
-	for g: float in [-1.0, 1.0]:
-		var n := v(g, -0.09, 0); b.seams([v(g * 0.0705 * k, -0.095, -0.030 * k), v(g * 0.0690 * k, -0.190, -0.040 * k), v(g * 0.0560 * k, -0.330, -0.028 * k)], n, 0.003); b.vents(b.face(v(g * 0.0650 * k, -0.225, 0.010 * k), n), 0.040 * k, 0.110, 5); b.caps([v(g * 0.0700 * k, -0.110, 0.012 * k), v(g * 0.0575 * k, -0.315, 0.006 * k)], n, 0.0048)
-	b.ram(v(0.0, -0.075, 0.088 * k), v(0, -0.420, 0.052 * k), 0.0155 * k, 0.62); b.wire([v(0.040 * k, -0.05, 0.070 * k), v(0.056 * k, -0.18, 0.084 * k), v(0.040 * k, -0.40, 0.044 * k)], 0.0075, K)
-	# knee
-	b.blk(v(0, -0.405, 0.0), v(0.052 * k, 0.080, 0.058 * k), D, 0.006); b.cyl(v(-0.046 * k, -0.45, 0), v(0.046 * k, -0.45, 0), 0.040 * k, D, 20, 0.003)
-	for g: float in [-1.0, 1.0]:
-		b.disc(v(g * 0.044 * k, -0.45, 0.004), X * g, 0.052 * k, 0.022, D2, A2)
-		b.blk(v(g * 0.040 * k, -0.400, 0.004), v(0.014, 0.090, 0.050 * k), A2, 0.004)
+# ---------------------------------------------------------------- torso
+
+static func torso(body: String) -> RefCounted:
+	var b = Smith.new(); var q: Dictionary = Models.RIG[body]
+	match body:
+		"scout": _torso_scout(b, q)
+		"loader": _torso_loader(b, q)
+		"infantry": _torso_infantry(b, q)
+		"synth": _torso_synth(b, q)
+		"enforcer": _torso_enforcer(b, q)
 	return b
 
-static func pouch(b, k: float) -> void: # webbing round the thigh
-	for y: float in [-0.150, -0.250]:
-		b.secs_([[y - 0.012, 0.074 * k, -0.104 * k, 0.098 * k, 0.030], [y + 0.012, 0.074 * k, -0.104 * k, 0.098 * k, 0.030]], T, 0.002)
-	b.blk(v(0.098 * k, -0.200, 0.004), v(0.046, 0.130, 0.096), T, 0.012); b.blk(v(0.103 * k, -0.150, 0.004), v(0.048, 0.050, 0.102), Smith.mt("6a5c3e", 0.0, 0.95), 0.010); b.blk(v(0.098 * k + 0.027, -0.176, 0.004), v(0.006, 0.034, 0.024), K, 0.002)
+static func _torso_scout(b, q: Dictionary) -> void:
+	# pelvis: a keel under an open crest
+	b.pair([[0.050, 0.030, -0.092], [0.040, -0.052, -0.110], [0.026, -0.118, -0.066], [0.046, 0.030, 0.078], [0.036, -0.062, 0.086], [0.024, -0.112, 0.046]], A, 0.005)
+	hatch(b, b.face(v(0, -0.012, -0.1020), v(0, 0.22, -1)), [u(-0.040, 0.026), u(0.040, 0.026), u(0.030, -0.030), u(-0.030, -0.030)], 0.006, A2, [0, 1, 2, 3], 0.0042); hatch(b, b.face(v(0, -0.082, -0.0905), v(0, -0.68, -1)), [u(-0.024, 0.026), u(0.024, 0.026), u(0.016, -0.026), u(-0.016, -0.026)], 0.005, D, [])
+	for g: float in GG:
+		band(b, [[0.030, -0.112, -0.030, 0.034, 0, -1], [0.082, -0.098, 0.004, 0.066, 0.45, -1], [0.140, -0.046, 0.054, 0.112, 1, -0.35], [0.146, 0.030, 0.054, 0.112, 1, 0.25], [0.100, 0.084, 0.010, 0.074, 0.6, 1], [0.030, 0.100, -0.034, 0.036, 0, 1]], 0.021, A, 0.005, g)
+		b.cap(v(g * 0.112, 0.062, -0.074), v(g * 0.7, 0, -0.8), 0.0055); b.cap(v(g * 0.147, 0.084, 0.0), X * g, 0.0055); b.seam(v(g * 0.0845, 0.008, -0.0985), v(g * 0.0835, 0.062, -0.0990), v(g * 0.3, 0, -1), 0.003)
+		b.cyl(v(g * 0.020, -0.04, 0), v(g * (q.hipw - 0.02), -0.04, 0), 0.036, D, 22); boot(b, v(g * 0.036, -0.04, 0), v(g * (q.hipw - 0.040), -0.04, 0), 0.054, 0.061, 3)
+		b.wire([v(g * 0.030, -0.095, 0.070), v(g * 0.070, -0.105, 0.074), v(g * 0.095, -0.070, 0.040)], 0.0055, K); b.ram(v(g * 0.030, -0.088, -0.056), v(g * 0.085, -0.078, -0.044), 0.0075)
+	# waist: four stacked discs behind a ribbed guard, four rams
+	b.cyl(v(0, -0.01, 0.016), v(0, 0.24, 0.006), 0.034, D, 18)
+	for i in 6: b.turn([[-0.013, 0.036], [-0.006, 0.054], [0.006, 0.054], [0.013, 0.036]], K if i % 2 else D2, b.at(v(0, 0.036 + i * 0.030, 0.014)), 22, 0.002)
+	for i in 4: b.octs([[0.028 + i * 0.044, 0.030 + i * 0.002, -0.070 - i * 0.004, -0.030, 0.010], [0.036 + i * 0.044, 0.041 + i * 0.003, -0.084 - i * 0.004, -0.030, 0.013], [0.062 + i * 0.044, 0.044 + i * 0.003, -0.088 - i * 0.005, -0.030, 0.013], [0.068 + i * 0.044, 0.036 + i * 0.002, -0.078 - i * 0.004, -0.030, 0.010]], D if i % 2 else D2, 0.003)
+	for g: float in GG:
+		b.ram(v(g * 0.062, 0.022, -0.046), v(g * 0.082, 0.235, -0.052), 0.0105, 0.45); b.ram(v(g * 0.066, 0.022, 0.050), v(g * 0.080, 0.235, 0.050), 0.0115, 0.45); b.wire([v(g * 0.045, 0.010, 0.030), v(g * 0.076, 0.08, 0.010), v(g * 0.064, 0.15, 0.004), v(g * 0.078, 0.235, 0.0)], 0.0075, K, 8, 6); b.wire([v(g * 0.052, 0.012, -0.020), v(g * 0.090, 0.10, -0.028), v(g * 0.080, 0.23, -0.020)], 0.0055, K)
+	# chest: a keel-shaped shell with its widest line low, cut away for the shoulders
+	b.form([b.rg(0.195, [[0.050, -0.086], [0.092, -0.050], [0.088, 0.050], [0.055, 0.076]]), b.rg(0.278, [[0.072, -0.146], [0.148, -0.076], [0.142, 0.066], [0.085, 0.098]]), b.rg(0.338, [[0.078, -0.156], [0.164, -0.080], [0.158, 0.072], [0.094, 0.108]]), b.rg(0.436, [[0.082, -0.100], [0.154, -0.050], [0.148, 0.066], [0.092, 0.100]]), b.rg(0.474, [[0.070, -0.066], [0.110, -0.038], [0.106, 0.056], [0.074, 0.086]])], A, 0.006)
+	var up := v(0, 0.50, -0.87); var low := v(0, -0.587, -0.81)
+	hatch(b, b.face(v(0, 0.392, -0.1270), up), [u(-0.062, 0.042), u(-0.030, 0.042), u(-0.022, 0.030), u(0.022, 0.030), u(0.030, 0.042), u(0.062, 0.042), u(0.066, -0.044), u(-0.066, -0.044)], 0.006, A2, [0, 5, 6, 7], 0.0048)
+	b.sten(16, v(0, 0.366, -0.1500), up, 0.070); b.paint(b.rect(-0.040, 0.014, 0.018, 0.018), C, b.face(v(0, 0.392, -0.1270), up), 0.0066)
+	hatch(b, b.face(v(0, 0.2395, -0.1185), low), [u(-0.056, 0.040), u(0.056, 0.040), u(0.044, -0.040), u(-0.044, -0.040)], 0.007, D, [])
+	port(b, b.face(v(0, 0.2545, -0.1350), low), 0.078, 0.034, D2, 3); port(b, b.face(v(0, 0.2215, -0.1110), low), 0.062, 0.022, D2, 0); b.ext(b.rect(0, 0, 0.034, 0.005), 0.0, 0.002, G, 0.0, b.face(v(0, 0.2215, -0.1100), low))
+	b.seams([v(-0.0745, 0.309, -0.1515), v(0.0745, 0.309, -0.1515)], F, 0.002)
+	for g: float in GG:
+		var fs := v(g * 0.075, -0.012, -0.090).normalized() # the slanted cheeks either side of the keel
+		var ch: Transform3D = b.face(v(g * 0.120, 0.392, -0.0935), v(g * 0.60, 0.42, -0.80)); hatch(b, ch, [u(-0.024, 0.026), u(0.022, 0.026), u(0.026, -0.022), u(-0.026, -0.022)], 0.005, A2, [0 if g < 0 else 1], 0.0042)
+		b.caps([v(g * 0.062, 0.350, -0.1610), v(g * 0.092, 0.300, -0.1350), v(g * 0.140, 0.300, -0.0925)], v(g * 0.35, 0, -1), 0.0052); b.vents(b.face(v(g * 0.1555, 0.310, -0.002), v(g, -0.28, 0)), 0.070, 0.044, 4)
+		b.blk(v(g * 0.128, 0.238, -0.044), v(0.040, 0.062, 0.070), A2, 0.006, v(0.10, g * 0.45, g * -0.38)); port(b, b.face(v(g * 0.1500, 0.236, -0.0555), v(g * 0.90, -0.36, -0.44)), 0.032, 0.046, D2, 0)
+		# trapezius plates and the ring the arm turns in
+		b.form([[-0.094, 0.054, 0.108, 0.440, 0.458], [-0.052, 0.058, 0.128, 0.462, 0.488], [0.046, 0.058, 0.128, 0.468, 0.496], [0.098, 0.052, 0.108, 0.446, 0.470]].map(func(p: Array) -> Array: return [v(g * p[1], p[3], p[0]), v(g * p[2], p[3] - 0.016, p[0]), v(g * p[2], p[4] - 0.022, p[0]), v(g * (p[1] + 0.012), p[4], p[0])]), A, 0.005)
+		b.vents(b.face(v(g * 0.094, 0.479, -0.030), v(g * 0.36, 1, -0.16), F), 0.040, 0.040, 3); b.cap(v(g * 0.092, 0.487, 0.028), v(g * 0.35, 1, 0), 0.0050)
+		b.hoop(v(g * 0.150, q.aim, 0.006), X, 0.082, 0.012, 0.040, A2, 32, 0.003); bearing(b, v(g * 0.158, q.aim, 0.006), X * g, 0.069, 12); b.cyl(v(g * 0.150, q.aim, 0.0), v(g * (q.shoulder - 0.02), q.aim, 0.0), 0.034, D, 20)
+	# collar
+	b.hoop(v(0, 0.480, 0.006), Y, 0.072, 0.014, 0.022, D, 28, 0.004); b.turn([[0.462, 0.0], [0.462, 0.064], [0.474, 0.058], [0.474, 0.0]], K, b.at(v(0, 0, 0.006)), 24, 0.0)
+	# field radio on the back
+	b.octs([[0.205, 0.060, 0.060, 0.128, 0.018], [0.230, 0.082, 0.070, 0.150, 0.022], [0.400, 0.086, 0.080, 0.158, 0.022], [0.440, 0.070, 0.080, 0.130, 0.018]], A2, 0.005); b.vents(b.face(v(0, 0.268, 0.1525), v(0, -0.05, 1)), 0.110, 0.062, 5); hatch(b, b.face(v(0, 0.358, 0.1565), v(0, -0.05, 1)), b.rect(0, 0, 0.116, 0.070, 0.010), 0.006, A, [0, 2, 4, 6]); b.sten(20, v(0, 0.368, 0.1630), v(0, -0.05, 1), 0.080); b.paint(b.rect(0, -0.018, 0.060, 0.010), C, b.face(v(0, 0.358, 0.1625), v(0, -0.05, 1)))
+	for g: float in GG: b.wire([v(g * 0.050, 0.225, 0.135), v(g * 0.056, 0.150, 0.120), v(g * 0.030, 0.090, 0.060)], 0.0085, K, 8, 6); b.blk(v(g * 0.092, 0.330, 0.112), v(0.018, 0.120, 0.050), D, 0.004); b.ext(b.rect(0, 0, 0.004, 0.050), 0.0, 0.002, G, 0.0, b.face(v(g * 0.101, 0.350, 0.112), X * g))
+	b.cyl(v(-0.066, 0.400, 0.128), v(-0.066, 0.470, 0.132), 0.0150, D, 16, 0.003); aerial(b, v(-0.066, 0.468, 0.132), 0.36, v(-0.02, 0, 0.05)); aerial(b, v(0.060, 0.430, 0.128), 0.16, v(0.0, 0, 0.02))
 
-static func legl(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k
-	b.cyl(v(0, 0.01, 0), v(0, -0.41, 0), 0.030 * k, D, 16)
-	# knee cap
-	b.hull([v(-0.040 * k, 0.052, -0.050 * k), v(0.040 * k, 0.052, -0.050 * k), v(-0.034 * k, 0.044, -0.076 * k), v(0.034 * k, 0.044, -0.076 * k), v(-0.050 * k, -0.010, -0.052 * k), v(0.050 * k, -0.010, -0.052 * k), v(-0.042 * k, -0.012, -0.094 * k), v(0.042 * k, -0.012, -0.094 * k), v(-0.044 * k, -0.066, -0.052 * k), v(0.044 * k, -0.066, -0.052 * k), v(-0.034 * k, -0.062, -0.084 * k), v(0.034 * k, -0.062, -0.084 * k)], A, 0.006)
-	b.caps([v(-0.024 * k, 0.018, -0.0870 * k), v(0.024 * k, 0.018, -0.0870 * k)], v(0, 0.33, -1), 0.0048); b.blk(v(0, -0.055, -0.040 * k), v(0.066 * k, 0.050, 0.050 * k), D, 0.005)
-	# calf and shin shells
-	b.secs_([[-0.062, 0.044 * k, -0.034 * k, 0.074 * k, 0.018], [-0.092, 0.060 * k, -0.052 * k, 0.092 * k, 0.024], [-0.180, 0.060 * k, -0.056 * k, 0.090 * k, 0.024], [-0.250, 0.046 * k, -0.050 * k, 0.062 * k, 0.018]], A, 0.006)
-	b.secs_([[-0.085, 0.040 * k, -0.082 * k, -0.02 * k, 0.014], [-0.110, 0.048 * k, -0.094 * k, -0.02 * k, 0.018], [-0.250, 0.044 * k, -0.082 * k, 0.045 * k, 0.017], [-0.352, 0.034 * k, -0.056 * k, 0.040 * k, 0.012], [-0.372, 0.028 * k, -0.046 * k, 0.034 * k, 0.010]], A2, 0.005)
-	b.caps([v(-0.026 * k, -0.132, -0.0935 * k), v(0.026 * k, -0.132, -0.0935 * k), v(0, -0.330, -0.0640 * k)], v(0, -0.12, -1), 0.0048); b.sten(19, v(0, -0.165, -0.0905 * k), v(0, -0.09, -1), 0.050 * k); b.seam(v(-0.040 * k, -0.262, -0.0815 * k), v(0.040 * k, -0.262, -0.0815 * k), v(0, -0.2, -1), 0.004)
-	for g: float in [-1.0, 1.0]:
-		b.ext([u(-0.030 * k, 0.040), u(0.034 * k, 0.040), u(0.040 * k, 0.010), u(0.020 * k, -0.052), u(-0.026 * k, -0.052)], 0.0, 0.006, A2, 0.002, b.face(v(g * 0.0590 * k, -0.142, 0.020 * k), X * g), 0.94)
-		b.cap(v(g * 0.0650 * k, -0.118, 0.020 * k), X * g, 0.0068, S)
-		b.seam(v(g * 0.0440 * k, -0.262, 0.030 * k), v(g * 0.0370 * k, -0.340, 0.024 * k), v(g, -0.1, 0))
-	b.vents(b.face(v(0, -0.140, 0.0905 * k), Z), 0.060 * k, 0.070, 4); b.ram(v(0, -0.200, 0.078 * k), v(0, -0.420, 0.050 * k), 0.0125 * k, 0.5); b.wire([v(0.030 * k, -0.22, 0.056 * k), v(0.046 * k, -0.32, 0.066 * k), v(0.034 * k, -0.415, 0.030 * k)], 0.0070, K)
-	b.blk(v(0, -0.390, 0), v(0.044 * k, 0.050, 0.050 * k), D, 0.005)
+## Spine, ribs and the four rams between hips and chest, for the two heavy frames.
+static func _waist(b, k: float, y0: float, y1: float) -> void:
+	b.cyl(v(0, y0 - 0.03, 0.016), v(0, y1 + 0.02, 0.008), 0.040 * k, D, 18); var n := 7
+	for i in n: b.turn([[-0.014, 0.040 * k], [-0.006, 0.064 * k], [0.006, 0.064 * k], [0.014, 0.040 * k]], K if i % 2 else D2, b.at(v(0, y0 + (i + 0.5) * (y1 - y0) / n, 0.014)), 22, 0.002)
+	for g: float in GG:
+		b.ram(v(g * 0.072 * k, y0, -0.056 * k), v(g * 0.098 * k, y1 + 0.01, -0.070 * k), 0.0140 * k, 0.45); b.ram(v(g * 0.078 * k, y0, 0.058 * k), v(g * 0.096 * k, y1 + 0.01, 0.062 * k), 0.0145 * k, 0.45)
+		b.wire([v(g * 0.050 * k, y0 - 0.01, 0.034), v(g * 0.092 * k, lerpf(y0, y1, 0.35), 0.014), v(g * 0.076 * k, lerpf(y0, y1, 0.7), 0.004), v(g * 0.094 * k, y1 + 0.01, 0.0)], 0.0095, K, 8, 6); b.wire([v(g * 0.060 * k, y0, -0.026), v(g * 0.104 * k, lerpf(y0, y1, 0.45), -0.034), v(g * 0.088 * k, y1 + 0.01, -0.024)], 0.0065, K); b.wire([v(g * 0.040 * k, y0, -0.060 * k), v(g * 0.054 * k, lerpf(y0, y1, 0.5), -0.082 * k), v(g * 0.044 * k, y1, -0.084 * k)], 0.0060, Br)
+
+## Hip axle with its rubber boot, from the pelvis out to the thigh.
+static func _hips(b, x: float, r: float) -> void:
+	for g: float in GG: b.cyl(v(g * 0.020, -0.04, 0), v(g * (x - 0.02), -0.04, 0), r * 0.62, D, 22); boot(b, v(g * 0.040, -0.04, 0), v(g * (x - 0.046), -0.04, 0), r * 0.90, r, 3); b.hoop(v(g * (x - 0.040), -0.04, 0), X, r * 1.04, r * 0.24, 0.016, D2, 28, 0.002)
+
+static func _torso_loader(b, q: Dictionary) -> void:
+	# pelvis: a cast keel under a heavy open cradle
+	b.pair([[0.064, 0.045, -0.118], [0.056, -0.065, -0.138], [0.036, -0.146, -0.084], [0.060, 0.040, 0.100], [0.046, -0.075, 0.110], [0.032, -0.140, 0.060]], A, 0.006); hatch(b, fz(b, 0.045, -0.118, -0.065, -0.138, -0.010), [u(-0.048, 0.040), u(0.048, 0.040), u(0.042, -0.040), u(-0.042, -0.040)], 0.007, A2, [0, 1, 2, 3], 0.0056); b.sten(14, v(0, -0.012, -0.1362), v(0, 0.18, -1), 0.060)
+	for g: float in GG:
+		band(b, [[0.040, -0.136, -0.034, 0.052, 0, -1], [0.104, -0.122, 0.008, 0.092, 0.45, -1], [0.172, -0.060, 0.064, 0.142, 1, -0.35], [0.178, 0.040, 0.064, 0.142, 1, 0.25], [0.120, 0.106, 0.010, 0.092, 0.6, 1], [0.040, 0.126, -0.036, 0.050, 0, 1]], 0.030, A, 0.006, g)
+		b.caps([v(g * 0.142, 0.092, -0.0945), v(g * 0.120, 0.030, -0.1130)], v(g * 0.7, 0, -0.75), 0.0068); b.caps([v(g * 0.1755, 0.110, -0.036), v(g * 0.1785, 0.110, 0.022)], v(g, 0, -0.06), 0.0068); b.seam(v(g * 0.107, 0.014, -0.1222), v(g * 0.107, 0.088, -0.1222), v(g * 0.45, 0, -1), 0.0035)
+		b.wire([v(g * 0.036, -0.115, 0.088), v(g * 0.090, -0.128, 0.094), v(g * 0.120, -0.080, 0.050)], 0.0075, K); b.ram(v(g * 0.040, -0.110, -0.076), v(g * 0.108, -0.092, -0.056), 0.0105)
+	_hips(b, q.hipw, 0.074); _waist(b, 1.05, 0.045, 0.285)
+	for i in 3: b.octs([[0.045 + i * 0.056, 0.044, -0.088 - i * 0.004, -0.030, 0.012], [0.054 + i * 0.056, 0.058, -0.104 - i * 0.004, -0.030, 0.016], [0.088 + i * 0.056, 0.061, -0.110 - i * 0.004, -0.030, 0.016], [0.096 + i * 0.056, 0.050, -0.096 - i * 0.004, -0.030, 0.012]], D if i % 2 else D2, 0.004)
+	# chest: a press-built box with a flat front that overhangs the winch
+	b.form([b.rg(0.250, [[0.078, -0.070], [0.128, -0.052], [0.122, 0.062], [0.080, 0.086]]), b.rg(0.300, [[0.098, -0.088], [0.184, -0.078], [0.176, 0.088], [0.104, 0.112]]), b.rg(0.366, [[0.114, -0.168], [0.208, -0.100], [0.202, 0.100], [0.122, 0.130]]), b.rg(0.402, [[0.122, -0.184], [0.214, -0.104], [0.208, 0.102], [0.126, 0.136]]), b.rg(0.512, [[0.114, -0.132], [0.194, -0.064], [0.190, 0.092], [0.120, 0.126]]), b.rg(0.552, [[0.092, -0.094], [0.146, -0.048], [0.144, 0.080], [0.096, 0.110]])], A, 0.007)
+	var fr := fz(b, 0.402, -0.184, 0.512, -0.132, 0.457); hatch(b, fr, [u(-0.104, 0.050), u(0.104, 0.050), u(0.112, -0.034), u(0.096, -0.050), u(-0.096, -0.050), u(-0.112, -0.034)], 0.008, A2, [0, 1, 2, 5], 0.0062); b.sten(24, fr * v(0, 0.020, 0.008), fr.basis.z, 0.120); b.sten(14, fr * v(0.050, -0.030, 0.008), fr.basis.z, 0.056); b.paint(b.rect(-0.064, -0.022, 0.036, 0.024), C, fr, 0.0086)
+	var lip: Array = [u(-0.118, 0.015), u(0.118, 0.015), u(0.114, -0.015), u(-0.114, -0.015)]; b.hazard(lip, B, fz(b, 0.366, -0.168, 0.402, -0.184, 0.384), 0.044, 0.9)
+	for g: float in GG:
+		var ck := f3(b, v(g * 0.122, 0.402, -0.184), v(g * 0.214, 0.402, -0.104), v(g * 0.154, 0.512, -0.098)); hatch(b, ck, b.rect(0, -0.012, 0.050, 0.046, 0.010), 0.006, D, [0, 4]); b.cap(ck * v(g * 0.036, -0.036, 0), ck.basis.z, 0.0064); b.cap(ck * v(g * -0.034, -0.036, 0), ck.basis.z, 0.0064)
+		port(b, f3(b, v(g * 0.114, 0.366, -0.168), v(g * 0.208, 0.366, -0.100), v(g * 0.141, 0.300, -0.083), g * 0.008, 0.002), 0.066, 0.048, D2, 4); b.vents(fx(b, 0.300, g * 0.180, 0.366, g * 0.205, 0.330, 0.010), 0.100, 0.046, 4)
+		# shoulder blocks with their headlamps, and the ring the arm turns in
+		b.form([[-0.110, 0.070, 0.146, 0.500, 0.566], [-0.060, 0.076, 0.168, 0.520, 0.590], [0.060, 0.076, 0.168, 0.520, 0.590], [0.118, 0.066, 0.146, 0.496, 0.556]].map(func(p: Array) -> Array: return [v(g * p[1], p[3], p[0]), v(g * p[2], p[3] - 0.02, p[0]), v(g * p[2], p[4] - 0.026, p[0]), v(g * (p[2] - 0.022), p[4], p[0]), v(g * (p[1] + 0.006), p[4], p[0])]), A, 0.006)
+		port(b, b.face(v(g * 0.108, 0.538, -0.1105), v(0, -0.10, -1)), 0.060, 0.030, D2, 0); b.ext(b.rect(0, 0, 0.036, 0.008, 0.002), 0.0, 0.003, G, 0.0, b.face(v(g * 0.108, 0.538, -0.1100), v(0, -0.10, -1))); b.loop_(v(g * 0.120, 0.588, 0.010), Y, 0.076, 0.034, 0.0068, D2, Z)
+		b.hoop(v(g * 0.196, q.aim, 0.006), X, 0.107, 0.014, 0.050, A2, 36, 0.004); bearing(b, v(g * 0.206, q.aim, 0.006), X * g, 0.091, 14); b.cyl(v(g * 0.190, q.aim, 0), v(g * (q.shoulder - 0.02), q.aim, 0), 0.046, D, 22)
+		# winch under the overhang
+		b.hoop(v(g * 0.052, 0.318, -0.118), X, 0.050, 0.013, 0.014, D2, 24, 0.002); b.cyl(v(g * 0.088, 0.318, -0.118), v(g * 0.108, 0.318, -0.118), 0.036, D2, 22, 0.003); b.cap(v(g * 0.108, 0.318, -0.118), X * g, 0.010, S)
+	b.cyl(v(-0.090, 0.318, -0.118), v(0.090, 0.318, -0.118), 0.034, D, 24, 0.002)
+	for i in 9: b.hoop(v((i - 4) * 0.0095, 0.318, -0.118), X, 0.0375, 0.006, 0.0070, S, 20, 0.0)
+	b.blk(v(0, 0.276, -0.112), v(0.034, 0.026, 0.028), D2, 0.004); b.wire([v(0, 0.268, -0.118), v(0.002, 0.244, -0.128), v(0.014, 0.236, -0.132), v(0.018, 0.250, -0.132)], 0.0052, S) # and its hook
+	b.hoop(v(0, 0.566, 0.004), Y, 0.092, 0.018, 0.034, D, 30, 0.004); b.turn([[0.545, 0.0], [0.545, 0.080], [0.560, 0.072], [0.560, 0.0]], K, b.at(v(0, 0, 0.004)), 24, 0.0)
+	# power pack, exhaust and the counterweight turret
+	b.octs([[0.255, 0.112, 0.090, 0.176, 0.024], [0.285, 0.140, 0.100, 0.204, 0.028], [0.480, 0.140, 0.100, 0.204, 0.028], [0.520, 0.112, 0.100, 0.172, 0.022]], A, 0.006); b.vents(b.face(v(0, 0.430, 0.204), Z), 0.190, 0.070, 6); var bp: Array = b.rect(0, 0, 0.220, 0.028); b.hazard(bp, B, b.face(v(0, 0.296, 0.2043), Z), 0.050, 0.9); hatch(b, b.face(v(0.0, 0.354, 0.204), Z), b.rect(0, 0, 0.190, 0.064, 0.010), 0.006, A2, [0, 2, 4, 6], 0.0055); b.sten(20, v(-0.030, 0.362, 0.2102), Z, 0.110); b.sten(12, v(-0.030, 0.344, 0.2102), Z, 0.080); b.paint(b.rect(0.066, 0, 0.034, 0.034), C, b.face(v(0, 0.354, 0.204), Z), 0.0066)
+	for g: float in GG: b.wire([v(g * 0.092, 0.268, 0.150), v(g * 0.098, 0.170, 0.150), v(g * 0.040, 0.100, 0.082)], 0.0120, K, 8, 6); b.blk(v(g * 0.146, 0.380, 0.150), v(0.020, 0.150, 0.060), D, 0.005)
+	b.cyl(v(0.110, 0.480, 0.150), v(0.110, 0.626, 0.162), 0.0195, D2, 18, 0.003); b.cyl(v(0.110, 0.626, 0.162), v(0.110, 0.632, 0.1625), 0.0145, K, 14); b.hoop(v(0.110, 0.560, 0.157), v(0, 1, 0.08).normalized(), 0.0245, 0.006, 0.050, S, 20, 0.002); b.sten(21, v(0.110, 0.40, 0.2045), Z, 0.05)
+	b.octs([[0.500, 0.046, 0.050, 0.160, 0.014, 0.014, -0.128], [0.530, 0.056, 0.040, 0.174, 0.018, 0.018, -0.130], [0.622, 0.052, 0.050, 0.168, 0.018, 0.018, -0.130], [0.646, 0.036, 0.068, 0.150, 0.012, 0.012, -0.130]], A, 0.006); knob(b, v(-0.184, 0.580, 0.108), -X, 0.034, 0.012, D2, A2); port(b, b.face(v(-0.130, 0.584, 0.0435), v(0, 0.1, -1)), 0.056, 0.034, D2, 3); aerial(b, v(-0.130, 0.640, 0.130), 0.26, v(0, 0, 0.02))
+
+static func _torso_enforcer(b, q: Dictionary) -> void:
+	b.pair([[0.062, 0.060, -0.122], [0.058, -0.052, -0.148], [0.036, -0.150, -0.096], [0.058, 0.044, 0.104], [0.048, -0.080, 0.114], [0.032, -0.146, 0.064]], A, 0.006); hatch(b, fz(b, 0.060, -0.122, -0.052, -0.148, 0.030), [u(-0.052, 0.022), u(0.052, 0.022), u(0.046, -0.020), u(-0.046, -0.020)], 0.007, A2, [0, 1], 0.0052); hatch(b, fz(b, 0.060, -0.122, -0.052, -0.148, -0.022), [u(-0.034, 0.024), u(0.034, 0.024), u(0.042, -0.026), u(-0.042, -0.026)], 0.007, D2, [])
+	hatch(b, fz(b, -0.052, -0.148, -0.150, -0.096, -0.098), [u(-0.040, 0.036), u(0.040, 0.036), u(0.026, -0.036), u(-0.026, -0.036)], 0.006, D, [])
+	for g: float in GG:
+		band(b, [[0.046, -0.142, -0.010, 0.066, 0, -1], [0.112, -0.132, 0.034, 0.110, 0.45, -1], [0.186, -0.074, 0.084, 0.158, 1, -0.45], [0.196, 0.040, 0.074, 0.156, 1, 0.25], [0.128, 0.110, 0.010, 0.094, 0.6, 1], [0.040, 0.130, -0.036, 0.050, 0, 1]], 0.028, A, 0.006, g)
+		var pf := f3(b, v(g * 0.112, 0.110, -0.132), v(g * 0.186, 0.158, -0.074), v(g * 0.150, 0.060, -0.102)); hatch(b, pf, [u(-0.030, -0.002 - g * 0.016), u(0.030, -0.002 + g * 0.016), u(0.030, -0.030 + g * 0.016), u(-0.030, -0.030 - g * 0.016)], 0.005, A2, [0, 2]); b.caps([v(g * 0.1905, 0.126, -0.036), v(g * 0.1945, 0.126, 0.018)], v(g, 0, -0.08), 0.0062)
+		b.wire([v(g * 0.036, -0.115, 0.090), v(g * 0.096, -0.130, 0.096), v(g * 0.126, -0.080, 0.050)], 0.0075, K); b.ram(v(g * 0.042, -0.112, -0.080), v(g * 0.114, -0.094, -0.058), 0.0105)
+	_hips(b, q.hipw, 0.078); _waist(b, 1.05, 0.060, 0.300)
+	# belly: hexagonal scales, tapering down into the cradle
+	b.octs([[0.050, 0.052, -0.084, -0.02, 0.020], [0.150, 0.078, -0.104, -0.02, 0.028], [0.262, 0.102, -0.128, -0.02, 0.036]], U, 0.004)
+	for r_ in 5:
+		var y := 0.074 + r_ * 0.043; var t := r_ / 4.0; var fz_ := lerpf(-0.0895, -0.124, t); var w := lerpf(0.036, 0.046, t); hatch(b, b.face(v(0, y, fz_), v(0, 0.16, -1)), [u(-w, 0.0), u(-w * 0.68, 0.0195), u(w * 0.68, 0.0195), u(w, 0.0), u(w * 0.68, -0.0195), u(-w * 0.68, -0.0195)], 0.010, D2 if r_ % 2 else D, [])
+		if r_ > 0:
+			for g: float in GG: hatch(b, b.face(v(g * lerpf(0.058, 0.088, t), y - 0.021, fz_ + lerpf(0.016, 0.022, t)), v(g * 0.62, 0.16, -1)), [u(-0.026, 0.0), u(-0.017, 0.018), u(0.017, 0.018), u(0.026, 0.0), u(0.017, -0.018), u(-0.017, -0.018)], 0.009, D if r_ % 2 else D2, [])
+	# chest: a broad wedge
+	b.form([b.rg(0.250, [[0.080, -0.090], [0.132, -0.062], [0.126, 0.066], [0.082, 0.092]]), b.rg(0.312, [[0.106, -0.158], [0.196, -0.092], [0.188, 0.096], [0.110, 0.126]]), b.rg(0.408, [[0.098, -0.206], [0.238, -0.102], [0.230, 0.110], [0.140, 0.146]]), b.rg(0.440, [[0.094, -0.206], [0.240, -0.098], [0.232, 0.110], [0.142, 0.148]]), b.rg(0.540, [[0.084, -0.140], [0.214, -0.058], [0.210, 0.098], [0.136, 0.136]]), b.rg(0.584, [[0.082, -0.098], [0.154, -0.046], [0.152, 0.084], [0.106, 0.114]])], A, 0.007)
+	var fr := fz(b, 0.440, -0.206, 0.540, -0.140, 0.490); hatch(b, fr, [u(-0.078, 0.052), u(-0.044, 0.052), u(-0.034, 0.036), u(0.034, 0.036), u(0.044, 0.052), u(0.078, 0.052), u(0.086, -0.050), u(-0.086, -0.050)], 0.008, A2, [0, 5, 6, 7], 0.0056); b.sten(2, fr * v(0, 0.012, 0.008), fr.basis.z, 0.110); b.sten(27, fr * v(0, -0.012, 0.008), fr.basis.z, 0.070)
+	var lo := fz(b, 0.312, -0.158, 0.408, -0.206, 0.355); hatch(b, lo, [u(-0.098, 0.050), u(0.098, 0.050), u(0.088, -0.010), u(0.060, -0.046), u(-0.060, -0.046), u(-0.088, -0.010)], 0.006, A2, [0, 1]); hatch(b, b.face(lo * v(0, -0.024, 0.006), lo.basis.z), [u(-0.062, 0.030), u(0.062, 0.030), u(0.058, -0.004), u(0.040, -0.024), u(-0.040, -0.024), u(-0.058, -0.004)], 0.008, B, []); b.paint(b.rect(0, 0.036, 0.060, 0.010), C, lo, 0.0066)
+	for g: float in GG:
+		var ck := f3(b, v(g * 0.094, 0.440, -0.206), v(g * 0.240, 0.440, -0.098), v(g * 0.149, 0.540, -0.099)); hatch(b, ck, [u(-0.052, 0.026), u(0.052, 0.026), u(0.066, -0.030), u(-0.066, -0.030)], 0.007, A2, [0, 1, 2, 3], 0.0052); b.ext(b.rect(g * -0.012, 0.004, 0.034, 0.010, 0.004), 0.006, 0.0085, K, 0.001, ck)
+		var cl := f3(b, v(g * 0.098, 0.408, -0.206), v(g * 0.238, 0.408, -0.102), v(g * 0.151, 0.312, -0.125)); port(b, b.face(cl * v(g * 0.004, 0.004, 0), cl.basis.z, v(g * 0.5, 1, 0)), 0.062, 0.036, D2, 0); b.ext(b.rect(0, 0, 0.042, 0.018, 0.003), 0.0, 0.004, B, 0.001, b.face(cl * v(g * 0.004, 0.004, 0), cl.basis.z, v(g * 0.5, 1, 0))); b.cap(cl * v(g * -0.044, 0.030, 0), cl.basis.z, 0.0060); b.cap(cl * v(g * 0.050, 0.030, 0), cl.basis.z, 0.0060)
+		b.vents(fx(b, 0.312, g * 0.192, 0.408, g * 0.234, 0.350, 0.010), 0.110, 0.050, 4)
+		# trapezius: long sloping cowls with a lamp in each nose
+		b.form([[-0.124, 0.076, 0.140, 0.522, 0.560], [-0.070, 0.082, 0.178, 0.548, 0.606], [0.060, 0.084, 0.182, 0.556, 0.618], [0.126, 0.070, 0.150, 0.520, 0.580]].map(func(p: Array) -> Array: return [v(g * p[1], p[3], p[0]), v(g * p[2], p[3] - 0.024, p[0]), v(g * p[2], p[4] - 0.034, p[0]), v(g * (p[2] - 0.036), p[4], p[0]), v(g * (p[1] + 0.008), p[4], p[0])]), A, 0.006)
+		port(b, b.face(v(g * 0.110, 0.5455, -0.1255), v(0, 0.0, -1)), 0.054, 0.026, D2, 0); b.ext(b.rect(0, 0, 0.034, 0.008, 0.002), 0.0, 0.003, G, 0.0, b.face(v(g * 0.110, 0.5455, -0.1250), F)); b.caps([v(g * 0.122, 0.6095, -0.020), v(g * 0.122, 0.6150, 0.044)], Y, 0.0062)
+		b.hoop(v(g * 0.216, q.aim, 0.008), X, 0.118, 0.014, 0.050, A2, 38, 0.004); bearing(b, v(g * 0.226, q.aim, 0.008), X * g, 0.101, 16); b.cyl(v(g * 0.200, q.aim, 0), v(g * (q.shoulder - 0.02), q.aim, 0), 0.050, D, 22)
+	b.hoop(v(0, 0.594, 0.004), Y, 0.096, 0.020, 0.034, D, 30, 0.004); b.turn([[0.572, 0.0], [0.572, 0.084], [0.588, 0.074], [0.588, 0.0]], K, b.at(v(0, 0, 0.004)), 24, 0.0)
+	# back: twin radiators round a spine
+	b.octs([[0.270, 0.120, 0.100, 0.180, 0.030], [0.305, 0.156, 0.110, 0.206, 0.034], [0.500, 0.166, 0.110, 0.212, 0.036], [0.556, 0.130, 0.100, 0.176, 0.030]], A, 0.006); hatch(b, b.face(v(0, 0.405, 0.2090), v(0, -0.03, 1)), [u(-0.034, 0.090), u(0.034, 0.090), u(0.044, 0.060), u(0.044, -0.090), u(-0.044, -0.090), u(-0.044, 0.060)], 0.012, A2, [0, 1, 3, 4], 0.0055); b.sten(23, v(0, 0.440, 0.2225), v(0, -0.03, 1), 0.070); b.paint(b.rect(0, -0.030, 0.050, 0.012), C, b.face(v(0, 0.405, 0.2210), v(0, -0.03, 1)))
+	for g: float in GG: b.vents(b.face(v(g * 0.096, 0.415, 0.2095), v(0, -0.03, 1)), 0.072, 0.150, 9); b.paint(b.rect(0, 0, 0.072, 0.016), B, b.face(v(g * 0.096, 0.324, 0.2075), v(0, -0.03, 1))); b.wire([v(g * 0.090, 0.285, 0.156), v(g * 0.098, 0.180, 0.156), v(g * 0.044, 0.110, 0.086)], 0.0120, K, 8, 6)
+	b.cyl(v(0.128, 0.548, 0.150), v(0.128, 0.610, 0.154), 0.0165, D, 16, 0.003); aerial(b, v(0.128, 0.608, 0.154), 0.20, v(0.01, 0, 0.02))
+
+static func _torso_infantry(b, q: Dictionary) -> void:
+	# what's underneath: a ribbed suit over the frame
+	var under = Smith.Soft.new([[-0.150, 0.050, -0.060, 0.060, 2.6], [-0.090, 0.092, -0.092, 0.092, 2.6], [-0.010, 0.128, -0.100, 0.098, 2.6], [0.080, 0.122, -0.090, 0.084, 2.6], [0.180, 0.134, -0.100, 0.088, 2.6], [0.320, 0.168, -0.120, 0.104, 2.8], [0.420, 0.172, -0.104, 0.100, 2.8], [0.478, 0.112, -0.064, 0.078, 2.6], [0.505, 0.066, -0.052, 0.062, 2.2]])
+	b.body(under, [-0.150, -0.120, -0.075, -0.030, 0.020, 0.080, 0.150, 0.220, 0.300, 0.370, 0.420, 0.455, 0.480, 0.505], 32, U)
+	for i in 5: b.shell(under, [[0.066 + i * 0.021, -0.5, 0.5], [0.070 + i * 0.021, -0.5, 0.5], [0.079 + i * 0.021, -0.5, 0.5], [0.083 + i * 0.021, -0.5, 0.5]], 32, 0.0045, K, 0.004, Transform3D.IDENTITY, 0.002)
+	# plate carrier
+	var pc = Smith.Soft.new([[0.130, 0.140, -0.112, 0.100, 3.2], [0.220, 0.158, -0.134, 0.112, 3.4], [0.340, 0.168, -0.142, 0.116, 3.4], [0.420, 0.140, -0.122, 0.108, 3.2], [0.470, 0.108, -0.096, 0.098, 3.0]])
+	b.shell(pc, [[0.150, -0.170, 0.170], [0.200, -0.185, 0.185], [0.270, -0.190, 0.190], [0.345, -0.175, 0.175], [0.395, -0.140, 0.140], [0.440, -0.110, 0.110], [0.462, -0.100, 0.100]], 18, 0.012, W, 0.014, Transform3D.IDENTITY, 0.004)
+	b.shell(pc, [[0.150, 0.330, 0.670], [0.200, 0.315, 0.685], [0.345, 0.325, 0.675], [0.395, 0.360, 0.640], [0.462, 0.400, 0.600]], 18, 0.012, W, 0.014, Transform3D.IDENTITY, 0.004)
+	var w2: Array = Smith.mt("c6b892", 0.0, 0.95, 1)
+	for g: float in GG: b.shell(pc, [[0.168, 0.165 * g, 0.335 * g], [0.176, 0.165 * g, 0.335 * g], [0.280, 0.170 * g, 0.330 * g], [0.288, 0.170 * g, 0.330 * g]], 10, 0.009, w2, 0.010, Transform3D.IDENTITY, 0.003)
+	for i in 4: # webbing, stitched every few centimetres
+		var y := 0.262 + i * 0.034; var e := [0.168, 0.165, 0.150, 0.118][i]; b.shell(pc, [[y, -e, e], [y + 0.003, -e, e], [y + 0.017, -e, e], [y + 0.020, -e, e]], 16, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012); b.shell(pc, [[y, 0.5 - e * 0.9, 0.5 + e * 0.9], [y + 0.020, 0.5 - e * 0.9, 0.5 + e * 0.9]], 14, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012)
+		for k in 7: var uu := lerpf(-e, e, (k + 0.5) / 7.0); var o: Vector3 = pc.out(uu, y); b.seam(pc.at(uu, y) + o * 0.0157, pc.at(uu, y + 0.020) + o * 0.0157, o, 0.0024)
+	for i in 3: var uu: float = [-0.088, 0.0, 0.088][i]; pouch(b, b.face(pc.at(uu, 0.196) + pc.out(uu, 0.196) * 0.011, pc.out(uu, 0.196) * v(1, 0, 1)), 0.066, 0.112, 0.030)
+	pouch(b, b.face(pc.at(-0.125, 0.330) + pc.out(-0.125, 0.330) * 0.014, pc.out(-0.125, 0.330)), 0.044, 0.084, 0.024, w2)
+	for i in 4: var o: Vector3 = pc.out(0.124, 0.292 + i * 0.020); var p: Vector3 = pc.at(0.124, 0.292 + i * 0.020) + o * 0.019; var t := Y.cross(o).normalized(); b.cyl(p - t * 0.024, p + t * 0.024, 0.0080, Smith.mt("8a2f22", 0.0, 0.5), 12, 0.001); b.cyl(p + t * 0.024, p + t * 0.030, 0.0084, Br, 12)
+	hatch(b, b.face(pc.at(0.0, 0.418) + pc.out(0.0, 0.418) * 0.012, pc.out(0.0, 0.418)), b.rect(0, 0, 0.090, 0.026, 0.004), 0.004, U, []); b.sten(16, pc.at(0.0, 0.418) + pc.out(0.0, 0.418) * 0.0162, pc.out(0.0, 0.418), 0.080, Y); b.paint(b.rect(0, 0, 0.030, 0.018), C, b.face(pc.at(0.075, 0.418) + pc.out(0.075, 0.418) * 0.0128, pc.out(0.075, 0.418)))
+	for g: float in GG:
+		strap(b, [v(g * 0.080, 0.440, -0.128), v(g * 0.084, 0.488, -0.094), v(g * 0.088, 0.512, -0.040), v(g * 0.090, 0.514, 0.030), v(g * 0.086, 0.488, 0.086), v(g * 0.080, 0.440, 0.120)], 0.027, 0.015, W, X, 0.004); strap(b, [v(g * 0.081, 0.4505, -0.1345), v(g * 0.084, 0.500, -0.099)], 0.019, 0.010, U, X); strap(b, [v(g * 0.0835, 0.476, -0.120), v(g * 0.084, 0.488, -0.112)], 0.022, 0.012, K, X)
+		pouch(b, b.face(v(g * 0.168, 0.224, -0.020), v(g, -0.04, -0.12)), 0.070, 0.100, 0.032, w2); b.ext(b.rect(0, 0, 0.060, 0.030, 0.006), 0.0, 0.010, K, 0.003, b.face(v(g * 0.174, 0.226, 0.070), v(g, 0, 0.35)))
+		# neck guard and shoulder stub
+		band(b, [[0.052, -0.052, 0.480, 0.520, 0.5, -1], [0.078, -0.014, 0.484, 0.546, 1, -0.3], [0.076, 0.040, 0.484, 0.552, 1, 0.4], [0.040, 0.074, 0.480, 0.540, 0.4, 1]], 0.016, U, 0.004, g); boot(b, v(g * 0.140, q.aim, 0), v(g * (q.shoulder - 0.026), q.aim, 0), 0.066, 0.056, 4)
+		_groin(b, q, g)
+	b.cyl(v(-0.112, 0.470, -0.096), v(-0.112, 0.548, -0.070), 0.0185, D, 18, 0.004); b.cap(v(-0.112, 0.546, -0.071), v(0, 1, 0.33), 0.010); aerial(b, v(-0.112, 0.540, -0.072), 0.20, v(-0.01, 0, 0.04)); b.wire([v(-0.104, 0.476, -0.108), v(-0.082, 0.42, -0.142), v(-0.095, 0.375, -0.150)], 0.0042, K)
+	# belt
+	var bl = Smith.Soft.new([[-0.040, 0.128, -0.106, 0.104, 2.8], [0.080, 0.128, -0.104, 0.100, 2.8]]); b.shell(bl, [[-0.004, -0.5, 0.5], [0.002, -0.5, 0.5], [0.038, -0.5, 0.5], [0.044, -0.5, 0.5]], 32, 0.009, W, 0.008, Transform3D.IDENTITY, 0.003); b.ext(b.rect(0, 0, 0.052, 0.046, 0.008), 0.0, 0.009, D, 0.003, b.face(bl.at(0, 0.020) + F * 0.009, F)); b.ext(b.rect(0, 0, 0.026, 0.030, 0.004), 0.009, 0.013, D2, 0.002, b.face(bl.at(0, 0.020) + F * 0.009, F))
+	for uu: float in [-0.29, -0.20, -0.115, 0.115, 0.20, 0.29, 0.40, 0.60]: pouch(b, b.face(bl.at(uu, 0.010) + bl.out(uu, 0.010) * 0.008, bl.out(uu, 0.010) * v(1, 0, 1)), 0.052 if absf(uu) < 0.3 else 0.066, 0.068, 0.028, w2 if int(absf(uu) * 100) % 2 else W)
+	# groin plate and seat
+	b.pair([[0.062, 0.000, -0.108], [0.052, -0.060, -0.126], [0.030, -0.148, -0.096], [0.018, -0.165, -0.050], [0.050, 0.000, -0.080], [0.026, -0.140, -0.050]], A, 0.007); hatch(b, fz(b, 0.0, -0.108, -0.060, -0.126, -0.034), [u(-0.036, 0.020), u(0.036, 0.020), u(0.032, -0.022), u(-0.032, -0.022)], 0.005, A2, [2, 3]); b.pair([[0.070, -0.004, 0.106], [0.056, -0.080, 0.118], [0.026, -0.150, 0.080], [0.060, -0.004, 0.080], [0.024, -0.146, 0.050]], A, 0.007)
+	# back: battery and drinking tube, which nobody uses
+	b.octs([[0.190, 0.082, 0.112, 0.176, 0.020], [0.210, 0.096, 0.112, 0.190, 0.024], [0.400, 0.092, 0.112, 0.186, 0.024], [0.425, 0.074, 0.112, 0.164, 0.018]], W, 0.007); hatch(b, b.face(v(0, 0.330, 0.1880), v(0, 0.02, 1)), b.rect(0, 0, 0.130, 0.110, 0.012), 0.010, A, [0, 2, 4, 6], 0.0050); b.vents(b.face(v(0, 0.350, 0.198), Z), 0.090, 0.040, 4); b.sten(20, v(0, 0.306, 0.1985), Z, 0.090)
+	for g: float in GG: strap(b, [v(g * 0.052, 0.190, 0.176), v(g * 0.052, 0.212, 0.1905), v(g * 0.052, 0.270, 0.1905)], 0.010, -0.004, K, X, 0.001); b.wire([v(g * 0.070, 0.418, 0.150), v(g * 0.092, 0.500, 0.092), v(g * 0.060, 0.520, 0.060)], 0.0075, K)
+
+static func _groin(b, q: Dictionary, g: float) -> void: # bellows in the crease of the hip
+	b.cyl(v(g * 0.040, -0.04, 0), v(g * (q.hipw - 0.02), -0.04, 0), 0.052, U, 20)
+	for i in 5: var t := i / 4.0; b.hoop(v(g * lerpf(0.050, q.hipw - 0.026, t), lerpf(-0.076, -0.050, t), 0), v(g * 1.0, -0.62 + t * 0.5, 0).normalized(), lerpf(0.082, 0.088, t), 0.024, 0.0125, K, 26, 0.004)
+
+static func _torso_synth(b, q: Dictionary) -> void:
+	# inside: a dark spindle with its wiring on show at the waist
+	var inn = Smith.Soft.new([[-0.105, 0.030, -0.050, 0.050, 2.2], [-0.060, 0.062, -0.074, 0.074, 2.2], [0.000, 0.092, -0.080, 0.078, 2.2], [0.060, 0.094, -0.070, 0.066, 2.2], [0.130, 0.092, -0.070, 0.062, 2.2], [0.210, 0.108, -0.084, 0.072, 2.3], [0.320, 0.136, -0.100, 0.084, 2.4], [0.420, 0.128, -0.080, 0.084, 2.4], [0.465, 0.078, -0.044, 0.062, 2.2], [0.485, 0.050, -0.036, 0.048, 2.0]])
+	b.body(inn, [-0.105, -0.080, -0.040, 0.000, 0.040, 0.080, 0.130, 0.180, 0.240, 0.300, 0.360, 0.410, 0.445, 0.468, 0.485], 30, U)
+	var red: Array = Smith.mt("7a2a26", 0.0, 0.45); var tl: Array = Smith.mt("2f5a66", 0.0, 0.45)
+	for g: float in GG:
+		for i in 6:
+			var u0 := g * (0.135 + i * 0.030); var P := []
+			for y: float in [-0.020, 0.040, 0.090, 0.150, 0.215]: P.append(inn.at(u0 + g * 0.012 * sin(y * 40.0 + i), y) + inn.out(u0, y) * 0.004)
+			b.wire(P, 0.0058 if i % 2 else 0.0042, [K, red, K, tl, K, D2][i], 8, 5)
+		b.ram(v(g * 0.082, 0.030, 0.046), v(g * 0.094, 0.215, 0.050), 0.0090, 0.5); knob(b, v(g * 0.092, 0.196, -0.040), v(g * 0.9, 0, -0.5).normalized(), 0.013, 0.006, D2, S)
+	# belly: graphite scales
+	for r_ in 5:
+		var y: float = 0.030 + r_ * 0.050; var w: float = [0.034, 0.046, 0.055, 0.060, 0.050][r_]; var o: Vector3 = inn.out(0.0, y); hatch(b, b.face(inn.at(0, y) + o * 0.001, o * v(1, 0.5, 1)), [u(-w, 0), u(-w * 0.62, 0.0235), u(w * 0.62, 0.0235), u(w, 0), u(w * 0.62, -0.0235), u(-w * 0.62, -0.0235)], 0.0085, B, [])
+		if r_ > 0:
+			for g: float in GG: var uu: float = g * [0.0, 0.115, 0.122, 0.118, 0.105][r_]; var o2: Vector3 = inn.out(uu, y - 0.024); hatch(b, b.face(inn.at(uu, y - 0.024) + o2 * 0.001, o2), [u(-0.026, 0), u(-0.014, 0.0220), u(0.014, 0.0220), u(0.026, 0), u(0.014, -0.0220), u(-0.014, -0.0220)], 0.0070, Smith.mt("c8c8c8", 0.0, 0.62, 2), [])
+	# shell: two breast plates, ribs, shoulder blades. The gaps are two millimetres
+	var ch = Smith.Soft.new([[0.170, 0.108, -0.082, 0.078, 2.4], [0.230, 0.130, -0.106, 0.092, 2.5], [0.300, 0.153, -0.132, 0.102, 2.5], [0.345, 0.160, -0.136, 0.106, 2.5], [0.400, 0.150, -0.112, 0.104, 2.4], [0.440, 0.116, -0.076, 0.092, 2.3], [0.466, 0.082, -0.050, 0.074, 2.2]])
+	for g: float in GG:
+		b.shell(ch, [[0.296, 0.006 * g, 0.148 * g, -0.014], [0.312, 0.005 * g, 0.168 * g, -0.010], [0.340, 0.005 * g, 0.185 * g], [0.372, 0.005 * g, 0.186 * g], [0.404, 0.005 * g, 0.172 * g], [0.432, 0.012 * g, 0.150 * g], [0.452, 0.060 * g, 0.130 * g]], 16, 0.006, A, 0.010, Transform3D.IDENTITY, 0.0030)
+		b.shell(ch, [[0.206, 0.128 * g, 0.330 * g], [0.216, 0.108 * g, 0.332 * g], [0.240, 0.080 * g, 0.334 * g], [0.262, 0.045 * g, 0.330 * g], [0.280, 0.007 * g, 0.320 * g], [0.290, 0.005 * g, 0.200 * g]], 18, 0.005, A, 0.010, Transform3D.IDENTITY, 0.0026)
+		b.shell(ch, [[0.206, 0.338 * g, 0.496 * g], [0.260, 0.338 * g, 0.496 * g], [0.330, 0.345 * g, 0.496 * g], [0.395, 0.350 * g, 0.496 * g], [0.440, 0.375 * g, 0.496 * g]], 14, 0.006, A, 0.010, Transform3D.IDENTITY, 0.0030)
+		var o: Vector3 = ch.out(0.075 * g, 0.405); knob(b, ch.at(0.130 * g, 0.404) + ch.out(0.130 * g, 0.404) * 0.0055, ch.out(0.130 * g, 0.404), 0.0065, 0.0016, D2, D); b.sten(27, ch.at(0.060 * g, 0.390) + ch.out(0.060 * g, 0.390) * 0.0065, ch.out(0.060 * g, 0.390), 0.030)
+		# collarbone plate and the socket of the arm
+		var cb = Smith.Soft.new([[0.436, 0.052, -0.050, 0.064, 2.6, g * 0.094], [0.456, 0.050, -0.044, 0.060, 2.6, g * 0.092], [0.472, 0.038, -0.030, 0.048, 2.4, g * 0.086], [0.480, 0.012, -0.008, 0.020, 2.2, g * 0.080]]); b.body(cb, [0.436, 0.446, 0.456, 0.466, 0.474, 0.480], 24, A)
+		b.hoop(v(g * 0.148, q.aim - 0.002, 0.002), X, 0.060, 0.014, 0.020, D, 28, 0.004); b.hoop(v(g * 0.154, q.aim - 0.002, 0.002), X, 0.048, 0.008, 0.018, S, 26, 0.0015); b.ball_(v(g * 0.154, q.aim, 0), 0.038, D2, 1.0, 18, 10); b.wire([v(g * 0.140, q.aim + 0.040, -0.030), v(g * 0.170, q.aim + 0.030, -0.036), v(g * 0.182, q.aim - 0.010, -0.034)], 0.0040, red); b.wire([v(g * 0.140, q.aim - 0.050, -0.026), v(g * 0.170, q.aim - 0.040, -0.034), v(g * 0.186, q.aim - 0.020, -0.030)], 0.0045, K)
+		b.cyl(v(g * 0.020, -0.04, 0), v(g * (q.hipw - 0.02), -0.04, 0), 0.034, D, 20); b.ball_(v(g * (q.hipw - 0.034), -0.04, 0), 0.050, D2, 1.0, 20, 11)
+		for i in 5: var a := -0.9 + i * 0.45; b.wire([v(g * 0.052, 0.006 - absf(a) * 0.012, sin(a) * 0.072), v(g * 0.092, -0.030, sin(a) * 0.070), v(g * 0.090, -0.082, sin(a) * 0.052)], 0.0052 if i % 2 else 0.0068, [K, red, K, tl, K][i], 8, 4)
+	b.ext(b.rect(0, 0, 0.030, 0.022, 0.004), 0.0, 0.004, A2, 0.0016, b.face(ch.at(0, 0.436) + ch.out(0, 0.436) * 0.004, ch.out(0, 0.436))); b.paint(b.rect(0, 0, 0.012, 0.008), C, b.face(ch.at(0, 0.436) + ch.out(0, 0.436) * 0.0084, ch.out(0, 0.436)))
+	b.shell(ch, [[0.215, 0.492, 0.508], [0.440, 0.492, 0.508]], 2, 0.0075, D2, 0.010); b.ext(b.rect(0, 0, 0.005, 0.110), 0.0, 0.003, G, 0.0, b.face(ch.at(0.5, 0.330) + Z * 0.0080, ch.out(0.5, 0.330)))
+	# pelvis: one piece, cut high over the legs
+	var pv = Smith.Soft.new([[-0.118, 0.034, -0.052, 0.050, 2.2], [-0.090, 0.058, -0.080, 0.078, 2.2], [-0.040, 0.094, -0.096, 0.094, 2.3], [0.010, 0.116, -0.096, 0.092, 2.4], [0.050, 0.122, -0.088, 0.086, 2.4], [0.086, 0.120, -0.084, 0.082, 2.4]])
+	b.shell(pv, [[-0.116, -0.16, 0.16], [-0.098, -0.115, 0.115], [-0.070, -0.085, 0.085], [-0.040, -0.082, 0.082], [-0.010, -0.100, 0.100], [0.004, -0.120, 0.120]], 16, 0.005, A, 0.010, Transform3D.IDENTITY, 0.0030); b.shell(pv, [[-0.116, 0.34, 0.66], [-0.090, 0.400, 0.600], [-0.050, 0.410, 0.590], [-0.010, 0.390, 0.610], [0.010, 0.370, 0.630]], 14, 0.005, A, 0.010, Transform3D.IDENTITY, 0.0030)
+	for g: float in GG: b.shell(pv, [[0.008, 0.004 * g, 0.100 * g], [0.012, 0.004 * g, 0.150 * g], [0.026, 0.050 * g, 0.200 * g]], 8, 0.0, U, 0.002); band(b, _crest(pv, g), 0.012, A, 0.004)
+	b.hoop(v(0, 0.478, 0.006), Y, 0.058, 0.012, 0.016, D, 28, 0.004)
+## Rim of the synth's pelvis: low in front, high on the flanks, low again behind.
+static func _crest(pv, g: float) -> Array:
+	return range(11).map(func(i: int) -> Array: var t := i / 10.0; var uu := g * lerpf(0.002, 0.498, t); var h := sin(t * PI); var y0 := lerpf(-0.008, 0.040, h); var o: Vector3 = pv.out(uu, y0 + 0.02); var p: Vector3 = pv.at(uu, y0 + 0.02) + o * 0.007; return [p.x, p.z, y0, y0 + lerpf(0.030, 0.044, h), o.x, o.z])
+
+# ---------------------------------------------------------------- arms
+
+static func armu(body: String, left := false) -> RefCounted:
+	var b = Smith.new(); var l: float = Models.RIG[body].armu
+	match body:
+		"scout":
+			b.cyl(v(-0.050, 0, 0), v(0.030, 0, 0), 0.036, D, 22, 0.004); b.disc(v(0, 0, -0.026), F, 0.046, 0.022, D2, A2); b.disc(v(0, 0, 0.026), Z, 0.044, 0.020, D2, D)
+			b.form([[0.0, 0.80], [0.014, 1.0], [0.110, 1.0], [0.124, 0.80]].map(func(z: Array) -> Array: return [u(0.010, 0.056), u(0.030, 0.076), u(0.062, 0.070), u(0.086, 0.034), u(0.086, -0.044), u(0.070, -0.084), u(0.050, -0.084), u(0.052, 0.018), u(0.034, 0.040), u(0.012, 0.036)].map(func(p: Vector2) -> Vector3: var o := u(0.052, 0.012); p = o + (p - o) * float(z[1]); return v(p.x, p.y, z[0] - 0.062))), A, 0.005)
+			hatch(b, b.face(v(0.0860, -0.004, 0), X), [u(-0.040, 0.030), u(0.040, 0.030), u(0.040, -0.026), u(0.030, -0.036), u(-0.030, -0.036), u(-0.040, -0.026)], 0.005, A2, [0, 1, 3, 4]); b.sten(16, v(0.0910, 0.010, 0), X, 0.056); b.paint(b.rect(0, -0.014, 0.050, 0.010), C, b.face(v(0.0912, 0, 0), X)); b.cap(v(0.046, 0.0745, 0.0), v(0.2, 1, 0), 0.0055)
+			b.cyl(v(0, -0.02, 0), v(0, -l + 0.02, 0), 0.023, D, 16)
+			b.octs([ob(-0.076, -0.026, 0.036, -0.034, 0.034, 0.012), ob(-0.092, -0.033, 0.043, -0.043, 0.041, 0.015), ob(-0.176, -0.031, 0.039, -0.040, 0.037, 0.014), ob(-0.200, -0.024, 0.031, -0.032, 0.029, 0.011)], A, 0.005)
+			hatch(b, b.face(v(0.004, -0.134, -0.0420), F), b.rect(0, 0, 0.040, 0.062, 0.008), 0.004, A2, [0, 4]); port(b, b.face(v(0.0412, -0.134, 0.0), v(1, -0.05, 0)), 0.026, 0.050, D2, 3); b.ram(v(-0.018, -0.036, 0.038), v(-0.012, -0.236, 0.032), 0.0105); b.wire([v(0.020, -0.052, 0.034), v(0.040, -0.14, 0.048), v(0.024, -0.225, 0.030)], 0.0055, K)
+		_: pass
 	return b
 
-## Ankle at the origin, sole 0.085 below it.
-static func foot(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k; var w := 0.066 * (0.4 + 0.6 * k)
-	b.cyl(v(-0.040 * k, 0, 0), v(0.040 * k, 0, 0), 0.026 * k, D, 18, 0.003)
-	for g: float in [-1.0, 1.0]:
-		b.disc(v(g * 0.038 * k, 0, 0), X * g, 0.036 * k, 0.014, D2, A2); b.ram(v(g * 0.030 * k, 0.050, -0.046 * k), v(g * 0.030 * k, -0.018, -0.082), 0.0085 * k); b.wire([v(g * 0.040 * k, 0.040, 0.034), v(g * 0.056 * k, 0.010, 0.060), v(g * 0.044 * k, -0.030, 0.076)], 0.0065, K)
-	var pr := func(P: Array, m: Array, bev: float) -> void: # mirrored outline: [half width, y, z]
-		var o := []
-		for p: Array in P: o.append(v(p[0] * w, p[1], p[2])); o.append(v(-p[0] * w, p[1], p[2]))
-		b.hull(o, m, bev)
-	pr.call([[0.66, 0.010, -0.040], [0.74, 0.004, 0.046], [0.98, -0.050, -0.104], [1.00, -0.050, 0.070], [0.84, -0.014, -0.090]], A2, 0.005) # instep
-	pr.call([[0.56, 0.020, -0.046], [0.62, 0.012, -0.030], [0.74, -0.012, -0.122], [0.80, -0.032, -0.126], [0.78, -0.030, -0.060]], A, 0.005) # hinged shroud over the ankle
-	pr.call([[0.92, -0.022, -0.128], [0.94, -0.052, -0.118], [0.70, -0.028, -0.176], [1.08, -0.044, -0.140], [1.10, -0.066, -0.120], [1.10, -0.066, -0.170], [0.92, -0.044, -0.204], [0.88, -0.066, -0.218]], A, 0.006) # toe cap
-	pr.call([[0.70, -0.010, 0.060], [0.60, -0.014, 0.092], [0.98, -0.038, 0.058], [0.96, -0.066, 0.056], [0.82, -0.040, 0.116], [0.80, -0.066, 0.124]], A, 0.006) # heel
-	for g: float in [-1.0, 1.0]: b.blk(v(g * w * 0.98, -0.052, -0.026), v(0.016, 0.030, 0.110), A2, 0.004); b.cap(v(g * (w * 0.98 + 0.008), -0.050, -0.056), X * g, 0.0062, S); b.cap(v(g * (w * 0.98 + 0.008), -0.050, 0.006), X * g, 0.0062, S)
-	pr.call([[0.88, -0.060, -0.220], [1.14, -0.060, -0.165], [1.08, -0.060, 0.080], [0.80, -0.060, 0.130], [0.84, -0.074, -0.214], [1.10, -0.074, -0.165], [1.04, -0.074, 0.080], [0.78, -0.074, 0.126]], K, 0.003)
-	for i in 7:
-		for g: float in [-1.0, 1.0]: b.blk(v(g * w * 0.56 * (0.80 if i in [0, 6] else 1.0), -0.080, -0.188 + i * 0.048), v(w * 0.96 * (0.82 if i in [0, 6] else 1.0), 0.016, 0.032), K, 0.003)
-	b.caps([v(-w * 0.52, -0.0335, -0.186), v(w * 0.52, -0.0335, -0.186)], v(0, 1, -0.6), 0.0060); b.sten(10, v(0, 0.0005, -0.092), v(0, 1, -0.45), 0.046, F)
+static func arml(body: String, left := false) -> RefCounted:
+	var b = Smith.new(); var l: float = Models.RIG[body].arml; var w := l - 0.105 # the wrist
+	match body:
+		"scout":
+			b.blk(v(0, -0.030, 0), v(0.034, 0.064, 0.042), D, 0.005); b.cyl(v(0, 0, 0), v(0, -w, 0), 0.021, D, 14)
+			b.octs([[-0.040, 0.026, -0.030, 0.038, 0.010], [-0.062, 0.036, -0.044, 0.050, 0.015], [-0.128, 0.037, -0.044, 0.048, 0.015], [-w + 0.022, 0.027, -0.032, 0.034, 0.011], [-w + 0.010, 0.023, -0.027, 0.029, 0.009]], A, 0.005)
+			hatch(b, b.face(v(0.0368, -0.096, 0.002), X), [u(-0.026, 0.028), u(0.026, 0.028), u(0.030, 0.016), u(0.018, -0.046), u(-0.018, -0.046), u(-0.030, 0.016)], 0.005, A2, [0, 1, 3, 4]); b.sten(12, v(0.0420, -0.096, 0.002), X, 0.044, Z); b.paint(b.rect(0, 0.026, 0.026, 0.010), C, b.face(v(0, -0.100, -0.0440), F), 0.0005)
+			port(b, b.face(v(0, -0.138, -0.0425), v(0, -0.10, -1)), 0.030, 0.036, D2, 2); b.seam(v(-0.024, -0.168, -0.0395), v(0.024, -0.168, -0.0395), v(0, -0.10, -1), 0.003); b.vents(b.face(v(0, -0.095, 0.0492), Z), 0.036, 0.046, 3); b.ram(v(0.0, -0.030, 0.056), v(0, -w - 0.004, 0.036), 0.0088); b.wire([v(-0.030, -0.020, 0.020), v(-0.044, -0.09, 0.010), v(-0.024, -w - 0.004, 0.006)], 0.0052, K)
+			b.hoop(v(0.002, -w, 0), Y, 0.031, 0.010, 0.013, D2, 22, 0.002); hand(b, l, 0.96, A2)
 	return b
 
-# ---------------------------------------------------------------- heads: neck pivot at the origin, chin about y 0.02, crown about 0.30
+## Elbow and knee pins belong to the upper piece.
+static func pin(b, y: float, r: float, w: float, m: Array, hub: Array) -> void:
+	b.cyl(v(-w, y, 0), v(w, y, 0), r * 0.74, D, 20, 0.003)
+	for g: float in GG: b.disc(v(g * w * 0.94, y, 0), X * g, r, r * 0.42, m, hub)
 
-static func _neck(b, r := 1.0) -> void:
-	b.cyl(v(0, -0.055, 0.012), v(0, 0.075, 0.004), 0.030 * r, D, 16)
-	for i in 4:
-		b.hoop(v(0, -0.030 + i * 0.024, 0.010), Y, 0.040 * r, 0.012, 0.012, K, 18, 0.002)
-	for g: float in [-1.0, 1.0]:
-		b.ram(v(g * 0.056 * r, -0.050, -0.030), v(g * 0.040 * r, 0.070, -0.022), 0.0082, 0.5)
-		b.ram(v(g * 0.052 * r, -0.050, 0.052), v(g * 0.036 * r, 0.075, 0.036), 0.0082, 0.5)
-		b.wire([v(g * 0.032, -0.055, 0.058), v(g * 0.052, 0.01, 0.066), v(g * 0.030, 0.085, 0.050)], 0.0062, K)
+static func legu(body: String, left := false) -> RefCounted:
+	var b = Smith.new(); var l: float = Models.RIG[body].thigh
+	match body:
+		"scout":
+			b.cyl(v(-0.034, 0, 0), v(0.040, 0, 0), 0.050, D, 24, 0.004); knob(b, v(0.056, 0.0, 0), X, 0.050, 0.016, D2, S); b.cyl(v(0, -0.02, 0), v(0, -l + 0.02, 0), 0.030, D, 16)
+			b.octs([ob(0.062, 0.022, 0.050, -0.026, 0.026, 0.008), ob(0.030, 0.014, 0.058, -0.058, 0.050, 0.014), ob(-0.030, 0.004, 0.063, -0.077, 0.058, 0.016), ob(-0.088, -0.046, 0.064, -0.082, 0.060, 0.018), ob(-0.250, -0.043, 0.056, -0.070, 0.050, 0.017), ob(-0.330, -0.033, 0.045, -0.055, 0.038, 0.013), ob(-0.345, -0.028, 0.040, -0.048, 0.034, 0.010)], A, 0.006)
+			var n := v(0, -0.074, -1); hatch(b, b.face(v(0.006, -0.165, -0.0763), n), [u(-0.034, 0.066), u(-0.006, 0.100), u(0.040, 0.100), u(0.040, -0.070), u(0.026, -0.088), u(-0.020, -0.088), u(-0.034, -0.070)].map(func(p: Vector2) -> Vector2: return u(-p.x, p.y)), 0.007, A2, [0, 1, 2, 3, 5, 6]); b.sten(2, v(0.008, -0.215, -0.0800), n, 0.052)
+			port(b, b.face(v(0.0610, -0.150, -0.004), v(1, -0.05, 0)), 0.034, 0.090, D2, 4); b.caps([v(0.0610, -0.070, -0.030), v(0.0610, -0.070, 0.030), v(0.0520, -0.292, 0.0)], v(1, -0.05, 0), 0.0050); b.vents(b.face(v(0.006, -0.160, 0.0565), v(0, -0.05, 1)), 0.060, 0.080, 4); b.sten(28, v(0.0550, -0.250, -0.004), v(1, -0.05, 0), 0.040)
+			b.blk(v(0, -0.360, -0.022), v(0.044, 0.060, 0.034), D, 0.004); b.ram(v(-0.006, -0.310, -0.034), v(-0.006, -l + 0.004, -0.030), 0.0100, 0.4)
+			for g: float in GG: b.pair([[0.010, -0.300, -0.026], [0.010, -0.300, 0.026], [0.012, -0.300, 0.0], [0.010, -l + 0.004, -0.022], [0.010, -l + 0.004, 0.022], [0.010, -l - 0.018, 0.0]], A2, 0.003, b.at(v(g * 0.034, 0, 0)))
+			b.ram(v(0.0, -0.120, 0.068), v(0, -l + 0.02, 0.036), 0.0125, 0.62); b.wire([v(-0.034, -0.05, 0.050), v(-0.050, -0.18, 0.056), v(-0.030, -0.38, 0.034)], 0.0065, K); pin(b, -l, 0.040, 0.030, D2, A2)
+	return b
+
+static func legl(body: String, left := false) -> RefCounted:
+	var b = Smith.new(); var l: float = Models.RIG[body].shin
+	match body:
+		"scout":
+			b.cyl(v(0, 0.01, 0), v(0, -l + 0.02, 0), 0.026, D, 16); b.blk(v(0, -0.028, -0.030), v(0.050, 0.060, 0.050), D, 0.005)
+			b.pair([[0.024, 0.052, -0.046], [0.026, 0.046, -0.072], [0.032, 0.004, -0.088], [0.034, -0.006, -0.050], [0.026, -0.058, -0.076], [0.028, -0.062, -0.046]], A, 0.005); b.ext(b.rect(0, 0, 0.034, 0.030, 0.006), -0.002, 0.004, A2, 0.0018, b.face(v(0, 0.024, -0.0820), v(0, 0.38, -1))); b.sten(8, v(0, 0.026, -0.0868), v(0, 0.38, -1), 0.028); b.cap(v(0, -0.034, -0.0830), v(0, -0.24, -1), 0.0052)
+			b.octs([[-0.064, 0.030, -0.046, 0.046, 0.012], [-0.080, 0.044, -0.060, 0.066, 0.017], [-0.150, 0.046, -0.062, 0.070, 0.018], [-0.235, 0.036, -0.052, 0.046, 0.014], [-0.345, 0.027, -0.039, 0.028, 0.010], [-0.362, 0.023, -0.033, 0.024, 0.008]], A, 0.005)
+			hatch(b, b.face(v(0, -0.196, -0.0565), v(0, -0.115, -1)), [u(-0.022, 0.040), u(0.022, 0.040), u(0.016, -0.036), u(-0.016, -0.036)], 0.005, A2, [0, 1]); b.sten(19, v(0, -0.196, -0.0620), v(0, -0.115, -1), 0.030); b.paint(b.rect(0, 0, 0.032, 0.012), C, b.face(v(0, -0.120, -0.0612), F))
+			for g: float in GG: knob(b, v(g * 0.0445, -0.112, 0.010), X * g, 0.022, 0.008, A2, S); b.seam(v(g * 0.0412, -0.190, -0.020), v(g * 0.0330, -0.290, -0.016), v(g, -0.09, 0), 0.0028); b.wire([v(g * 0.020, -0.235, 0.046), v(g * 0.030, -0.320, 0.056), v(g * 0.024, -l + 0.01, 0.036)], 0.0058, K)
+			b.vents(b.face(v(0, -0.118, 0.0700), Z), 0.050, 0.050, 4); b.ram(v(0, -0.170, 0.066), v(0, -l - 0.004, 0.046), 0.0110, 0.5); b.blk(v(0, -0.378, 0), v(0.036, 0.048, 0.044), D, 0.005)
+	return b
+
+## Ankle at the origin, the ground `hips - thigh - shin` below it.
+static func foot(body: String, left := false) -> RefCounted:
+	var b = Smith.new(); var q: Dictionary = Models.RIG[body]; var a: float = q.hips - q.thigh - q.shin; var y0 := -a
+	match body:
+		"scout": # two long toes and a heel, like a goat
+			b.cyl(v(-0.032, 0, 0), v(0.032, 0, 0), 0.022, D, 18, 0.003); b.ram(v(0.0, 0.052, -0.036), v(0, -0.022, -0.072), 0.0080); b.pair([[0.024, 0.010, -0.026], [0.026, 0.006, 0.030], [0.030, -0.038, -0.060], [0.028, -0.052, 0.050], [0.026, -0.056, -0.080]], D, 0.004)
+			b.pair([[0.024, 0.000, -0.044], [0.028, -0.010, -0.034], [0.028, -0.036, -0.104], [0.032, -0.048, -0.096], [0.031, -0.036, -0.044]], A, 0.005); b.caps([v(-0.016, -0.0165, -0.0780), v(0.016, -0.0165, -0.0780)], v(0, 1, -0.62), 0.0045)
+			for g: float in GG:
+				knob(b, v(g * 0.030, 0, 0), X * g, 0.028, 0.010, D2, S); b.wire([v(g * 0.024, 0.036, 0.026), v(g * 0.044, 0.004, 0.050), v(g * 0.026, -0.036, 0.052)], 0.0050, K)
+				var t: Transform3D = b.at(v(g * 0.024, 0, -0.080), v(0, g * -0.10, 0)); b.pair([[0.016, -0.034, 0.020], [0.018, -0.032, -0.030], [0.019, y0 + 0.030, -0.084], [0.013, y0 + 0.026, -0.116], [0.021, y0 + 0.012, 0.020], [0.021, y0 + 0.012, -0.092], [0.015, y0 + 0.012, -0.122]], A, 0.004, t); b.pair([[0.021, y0 + 0.014, 0.022], [0.021, y0 + 0.014, -0.092], [0.015, y0 + 0.014, -0.124], [0.020, y0, 0.018], [0.020, y0, -0.088], [0.014, y0, -0.112]], K, 0.003, t)
+				b.cyl(t * v(-0.022, y0 + 0.030, 0.006), t * v(0.022, y0 + 0.030, 0.006), 0.0115, D2, 14, 0.002); b.cap(t * v(g * 0.022, y0 + 0.030, 0.006), X * g, 0.0055, S)
+			b.pair([[0.022, -0.020, 0.040], [0.020, -0.034, 0.080], [0.024, y0 + 0.012, 0.036], [0.026, y0 + 0.012, 0.092], [0.018, y0 + 0.030, 0.104]], A2, 0.004); b.pair([[0.026, y0 + 0.014, 0.034], [0.028, y0 + 0.014, 0.094], [0.020, y0 + 0.014, 0.108], [0.025, y0, 0.038], [0.026, y0, 0.090], [0.018, y0, 0.102]], K, 0.003)
+	return b
+
+# ---------------------------------------------------------------- heads: neck joint at the origin, crown at Models.CROWN, aerials above that
+
+static func neck(b, r := 1.0) -> void:
+	b.cyl(v(0, -0.055, 0.012), v(0, 0.075, 0.004), 0.030 * r, D, 18)
+	for i in 4: b.hoop(v(0, -0.030 + i * 0.024, 0.010), Y, 0.040 * r, 0.012, 0.012, K, 20, 0.002)
+	for g: float in GG: b.ram(v(g * 0.050 * r, -0.050, -0.030), v(g * 0.036 * r, 0.070, -0.022), 0.0078, 0.5); b.ram(v(g * 0.048 * r, -0.050, 0.048), v(g * 0.034 * r, 0.075, 0.036), 0.0078, 0.5); b.wire([v(g * 0.032, -0.055, 0.050), v(g * 0.052, 0.01, 0.060), v(g * 0.030, 0.085, 0.046)], 0.0056, K)
 
 static func head(kind: String) -> Array: # [solid, glass or null]
-	var b = Smith.new(); var gl = null
-	_neck(b)
+	var b = Smith.new(); var gl = null; neck(b)
 	match kind:
-		"sensor": # M-09: a wide box with a cluster of eyes
-			b.secs_([[0.088, 0.060, -0.080, 0.064, 0.02], [0.122, 0.094, -0.112, 0.096, 0.034], [0.215, 0.100, -0.118, 0.106, 0.040], [0.262, 0.074, -0.086, 0.088, 0.030], [0.272, 0.056, -0.066, 0.070, 0.022]], A, 0.006)
-			b.ext([u(-0.027, 0.056), u(0.027, 0.056), u(0.033, 0.045), u(0.033, -0.054), u(0.022, -0.066), u(-0.022, -0.066), u(-0.033, -0.054), u(-0.033, 0.045)], -0.004, 0.014, D, 0.004, b.face(v(-0.006, 0.172, -0.114), F), 0.94)
-			b.optic(v(-0.006, 0.140, -0.137), F, 0.0225, D2, 0.34); b.optic(v(0.008, 0.196, -0.134), F, 0.0135, D2); b.optic(v(-0.022, 0.198, -0.133), F, 0.0092, D2)
-			for g: float in [-1.0, 1.0]:
-				b.ext(b.rect(0, 0, 0.040, 0.064, 0.009), -0.004, 0.009, A2, 0.0025, b.face(v(g * 0.071, 0.178, -0.110), v(g * 0.55, 0, -1)), 0.95)
-			b.optic(v(0.079, 0.190, -0.119), v(0.55, 0, -1), 0.0125, D, 0.4); b.optic(v(-0.079, 0.186, -0.119), v(-0.55, 0, -1), 0.0145, D); b.cap(v(0.078, 0.160, -0.119), v(0.55, 0, -1), 0.0052); b.cap(v(-0.078, 0.158, -0.119), v(-0.55, 0, -1), 0.0052)
-			b.cyl(v(-0.128, 0.182, 0.052), v(-0.128, 0.182, -0.080), 0.026, A2, 20, 0.004); b.optic(v(-0.128, 0.182, -0.098), F, 0.0235, D); b.hoop(v(-0.128, 0.182, 0.020), Z, 0.0285, 0.005, 0.020, D); b.blk(v(-0.104, 0.182, 0.010), v(0.030, 0.052, 0.070), D, 0.005); b.cyl(v(-0.128, 0.182, 0.052), v(-0.128, 0.182, 0.062), 0.018, D2, 16)
-			b.blk(v(0.108, 0.176, 0.012), v(0.030, 0.076, 0.086), A2, 0.006); b.disc(v(0.121, 0.176, 0.012), X, 0.028, 0.010, D2, A); b.sten(31, v(0.055, 0.232, -0.1055), v(0.0, 0.62, -1), 0.050) # ear block
-			b.cyl(v(-0.050, 0.070, -0.070), v(0.050, 0.070, -0.070), 0.0215, A2, 20, 0.004)
-			b.blk(v(0, 0.070, -0.074), v(0.034, 0.050, 0.052), D, 0.005)
-			for g: float in [-1.0, 1.0]:
-				b.disc(v(g * 0.048, 0.070, -0.070), X * g, 0.0225, 0.007, D2, D)
-				b.blk(v(g * 0.044, 0.086, -0.030), v(0.012, 0.034, 0.070), D, 0.003) # jaw roller
-			b.ext(b.rect(0, 0, 0.072, 0.078, 0.012), 0.0, 0.005, A2, 0.002, b.face(v(0, 0.2715, 0.004), Y, F)); b.caps([v(-0.026, 0.2765, -0.026), v(0.026, 0.2765, -0.026), v(-0.026, 0.2765, 0.034), v(0.026, 0.2765, 0.034)], Y, 0.0042); b.sten(12, v(0, 0.2768, 0.004), Y, 0.044, F)
-			b.vents(b.face(v(0, 0.180, 0.1065), Z), 0.090, 0.056, 4); _aerial(b, v(-0.124, 0.206, 0.040), 0.165); _aerial(b, v(-0.108, 0.212, 0.058), 0.115); b.ext(b.rect(0, 0, 0.026, 0.006), 0.0, 0.002, G, 0.0, b.face(v(0, 0.246, -0.0985), v(0, 0.7, -1)))
-		"louver": # variant 1, angular sensor head
-			var P := [v(0.050, 0.006, -0.104), v(0.044, 0.018, 0.020), v(0.078, 0.128, -0.150), v(0.094, 0.150, 0.010), v(0.072, 0.120, 0.104), v(0.048, 0.272, -0.050), v(0.062, 0.284, 0.056), v(0.050, 0.236, 0.128), v(0.082, 0.170, -0.112)]
-			var M := []
-			for p: Vector3 in P:
-				M.append(p)
-				M.append(v(-p.x, p.y, p.z))
-			b.hull(M, A, 0.007); var up := v(0, 0.69, -1).normalized(); var lo := v(0, -0.38, -1).normalized()
-			b.ext([u(-0.046, 0.058), u(0.046, 0.058), u(0.064, -0.050), u(-0.064, -0.050)], -0.003, 0.007, A2, 0.003, b.face(v(0, 0.206, -0.0965), up), 0.95); b.ext([u(-0.066, 0.030), u(0.066, 0.030), u(0.050, -0.060), u(-0.050, -0.060)], -0.004, 0.007, A2, 0.003, b.face(v(0, 0.082, -0.1310), lo), 0.95)
-			for g: float in [-1.0, 1.0]:
-				b.ext([u(-0.0052, 0.022), u(0.0052, 0.022), u(0.0052, -0.018), u(-0.0052, -0.022)], 0.006, 0.0078, K, 0.0, b.face(v(g * 0.015, 0.066, -0.1250), lo))
-				b.ext(b.rect(0, 0, 0.0036, 0.028), 0.007, 0.0086, G, 0.0, b.face(v(g * 0.015, 0.066, -0.1250), lo))
-				b.caps([v(g * 0.050, 0.100, -0.1450), v(g * 0.040, 0.042, -0.1220)], lo, 0.0045)
-				b.cap(v(g * 0.044, 0.182, -0.1200), up, 0.0045)
-			b.seams([v(-0.040, 0.214, -0.0985), v(-0.012, 0.214, -0.0985), v(-0.006, 0.205, -0.1050), v(0.006, 0.205, -0.1050), v(0.012, 0.214, -0.0985), v(0.040, 0.214, -0.0985)], up, 0.002); b.blk(v(0, 0.262, -0.052), v(0.012, 0.008, 0.012), D2, 0.002)
-			for g: float in [-1.0, 1.0]:
-				b.blk(v(g * 0.088, 0.138, -0.040), v(0.010, 0.018, 0.120), A2, 0.003, v(-0.22, g * -0.10, 0))
-				b.vents(b.face(v(g * 0.0790, 0.092, 0.040), v(g * 1.0, -0.42, 0.05)), 0.070, 0.050, 5)
-				b.ext(b.rect(0, 0, 0.060, 0.056, 0.010), 0.0, 0.006, A2, 0.002, b.face(v(g * 0.0800, 0.212, 0.020), v(g, 0.30, -0.02)), 0.94)
-				b.caps([v(g * 0.0850, 0.228, 0.000), v(g * 0.0850, 0.228, 0.040)], v(g, 0.30, 0), 0.0042)
-			b.blk(v(-0.080, 0.232, 0.072), v(0.026, 0.090, 0.034), A2, 0.004); b.cyl(v(-0.084, 0.27, 0.072), v(-0.084, 0.345, 0.076), 0.0092, D, 12, 0.003); b.cyl(v(-0.084, 0.345, 0.076), v(-0.086, 0.560, 0.088), 0.0042, K, 8, 0.0, 0.0030); _aerial(b, v(-0.080, 0.27, 0.096), 0.16, v(0, 0, 0.01)); b.sten(12, v(0, 0.100, -0.1445), lo, 0.05)
-		"tinker": # variant 2, dual-lens optics head
-			b.secs_([[0.014, 0.070, -0.092, 0.060, 0.022], [0.040, 0.094, -0.114, 0.084, 0.022], [0.232, 0.096, -0.110, 0.104, 0.020], [0.266, 0.070, -0.076, 0.082, 0.018]], A, 0.006)
-			b.ext(b.rect(0, 0, 0.126, 0.090, 0.012), 0.0, 0.006, A2, 0.002, b.face(v(0, 0.084, -0.1130), F))
-			for i in 6:
-				b.ext([u(-0.0062, 0.030), u(0.0062, 0.030), u(0.0062, -0.030), u(-0.0062, -0.030)], 0.004, 0.0066, K, 0.0, b.face(v((i - 2.5) * 0.0186, 0.084, -0.1130), F))
-				b.ext(b.rect((i - 2.5) * 0.0186 + 0.0093, 0, 0.0070, 0.066), 0.004, 0.013, D2, 0.002, b.face(v(0, 0.084, -0.1130), F)) if i < 5 else null
-			b.ext([u(0.052, 0.036), u(-0.012, 0.036), u(-0.052, 0.020), u(-0.056, -0.018), u(-0.020, -0.036), u(0.044, -0.036), u(0.058, -0.012), u(0.058, 0.016)].map(func(p): return u(-p.x, p.y)), -0.010, 0.034, D, 0.006, b.face(v(-0.022, 0.196, -0.106), F), 0.94) # eye housing
-			b.optic(v(-0.046, 0.197, -0.146), F, 0.0268, D2, 0.30); b.optic(v(0.014, 0.193, -0.145), F, 0.0178, D2); b.hoop(v(-0.046, 0.197, -0.146), Z, 0.0345, 0.004, 0.012, Br)
-			b.cyl(v(0.112, 0.070, 0.055), v(0.112, 0.070, -0.075), 0.026, A2, 20, 0.004)
-			b.cyl(v(0.112, 0.070, -0.075), v(0.112, 0.070, -0.092), 0.019, D, 18, 0.002)
-			b.ext(b.rect(0, 0, 0.014, 0.014, 0.004), 0.0, 0.002, G, 0.0, b.face(v(0.112, 0.070, -0.092), F))
-			for z: float in [-0.040, 0.030]:
-				b.hoop(v(0.112, 0.070, z), Z, 0.0290, 0.005, 0.012, D)
-			b.blk(v(0.096, 0.070, -0.010), v(0.024, 0.030, 0.060), D, 0.004)
-			b.disc(v(-0.094, 0.066, -0.020), -X, 0.030, 0.026, D2, A2); b.disc(v(0.094, 0.186, 0.030), X, 0.040, 0.016, D2, A); b.blk(v(-0.098, 0.185, 0.030), v(0.012, 0.080, 0.090), A2, 0.005); b.caps([v(-0.104, 0.215, 0.000), v(-0.104, 0.215, 0.060), v(-0.104, 0.156, 0.000), v(-0.104, 0.156, 0.060)], -X, 0.0045)
-			b.ext(b.rect(0, 0, 0.100, 0.100, 0.014), 0.0, 0.008, A2, 0.003, b.face(v(0, 0.2645, 0.006), Y, F), 0.95); b.blk(v(0.026, 0.274, 0.012), v(0.030, 0.008, 0.044), D, 0.003); b.caps([v(-0.036, 0.2725, -0.030), v(-0.036, 0.2725, 0.042)], Y, 0.0045); b.sten(31, v(0.054, 0.150, -0.1125), F, 0.048)
-			for g: float in [-1.0, 1.0]:
-				b.caps([v(g * 0.074, 0.122, -0.119), v(g * 0.056, 0.048, -0.119)], F, 0.0045)
-			_aerial(b, v(0.098, 0.236, 0.050), 0.150); b.vents(b.face(v(0, 0.150, 0.0965), Z), 0.090, 0.090, 5)
-		"visor", "garden", "mirror":
-			# shell shared by the smooth helmets: rows from chin to crown
-			var open := kind == "mirror"; var rows := []; var top := 0.292 if kind != "garden" else 0.196
-			for i in 19:
-				var t := i / 18.0; var y := lerpf(0.030, 0.300, t); if kind == "garden": y = lerpf(0.030, 0.198, t)
-				var e := clampf((y - 0.165) / 0.137, -1.0, 1.0); var rx := 0.108 * sqrt(maxf(0.0, 1.0 - e * e)) if y > 0.165 else lerpf(0.070, 0.108, smoothstep(0.0, 1.0, (y - 0.03) / 0.135)); var rz := rx * lerpf(1.10, 1.22, smoothstep(0.03, 0.17, y)); var row := PackedVector3Array()
-				for j in 40:
-					var a := j * TAU / 40
-					var zz := sin(a)
-					row.append(v(cos(a) * rx, y + (0.012 * (1.0 - t) * zz if kind != "garden" else 0.0), zz * rz + 0.004 + (0.014 * (1.0 - smoothstep(0.03, 0.12, y)) if zz > 0.0 else 0.0)))
-				rows.append(row)
-			b.skin(rows, A[0], A[1])
-			for g: float in [-1.0, 1.0]:
-				b.disc(v(g * 0.098, 0.150, 0.022), X * g, 0.044, 0.024, A2, A)
-				b.hoop(v(g * 0.108, 0.150, 0.022), X, 0.046, 0.006, 0.012, D)
-				b.cap(v(g * 0.1205, 0.150, 0.022), X * g, 0.010, S)
-			if kind != "mirror": # faceplate: visor slit under a brow, angular jaw below
-				var arc := func(y: float, r: float, a0: float, a1: float, k := 13, rise := 0.0) -> Array: return range(k).map(func(i): var a := lerpf(a0, a1, i / float(k - 1)); return v(sin(a) * r, y + rise * (1.0 - cos(a)), -cos(a) * r * 1.20 + 0.004))
-				var band := []
-				for j in 2:
-					band.append(arc.call([0.146, 0.182][j], 0.1115, -1.10, 1.10))
-				for i in 12:
-					b.emit([band[0][i], band[0][i + 1], band[1][i + 1], band[1][i]], [band[0][i] - v(0, 0.15, 0), band[0][i + 1] - v(0, 0.15, 0), band[1][i + 1] - v(0, 0.15, 0), band[1][i] - v(0, 0.15, 0)], band[0][i] * v(1, 0, 1), L, Transform3D.IDENTITY)
-				b.sweep(arc.call(0.194, 0.1110, -1.22, 1.22), 0.0120, A2[0], A2[1], Transform3D.IDENTITY, 10, 2, 0.9); b.sweep(arc.call(0.136, 0.1100, -1.22, 1.22), 0.0105, A2[0], A2[1], Transform3D.IDENTITY, 10, 2, 0.9); b.sweep(arc.call(0.1640, 0.1122, -0.42, 0.42, 9), 0.0024, G[0], G[1], Transform3D.IDENTITY, 6, 2)
-				for g: float in [-1.0, 1.0]:
-					b.blk(v(g * 0.1000, 0.166, -0.040), v(0.018, 0.074, 0.040), A2, 0.005, v(0, -g * 0.25, 0))
-					b.cap(v(g * 0.1095, 0.176, -0.044), v(g, 0, -0.25), 0.0052)
-				b.hull([v(-0.052, 0.124, -0.108), v(0.052, 0.124, -0.108), v(-0.034, 0.120, -0.138), v(0.034, 0.120, -0.138), v(-0.024, 0.014, -0.106), v(0.024, 0.014, -0.106), v(-0.046, 0.022, -0.074), v(0.046, 0.022, -0.074), v(-0.028, 0.050, -0.136), v(0.028, 0.050, -0.136)], A2, 0.005)
-				for g: float in [-1.0, 1.0]:
-					b.hull([v(g * 0.100, 0.130, -0.030), v(g * 0.058, 0.126, -0.108), v(g * 0.092, 0.090, -0.040), v(g * 0.050, 0.030, -0.084), v(g * 0.076, 0.048, -0.034), v(g * 0.070, 0.126, -0.040), v(g * 0.034, 0.040, -0.060)], A, 0.005)
-					b.vents(b.face(v(g * 0.082, 0.082, -0.068), v(g * 1.0, -0.25, -0.62)), 0.034, 0.030, 3)
-					b.cap(v(g * 0.030, 0.070, -0.1365), F, 0.0042)
-				b.seams([v(-0.026, 0.050, -0.1375), v(0.026, 0.050, -0.1375)], F, 0.0024)
-			if kind == "visor": # panel lines over the crown, camera on the brow
-				b.blk(v(0, 0.216, -0.122), v(0.040, 0.026, 0.018), D, 0.004, v(0.38, 0, 0))
-				b.optic(v(-0.008, 0.216, -0.133), v(0, 0.30, -1), 0.0075, D2)
-				for g: float in [-1.0, 1.0]:
-					var pl := []
-					for i in 10:
-						var a := lerpf(0.55, 2.75, i / 9.0)
-						pl.append(v(g * 0.044, 0.165 + sin(a) * 0.1262, -cos(a) * 0.1215 + 0.004))
-						if i == 9: b.sweep(pl, 0.0011, K[0], K[1], Transform3D.IDENTITY, 4, 2)
-				b.vents(b.face(v(0, 0.120, 0.128), v(0, -0.2, 1)), 0.070, 0.040, 3); b.sten(12, v(0.0, 0.263, -0.0825), v(0, 0.94, -0.62), 0.046)
-			if kind == "garden": # greenhouse crown
-				b.hoop(v(0, 0.202, 0.004), Y, 0.1, 0.012, 0.014, Br, 8) if false else null
-				var ring := []
-				for i in 33:
-					var a := i * TAU / 32
-					ring.append(v(cos(a) * 0.110, 0.202, sin(a) * 0.132 + 0.004))
-					if i == 32: b.sweep(ring, 0.0085, Br[0], Br[1], Transform3D.IDENTITY, 8, 1)
-				var soil := Smith.mt("3a2c1c", 0.0, 0.95)
-				var fl := []
-				for i in 5:
-					var e := i / 4.0 * PI * 0.48
-					var row := PackedVector3Array()
-					for j in 20:
-						var a := j * TAU / 20
-						row.append(v(cos(a) * 0.102 * cos(e), 0.196 + sin(e) * 0.018, sin(a) * 0.122 * cos(e) + 0.004))
-						if j == 19: fl.append(row)
-				b.skin(fl, soil[0], soil[1]); var r := RandomNumberGenerator.new(); r.seed = 4
-				for i in 34:
-					var a := r.randf() * TAU; var d := sqrt(r.randf()) * 0.8; var o := v(cos(a) * 0.09 * d, 0.206, sin(a) * 0.108 * d + 0.004); var h := (0.085 - 0.05 * d) * r.randf_range(0.6, 1.1); var g := Smith.mt(["4f7d2e", "6e9a3a", "3c6a30", "8aa84a"][i % 4], 0.0, 0.6); var dir := v(cos(a) * 0.5 + r.randfn() * 0.2, 1.0, sin(a) * 0.5 + r.randfn() * 0.2).normalized()
-					b.sweep([o, o + dir * h * 0.4, o + dir * h * 0.8 - Y * h * 0.05, o + dir * h + v(cos(a), -0.5, sin(a)) * h * 0.3], [0.002, 0.0075, 0.0062, 0.0006], g[0], g[1], Transform3D.IDENTITY, 5, 2, 0.16)
-				for i in 4:
-					var a := i * PI / 4 + PI / 8
-					var rib := []
-					for j in 13:
-						var f := PI * j / 12.0
-						rib.append(v(cos(f) * cos(a) * 0.106, 0.204 + sin(f) * 0.112, cos(f) * sin(a) * 0.127 + 0.004))
-						if j == 12: b.sweep(rib, 0.0030, Br[0], Br[1], Transform3D.IDENTITY, 5, 1)
-				gl = Smith.new()
-				var dm := []
-				for i in 9:
-					var f := i / 8.0 * PI * 0.495
-					var row := PackedVector3Array()
-					for j in 28:
-						var a := j * TAU / 28
-						row.append(v(cos(a) * 0.105 * cos(f), 0.204 + sin(f) * 0.111, sin(a) * 0.126 * cos(f) + 0.004))
-						if j == 27: dm.append(row)
-				gl.skin(dm, Color.WHITE, Vector2(0, 0.1), Transform3D.IDENTITY, false)
-			if kind == "mirror": # black glass from brow to chin
-				var f := b.face(v(0, 0.166, -0.044), v(0, 0.06, -1))
-				var dm := []
-				for i in 11:
-					var e := i / 10.0 * PI * 0.49
-					var row := PackedVector3Array()
-					for j in 40:
-						var a := j * TAU / 40
-						var sq := 1.0 + 0.05 * absf(sin(2.0 * a))
-						row.append(v(cos(a) * 0.0985 * cos(e) * sq, sin(a) * 0.1290 * cos(e) * sq, sin(e) * 0.092))
-						if j == 39: dm.append(row)
-				b.skin(dm, Smith.mt("030405", 0, 0)[0], Vector2(0.45, 0.03), f)
-				var rim := []
-				for j in 41:
-					var a := j * TAU / 40
-					var sq := 1.0 + 0.05 * absf(sin(2.0 * a))
-					rim.append(f * v(cos(a) * 0.1010 * sq, sin(a) * 0.1315 * sq, 0.004))
-					if j == 40: b.sweep(rim, 0.0085, A2[0], A2[1], Transform3D.IDENTITY, 8, 1)
-				b.sweep(rim.map(func(p): return p * v(0.965, 1, 1) + v(0, (0.166 - p.y) * 0.03, -0.006)), 0.0040, K[0], K[1], Transform3D.IDENTITY, 6, 1)
-				b.hull([v(-0.040, 0.046, -0.108), v(0.040, 0.046, -0.108), v(-0.026, 0.008, -0.108), v(0.026, 0.008, -0.108), v(-0.052, 0.050, -0.060), v(0.052, 0.050, -0.060), v(-0.040, 0.012, -0.050), v(0.040, 0.012, -0.050), v(0, 0.044, -0.128), v(0, 0.012, -0.120)], A2, 0.005); b.ext(b.rect(0, 0, 0.022, 0.005), 0.0, 0.002, G, 0.0, b.face(v(0, 0.026, -0.1240), F)); b.vents(b.face(v(0, 0.110, 0.124), v(0, -0.2, 1)), 0.070, 0.050, 4); b.sten(12, v(0.0, 0.2745, 0.040), v(0, 1, 0.36), 0.046, F)
+		"recon": # the scout's: a flat visor box with a chin guard and two aerials
+			b.form([b.rg(0.112, [[0.066, -0.104], [0.088, -0.070], [0.082, 0.060], [0.050, 0.090]]), b.rg(0.128, [[0.078, -0.128], [0.100, -0.080], [0.096, 0.072], [0.058, 0.108]]), b.rg(0.196, [[0.082, -0.134], [0.104, -0.084], [0.100, 0.080], [0.060, 0.116]]), b.rg(0.240, [[0.066, -0.106], [0.084, -0.066], [0.080, 0.072], [0.052, 0.102]]), b.rg(0.275, [[0.040, -0.044], [0.050, -0.026], [0.048, 0.042], [0.034, 0.062]])], A, 0.006)
 	return [b, gl]
-
-## The player's own forearm and fist, seen close to: a small screen, solar cells, bolts and worn edges.
-static func sleeve(left: bool) -> RefCounted:
-	var b = Smith.new(); var white: Array = A
-	b.cyl(v(0, 0.06, 0), v(0, -0.31, 0), 0.026, D, 16)
-	b.secs_([[0.050, 0.044, -0.046, 0.050, 0.016], [0.030, 0.056, -0.062, 0.060, 0.020], [-0.100, 0.055, -0.061, 0.058, 0.020], [-0.215, 0.044, -0.048, 0.044, 0.016], [-0.236, 0.036, -0.040, 0.036, 0.012]], white, 0.006)
-	var n := v(0, -0.08, -1) # the face the camera sees from above
-	if left:
-		b.ext(b.rect(0, 0, 0.064, 0.088, 0.008), 0.0, 0.007, D, 0.003, b.face(v(0, -0.142, -0.0560), v(0, -0.11, -1)))
-		b.ext(b.rect(0, 0, 0.048, 0.060, 0.005), 0.007, 0.0078, L, 0.0, b.face(v(0, -0.142, -0.0560), v(0, -0.11, -1)))
-		for i in 5:
-			b.ext(b.rect(-0.006 + (i % 2) * 0.004, 0.020 - i * 0.0095, 0.030 - (i % 3) * 0.007, 0.0032), 0.0078, 0.0084, G, 0.0, b.face(v(0, -0.142, -0.0560), v(0, -0.11, -1)))
-	else: b.ext([u(-0.030, 0.042), u(0.030, 0.042), u(0.024, -0.046), u(-0.024, -0.046)], 0.0, 0.007, A2, 0.003, b.face(v(0, -0.140, -0.0560), v(0, -0.11, -1)), 0.94); b.sten(1, v(0, -0.128, -0.0645), v(0, -0.11, -1), 0.040)
-	b.solar(b.face(v(0, -0.022, -0.0615), n), 0.066, 0.108, 3, 6)
-	b.caps([v(-0.042, 0.040, -0.0585), v(0.042, 0.040, -0.0585), v(-0.036, -0.088, -0.0620), v(0.036, -0.088, -0.0620)], n, 0.0050)
-	for g: float in [-1.0, 1.0]:
-		var m := v(g, -0.06, 0); b.ext([u(-0.034, 0.066), u(0.034, 0.066), u(0.040, 0.046), u(0.030, -0.090), u(-0.030, -0.090), u(-0.040, 0.046)], 0.0, 0.007, A2, 0.0025, b.face(v(g * 0.0545, -0.050, 0.0), m), 0.95); b.caps([v(g * 0.0635, 0.002, -0.024), v(g * 0.0635, 0.002, 0.024), v(g * 0.0555, -0.122, -0.018), v(g * 0.0555, -0.122, 0.018)], m, 0.0048); b.sten(1 if g < 0 else 11, v(g * 0.0625, -0.040, -0.004), m, 0.060, Z); b.sten(0, v(g * 0.0612, -0.062, -0.004), m, 0.050, Z)
-		b.seam(v(g * 0.0455, -0.176, -0.030), v(g * 0.0455, -0.176, 0.030), v(g, -0.1, 0), 0.003); b.ram(v(g * 0.040, -0.185, -0.046), v(g * 0.024, -0.312, -0.030), 0.0078)
-	b.ram(v(0.0, -0.02, 0.070), v(0, -0.27, 0.046), 0.0125); b.wire([v(-0.050, 0.05, -0.050), v(-0.068, -0.07, -0.056), v(-0.058, -0.20, -0.050), v(-0.028, -0.300, -0.030)], 0.0062, K, 8, 6); b.hoop(v(0, -0.246, 0), Y, 0.041, 0.016, 0.018, D, 22, 0.003); b.hoop(v(0, -0.268, 0), Y, 0.036, 0.014, 0.014, Br, 22, 0.002); b.hoop(v(0, -0.288, 0), Y, 0.031, 0.012, 0.014, D2, 20, 0.002)
-	hand(b, 0.92)
-	return b
