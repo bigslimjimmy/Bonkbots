@@ -16,6 +16,8 @@ var samples: Array = []
 var gpu := 0.0
 var cpu := 0.0
 var phys := 0.0
+var slow := []
+var cpus := []
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -46,7 +48,8 @@ func _process(dt: float) -> void:
 	var vp := get_viewport().get_viewport_rid()
 	if frames == 1: RenderingServer.viewport_set_measure_render_time(vp, true)
 	if t > 6.0:
-		worst = maxf(worst, dt); samples.append(dt); gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp); cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000; phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
+		worst = maxf(worst, dt); samples.append(dt); if dt > 0.024: slow.append("%.1f:%d" % [t, dt * 1000.0])
+		cpus.append([Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_gpu(vp)]); gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp); cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000; phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
 	if g and g.state == "live":
 		if a.has("log") and t > log_t:
 			log_t = t + float(a.log); var k := 0; var vis := 0; var dry := 0; var near := []; var lo := 0; var fl := 0
@@ -99,7 +102,9 @@ func _process(dt: float) -> void:
 		if samples.size() > 10:
 			var n := samples.size(); var sum := 0.0
 			for x in samples: sum += x
-			samples.sort(); print("RESULT PERF avg=%.1ffps p99=%.1fms gpu=%.1fms process=%.1fms physics=%.1fms" % [n / sum, samples[int(n * 0.99)] * 1000, gpu / n, cpu / n, phys / n])
+			samples.sort(); var q := func(i: int, k: float) -> float: var l := cpus.map(func(x: Array) -> float: return x[i]); l.sort(); return l[int(n * k)]
+			print("RESULT FRAME p50=%.1f p90=%.1f p95=%.1f  gpu p50=%.1f p90=%.1f p99=%.1f  render cpu p50=%.1f p90=%.1f p99=%.1f" % [samples[n / 2] * 1000, samples[int(n * 0.9)] * 1000, samples[int(n * 0.95)] * 1000, q.call(2, 0.5), q.call(2, 0.9), q.call(2, 0.99), q.call(1, 0.5), q.call(1, 0.9), q.call(1, 0.99)]); print("RESULT SLOW ", " ".join(slow))
+			print("RESULT PERF avg=%.1ffps p99=%.1fms gpu=%.1fms process=%.1fms physics=%.1fms" % [n / sum, samples[int(n * 0.99)] * 1000, gpu / n, cpu / n, phys / n])
 		if g and g.arena:
 			print("RESULT LOAD %s %d ms" % [g.arena.cfg.id, g.load_ms]); print("RESULT map=%s state=%s round=%d wins=%s fps=%d worst=%.0fms objs=%d draws=%d tris=%d spawns=%d items=%d pads=%d heavies=%d" % [g.arena.cfg.id, g.state, g.round_no, g.team_wins, Engine.get_frames_per_second(), worst * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), g.arena.spawns.size(), g.arena.item_spots.size(), g.arena.pads.size(), g.arena.heavy_spots.size()])
 			var js := 0
