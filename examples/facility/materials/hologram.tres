@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/hologram.gdshader" id="1_ococj"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_ococj")
+shader_parameter/colour = null
+shader_parameter/power = null

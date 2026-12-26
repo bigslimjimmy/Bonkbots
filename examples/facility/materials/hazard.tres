@@ -1,0 +1,16 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/panel_albedo.res" id="1_so3ck"]
+[ext_resource type="Texture2D" path="res://textures/panel_normal.res" id="2_jqkka"]
+[ext_resource type="Texture2D" path="res://textures/panel_orm.res" id="3_nysg1"]
+
+[resource]
+albedo_color = Color(1.7, 1.15, 0.28, 1)
+albedo_texture = ExtResource("1_so3ck")
+orm_texture = ExtResource("3_nysg1")
+normal_enabled = true
+normal_texture = ExtResource("2_jqkka")
+ao_enabled = true
+uv1_triplanar = true
+uv1_triplanar_sharpness = 8.0
+uv1_world_triplanar = true
