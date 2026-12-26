@@ -85,7 +85,7 @@ static func strew(a: Arena, much := 1.0) -> void:
 	for k: String in piles: var what := k.get_slice("/", 0); a._multi(design(what, int(k.get_slice("/", 1)))[0], a._ground_mat(), piles[k], {"rubble": 42.0, "boulder": 150.0}.get(what, 330.0), what != "rubble")
 
 ## A natural arch: [kind, x, z, bearing, scale, height of the ground].
-static func arch(a: Arena, q: Array) -> void:
+static func arch(a: Arena, q: Array, solid := true) -> void:
 	var s: float = q[4]; var f := Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])), Vector3(q[1], q[5], q[2])); var rows := []; var n := 30; var C := 26; var nz := a.noise
 	for i in n + 1:
 		var t := i / float(n); var an := PI * (t * 1.16 - 0.08); var top := maxf(0.0, sin(an)); var foot := smoothstep(0.35, 0.0, top)
@@ -98,9 +98,24 @@ static func arch(a: Arena, q: Array) -> void:
 		rows.append(row)
 	var b := Parts.Builder.new(); b.skin(rows, Color(1, 0, 1, 0), Vector2.ZERO, f, false)
 	for i in b.v.size(): b.c[i] = Color(1.0 + 0.2 * nz.get_noise_3dv(b.v[i] * 6.0), 0.0, clampf(0.75 + 0.35 * b.n[i].y, 0.35, 1.0), 0.0)
-	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); a._solid.add_child(mi); var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); a._solid.add_child(mi)
+	if not solid: return
+	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY)
 	for e: float in [-1.0, 1.0]: a._taken.append([f * Vector3(e * 9.6 * s, 0, 0), 4.6 * s])
 	a._taken.append([f.origin, 3.0])
+
+## A tall stack of rock left standing far out in the valley, for the view only: foot, height, thickness.
+static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float) -> void:
+	var rows := []; var n := 46; var C := 30; var nz := a.noise; var lean := Vector3(nz.get_noise_1d(seed_ * 90.0), 0, nz.get_noise_1d(seed_ * 90.0 + 50.0)) * R
+	for i in n + 1:
+		var t := i / float(n); var r := R * lerpf(1.25, 0.46, pow(t, 0.6)) * (1.0 + 0.22 * nz.get_noise_2d(t * 160.0, seed_ * 70.0)) * sqrt(maxf(0.0, 1.0 - pow(t, 14.0))); var row := PackedVector3Array()
+		for k in C:
+			var an := k * TAU / C; var d := Vector3(cos(an), 0, sin(an)); var e := pow(pow(absf(d.x), 3.0) + pow(absf(d.z), 3.0), -0.33); var w := foot + d * R + Vector3.UP * t * H; var bed := t * H * 0.16 + nz.get_noise_2d(w.x, w.z) * 0.8
+			row.append(d * (r * e * (1.0 + 0.10 * sin(floorf(bed) * 5.1) - 0.10 * smoothstep(0.34, 0.5, absf(bed - floorf(bed) - 0.5)) + nz.get_noise_3dv(w * 3.0 + Vector3(seed_ * 40.0, 0, 0)) * 0.55 + nz.get_noise_3dv(w * 9.0) * 0.20)) + lean * t * t + Vector3.UP * t * H)
+		rows.append(row)
+	var b := Parts.Builder.new(); b.skin(rows, Color(1, 0, 1, 0), Vector2.ZERO, Transform3D(Basis(), foot), false)
+	for i in b.v.size(): b.c[i] = Color(1.0 + 0.2 * nz.get_noise_3dv(b.v[i] * 3.0), 0.0, clampf(0.75 + 0.35 * b.n[i].y, 0.35, 1.0), 0.0)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi)
 
 ## Water running over the ground along P: calm where it is level, white where it drops. COLOR.r is how steep.
 static func stream(a: Arena, P: PackedVector3Array, wide: float, mat: Material) -> void:

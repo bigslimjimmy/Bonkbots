@@ -162,7 +162,8 @@ static func draw(k: Kit, what: String) -> void:
 		"ruin":
 			for e: Array in RUIN:
 				var s: Vector3 = e[1]; var along := s.x >= s.z; var L := s.x if along else s.z; var f := Transform3D(Basis() if along else Basis(Vector3.UP, PI / 2), e[0]); var top := s.y * 0.5
-				cube(b, f, Vector3.ZERO, Vector3(L, s.y, 0.6), k.vary(sand, 0.06), DRY)
+				cube(b, f, Vector3.ZERO, Vector3(L - 0.02, s.y, 0.46), k.shade(sand, 0.6), SLAB)
+				for sd in 2: masonry(k, f * Transform3D(Basis(Vector3.UP, sd * PI), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, 0.24)), -L * 0.5, L * 0.5, -s.y * 0.5, s.y * 0.5, sand, 1.2)
 				if (e[0] as Vector3).y < 2.0: var x := -L * 0.5; while x < L * 0.5 - 0.1: var w := minf(k.rng.randf_range(0.35, 0.8), L * 0.5 - x); k.bx(b, f, Vector3(x + w * 0.5, top + 0.02, 0), Vector3(w - 0.03, k.rng.randf_range(0.14, 0.34), 0.66), k.vary(sand, 0.18), SLAB, 0.04, Vector3(0, k.rng.randf_range(-0.1, 0.1), 0)); x += w
 			for s in [-1, 1]: cube(b, I, Vector3(s * 1.02 - 0.1, 0.9, -3.0), Vector3(0.22, 2.9, 0.7), k.vary(sand, 0.1), SLAB)
 			k.rubble(I, 9, 3.4, 0.45); if k.leafy > 0.0: for q in 7: Wild.creeper(k, Vector3(-3.4 + 0.2 * q, 2.7, -2.68), k.rng.randf_range(0.8, 1.9), Vector3.BACK, 0.5)
@@ -178,19 +179,33 @@ static func wheel(b: Parts.Builder, f: Transform3D, r: float) -> void: # valve h
 	b.sweep(P, r * 0.11, red, STEEL, f, 5, 1); for q in 2: strut(b, Vector3(cos(q * PI / 2) * r, sin(q * PI / 2) * r, 0), -Vector3(cos(q * PI / 2) * r, sin(q * PI / 2) * r, 0), r * 0.14, red, STEEL, f)
 	strut(b, Vector3(0, 0, -0.18), Vector3(0, 0, 0.03), r * 0.2, Parts.solid("55534e"), STEEL, f)
 
+## Rough courses of squared stone on a face of t (looking along +z, foot at y0): every stone its own size, depth and shade.
+static func masonry(k: Kit, t: Transform3D, x0: float, x1: float, y0: float, y1: float, sand: Color, big := 1.0) -> void:
+	var r := k.rng; var y := y0; var grey := Color(0.52, 0.50, 0.45, sand.a); var pits := k.shade(sand, 0.42)
+	quad(k.base, Vector3(x0, y0, 0), Vector3(x1, y0, 0), Vector3(x1, y1, 0), Vector3(x0, y1, 0), Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, -9), pits, SLAB, t)
+	while y < y1 - 0.05:
+		var h := minf(r.randf_range(0.13, 0.34) * big, y1 - y); var x := x0
+		if y1 - y - h < 0.12: h = y1 - y
+		while x < x1 - 0.02:
+			var w := minf(r.randf_range(0.20, 0.44 + h) * big, x1 - x)
+			if x1 - x - w < 0.14: w = x1 - x
+			var c := k.vary(sand.lerp(grey, r.randf() * 0.40), 0.20); var split := h > 0.22 * big and r.randf() < 0.34 # two thin ones in place of a thick one
+			for q in (2 if split else 1): var hh := h * (0.5 if split else 1.0); k.base.plate(0, 0, w - r.randf_range(0.0, 0.04), hh - r.randf_range(-0.01, 0.045), r.randf_range(0.02, 0.12), r.randf_range(0.02, 0.07), k.vary(c, 0.10), SLAB, t * Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.10, 0.10), r.randf_range(-0.10, 0.10), r.randf_range(-0.07, 0.07))), Vector3(x + w * 0.5, y + hh * (0.5 + q), 0)))
+			x += w
+		y += h
+
 ## Three metres of dry-stone wall: a face of small stones, some of them proud, under a row of big rough copes.
 static func _drywall(k: Kit, H: float, T: float, sand: Color) -> void:
-	var b := k.base; var top := H - 0.17; cube(b, I, Vector3(0, top * 0.5 - 0.35, 0), Vector3(3.04, top + 0.7, T - 0.06), k.vary(sand, 0.05), DRY); var x := -1.52
+	var b := k.base; var top := H - 0.17; cube(b, I, Vector3(0, top * 0.5 - 0.35, 0), Vector3(3.04, top + 0.7, T - 0.20), k.shade(sand, 0.42), SLAB); var x := -1.52
 	while x < 1.45: # copes
 		var w := minf(k.rng.randf_range(0.42, 0.86), 1.54 - x); var h := k.rng.randf_range(0.15, 0.24); k.bx(b, I, Vector3(x + w * 0.5, top + h * 0.42, k.rng.randf_range(-0.03, 0.03)), Vector3(w - 0.025, h, T + k.rng.randf_range(0.02, 0.14)), k.vary(sand, 0.16), SLAB, 0.05, Vector3(k.rng.randf_range(-0.04, 0.04), k.rng.randf_range(-0.07, 0.07), k.rng.randf_range(-0.05, 0.05))); x += w
 	for s in 2:
-		var t := Transform3D(Basis(Vector3.UP, s * PI), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, T * 0.5 - 0.03))
-		for q in 13: var w := k.rng.randf_range(0.22, 0.62); var h := k.rng.randf_range(0.10, 0.24); b.plate(k.rng.randf_range(-1.45 + w * 0.5, 1.45 - w * 0.5), k.rng.randf_range(0.02, top - h * 0.5), w, h, k.rng.randf_range(0.02, 0.07), 0.03, k.vary(sand, 0.2), SLAB, t)
+		var t := Transform3D(Basis(Vector3.UP, s * PI), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, T * 0.5 - 0.09)); masonry(k, t, -1.52, 1.52, -0.45, top, sand)
 
 static func _bank(k: Kit, sand: Color) -> void: # the retaining wall of a terrace, seen from below; its foot is at y 0 and the field behind at 1.7
-	var b := k.base; cube(b, I, Vector3(0, 0.55, -0.12), Vector3(3.06, 2.5, 0.44), k.vary(sand, 0.06), DRY); var x := -1.53
+	var b := k.base; cube(b, I, Vector3(0, 0.55, -0.14), Vector3(3.06, 2.5, 0.40), k.shade(sand, 0.45), SLAB); var x := -1.53
 	while x < 1.46: var w := minf(k.rng.randf_range(0.5, 1.0), 1.55 - x); var h := k.rng.randf_range(0.14, 0.22); k.bx(b, I, Vector3(x + w * 0.5, 1.8 + h * 0.4, -0.12), Vector3(w - 0.02, h, k.rng.randf_range(0.50, 0.62)), k.vary(sand, 0.16), SLAB, 0.05, Vector3(0, k.rng.randf_range(-0.06, 0.06), k.rng.randf_range(-0.03, 0.03))); x += w
-	for q in 12: var w := k.rng.randf_range(0.25, 0.7); var h := k.rng.randf_range(0.12, 0.26); b.plate(k.rng.randf_range(-1.45 + w * 0.5, 1.45 - w * 0.5), k.rng.randf_range(0.1, 1.6), w, h, k.rng.randf_range(0.02, 0.07), 0.03, k.vary(sand, 0.2), SLAB, Transform3D(Basis(), Vector3(0, 0, 0.10)))
+	masonry(k, Transform3D(Basis(), Vector3(0, 0, 0.07)), -1.53, 1.53, -0.5, 1.8, sand, 1.15)
 
 static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 	var b := k.base; var L: float = B.len; var H: float = B.h; var S: float = B.s; var pw: float = B.pw; var r: float = B.r; var ys: float = -1.3 - B.rise; var deep := -H - 4.4; var M := 16; var pale := k.shade(sand, 1.12); var worn := k.shade(sand, 0.86); var Z := DECK_W * 0.5 - 0.1
@@ -217,7 +232,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 			var w := minf(k.rng.randf_range(0.9, 1.6), L * 0.5 - x); var cut := k.rng.randf_range(0.7, 1.05)
 			b.plate(x + w * 0.5, -s * (0.98 + cut * 0.5), w - 0.03, cut - 0.03, k.rng.randf_range(0.015, 0.05), 0.025, k.vary(sand, 0.15), SLAB, t); b.plate(x + w * 0.5, -s * (0.98 + cut + (1.70 - cut) * 0.5), w - 0.03, 1.70 - cut - 0.03, k.rng.randf_range(0.015, 0.05), 0.025, k.vary(sand, 0.15), SLAB, t); x += w
 		for e: Array in rails(B): # parapet: small stones under long copes
-			var w: float = e[1] - e[0]; cube(b, I, Vector3((e[0] + e[1]) * 0.5, 0.44, s * 2.8), Vector3(w, 1.0, 0.34), k.vary(sand, 0.06), DRY); var cxx: float = e[0]
+			var w: float = e[1] - e[0]; cube(b, I, Vector3((e[0] + e[1]) * 0.5, 0.44, s * 2.8), Vector3(w, 1.0, 0.30), k.vary(sand, 0.06), STONE); masonry(k, Transform3D(Basis(Vector3.UP, 0.0 if s < 0 else PI), Vector3(0, 0, s * 2.65)), e[0] if s < 0 else -e[1], e[1] if s < 0 else -e[0], -0.02, 0.94, sand, 1.15); var cxx: float = e[0]
 			while cxx < e[1] - 0.05: var cw := minf(k.rng.randf_range(0.8, 1.5), e[1] - cxx); k.bx(b, I, Vector3(cxx + cw * 0.5, 1.02, s * 2.8), Vector3(cw - 0.02, 0.19, k.rng.randf_range(0.48, 0.56)), k.vary(pale, 0.12), SLAB, 0.05, Vector3(0, k.rng.randf_range(-0.02, 0.02), k.rng.randf_range(-0.015, 0.015))); cxx += cw
 			if k.leafy > 0.0: for q in int(w / 1.6): if k.rng.randf() < 0.55: Wild.creeper(k, Vector3(k.rng.randf_range(e[0], e[1]), 0.9, s * 2.98), k.rng.randf_range(0.9, 3.2), Vector3(0, 0, s), 0.6)
 	cube(b, I, Vector3(0, -0.36, 0), Vector3(L, 0.12, 1.96), k.shade(worn, 0.5), SLAB); var wet: Color = Parts.solid("3c7d78") if k.leafy > 0.0 else k.shade(worn, 0.62) # the channel; dry where there is no water to bring
