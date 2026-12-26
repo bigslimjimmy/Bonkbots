@@ -31,8 +31,8 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(tex, UV); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.34), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42;
-	t.rgb = mix(t.rgb, vec3(0.20, 0.235, 0.095), 0.24); // photographed blades differ too much from one another in full sun
+	t.rgb = mix(t.rgb, vec3(0.175, 0.215, 0.085), 0.20); // photographed blades differ too much from one another in full sun
 	if (desert > 0.5) t.rgb = mix(vec3(dot(t.rgb, vec3(0.4, 0.45, 0.15))) * vec3(1.12, 1.0, 0.80), t.rgb, 0.30);
-	vec3 c = t.rgb * tint * tone * mix(1.15, 1.60, up_); if (!FRONT_FACING) NORMAL = NORMAL; // both faces catch the light of the ground they stand on
-	ALBEDO = c; ROUGHNESS = 0.85; BACKLIGHT = c * 0.75; AO = mix(0.5, 1.0, up_); AO_LIGHT_AFFECT = 0.35;
+	vec3 c = t.rgb * tint * tone * mix(0.80, 1.45, up_); if (!FRONT_FACING) NORMAL = -NORMAL; // both faces catch the light of the ground they stand on
+	ALBEDO = c; ROUGHNESS = 0.85; BACKLIGHT = c * 0.45; AO = mix(0.62, 1.0, up_); AO_LIGHT_AFFECT = 0.25;
 }

@@ -178,7 +178,7 @@ func _environment() -> void:
 	e.background_mode = Environment.BG_SKY; e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_sky_contribution = cfg.get("amb_sky", 0.0)
 	e.ambient_light_color = Color(cfg.amb); e.ambient_light_energy = cfg.amb_e
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.tonemap_exposure = cfg.get("expose", 1.0)
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX if cfg.has("agx") else Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.tonemap_exposure = cfg.get("expose", 1.0) * float(cfg.get("agx", 1.0))
 	e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.05
 	var gr: Array = cfg.get("grade", [1.0, 1.06, 1.08])
 	e.adjustment_enabled = true; e.adjustment_brightness = gr[0]; e.adjustment_contrast = gr[1]; e.adjustment_saturation = gr[2]
