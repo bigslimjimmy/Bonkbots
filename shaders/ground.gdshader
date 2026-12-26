@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "lib.gdshaderinc"
+#include "noise.gdshaderinc"
 // Landscape: turf, worn patches, trodden paths and cliffs, projected from three sides and joined by their own relief.
 uniform int mode = 0; // 0 flat world, 1 planetoid, 2 inside of a cylinder
 uniform float l_top = 5.0; uniform float l_mix = 6.0; uniform float l_cliff = 4.0; uniform float l_path = 10.0;
@@ -21,7 +22,7 @@ void tri(float layer, vec3 w, out vec4 c, inout vec4 k, inout vec3 dn, float amt
 vec3 paint(vec4 q, vec3 t) { return mix(vec3(dot(q.rgb, vec3(0.34))) * 1.05, q.rgb, hue) * t; }
 void fragment() {
 	vec3 N = normalize(wn); vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z; w = max(w - 0.03, 0.0); w /= w.x + w.y + w.z;
-	float n1 = vnoise(wp * 0.11), n2 = vnoise(wp * 0.55), steep = 1.0 - dot(N, normalize(wu));
+	float n1 = tnoise(wp * 0.11), n2 = tnoise(wp * 0.55), steep = 1.0 - dot(N, normalize(wu));
 	float cliff = smoothstep(0.10, 0.24, steep + (n2 - 0.5) * 0.10), mx = smoothstep(0.36, 0.64, n1 * 0.7 + n2 * 0.3 + patchy - 0.5) * (1.0 - cliff), path = smoothstep(0.30, 0.62, COLOR.g + (n2 - 0.5) * 0.35) * (1.0 - cliff * 0.8);
 	if (wet_y > -90.0) path = max(path, smoothstep(0.55, 0.05, wp.y - wet_y + (n2 - 0.5) * 0.5) * (1.0 - cliff)); // shingle at the water's edge
 	mx *= 1.0 - path; cliff *= 1.0 - path; float top = max(0.0, 1.0 - cliff - mx - path);
@@ -34,14 +35,14 @@ void fragment() {
 		q.rgb = mix(q.rgb * (0.40 + 0.85 * dot(f.rgb, vec3(0.7))), f.rgb, far * 0.7); q.a = mix(q.a, f.a, 0.4); float a = cliff * (0.25 + q.a); a *= a; col += paint(q, t_cliff) * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
 	sum = max(sum, 1e-4); col /= sum; k /= sum; dn /= sum; c /= sum;
 	if (cliff > 0.02 && strata + ledge > 0.0) { // beds of harder and softer rock, with growth wherever a shelf catches rain
-		float yy = dot(wp, wu) + (n1 - 0.5) * 5.0; float bd = vnoise(vec3(yy * 0.55, 3.0, 1.0)), bf = vnoise(vec3(yy * 2.3, 9.0, 4.0)); col = mix(col, col * mix(vec3(1.18, 1.0, 0.86), vec3(0.74, 0.68, 0.66), smoothstep(0.30, 0.72, bd)) * (0.80 + 0.40 * bf), strata * cliff); dn.y += (bf - 0.5) * strata * cliff;
-		float gr = ledge * cliff * smoothstep(0.50, 0.66, vnoise(vec3(wp.x * 0.16, yy * 0.42, wp.z * 0.16)) * 0.62 + vnoise(wp * 1.1) * 0.28 + n2 * 0.18 + (N.y - 0.45) * 0.25); if (gr > 0.02) { vec4 t = texture(tex_c, vec3((w.x > w.z ? wp.zy : wp.xy) * 0.42, 5.0)); col = mix(col, ledge_col * (0.25 + 2.2 * dot(t.rgb, vec3(0.5)) * t.a), gr); k.b = mix(k.b, 0.9, gr); } }
-	float mac = vnoise(wp * 0.035) * 0.6 + vnoise(wp * 0.23) * 0.4;
+		float yy = dot(wp, wu) + (n1 - 0.5) * 5.0; float bd = tnoise(vec3(yy * 0.55, 3.0, 1.0)), bf = tnoise(vec3(yy * 2.3, 9.0, 4.0)); col = mix(col, col * mix(vec3(1.18, 1.0, 0.86), vec3(0.74, 0.68, 0.66), smoothstep(0.30, 0.72, bd)) * (0.80 + 0.40 * bf), strata * cliff); dn.y += (bf - 0.5) * strata * cliff;
+		float gr = ledge * cliff * smoothstep(0.50, 0.66, tnoise(vec3(wp.x * 0.16, yy * 0.42, wp.z * 0.16)) * 0.62 + tnoise(wp * 1.1) * 0.28 + n2 * 0.18 + (N.y - 0.45) * 0.25); if (gr > 0.02) { vec4 t = texture(tex_c, vec3((w.x > w.z ? wp.zy : wp.xy) * 0.42, 5.0)); col = mix(col, ledge_col * (0.25 + 2.2 * dot(t.rgb, vec3(0.5)) * t.a), gr); k.b = mix(k.b, 0.9, gr); } }
+	float mac = tnoise(wp * 0.035) * 0.6 + tnoise(wp * 0.23) * 0.4;
 	col *= COLOR.r * mix(0.76, 1.24, mac) * 1.3;
 	float r = k.b; float pud = wet * smoothstep(0.50, 0.64, n1 * 0.6 + (1.0 - c.a) * 0.4) * (1.0 - smoothstep(0.02, 0.08, steep)); if (wet_y > -90.0) pud = max(pud, 0.6 * smoothstep(0.30, 0.0, wp.y - wet_y)); r = mix(r, 0.12, pud); col *= mix(1.0, 0.45, pud); dn *= 1.0 - pud * 0.7;
 	ALBEDO = col; ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.35; AO = (0.42 + 0.58 * smoothstep(0.0, 0.55, c.a)) * mix(0.35, 1.0, COLOR.b); AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(N + dn * 1.15), 0.0)).xyz);
 	if (vein_power > 0.0) { // cracks: warped so they run jagged, thin at the ends
-		vec3 g = wp + (vec3(vnoise(wp * 0.7), vnoise(wp * 0.7 + 31.0), vnoise(wp * 0.7 + 67.0)) - 0.5) * 2.6; float v = abs(vnoise(g * 0.17) - 0.5), area = smoothstep(0.46, 0.70, vnoise(wp * 0.05 + 7.0)); float wd = 0.022 * area * (0.35 + n2);
+		vec3 g = wp + (vec3(tnoise(wp * 0.7), tnoise(wp * 0.7 + 31.0), tnoise(wp * 0.7 + 67.0)) - 0.5) * 2.6; float v = abs(tnoise(g * 0.17) - 0.5), area = smoothstep(0.46, 0.70, tnoise(wp * 0.05 + 7.0)); float wd = 0.022 * area * (0.35 + n2);
 		float cr = 1.0 - smoothstep(wd * 0.35, wd + 0.001, v), halo = 1.0 - smoothstep(0.0, 0.10 * area + 0.001, v); EMISSION = vein * vein_power * (cr * (0.6 + 1.0 * (1.0 - c.a)) + halo * halo * 0.10) * step(0.02, area); }
 }

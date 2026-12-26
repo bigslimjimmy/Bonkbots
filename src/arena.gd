@@ -30,6 +30,7 @@ var _mats: Dictionary = {}
 var _open: Dictionary = {}  # halls: open cells
 var _taken: Array = []      # [position, radius]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
+var land: Land              # terrain: the baked ground
 
 func setup(c: Dictionary) -> void:
 	cfg = c; kind = c.kind; grav = c.grav
@@ -144,12 +145,20 @@ func random_spot() -> Dictionary:
 
 static func _tex(which: String) -> Texture: return load("res://tex/%s.res" % which)
 
+static var _nz: Array = []  # shaders that read their noise from a texture, kept alive with it
+static func _noise3() -> void:
+	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
+	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
+	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
+	for n: String in ["ground", "build", "leaf", "water"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
+	if _nz.is_empty(): _noise3()
 	m.set_shader_parameter("tex_c", _tex("color")); m.set_shader_parameter("tex_n", _tex("normal")); return m
 
 ## A direction in the sky, by bearing from the sun and elevation, in degrees.
 func sky_dir(az: float, el: float) -> Vector3:
-	var a := deg_to_rad(35.0 + cfg.seed * 20.0 + az); var e := deg_to_rad(el); return Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e))
+	var a := deg_to_rad(float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)) + az); var e := deg_to_rad(el); return Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e))
 
 func _environment() -> void:
 	var sky_m := ShaderMaterial.new(); sky_m.shader = load("res://shaders/space.gdshader")
@@ -184,7 +193,7 @@ func _environment() -> void:
 	var we := WorldEnvironment.new(); we.environment = e; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(cfg.sun); sun.light_energy = cfg.sun_e; sun.light_angular_distance = 0.0
-	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), 35 + cfg.seed * 20, 0)
+	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)), 0)
 	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 110.0
@@ -255,6 +264,7 @@ func _decal_mat() -> ShaderMaterial:
 ## Trodden ground: a web of tracks, 1 in the middle of one.
 func path_at(p: Vector3) -> float:
 	if kind == "halls" or cfg.get("paths", 1.0) <= 0.0: return 0.0
+	if land and land.p.size(): return land.worn(p.x, p.z)
 	var q := p * 0.5 if kind != "terrain" else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if kind == "terrain" else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
 
 func _shade(p: Vector3, _n: Vector3) -> Color:
@@ -316,6 +326,7 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	for b: Array in d.boxes: _hit(b[0], f * b[1])
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
+	if d.has("trails"): Built.trail(self, f, d)
 	for l: Array in d.lamps: _lamp(f * l[0], Color(_theme(theme).build[2]), l[1], 11.0)
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
@@ -390,7 +401,9 @@ func _blocks(what: String, f: Transform3D) -> void:
 			_box(f, Vector3(0, 3.4, 0), Vector3(5.6, 0.4, 5.6), 1); _box(f, Vector3(0, 1.55, 5.9), Vector3(2.8, 0.35, 7.4), 1, Vector3(0.52, 0, 0))
 			for s in 4: _box(f, Vector3((s % 2 - 0.5) * 4.8, 1.5, (s / 2 - 0.5) * 4.8), Vector3(0.45, 3.4, 0.45))
 			_spot(f, Vector3(0, 3.8, 0))
-		_: if Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
+		_:
+			if Built.has(what): Built.solid(_rec, what)
+			elif Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
 
 ## Room each kind of structure needs around it.
 const ROOM := {"cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
@@ -635,26 +648,12 @@ func _sphere(i: int, n: int) -> void:
 
 # ---------------------------------------------------------------- terrain
 
-func height(x: float, z: float) -> float:
-	var m: float = cfg.mesa
-	var n := noise.get_noise_2d(x * 0.9, z * 0.9)
-	var ramp := m * 0.0062 + 0.17 * (0.5 + 0.5 * noise.get_noise_2d(x * 0.6 + 900.0, z * 0.6))
-	var h := smoothstep(0.02, 0.02 + ramp, n) * m + smoothstep(0.24, 0.24 + ramp, n) * m * 0.8
-	h += noise.get_noise_2d(x * 5.0 + 50.0, z * 5.0) * 0.9
-	if cfg.has("river"): h -= float(cfg.river) * (1.0 - smoothstep(0.012, 0.075, absf(noise.get_noise_2d(x * 0.42 + 300.0, z * 0.42 - 300.0)))) * (1.0 - smoothstep(-0.03, 0.03, n))
-	var e := maxf(absf(x), absf(z)) / (float(cfg.size) * 0.5)
-	return h + smoothstep(0.86, 1.0, e) * 46.0
+func height(x: float, z: float) -> float: return land.at(x, z)
 
 func _make_terrain() -> void:
-	var size: float = cfg.size; var half := size * 0.5; var step := 2.0; var n := int(size / step)
+	var size: float = cfg.size; var half := size * 0.5; var m: float = cfg.mesa
 	limit = half + 30.0; self.half = Vector2.ONE * (half - 2.5); roof = 46.0 + float(cfg.mesa) + 24.0
-	var g := PackedVector3Array()
-	for z in range(-1, n + 2):
-		for x in range(-1, n + 2):
-			var wx := x * step - half; var wz := z * step - half
-			g.append(Vector3(wx, height(wx, wz), wz))
-	var m: float = cfg.mesa; var st := _fresh()
-	_sheet(st, g, n, n, false, _shade); _land(st)
+	land = Land.new(self); land.show()
 	var pt := func(r: float) -> Vector3:
 		var x := rng.randf_range(-half * r, half * r); var z := rng.randf_range(-half * r, half * r)
 		return Vector3(x, height(x, z), z)
@@ -663,9 +662,10 @@ func _make_terrain() -> void:
 		if p.y < wet_y + 0.15: return false
 		for k in 6: if absf(height(p.x + cos(k * TAU / 6) * r, p.z + sin(k * TAU / 6) * r) - p.y) > 1.6: return false
 		return true
+	if land.p.size(): Built.lay_out(self)
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground
-		if made >= 12: break
+		if made >= int(land.p.get("pads", 12)): break
 		var p: Vector3 = pt.call(0.75)
 		if p.y > m * 0.5 or not _free(p, 10.0) or not level.call(p, 3.0): continue
 		var away := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * 34.0
@@ -673,7 +673,7 @@ func _make_terrain() -> void:
 		if q.y < m * 0.8 or maxf(absf(q.x), absf(q.z)) > half * 0.8 or not level.call(q, 3.0): continue
 		_throw(p, q); made += 1
 	var kinds: Array = cfg.get("kinds", ["podium", "tower", "alley", "viaduct", "cover", "arch", "bunker", "cover", "fins", "cover"])
-	for k in 78:
+	for k in int(land.p.get("fill", 78)):
 		var what: String = kinds[k % kinds.size()]
 		if what == "podium" and k >= 40: what = "tower"
 		var r: float = ROOM.get(what, 8.0)
@@ -693,10 +693,8 @@ func _make_terrain() -> void:
 	_scatter(sc); _water(half)
 	_flora(func():
 		var x := rng.randf_range(-half * 0.92, half * 0.92); var z := rng.randf_range(-half * 0.92, half * 0.92)
-		var ix := int((x + half) / step); var iz := int((z + half) / step); var i := (iz + 1) * (n + 3) + ix + 1; var fx := (x + half) / step - ix; var fz := (z + half) / step - iz
-		var a := g[i].y; var b := g[i + 1].y; var c := g[i + n + 3].y; var d := g[i + n + 4].y
-		if maxf(absf(b - a), absf(c - a)) > 1.3 or minf(a, d) < wet_y + 0.05: return {}
-		return {pos = Vector3(x, lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz), z), up = Vector3.UP})
+		if maxf(absf(height(x + 1.0, z) - height(x - 1.0, z)), absf(height(x, z + 1.0) - height(x, z - 1.0))) > 1.3: return {}
+		var y := height(x, z); return {} if y < wet_y + 0.05 else {pos = Vector3(x, y, z), up = Vector3.UP})
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
 	for z in grid_n:
 		for x in grid_n:

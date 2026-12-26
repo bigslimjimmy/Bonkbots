@@ -186,6 +186,7 @@ func flood(f: Transform3D, at: Vector3, yaw: float, tilt := 0.5) -> void: # floo
 
 func dress(what: String) -> void:
 	if what == "tank": _tank(); return
+	if Built.has(what): Built.draw(self, what); return
 	if Wild.KINDS.has(what): Wild.draw(self, what); return
 	match style:
 		"human": _dress_human(what)
