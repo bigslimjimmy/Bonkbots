@@ -189,6 +189,7 @@ var wrecks := Wreck.new(self)
 func wreck(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void: wrecks.add(rig, vel, how, dir)
 
 func _process(dt: float) -> void:
+	if arena.kind == "cyl" and Engine.get_process_frames() % 12 == 0: var sky := arena.daylight(); cloud.daylight(sky[0], sky[1], sky[2], sky[3]) # there the light comes from the middle
 	for i in range(_later.size() - 1, -1, -1):
 		_later[i][0] -= dt
 		if _later[i][0] <= 0.0: var e: Array = _later[i]; _later.remove_at(i); e[1].call()

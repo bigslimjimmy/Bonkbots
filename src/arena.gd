@@ -199,7 +199,7 @@ func _environment() -> void:
 	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2; sun.shadow_normal_bias = 2.0; sun.shadow_bias = 0.06
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 110.0
-	if kind == "cyl": sun.light_energy = 0.25
+	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
 ## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
@@ -279,7 +279,7 @@ func surface(p: Vector3, n: Vector3) -> Array:
 		"terrain": ground = p.y - height(p.x, p.z) < 0.16
 		"belt": if bodies.size(): var b: Dictionary = bodies[body_at(p)]; ground = p.distance_to(b.c) < float(b.r) + 0.6 and n.dot((p - (b.c as Vector3)).normalized()) > 0.6
 		"cyl": ground = Vector2(p.x, p.y).length() > float(cfg.get("radius", 56.0)) - 0.4
-	if ground: return ["snow", Color("e8eef4")] if cfg.id == "whiteout" else ["earth", dust.lerp(Color("7a6048"), 0.35)]
+	if ground: return ["snow", Color("e8eef4")] if cfg.id == "whiteout" else ["earth", Color(cfg.get("dirt", "6a5238")).lerp(dust, 0.10 + 0.55 * path_at(p))] # soil flies up from under turf, dust from a path
 	if kind == "halls": return ["metal" if hash(Vector3i((p * 0.5).round())) % 5 < 2 else "stone", Color("b8b6b0")]
 	if cfg.get("style", "human") == "stone": return ["stone", dust.lerp(Color("cfc4ae"), 0.5)]
 	return ["metal" if hash(Vector3i((p * 0.4).round())) % 5 < 3 else "stone", Color("b4aea4")]
@@ -291,7 +291,9 @@ func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if kind == "terr
 func daylight() -> Array:
 	var h := Color(cfg.get("fog_col", "808080")).srgb_to_linear() * 0.8; h.a = float(cfg.get("fog", 0.0))
 	var s := Color(cfg.get("sun", "ffffff")).srgb_to_linear(); var a := Color(cfg.get("amb", "909090")).srgb_to_linear(); var e: float = (sun.light_energy if sun else 1.0) * (0.22 if kind == "halls" else 0.85)
-	return [sun.global_basis.z if sun else Vector3.UP, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1), h]
+	var to := sun.global_basis.z if sun else Vector3.UP
+	if kind == "cyl" and is_inside_tree(): var c := get_viewport().get_camera_3d(); if c: to = -Vector3(c.global_position.x, c.global_position.y, 0.0001).normalized(); e *= 0.8
+	return [to, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1), h]
 
 static func frame(pos: Vector3, up: Vector3, yaw := 0.0) -> Transform3D:
 	var r := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
@@ -633,8 +635,12 @@ func _motes() -> void: # pollen, snow, embers: whatever is in the air
 	motes.direction = Vector3(1, 0, 0.3); motes.spread = 40; motes.initial_velocity_min = m.drift * 0.4; motes.initial_velocity_max = m.drift; motes.gravity = Vector3(0, -float(m.fall) * 0.2, 0); motes.scale_amount_min = 0.4; motes.scale_amount_max = 1.4
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(motes)
 
+var _axis: Array[OmniLight3D] = [] # the lamps along the middle of the Spindle; only the nearest casts shadows, the next one takes over gently
 func _process(_dt: float) -> void:
 	if motes: var c := get_viewport().get_camera_3d(); if c: motes.global_position = c.global_position
+	if _axis.size() > 1:
+		var c := get_viewport().get_camera_3d(); var gap := absf(_axis[1].position.z - _axis[0].position.z) * 0.5
+		if c: for l in _axis: var near := smoothstep(gap + 3.0, gap - 3.0, absf(c.global_position.z - l.position.z)); l.shadow_enabled = near > 0.0; l.shadow_opacity = near
 
 # ---------------------------------------------------------------- belt
 
@@ -739,6 +745,7 @@ func _flora(pick: Callable) -> void:
 		for k in int(cfg.trees.n) * 6:
 			if l.size() >= int(cfg.trees.n): break
 			var s: Dictionary = pick.call()
+			if s.size() and cfg.trees.has("groves") and noise.get_noise_3dv((s.pos as Vector3) * 1.1) < float(cfg.trees.groves): continue # woods and clearings
 			if s.size() and _free(s.pos, 3.4) and spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): l.append(s); _taken.append([s.pos, 1.0])
 		for q in perches: l.append({pos = q, up = Vector3.UP, bush = true})
 		_trees(l)
@@ -947,10 +954,10 @@ func _make_cyl() -> void:
 		for k in 8: _box(f * Transform3D(Basis(Vector3.UP, k * TAU / 8), Vector3.ZERO), Vector3(R * 0.55, -s * 1.1, 0), Vector3(R * 0.7, 0.3, 0.5), 2, Vector3.ZERO, false)
 		_bulkhead(R, s * (L / 2 - 0.5), -s)
 	var rod := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.7; cm.bottom_radius = 0.7; cm.height = L
-	rod.mesh = cm; rod.rotation.x = PI / 2; rod.material_override = Fx.mat(0); rod.set_instance_shader_parameter("tint", Color(cfg.sun)); add_child(rod)
+	rod.mesh = cm; rod.rotation.x = PI / 2; rod.material_override = Fx.mat(0); rod.set_instance_shader_parameter("tint", Color(cfg.sun)); rod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(rod)
 	for k in 5:
-		var l := OmniLight3D.new(); l.position.z = (k - 2) * L / 5; l.omni_range = 95; l.omni_attenuation = 0.6; l.light_energy = 1.5; l.light_color = Color(cfg.sun); l.light_specular = 0.2
-		add_child(l)
+		var l := OmniLight3D.new(); l.position.z = (k - 2) * L / 5; l.omni_range = 71; l.omni_attenuation = 0.42; l.light_energy = 4.4 * float(cfg.sun_e); l.light_color = Color(cfg.sun); l.light_specular = 0.3; l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; l.shadow_bias = 0.10; l.shadow_normal_bias = 2.0; l.shadow_blur = 1.0
+		add_child(l); _axis.append(l)
 	for k in 14:
 		var a := k * 2.4 + 0.3; var z := (k / 13.0 - 0.5) * L * 0.85; var p := _cyl(a, z); var up := -Vector3(cos(a), sin(a), 0)
 		_pad(p + up * 0.1, up, up * sqrt(2.0 * grav * (R - 6.0)) * 1.06)

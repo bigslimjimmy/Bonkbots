@@ -28,7 +28,7 @@ void fragment() {
 		float f = pow(age, 0.8) * 35.0; t = mix(cell(blast_t, floor(f), 6.0, UV), cell(blast_t, min(floor(f) + 1.0, 35.0), 6.0, UV), fract(f)); a = t.a * smoothstep(1.0, 0.55, age);
 		float g = t.g; glow = (vec3(1.0, 0.17, 0.018) * g * 1.7 + vec3(1.0, 0.44, 0.08) * g * g * 2.4 + vec3(1.0, 0.74, 0.40) * g * g * g * g * 2.6) * mix(1.35, 0.8, age); t.g = t.r;
 	} else {
-		t = cell(smoke_t, own.z > 0.5 && own.z < 1.5 ? 12.0 + floor(own.w * 3.99) : floor(own.w * 11.99), 4.0, UV); a = t.a * smoothstep(age * 0.75 - 0.45, age * 0.75 + 0.45, t.a) * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.3);
+		t = cell(smoke_t, own.z > 0.5 && own.z < 1.5 ? 12.0 + floor(own.w * 3.99) : floor(own.w * 11.99), 4.0, UV); a = t.a * smoothstep(age * 0.75 - 0.45, age * 0.75 + 0.45, t.a) * smoothstep(0.0, 0.07, age) * pow(1.0 - age, 1.3); if (own.z > 0.5 && own.z < 1.5) a *= smoothstep(1.0, 0.72, UV.y) * smoothstep(0.0, 0.12, UV.x) * smoothstep(1.0, 0.88, UV.x); // no hem where it leaves the ground
 		if (own.z > 2.5) { float hot = smoothstep(0.45, 0.0, age); glow = vec3(1.0, 0.33, 0.06) * hot * hot * (1.2 - t.r) * t.a * 2.2; }
 	}
 	float lit = t.r * max(L.y, 0.0) + t.g * max(-L.x, 0.0) + t.b * max(L.x, 0.0) + abs(L.z) * mix(0.25, 0.65, t.r) * (L.z > 0.0 ? 1.0 : 0.7) + (1.0 - a) * max(-L.z, 0.0) * 0.5;
