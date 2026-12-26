@@ -341,7 +341,7 @@ class Soft:
 ## A sheet of armour lying on a Soft shape. V: rows [height, first angle, last angle, rise in the middle] from bottom to top. t: how far it stands
 ## off the shape, sink: how deep its edge folds back. The rim is rounded and worn.
 func shell(S: Soft, V: Array, nu: int, t: float, m: Array, sink := 0.004, xf := Transform3D.IDENTITY, rim := 0.0022) -> void:
-	var R := V.size(); var closed := absf(absf(V[0][2] - V[0][1]) - 1.0) < 1e-4; var top := []; var nn := []; var In := []; var T := []
+	var R := V.size(); var full := V.map(func(q: Array) -> bool: return absf(absf(q[2] - q[1]) - 1.0) < 1e-4); var top := []; var nn := []; var In := []; var T := []
 	for r in R:
 		var a := []; var b := []; var c_ := []; var run := 0.0
 		for q in nu + 1:
@@ -355,16 +355,16 @@ func shell(S: Soft, V: Array, nu: int, t: float, m: Array, sink := 0.004, xf := 
 			var p: Vector3 = top[r][q]
 			if r == 0: p += (top[1][q] - p).normalized() * rim
 			if r == R - 1: p += (top[R - 2][q] - p).normalized() * rim
-			if not closed and q == 0: p += (top[r][1] - p).normalized() * rim
-			if not closed and q == nu: p += (top[r][nu - 1] - p).normalized() * rim
+			if not full[r] and q == 0: p += (top[r][1] - p).normalized() * rim
+			if not full[r] and q == nu: p += (top[r][nu - 1] - p).normalized() * rim
 			a.append(p)
 		In.append(a)
 	for r in R - 1:
 		for q in nu: emit([In[r][q], In[r][q + 1], In[r + 1][q + 1], In[r + 1][q]], [nn[r][q], nn[r][q + 1], nn[r + 1][q + 1], nn[r + 1][q]], nn[r][q] + nn[r + 1][q + 1], m, xf, [T[r][q], T[r][q + 1], T[r + 1][q + 1], T[r + 1][q]])
 	var loop := [] # two ends of a piece of rim, and a point further in
 	for q in nu: loop.append([[0, q], [0, q + 1], [1, q]]); loop.append([[R - 1, q], [R - 1, q + 1], [R - 2, q]])
-	if not closed:
-		for r in R - 1: loop.append([[r, 0], [r + 1, 0], [r, 1]]); loop.append([[r, nu], [r + 1, nu], [r, nu - 1]])
+	for r in R - 1:
+		if not (full[r] and full[r + 1]): loop.append([[r, 0], [r + 1, 0], [r, 1]]); loop.append([[r, nu], [r + 1, nu], [r, nu - 1]])
 	for e: Array in loop:
 		var a: Array = e[0]; var b: Array = e[1]; var pa: Vector3 = top[a[0]][a[1]]; var pb: Vector3 = top[b[0]][b[1]]; var na: Vector3 = nn[a[0]][a[1]]; var nb: Vector3 = nn[b[0]][b[1]]
 		var sd: Vector3 = pa - top[e[2][0]][e[2][1]]; var al := (pb - pa).normalized(); sd = (sd - na * sd.dot(na) - al * sd.dot(al)).normalized(); pa -= na * rim; pb -= nb * rim
