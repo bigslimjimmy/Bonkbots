@@ -19,7 +19,8 @@ void fragment() {
 	if (K == 3) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), col); r *= 0.8; }
 	float grime = smoothstep(2.4, -0.4, mp.y + big * 2.2) * step(abs(up), 0.8) * step(big_, 3.0);
 	col *= mix(1.0, 0.52, grime); r = mix(r, 0.85, grime * 0.6);
-	float m = moss * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35);
+	float cell = K == 11 && COLOR.b > COLOR.r * 2.5 && COLOR.b > COLOR.g * 1.5 ? 1.0 : 0.0; // solar cells: rain keeps the glass clean
+	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35);
 	col = mix(col, moss_col * (0.55 + 0.9 * c.a) * (0.7 + 0.6 * tnoise(sh * 6.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
 	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);
 	float sn = snow * smoothstep(0.45, 0.7, up + (big - 0.5) * 0.5); col = mix(col, vec3(0.82, 0.87, 0.93), sn); r = mix(r, 0.7, sn); met *= 1.0 - sn;

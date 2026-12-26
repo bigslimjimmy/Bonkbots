@@ -16,9 +16,10 @@ varying vec3 tone;
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise2(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
 
+float unmoved(float x) { return x - 32.0 * floor((x + 0.5) / 32.0); } // 32 and up only says that a part moves, see mechview
 // Everything that is the same all over a triangle is settled per corner.
 void mech_vertex(float x, vec3 c, out int code_, out vec3 tone_, out float lamp_) {
-	code_ = int(floor((x + 0.1) * 0.5)); int pal = code_ & 3; vec3 t = c * c;
+	code_ = int(floor((unmoved(x) + 0.1) * 0.5)); int pal = code_ & 3; vec3 t = c * c;
 	tone_ = pal == 1 ? t * paint_a.rgb : (pal == 2 ? t * paint_b.rgb : (pal == 3 ? t * (code_ == 3 ? glow_c.rgb : team_c.rgb) : t));
 	float w = state.w * 71.0, beat = 1.0;
 	if (state.x > 2.5) beat = 0.15 + 2.6 * step(0.5, fract(TIME * 9.0));
@@ -34,7 +35,7 @@ void mech_glass(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, 
 	lit = tone_ * (0.10 + f * f * (0.35 + 0.95 * w)) + (tone_ * 0.45 + 0.55) * pow(f, 5.0) * smoothstep(0.45, 0.95, w * 0.7 + q * 0.4) * 0.75; col = tone_ * 0.05; r = 0.08;
 }
 void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
-	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = uv.x - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
+	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = unmoved(uv.x) - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
 	if (code_ == 15) { mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3 && !painted) { lit = tone_ * lamp; col = tone_ * 0.04; r = 0.10; met = 0.0; return; } // a lamp behind clear glass
 	if (met > 0.4 && r < 0.2 && !painted) return; // lenses, piston rods and solar cells are wiped clean

@@ -142,7 +142,7 @@ const PAINTS := {
 }
 const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "white": "f4f8ff", "crimson": "ff3040"}
 const SKINS := {
-	"factory": {name = "Solaris Olive", a = "7a8468", b = "34383a", g = "ff9a2e", cost = 0},
+	"factory": {name = "Solaris Olive", a = "5b664d", b = "34383a", g = "ff9a2e", cost = 0},
 	"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
 	"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
 	"arctic": {name = "Arctic", a = "e9f1f6", b = "8fa9ba", g = "7fe3ff", cost = 4},

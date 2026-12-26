@@ -147,6 +147,8 @@ func cyl(a: Vector3, b: Vector3, r: float, m: Array, segs := 18, bev := 0.0015, 
 func hoop(p: Vector3, axis: Vector3, r: float, w: float, l: float, m: Array, segs := 22, bev := 0.0012) -> void: var x := along(p, p + axis); turn([[-l / 2, r - w], [-l / 2, r], [l / 2, r], [l / 2, r - w], [-l / 2, r - w]], m, x, segs, bev)
 func wire(pts: Array, r: Variant, m: Array, segs := 7, sub := 5, flat := 1.0) -> void: sweep(pts, r, m[0], m[1], Transform3D.IDENTITY, mini(segs, 7), mini(sub, 4), flat)
 
+## Marks what was made since `from` as a moving part: 1 comes out with the magazine, 2 slides with the bolt. shaders/mechview.gdshader moves it.
+func tag(from: int, k: int) -> void: for i in range(from, v.size()): uv[i].x += 32.0 * k
 func cap(p: Vector3, z: Vector3, r := 0.005, m := D2) -> void: # socket-head screw
 	var f := along(p, p + z); turn([[0.0, r], [r * 0.5, r * 0.90], [r * 0.5, r * 0.50], [r * 0.12, 0.0]], m, f, 7, 0.0)
 func caps(P: Array, z: Vector3, r := 0.005, m := D2) -> void: for p: Vector3 in P: cap(p, z, r, m)
@@ -192,7 +194,7 @@ func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
 		for i in range(0, v.size(), 3):
 			var k := 0; var best := 0.0; for q in 3: var l := v[i + q].distance_to(v[i + (q + 1) % 3]); if l > best: best = l; k = q
 			var a := i + k; var b := i + (k + 1) % 3; var d := i + (k + 2) % 3
-			if best <= split or int(uv[i].x * 0.5) >= 8: for q: int in [i, i + 1, i + 2]: w.v.append(v[q]); w.n.append(n[q]); w.c.append(c[q]); w.uv.append(uv[q]); w.uv2.append(uv2[q])
+			if best <= split or int(fmod(uv[i].x, 32.0) * 0.5) >= 8: for q: int in [i, i + 1, i + 2]: w.v.append(v[q]); w.n.append(n[q]); w.c.append(c[q]); w.uv.append(uv[q]); w.uv2.append(uv2[q])
 			else:
 				any = true; var mv := (v[a] + v[b]) / 2; var mn := (n[a] + n[b]).normalized(); var mu := (uv2[a] + uv2[b]) / 2
 				for t: Array in [[a, -1, d], [-1, b, d]]: for q: int in t: w.v.append(v[q] if q >= 0 else mv); w.n.append(n[q] if q >= 0 else mn); w.c.append(c[a]); w.uv.append(uv[a]); w.uv2.append(uv2[q] if q >= 0 else mu)

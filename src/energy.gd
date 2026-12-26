@@ -139,7 +139,7 @@ func throw(w: Dictionary) -> Vector3: return r.view_dir() * float(w.speed) + r.u
 # ---------------------------------------------------------------- what everyone sees. Called here and, through Link, on the other Decks
 
 static func muzzle(o: Robot) -> Vector3:
-	if o.pilot and o.pilot.hand.visible: return o.pilot.muzzle()
+	if o.pilot and o.pilot.held.visible: return o.pilot.muzzle()
 	var g: Dictionary = Models.GUNS[o.weapon_id()]; return o.rig.gun.global_transform * Vector3(0, g.bore, g.muz)
 
 ## pts: where the shot ends, or the robots it jumped to. k: charge, heat, or whether it found anybody.

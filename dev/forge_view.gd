@@ -1,0 +1,207 @@
+extends SceneTree
+## Dev only: the pilot's own arms for the first-person view (models/SK_Bot_<Body>_view_l/r.res), and how they lie on every weapon (src/holds.gd).
+## godot --headless --path . --script dev/forge_view.gd -- [arms] [holds] [body]      See src/arm.gd for the bones.
+const F := Vector3.FORWARD
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+var Smith: GDScript; var Bots: GDScript; var M: GDScript; var R: GDScript
+var n := 0; var busy := true
+func _process(_d: float) -> bool: n += 1; return n > 3 and not busy
+func _initialize() -> void: go.call_deferred()
+static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
+static func u(x: float, y: float) -> Vector2: return Vector2(x, y)
+
+func go() -> void:
+	Smith = load("res://dev/smith.gd"); Bots = load("res://dev/forge_bots.gd"); M = load("res://src/models.gd"); R = load("res://src/arm.gd"); var a := OS.get_cmdline_user_args()
+	if "arms" in a:
+		for body: String in Bots.BODIES:
+			if a.size() > 1 and a[-1] in Bots.BODIES and a[-1] != body: continue
+			for left: bool in [false, true]: arm(body, left)
+	if "holds" in a: holds()
+	busy = false
+
+# ---------------------------------------------------------------- the arms
+func arm(body: String, left: bool) -> void:
+	var t := Time.get_ticks_msec(); var P := parts(body, left); var all := {v = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), uv = PackedVector2Array(), uv2 = PackedVector2Array(), b = PackedInt32Array(), w = PackedFloat32Array(), i = PackedInt32Array()}
+	for k: int in P:
+		var b = P[k]; if left: b = b.mirrored()
+		var ar: Array = b.bake(0.05, 0.14, 0.016).surface_get_arrays(0); var base: int = all.v.size(); all.v.append_array(ar[Mesh.ARRAY_VERTEX]); all.n.append_array(ar[Mesh.ARRAY_NORMAL]); all.c.append_array(ar[Mesh.ARRAY_COLOR]); all.uv.append_array(ar[Mesh.ARRAY_TEX_UV]); all.uv2.append_array(ar[Mesh.ARRAY_TEX_UV2])
+		for q in ar[Mesh.ARRAY_VERTEX].size(): all.b.append_array([k, 0, 0, 0]); all.w.append_array([1.0, 0.0, 0.0, 0.0])
+		for q: int in ar[Mesh.ARRAY_INDEX]: all.i.append(q + base)
+	var o := []; o.resize(Mesh.ARRAY_MAX); o[Mesh.ARRAY_VERTEX] = all.v; o[Mesh.ARRAY_NORMAL] = all.n; o[Mesh.ARRAY_COLOR] = all.c; o[Mesh.ARRAY_TEX_UV] = all.uv; o[Mesh.ARRAY_TEX_UV2] = all.uv2; o[Mesh.ARRAY_BONES] = all.b; o[Mesh.ARRAY_WEIGHTS] = all.w; o[Mesh.ARRAY_INDEX] = all.i
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, o); var id := "SK_Bot_%s_view_%s" % [body.capitalize(), "l" if left else "r"]
+	ResourceSaver.save(m, "res://models/%s.res" % id, ResourceSaver.FLAG_COMPRESS); print("FORGE %s %d triangles, %d ms" % [id, all.i.size() / 3, Time.get_ticks_msec() - t])
+
+## bone -> builder, each in its bone's own frame, as a right arm.
+func parts(body: String, left: bool) -> Dictionary:
+	var S := Smith; var plate: Array = S.A; var plate2: Array = S.A2; var out := {}
+	out[0] = forearm(body, left); out[1] = palm(plate, plate2, left)
+	for f in 4:
+		for j in 3: var b = S.new(); phalanx(b, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j, plate if j == 0 else plate2, left and f == 0 and j == 0); out[2 + f * 3 + j] = b
+	for j in 3: var b = S.new(); thumb(b, j, plate); out[14 + j] = b
+	return out
+
+## One finger bone: hinge, core, plate on the back, rubber on the inside.
+func phalanx(b, l: float, r: float, j: int, m: Array, _chip := false) -> void:
+	var S := Smith; var tip := j == 2; var e := l + (r * 0.55 if tip else 0.0)
+	b.cyl(v(0, 0, -r * 1.02), v(0, 0, r * 1.02), r * 0.86, S.D2, 14); b.hoop(v(0, 0, -r * 0.62), Z, r * 0.95, r * 0.2, r * 0.22, S.D, 14, 0.0004); b.hoop(v(0, 0, r * 0.62), Z, r * 0.95, r * 0.2, r * 0.22, S.D, 14, 0.0004)
+	for g: float in [-1.0, 1.0]: b.cap(v(0, 0, g * r * 1.0), Z * g, r * 0.46, S.S)
+	if not tip: b.hull([v(-r * 0.62, -r * 0.3, -r * 0.62), v(r * 0.5, -r * 0.3, -r * 0.62), v(-r * 0.62, -r * 0.3, r * 0.62), v(r * 0.5, -r * 0.3, r * 0.62), v(-r * 0.62, -l + r * 0.3, -r * 0.62), v(r * 0.5, -l + r * 0.3, -r * 0.62), v(-r * 0.62, -l + r * 0.3, r * 0.62), v(r * 0.5, -l + r * 0.3, r * 0.62)], S.D, 0.0008)
+	# the plate: a trough over the back and flanks, chamfered at both ends
+	var a := -r * (0.66 if j else 0.50); var c := -(l - r * 0.72) if not tip else -(e - r * 0.35); var ring := func(y: float, k: float, h: float) -> Array: return [v(-r * 0.22, y, -r * 1.06 * k), v(r * 0.56 * h, y, -r * 1.08 * k), v(r * 1.10 * h, y, -r * 0.60 * k), v(r * 1.10 * h, y, r * 0.60 * k), v(r * 0.56 * h, y, r * 1.08 * k), v(-r * 0.22, y, r * 1.06 * k)]
+	if tip: b.hull(ring.call(a, 1.0, 1.0) + ring.call(lerpf(a, c, 0.62), 0.94, 0.92) + ring.call(c, 0.62, 0.40), m, 0.0012)
+	else:
+		b.hull(ring.call(a, 0.94, 0.84) + ring.call(a - r * 0.30, 1.02, 1.0) + ring.call(c + r * 0.34, 1.0, 1.0) + ring.call(c, 0.92, 0.80), m, 0.0011)
+		var mid := (a + c) / 2.0; var hl := absf(a - c) * 0.27; b.ext([u(-r * 0.36, -hl), u(r * 0.36, -hl), u(r * 0.46, -hl * 0.4), u(r * 0.46, hl * 0.5), u(r * 0.30, hl), u(-r * 0.30, hl), u(-r * 0.46, hl * 0.5), u(-r * 0.46, -hl * 0.4)], -0.001, r * 0.16, S.A2 if j == 0 else S.D2, 0.0005, b.face(v(r * 1.09, mid, 0), X), 0.86)
+		for g: float in [-1.0, 1.0]: b.seam(v(r * 0.20, a - 0.001, g * r * 1.075), v(r * 0.20, c + 0.001, g * r * 1.075), Z * g, 0.0010)
+	# grip pad
+	var k0 := -r * 0.72; var k1 := -(l - r * 0.62) if not tip else -(e - r * 0.10)
+	b.hull([v(-r * 0.10, k0, -r * 0.90), v(-r * 0.10, k0, r * 0.90), v(-r * 0.72, k0, -r * 0.66), v(-r * 0.72, k0, r * 0.66), v(-r * 0.10, k1, -r * (0.55 if tip else 0.88)), v(-r * 0.10, k1, r * (0.55 if tip else 0.88)), v(-r * 0.98, k0 - r * 0.35, -r * 0.55), v(-r * 0.98, k0 - r * 0.35, r * 0.55), v(-r * (0.98 if not tip else 0.90), k1 + r * 0.50, -r * 0.55), v(-r * (0.98 if not tip else 0.90), k1 + r * 0.50, r * 0.55), v(-r * 0.55, k1, -r * 0.50), v(-r * 0.55, k1, r * 0.50)], S.K, 0.0010)
+	var ribs := 3 if l > 0.032 else 2
+	for i in ribs: b.blk(v(-r * 0.98, lerpf(k0 - r * 0.45, k1 + r * 0.60, (i + 0.5) / ribs), 0), v(r * 0.16, r * 0.20, r * 1.04), S.K, 0.0003)
+
+func thumb(b, j: int, m: Array) -> void:
+	var S := Smith; var l: float = R.THUMB_BONE[j]; var r: float = R.THUMB_THICK[j]
+	if j == 0:
+		b.ball_(Vector3.ZERO, r * 1.22, S.D2, 1.0, 16, 9); b.cyl(v(0, 0, 0), v(0, -l, 0), r * 0.74, S.D, 12)
+		var ring := func(y: float, k: float) -> Array: return [v(-r * 0.4 * k, y, -r * 1.02 * k), v(r * 0.62 * k, y, -r * 1.02 * k), v(r * 1.16 * k, y, -r * 0.52 * k), v(r * 1.16 * k, y, r * 0.52 * k), v(r * 0.62 * k, y, r * 1.02 * k), v(-r * 0.4 * k, y, r * 1.02 * k)]
+		b.hull(ring.call(-r * 0.86, 0.84) + ring.call(-r * 1.25, 1.0) + ring.call(-l + r * 1.10, 0.98) + ring.call(-l + r * 0.80, 0.84), m, 0.0012); b.cap(v(r * 1.16, -l * 0.52, 0), X, r * 0.26, S.D2)
+	else: phalanx(b, l, r, j, m if j == 1 else S.A2)
+
+## Palm and the back of the hand, wrist at the origin.
+func palm(m: Array, m2: Array, _left: bool) -> RefCounted:
+	var S := Smith; var b = S.new(); var oct := func(y: float, xi: float, xo: float, w: float) -> Array: var c := 0.007; return [v(xi + c, y, -w), v(xo - c * 0.5, y, -w + 0.002), v(xo, y, -w + c), v(xo, y, w - c), v(xo - c * 0.5, y, w - 0.002), v(xi + c, y, w), v(xi, y, w - c), v(xi, y, c - w)]
+	# wrist: a cross pin in a dark barrel, with a bright cap on either side
+	b.cyl(v(0, 0, -0.0225), v(0, 0, 0.0225), 0.0165, S.D2, 20, 0.0016); b.hoop(v(0, 0, -0.012), Z, 0.0176, 0.003, 0.004, S.D, 20, 0.0008); b.hoop(v(0, 0, 0.012), Z, 0.0176, 0.003, 0.004, S.D, 20, 0.0008)
+	b.hull(oct.call(-0.010, -0.0115, 0.0100, 0.0210) + oct.call(-0.040, -0.0150, 0.0110, 0.0370) + oct.call(-0.086, -0.0135, 0.0105, 0.0455) + oct.call(-0.0955, -0.0070, 0.0085, 0.0450), S.D, 0.0024)
+	for i in 4: # knuckle forks
+		var k: Vector3 = R.KNUCKLE[i]; b.blk(k + v(-0.001, 0.012, 0), v(0.0160, 0.020, 0.0200), S.D2, 0.0022); for g: float in [-1.0, 1.0]: b.blk(k + v(0.0, 0.002, g * 0.01195), v(0.0150, 0.0180, 0.0022), S.D, 0.0008)
+	# armour on the back: a broad plate, a raised spine, and one guard a knuckle
+	var f: Transform3D = b.face(v(0.0105, -0.052, 0), X)
+	b.ext([u(-0.0395, -0.0190), u(-0.0260, -0.0245), u(0.0260, -0.0290), u(0.0420, -0.0255), u(0.0450, -0.0120), u(0.0360, 0.0190), u(0.0190, 0.0290), u(-0.0190, 0.0290), u(-0.0370, 0.0140)], -0.002, 0.0072, m, 0.0022, f, 0.93)
+	b.ext([u(-0.0250, -0.0165), u(0.0290, -0.0200), u(0.0320, -0.0090), u(0.0190, 0.0190), u(-0.0150, 0.0190), u(-0.0270, 0.0040)], 0.0060, 0.0112, m2, 0.0018, f, 0.92)
+	b.vents(f * b.at(v(0.0015, 0.0085, 0.0100)), 0.0220, 0.0130, 3); b.ext(b.rect(0.0020, -0.0085, 0.0260, 0.0042, 0.001), 0.0108, 0.0118, S.C, 0.0004, f)
+	for q: Vector2 in [u(-0.0310, -0.0140), u(0.0355, -0.0185), u(0.0270, 0.0165), u(-0.0270, 0.0160)]: b.cap(f * v(q.x, q.y, 0.0070), X, 0.0024, S.D2)
+	b.seam(f * v(-0.0375, 0.0030, 0.0074), f * v(-0.0268, 0.0040, 0.0074), X, 0.0011); b.seam(f * v(0.0330, -0.0060, 0.0074), f * v(0.0425, -0.0080, 0.0074), X, 0.0011); b.sten(24, f * v(0.0, -0.0170, 0.0108), X, 0.034)
+	for i in 4:
+		var k: Vector3 = R.KNUCKLE[i]; var w: float = 0.0098 if i < 3 else 0.0090; var g: Transform3D = b.face(k + v(0.0112, 0.0050, 0), v(1, -0.16, 0)); b.ext([u(-w, -0.0098), u(w, -0.0098), u(w, 0.0050), u(w * 0.62, 0.0095), u(-w * 0.62, 0.0095), u(-w, 0.0050)], -0.006, 0.0052, m if i % 2 == 0 else m2, 0.0016, g, 0.84); b.cap(g * v(0, 0.0010, 0.0050), g.basis.z, 0.0021, S.S)
+	for i in 4: var z := (i - 1.5) * 0.0095; b.wire([v(0.0100, 0.0060, z * 0.75), v(0.0155, -0.0060, z * 0.9), v(0.0120, -0.0230, z * 1.25)], 0.0021, S.H if i % 2 else S.K, 6, 3)
+	# edge of the hand, heel and palm
+	b.hull([v(-0.006, -0.030, 0.034), v(0.008, -0.030, 0.034), v(-0.006, -0.030, 0.0405), v(0.007, -0.030, 0.0405), v(-0.007, -0.080, 0.043), v(0.008, -0.080, 0.043), v(-0.006, -0.078, 0.0495), v(0.006, -0.078, 0.0495)], m2, 0.0018); b.hull([v(-0.012, -0.018, 0.004), v(-0.019, -0.026, 0.006), v(-0.012, -0.018, 0.026), v(-0.018, -0.026, 0.026), v(-0.019, -0.058, 0.010), v(-0.018, -0.058, 0.036), v(-0.012, -0.066, 0.008), v(-0.012, -0.066, 0.040)], S.K, 0.0022)
+	b.blk(v(-0.0135, -0.080, -0.002), v(0.006, 0.018, 0.078), S.K, 0.0020); b.ball_(R.THUMB, 0.0172, S.D, 1.0, 18, 10); b.hoop(R.THUMB + v(0.002, 0.004, -0.001), v(0.2, 0.6, 0.5).normalized(), 0.0168, 0.0036, 0.007, S.D2, 18, 0.0010)
+	return b
+
+## Forearm, wrist at the origin, elbow up +y. The plates are the ones the others see; the pilot also gets the solar strip and the little screen.
+func forearm(body: String, left: bool) -> RefCounted:
+	var S := Smith; var b = S.new(); var w := 0.257; Bots._fore(b, body, w, left); for i in b.v.size(): b.v[i] += v(0, R.FORE, 0)
+	for g: float in [-1.0, 1.0]: # fork of the wrist
+		b.hull([v(-0.0125, 0.030, g * 0.0235), v(0.0125, 0.030, g * 0.0235), v(-0.0125, 0.030, g * 0.0305), v(0.0125, 0.030, g * 0.0305), v(-0.0120, 0.0, g * 0.0235), v(0.0120, 0.0, g * 0.0235), v(-0.0110, 0.0, g * 0.0295), v(0.0110, 0.0, g * 0.0295), v(-0.006, -0.0125, g * 0.0235), v(0.006, -0.0125, g * 0.0235), v(-0.0055, -0.0120, g * 0.0285), v(0.0055, -0.0120, g * 0.0285)], S.A2 if body != "synth" else S.D2, 0.0016)
+		b.cyl(v(0, 0, g * 0.0285), v(0, 0, g * 0.0325), 0.0100, S.D, 18, 0.0010); b.cap(v(0, 0, g * 0.0322), Z * g, 0.0056, S.S)
+	Bots.boot(b, v(0, 0.036, 0), v(0, 0.014, 0), 0.0250, 0.0205, 3); b.hoop(v(0, 0.034, 0), Y, 0.0325, 0.010, 0.008, S.D2, 24, 0.0016)
+	b.ram(v(0.0205, 0.052, 0.012), v(0.0135, 0.004, 0.010), 0.0044, 0.5); b.ram(v(0.0205, 0.052, -0.012), v(0.0135, 0.004, -0.010), 0.0044, 0.5)
+	# what the pilot sees of it, lying on whatever the plates are shaped like: cells along the inside, a small readout, seams and screws
+	var tm: TriangleMesh = b.done().generate_triangle_mesh(); var spot := func(q: Vector3, y0: float, y1: float) -> Transform3D:
+		q = q.normalized(); var P := []
+		for y: float in [y0, y1]: var h: Dictionary = tm.intersect_ray(q * 0.3 + Y * y, -q); P.append(h.position if h else q * 0.045 + Y * y)
+		var up: Vector3 = (P[1] - P[0]).normalized(); var o := (q - up * q.dot(up)).normalized(); return Transform3D(Basis(up.cross(o), up, o), (P[0] + P[1]) / 2.0)
+	var in_ := v(-1.0, 0, -0.42); var f: Transform3D = spot.call(in_, 0.098, 0.205); var k := 1.0 if body != "synth" else 0.80
+	b.ext([u(-0.0250, -0.060), u(0.0250, -0.060), u(0.0290, -0.050), u(0.0290, 0.050), u(0.0220, 0.062), u(-0.0220, 0.062), u(-0.0290, 0.050), u(-0.0290, -0.050)].map(func(q: Vector2) -> Vector2: return u(q.x * k, q.y)), -0.012, 0.0050, S.A2, 0.0020, f, 0.95)
+	b.solar(f * b.at(v(0, 0.004, 0.0045)), 0.036 * k, 0.086, 3, 7); for g: float in [-1.0, 1.0]: b.cap(f * v(g * 0.019 * k, -0.0530, 0.0050), f.basis.z, 0.0030, S.D2)
+	b.sten(15, f * v(0, -0.0500, 0.0046), f.basis.z, 0.026, f.basis.x)
+	var s: Transform3D = spot.call(v(-1.0, 0, 0.62), 0.052, 0.086)
+	b.ext(b.rect(0, 0, 0.034 * k, 0.040, 0.005), -0.010, 0.0060, S.D, 0.0018, s, 0.94); b.ext(b.rect(0, 0.001, 0.025 * k, 0.029, 0.002), 0.0050, 0.0064, S.L, 0.0004, s)
+	for i in 4: b.ext(b.rect((-0.0035 if i % 2 else 0.0) * k, 0.0098 - i * 0.0058, (0.012 if i % 2 else 0.019) * k, 0.0020), 0.0062, 0.0068, S.G, 0.0, s)
+	for g: float in [-1.0, 1.0]: b.cyl(s * v(g * 0.0085 * k, -0.0166, 0.0055), s * v(g * 0.0085 * k, -0.0166, 0.0076), 0.0024, S.D2, 10, 0.0005)
+	return b
+
+# ---------------------------------------------------------------- how they hold things
+## Axis of the grip, trigger, and the forend, per weapon. post: held like a pistol grip. fore: from below. top: a carrying handle.
+const TRIG := {"rifle": 0.022, "shotgun": 0.026, "sniper": 0.040, "lmg": 0.026, "smg": -0.002, "pistol": -0.010, "machpistol": -0.010, "magnum": -0.006, "missile": 0.006, "minigun": 0.060, "coil": 0.030, "pulse": 0.032, "thermal": 0.028, "chrono": 0.040, "gravity": 0.030}
+const LEFT := {"missile": "post", "machpistol": "post", "minigun": "top", "gravity": "fore", "pistol": "cup", "magnum": "cup"}
+const MAG := {"rifle": [Vector3(0, -0.128, -0.086), 0.20], "shotgun": [Vector3(0, -0.092, -0.066), 0.08], "sniper": [Vector3(0, -0.090, -0.051), 0.0], "lmg": [Vector3(0, -0.200, 0.020), 0.0], "smg": [Vector3(0, -0.128, -0.100), 0.24], "pistol": [Vector3(0, -0.150, 0.080), 0.22], "machpistol": [Vector3(0, -0.170, 0.076), 0.24], "magnum": [Vector3(0, 0.010, -0.030), 0.0]}
+var tri: TriangleMesh
+func hit(a: Vector3, d: Vector3) -> bool: var h := tri.intersect_segment(a, a + d); return not h.is_empty()
+func frame(back: Vector3, z: Vector3, left: bool) -> Basis: # the hand's axes in the gun's space
+	z = z.normalized(); var x := (back - z * back.dot(z)).normalized() * (-1.0 if left else 1.0); return Basis(x, z.cross(x), z)
+## Moves a palm in along its own normal until it touches, then shuts each finger, joint by joint, until it does.
+func seize(b: Basis, at: Vector3, left: bool, thumb_: Array, skip_index := false, far := 0.07) -> Array:
+	var s := -1.0 if left else 1.0; var out := b.x * s; var o := at - b * v(-0.0190 * s, -0.062, 0.0); var k := far
+	while k > -0.03:
+		var stop := false
+		for y: float in [-0.036, -0.055, -0.078]: for z: float in [-0.028, -0.010, 0.010, 0.030]: if hit(o + out * k + b * v(0, y, z), -out * 0.0205): stop = true
+		if stop: break
+		k -= 0.001
+	o += out * k; var H := Transform3D(b, o); var P := {f = PackedFloat32Array(), t = Quaternion.IDENTITY, tb = Vector2.ZERO}; P.f.resize(16); for i in 4: P.f[i * 4] = [-0.05, -0.015, 0.02, 0.07][i]; P.f[i * 4 + 1] = -0.25
+	var inv := b.inverse(); var d: Vector3 = inv * (thumb_[0] as Vector3); var bk: Vector3 = inv * (thumb_[1] as Vector3); if left: d.x = -d.x; bk.x = -bk.x
+	P.t = R.thumb_dir(d, bk)
+	for f in 5:
+		if f == 0 and skip_index: P.f[1] = 0.35; P.f[2] = 0.75; P.f[3] = 0.45; continue
+		for j in 3:
+			if f == 4 and j == 0: continue
+			var top: float = [1.45, 1.80, 1.25][j] if f < 4 else [0.0, 1.25, 1.2][j]; var bent := 0.0
+			while not touches(H, P, f, j, left):
+				bent += 0.04; if f < 4: P.f[f * 4 + 1 + j] += 0.04
+				elif j == 1: P.tb.x += 0.04
+				else: P.tb.y += 0.04
+				if bent > top: break
+	return [H, P]
+func world(H: Transform3D, P: Dictionary, left: bool) -> Array[Transform3D]:
+	var j: Array[Transform3D] = R.joints(P); var o: Array[Transform3D] = []
+	for i in 15: var l: Transform3D = R.flip(j[i]) if left else j[i]; o.append((H if i % 3 == 0 else o[i - 1]) * l)
+	return o
+func touches(H: Transform3D, P: Dictionary, f: int, j: int, left: bool) -> bool:
+	var s := -1.0 if left else 1.0; var W := world(H, P, left); var r: float = R.THICK[j] if f < 4 else R.THUMB_THICK[j]
+	for q in range(j, 3): # the bones beyond this joint swing with it
+		var t: Transform3D = W[f * 3 + q]; var l: float = R.BONE[f][q] if f < 4 else R.THUMB_BONE[q]
+		for a: float in [0.35, 0.65, 0.95]:
+			for z: float in [-0.5, 0.5]:
+				var c := t * v(0, -l * a, z * r); if hit(c, -t.basis.x * s * r * 0.98): return q == j or hit(c, -t.basis.x * s * r * 0.5)
+	return false
+## Lays the forefinger's pad on the trigger.
+func trigger(H: Transform3D, P: Dictionary, at: Vector3) -> void:
+	var best := 1e9; var keep := []
+	for sp in 7: for a0 in 12: for a1 in 14: for a2 in 7:
+		P.f[0] = -0.36 + sp * 0.10; P.f[1] = a0 * 0.11; P.f[2] = a1 * 0.12; P.f[3] = 0.1 + a2 * 0.13; var j: Array[Transform3D] = R.joints(P); var a := H * j[0]; var b := a * j[1]; var c := b * j[2]; var pad := c * v(-0.0050, -0.0190, 0); var e := pad.distance_to(at) + absf(P.f[2] - P.f[3] * 1.5) * 0.0012
+		if e < best:
+			var inside := false
+			for q: Array in [[a, 0.046], [b, 0.030], [c, 0.012]]: for k: float in [0.4, 0.9]: if hit(q[0] * v(0.012, -q[1] * k, 0), -q[0].basis.x * 0.0145): inside = true
+			if inside: e += 0.006
+			if e < best: best = e; keep = [P.f[0], P.f[1], P.f[2], P.f[3]]
+	for i in 4: P.f[i] = keep[i]
+	print("    trigger missed by %.1f mm" % (best * 1000.0))
+func lean_of(m: ArrayMesh, g: Vector3) -> float:
+	var c := [Vector2.ZERO, Vector2.ZERO]; var vs: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for i in 2: var lo := 1e9; var hi := -1e9; var y := -0.045 - i * 0.045; for p in vs: if absf(p.y - y) < 0.008 and absf(p.x) < 0.020 and absf(p.z - g.z - i * 0.012) < 0.042: lo = minf(lo, p.z); hi = maxf(hi, p.z); c[i] = Vector2(lo, hi)
+	return clampf((c[1].x + c[1].y - c[0].x - c[0].y) * 0.5 / 0.045, 0.0, 0.42)
+func posed(H: Transform3D, P: Dictionary, m: ArrayMesh) -> PackedVector3Array: # the other hand, as something to hold on to
+	var ar := m.surface_get_arrays(0); var vs: PackedVector3Array = ar[Mesh.ARRAY_VERTEX]; var bo: PackedInt32Array = ar[Mesh.ARRAY_BONES]; var W := world(H, P, false); var o := PackedVector3Array()
+	for i: int in ar[Mesh.ARRAY_INDEX]: var k := bo[i * 4]; o.append(Vector3.ZERO if k == 0 else (H if k == 1 else W[k - 2]) * vs[i])
+	return o
+func txt(H: Transform3D, P: Dictionary) -> String:
+	var q := H.basis.get_rotation_quaternion(); var f := []; for x: float in P.f: f.append("%.2f" % x)
+	return "{o = Vector3(%.4f, %.4f, %.4f), q = Quaternion(%.4f, %.4f, %.4f, %.4f), f = [%s], t = Quaternion(%.4f, %.4f, %.4f, %.4f), tb = Vector2(%.2f, %.2f)}" % [H.origin.x, H.origin.y, H.origin.z, q.x, q.y, q.z, q.w, ", ".join(f), P.t.x, P.t.y, P.t.z, P.t.w, P.tb.x, P.tb.y]
+func holds() -> void:
+	var out := "class_name Holds\n## Where the pilot's hands go on each weapon and how the fingers lie. Written by dev/forge_view.gd, which closes them on the real models. Do not edit.\n## o, q: the wrist in the weapon's space. f, t, tb: see Arm.pose().\nconst R := {\n"; var ls := ""; var ms := ""; var hand: ArrayMesh = load("res://models/SK_Bot_Infantry_view_r.res")
+	for id: String in M.GUNS:
+		var m: ArrayMesh = M.gun(id); tri = m.generate_triangle_mesh(); var g: Dictionary = M.GUNS[id]; print(id)
+		if id == "mallet":
+			var rb := frame(v(1, 0.15, 0), v(0, 0, 1), false); var r1 := seize(rb, v(0, 0, 0.10), false, [v(-0.6, -0.7, -0.2), v(-0.5, 0.6, -0.4)]); out += "\t%s = %s,\n" % [id, txt(r1[0], r1[1])]
+			var lb := frame(v(-1, -0.15, 0), v(0, 0, 1), true); var l1 := seize(lb, v(0, 0, -0.17), true, [v(0.6, 0.7, -0.2), v(0.5, -0.4, -0.5)]); ls += "\t%s = %s,\n" % [id, txt(l1[0], l1[1])]; continue
+		var lean := lean_of(m, g.grip); var down := v(0, -1, lean).normalized(); var behind := v(0, lean, 1).normalized(); print("    lean %.2f" % lean)
+		var back := X * cos(0.42) + behind * sin(0.42); var r := seize(frame(back, down, false), g.grip + down * 0.004, false, [v(-0.93, 0.02, -0.36), v(-0.30, 0.55, 0.78)], true)
+		trigger(r[0], r[1], v(0.001, -0.026, TRIG.get(id, g.grip.z - 0.07))); out += "\t%s = %s,\n" % [id, txt(r[0], r[1])]
+		var how: String = LEFT.get(id, "fore"); var l := []
+		match how:
+			"fore": l = seize(frame(v(0.16, -0.98, 0.0), v(0.52, -0.16, 0.84), true), g.fore + v(0, 0, 0.0), true, [v(-0.10, 0.50, -0.86), v(-0.96, 0.10, 0.10)])
+			"post": l = seize(frame(v(-0.90, 0, 0.42), v(0, -1, 0.06), true), g.fore, true, [v(0.80, 0.05, -0.55), v(0.35, 0.50, 0.80)])
+			"top": l = seize(frame(v(-0.96, 0.28, 0), v(0, 0, 1), true), v(0, 0.146, -0.02), true, [v(0.55, -0.55, -0.6), v(-0.2, 0.8, -0.5)])
+			"cup":
+				var P2: PackedVector3Array = posed(r[0], r[1], hand); P2.append_array(tri.get_faces() if tri.has_method("get_faces") else m.get_faces()); tri = TriangleMesh.new(); tri.create_from_faces(P2)
+				l = seize(frame(v(-0.93, -0.10, 0.34), v(0, -1, 0.30), true), g.grip + v(0, -0.018, -0.010), true, [v(0.10, 0.30, -0.95), v(-0.95, 0.30, 0.0)])
+		ls += "\t%s = %s,\n" % [id, txt(l[0], l[1])]
+		if MAG.has(id):
+			tri = m.generate_triangle_mesh(); var q: Array = MAG[id]; var a := v(0, -1, -q[1]).normalized(); var h: Array = seize(frame(v(-0.90, 0, -0.42), a, true), q[0], true, [v(0.75, 0.10, 0.65), v(0.30, 0.60, 0.70)]) if id != "lmg" else seize(frame(v(-0.45, -0.88, 0.0), v(0.35, 0, 1), true), q[0], true, [v(-0.2, 0.75, -0.6), v(-0.9, -0.1, -0.2)])
+			ms += "\t%s = %s,\n" % [id, txt(h[0], h[1])]
+	out += "}\nconst L := {\n" + ls + "}\n## The left hand on the magazine.\nconst M := {\n" + ms + "}\n"
+	var fl := FileAccess.open("res://src/holds.gd", FileAccess.WRITE); fl.store_string(out); fl.close(); print("HOLDS written")
