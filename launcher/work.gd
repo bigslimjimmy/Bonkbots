@@ -262,7 +262,8 @@ func _prepare(d: String, want: String) -> String:
 		if hub.stop and not gone: gone = true; OS.execute("kill", ["-TERM", str(pid)]) # `timeout` passes it on to Godot
 	if gone: return "Stopped."
 	var code := OS.get_process_exit_code(pid); store._rm(home)
-	if code != 0 or not FileAccess.file_exists(d + "/.godot/global_script_class_cache.cfg"): return _full() if store.room() < 5000000 else "The new version couldn't be made ready on this device (code %d). You keep the one you have." % code
+	if store.room() < 5000000: return _full()
+	if code != 0 or not _imported(d): return "The new version couldn't be made ready on this device (code %d). You keep the one you have." % code
 	return ""
 
 func _switch(folder: String, o: Dictionary) -> String:
@@ -273,6 +274,15 @@ func _switch(folder: String, o: Dictionary) -> String:
 	if o.m.key != "" and o.sig != "" and not FileAccess.file_exists(store.root.path_join("update-key.pub")) and Store.write(store.root.path_join("update-key.pub"), o.m.key): store.set_.key_from = "first use"
 	store.save(); DirAccess.remove_absolute(store.state.path_join("last-run")); store.tidy(true); _put({news = "same"})
 	return "%s is installed." % o.version if was != o.version else "%s was put back in order." % o.version
+
+## Godot says "fine" even when it couldn't write everything, so look: every imported file has to be there and hold something.
+func _imported(d: String) -> bool:
+	if FileAccess.get_size(d + "/.godot/global_script_class_cache.cfg") <= 0: return false
+	for p: String in Store.read_json(d + "/manifest.json").get("files", {}):
+		if not p.ends_with(".import") or p.begins_with("launcher/"): continue
+		var c := ConfigFile.new(); if c.load(d + "/" + p) != OK: return false
+		var to := String(c.get_value("remap", "path", "")); if to != "" and FileAccess.get_size(d + "/" + to.trim_prefix("res://")) <= 0: return false
+	return true
 
 func _verify() -> String:
 	var c := store.current(); if c == "": return _fail("There's no complete version here.")
