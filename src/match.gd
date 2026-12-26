@@ -1,0 +1,377 @@
+class_name Match extends Node3D
+## Runs a whole match: arenas, rounds, scoring, pickups and the player's rewards.
+
+signal finished
+var rules: Dictionary
+var ffa := false
+var arena: Arena
+var fx: Fx
+var robots: Array = []
+var player: Robot
+var pickups: Array = []     # {kind, pos, up, on, t, node}
+var state := "loading"      # loading, intro, live, over, done
+var clock := 0.0
+var round_no := 0
+var mallet := false
+var mallet_round := -1
+var team_kills := [0, 0]
+var team_wins := [0, 0]
+var feed: Array = []        # {text parts, t}
+var toasts: Array = []      # {text, sub, t, col}
+var headline := ""
+var watching := 48000.0
+var xp_match := 0
+var tokens_match := 0
+var order: Array = []
+var use_ai_player := false
+var _scan := 0.0
+var _beep := 0
+var load_ms := 0
+var host := true            # this Deck runs the bots, pickups, clock and score
+var link: Link              # only when friends are connected
+var roster: Array = []
+var _pid := 0
+
+func setup(r: Dictionary, p := {}) -> void:
+	if p.is_empty(): p = pack(r, [Net.card()])
+	rules = p.rules; ffa = rules.mode == 1; order = p.order; mallet_round = p.mallet_round; roster = p.roster
+	if Net.on(): host = Net.hosting(); link = Link.new(); link.g = self
+
+## Everything that has to be the same on every Deck: arena order, which round is mallets, and who is in it.
+static func pack(r: Dictionary, people: Array) -> Dictionary:
+	var out := {rules = r.duplicate(), order = range(Defs.MAPS.size()), mallet_round = -1, roster = []}
+	if r.map > 0: out.order = [int(r.map) - 1]
+	elif r.map == 0: out.order = Defs.JOURNEY.duplicate()
+	else: out.order.shuffle()
+	var needed := int(ceilf(r.rounds / 2.0)) # rounds that are always played
+	if r.mallet == 0 and r.rounds > 1: out.mallet_round = randi_range(2, maxi(2, needed)) if r.rounds > 2 else 2
+	var count := [0, 0]; var split: bool = r.get("pals", 0) == 1
+	for i in people.size():
+		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; out.roster.append(e)
+	var bots := mini(int(r.bots), 12 - people.size()); if r.mode == 0 and not split: bots = maxi(bots, people.size()) # friends on one team need someone to fight
+	var names := Defs.BOT_NAMES.duplicate(); names.shuffle()
+	for i in bots:
+		var c: Dictionary = Defs.PAINTS.values().pick_random(); var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = Defs.SKINS.keys().pick_random(), traits = {}}; count[e.team] += 1
+		e.look = {body = Defs.BODIES.keys().pick_random(), head = Models.HEADS.pick_random(), a = c.a, b = c.b, glow = Defs.GLOWS.values().pick_random()}
+		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
+		for k in int([0, 4, 9, 16][r.diff]): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
+		out.roster.append(e)
+	return out
+
+func _ready() -> void:
+	if link: add_child(link)
+	for e: Dictionary in roster:
+		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(); r.skin = Defs.SKINS[e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
+		if e.id == Net.me:
+			player = r; r.pilot = Pilot.new(r)
+			if use_ai_player: r.brain = Bot.new(r, 2)
+		elif e.id == 0 and host: r.brain = Bot.new(r, rules.diff)
+		else: r.mine = false
+		if not ffa:
+			var tc: Color = Defs.TEAM_COL[r.team]
+			r.look_def.glow = tc.to_html(false)
+			if r != player: r.look_def.a = Color(r.look_def.a).lerp(tc, 0.62).to_html(false)
+		robots.append(r)
+
+func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)
+
+func begin_round(n := 0, m := false) -> void:
+	round_no = n if n else round_no + 1; state = "loading"; mallet = m if n else (rules.mallet == 2 or round_no == mallet_round)
+	if host: tell("round", [round_no, mallet])
+	for s in get_tree().get_nodes_in_group("temp"): s.queue_free()
+	for r: Robot in robots: if r.is_inside_tree(): remove_child(r)
+	if arena: arena.queue_free(); fx.queue_free()
+	for p in pickups: p.node.queue_free()
+	pickups.clear(); feed.clear()
+	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
+	load_ms = Time.get_ticks_msec() - t0
+	fx = Fx.new(); fx.arena = arena; add_child(fx)
+	if host: _pickups()
+	team_kills = [0, 0]
+	for r: Robot in robots:
+		r.arena = arena; r.kills = 0; r.deaths = 0; r.streak = 0; r.sd_used = false; r.alive = false; r.nemesis = null; r.snaps.clear()
+		add_child(r)
+		if r.pilot and not r.pilot.is_inside_tree(): r.add_child(r.pilot)
+	if link == null: go()
+	elif host: link.hold()
+	else: Net.send("ready", [round_no, arena.fingerprint()], 1)
+
+func go() -> void: # every Deck has the arena up
+	state = "intro"; clock = 4.0; _beep = 4
+	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
+
+func begin_play() -> void:
+	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast("BONK!" if mallet else "FIGHT!", "", 1.4)
+	if host: tell("live", [])
+
+func _spawn_for(r: Robot) -> Dictionary:
+	var best := {}; var bs := -1e9
+	for i in 14:
+		var s := arena.random_spot(); var near := 1e9; var friend := 1e9
+		for o: Robot in robots:
+			if o == r or not o.alive: continue
+			var d: float = o.global_position.distance_to(s.pos)
+			if r.enemy_of(o): near = minf(near, d)
+			else: friend = minf(friend, d)
+		var score := -absf(minf(near, 200.0) - 62.0) - (0.0 if friend > 1e8 else minf(friend, 90.0) * 0.5) - (200.0 if friend < 3.0 or near < 14.0 else 0.0) + randf() * 10.0
+		if score > bs: bs = score; best = s
+	return best
+
+func _pickups() -> void:
+	var kinds := ["repair", "ammo", "munition", "light", "booster", "jump", "ammo", "repair"]
+	var spots := arena.item_spots.duplicate(); spots.shuffle()
+	for i in mini(spots.size(), 40):
+		var k: String = kinds[i % kinds.size()]
+		if mallet and k in ["ammo", "munition"]: k = ["booster", "jump"].pick_random()
+		_add_pickup(k, spots[i].pos, spots[i].up)
+	if mallet: return
+	var i := 0
+	for h: Dictionary in arena.heavy_spots: _add_pickup(["missile", "minigun"][i % 2], h.pos, h.up); i += 1
+
+func get_heavies() -> Array: return pickups.filter(func(p): return p.on and p.kind in ["missile", "minigun"]).map(func(p): return p.node)
+
+## by: whose robot dropped it, for its paint. id: given by the host.
+func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id := 0) -> Dictionary:
+	if id == 0: _pid += 1; id = _pid; if state != "loading": tell("add", [id, kind, pos, up, gun, by])
+	var n := Node3D.new(); n.set_meta("kind", kind); add_child(n); n.transform = Arena.frame(pos, up); n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var col: Color = Defs.PICKUPS[kind].col; var m := MeshInstance3D.new(); var b := Parts.Builder.new(); var G := Parts.glow(col); var D := Parts.solid("2a3038"); var W := Parts.solid("dfe5ea")
+	m.material_override = Parts.material("body"); m.position.y = 0.95; m.name = "item"
+	match kind:
+		"gun": m.mesh = Models.gun(gun.id); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
+		"missile", "minigun": m.mesh = Models.gun(kind); Models.skin(m, Defs.SKINS.service); m.scale = Vector3.ONE * 1.5
+		"repair": b.box(Vector3.ZERO, Vector3(0.5, 0.5, 0.2), W, Parts.ARMOR, 0.05); b.box(Vector3.ZERO, Vector3(0.36, 0.11, 0.24), G, Parts.GLOW, 0.0); b.box(Vector3.ZERO, Vector3(0.11, 0.36, 0.24), G, Parts.GLOW, 0.0)
+		"ammo": b.box(Vector3.ZERO, Vector3(0.56, 0.34, 0.34), D, Parts.ARMOR, 0.04); for s in 3: b.box(Vector3(-0.16 + s * 0.16, 0.2, 0), Vector3(0.08, 0.12, 0.2), G, Parts.GLOW, 0.02)
+		"munition": b.loft([[-0.22, 0.1, 0.1], [-0.1, 0.2, 0.2], [0.1, 0.2, 0.2], [0.22, 0.1, 0.1]], D); b.loft([[-0.05, 0.21, 0.21], [0.05, 0.21, 0.21]], G, Parts.GLOW)
+		"light": b.loft([[-0.12, 0.05, 0.2, 0.04], [0, 0.34, 0.24, 0.12], [0.12, 0.05, 0.2, 0.04]], W); b.tube(Vector3(0, 0, -0.2), 0.12, 0.12, G, Parts.GLOW)
+		"booster": for s in [-1, 1]: b.loft([[-0.3, 0.06, 0.06], [-0.16, 0.12, 0.12], [0.2, 0.12, 0.12], [0.3, 0.05, 0.05]], W, Parts.ARMOR, Transform3D(Basis(), Vector3(s * 0.15, 0, 0))); b.loft([[-0.4, 0.02, 0.02], [-0.28, 0.08, 0.08]], G, Parts.GLOW, Transform3D(Basis(), Vector3(s * 0.15, 0, 0)))
+		"jump": for s in 3: b.loft([[-0.26 + s * 0.2, 0.26, 0.1, 0.05], [-0.18 + s * 0.2, 0.05, 0.1, 0.03]], G if s == 2 else W, Parts.GLOW if s == 2 else Parts.ARMOR)
+		_: b.box(Vector3.ZERO, Vector3(0.3, 0.12, 0.3), D); b.box(Vector3(0, 0.08, 0), Vector3(0.16, 0.05, 0.16), G, Parts.GLOW, 0.0)
+	if m.mesh == null: m.mesh = b.done()
+	if kind in ["scrap", "gun"]: m.position.y = 0.4 if kind == "scrap" else 0.22
+	else:
+		var c := CylinderMesh.new(); c.top_radius = 0.75; c.bottom_radius = 0.6; c.height = 0.7; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 14; c.rings = 1
+		var ring := MeshInstance3D.new(); ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
+	m.visibility_range_end = 160.0; n.add_child(m)
+	var p := {kind = kind, pos = pos, up = up, on = true, t = 0.0, node = n, gun = gun, by = by, id = id}; pickups.append(p); return p
+
+func _process(dt: float) -> void:
+	for p: Dictionary in pickups:
+		if p.on and p.kind != "gun": p.node.rotate_object_local(Vector3.UP, dt * 1.6)
+	for l: Array in [feed, toasts]:
+		for i in range(l.size() - 1, -1, -1): l[i].t -= dt; if l[i].t <= 0.0: l.remove_at(i)
+	watching = maxf(30000.0, watching - watching * dt * 0.006 + randf_range(-300, 330) * dt * 20.0)
+	match state:
+		"intro":
+			clock -= dt
+			if int(ceilf(clock)) < _beep: _beep = int(ceilf(clock)); Sfx.play("beep", null, -4.0)
+			if clock <= 0.0 and host: begin_play()
+		"live":
+			var was := clock; clock -= dt
+			if clock < 10.0 and int(was) != int(clock): Sfx.play("beep", null, -6.0, 1.3)
+			var top := 0
+			if ffa: for r: Robot in robots: top = maxi(top, r.kills)
+			else: top = maxi(team_kills[0], team_kills[1])
+			if host and (clock <= 0.0 or (rules.cap > 0 and top >= rules.cap)): _end_round()
+		"over":
+			clock -= dt
+			if clock <= 0.0 and host:
+				if _match_over(): _end_match()
+				else: state = "loading"; begin_round.call_deferred()
+
+func _physics_process(dt: float) -> void:
+	if state not in ["live", "intro"]: return
+	for r: Robot in robots:
+		if not r.alive:
+			r.respawn_t -= dt
+			if r.respawn_t <= 0.0 and state == "live" and r.mine: r.spawn(_spawn_for(r))
+	_scan -= dt
+	if _scan > 0.0: return
+	_scan = 0.06
+	for r: Robot in robots: r.near = {}
+	if not host: # only what you could pick up; the host hands things out
+		if player.alive and player.cur != "mallet":
+			for p: Dictionary in pickups:
+				if p.on and p.kind in ["gun", "missile", "minigun"] and player.global_position.distance_squared_to(p.pos) <= 5.5 and (player.near.is_empty() or player.global_position.distance_squared_to(p.pos) < player.global_position.distance_squared_to(player.near.pos)): player.near = p
+			if player.brain and player.near and _bot_wants(player, player.near): grab(player, player.near)
+		return
+	for i in range(pickups.size() - 1, -1, -1):
+		var p: Dictionary = pickups[i]
+		if not p.on:
+			p.t -= 0.06
+			if p.kind in ["scrap", "gun"]: p.node.queue_free(); pickups.remove_at(i); tell("off", [p.id])
+			elif p.t <= 0.0: p.on = true; p.node.visible = true; tell("on", [p.id])
+			continue
+		if p.kind in ["scrap", "gun"]: p.t -= 0.06; if p.t < -18.0: p.on = false; continue
+		if p.kind in ["gun", "missile", "minigun"]: # weapons are picked up by hand
+			for r: Robot in robots:
+				if not r.alive or r.cur == "mallet" or r.global_position.distance_squared_to(p.pos) > 5.5: continue
+				if r.brain:
+					if _bot_wants(r, p): grab(r, p); break
+				elif r.near.is_empty() or r.global_position.distance_squared_to(p.pos) < r.global_position.distance_squared_to(r.near.pos): r.near = p
+			continue
+		for r: Robot in robots:
+			if r.alive and r.global_position.distance_squared_to(p.pos) < 3.2 and _wants(r, p.kind): give(r, p); break
+
+func _wants(r: Robot, kind: String) -> bool:
+	match kind:
+		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max
+		"munition": return r.mun < Defs.MUN_MAX
+	return true
+
+## The pickup is theirs. The Deck that owns the robot applies what it does.
+func give(r: Robot, p: Dictionary) -> void:
+	if host: tell("took", [p.id, r.idx])
+	p.on = false; p.t = Defs.PICKUPS[p.kind].wait; p.node.visible = false; r.near = {}
+	var gun: bool = p.kind in ["gun", "missile", "minigun"]; Sfx.play("pickup", p.pos, 0.0, 0.7 if gun else 1.0)
+	if not r.mine: return
+	if gun: _equip(r, p)
+	else: _take(r, p.kind); if r == player and p.kind != "scrap": toast(Defs.PICKUPS[p.kind].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
+
+func _take(r: Robot, kind: String) -> void:
+	match kind:
+		"repair": r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
+		"ammo", "scrap":
+			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
+			if kind == "scrap": r.hull = minf(r.hull_max, r.hull + 20.0)
+		"munition": r.mun = mini(Defs.MUN_MAX, r.mun + 1)
+		"light": r.light_t = 9.0 + r.lvl("perception") * 1.5
+		"booster": r.boost_t = 12.0
+		"jump": r.jump_t = 12.0
+
+func _bot_wants(r: Robot, p: Dictionary) -> bool:
+	var s: Dictionary = r.slots[r.cur]
+	return s.mag + s.res == 0 if p.kind == "gun" else Defs.WEAPONS[s.id].slot != "heavy"
+
+## Swap the weapon in your hands for the one on the ground.
+func grab(r: Robot, p: Dictionary) -> void:
+	if not p.on: return
+	if host: give(r, p)
+	else: Net.send("grab", [r.idx, p.id], 1)
+
+func _equip(r: Robot, p: Dictionary) -> void:
+	var gun: Dictionary = p.gun if p.kind == "gun" else {id = p.kind, mag = Defs.WEAPONS[p.kind].mag, res = 0}
+	var old := r.trade({id = gun.id, mag = gun.mag, res = gun.res})
+	if old.mag + old.res > 0:
+		var left := {id = old.id, mag = old.mag, res = old.res}; var at := r.global_position + r.up * 0.05
+		if host: _add_pickup("gun", at, r.up, left, r.idx)
+		else: Net.send("drop", [r.idx, at, r.up, left], 1)
+	if r == player: toast(Defs.WEAPONS[gun.id].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
+
+# ---------------------------------------------------------------- combat services
+
+func launch(kind: String, pos: Vector3, vel: Vector3, who: Robot, ghost := false) -> Shell:
+	_sid += 1; if not ghost: tell("launch", [who.idx, kind, pos, vel, _sid])
+	var s := Shell.new(); s.ghost = ghost; s.id = _sid; s.kind = kind; s.game = self; s.who = who; s.vel = vel; s.add_to_group("temp"); add_child(s); s.global_position = pos; s.reset_physics_interpolation(); return s
+var _sid := 0
+
+func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, self_mul: float) -> void:
+	if state != "live": return
+	for r: Robot in robots:
+		if not r.alive or (who and r != who and not who.enemy_of(r)): continue
+		var to := r.chest() - p; var d := to.length()
+		if d > radius or (d > 1.0 and r._ray(r.chest(), p + to.normalized() * 0.4, 1)): continue
+		var k := 1.0 - (d / radius) * 0.75; var dir := to.normalized() if d > 0.05 else r.up
+		r.shove(dir * 8.5 * k + r.up * 4.0 * k)
+		var amt := dmg * k * (self_mul if r == who else 1.0) * (who.dmg_mul if who and r != who else 1.0)
+		if amt > 0.5: r.hurt(amt, who, with, "limb", dir)
+
+func firewall(xf: Transform3D, echo := false) -> void:
+	if not echo: tell("wall", [xf])
+	var b := StaticBody3D.new(); b.collision_layer = 4; b.collision_mask = 0; b.add_to_group("temp")
+	var s := BoxShape3D.new(); s.size = Vector3(6.4, 3.4, 0.15); var c := CollisionShape3D.new(); c.shape = s; c.position.y = 1.6; b.add_child(c)
+	var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(6.4, 3.4); m.mesh = q; m.position.y = 1.6; m.material_override = Fx.mat(3); m.set_instance_shader_parameter("tint", Color("63e6ff")); b.add_child(m)
+	add_child(b); b.global_transform = xf; b.reset_physics_interpolation(); get_tree().create_timer(6.0, false).timeout.connect(func(): if is_instance_valid(b): b.queue_free())
+
+func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
+	var own := who == null or who == v
+	if state == "live" and not own:
+		who.kills += 1; who.total += 1; who.streak += 1; team_kills[who.team] += 1
+	var verb := "scrapped"
+	if with == "mallet": verb = "BONKED"
+	elif zone == "head": verb = "popped"
+	elif zone == "core": verb = "cored"
+	elif with == "core blast": verb = "caught in the blast of"
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else "scrapped themself")), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
+	if feed.size() > 5: feed.pop_back()
+	if not mallet and host:
+		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
+		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
+	if who == player and not own and state == "live": _reward(v, with, zone)
+
+func _reward(v: Robot, with: String, zone: String) -> void:
+	var p := player; var xp := 100; var tags := []; var dist := p.global_position.distance_to(v.global_position)
+	Game.bump("kills")
+	var add := func(text: String, n: int): tags.append(text); xp += n
+	if zone == "head": add.call("HEAD POPPED", 50); Game.bump("headshots")
+	if zone == "core": add.call("CORE BREACH", 25)
+	if with == "core blast": add.call("CHAIN REACTION", 75)
+	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
+	if with == "fist": add.call("FISTICUFFS", 60)
+	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); Game.bump("air_kills")
+	if p.pilot.walljump_t > 0.0: add.call("WALL JUMP", 40)
+	if dist > 80.0: add.call("%d METRES" % dist, 60)
+	if dist >= 100.0: Game.bump("far_kills")
+	if p.streak >= 3: add.call("%d IN A ROW" % p.streak, 20 * p.streak)
+	Game.data.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
+	watching += 9000.0 * (1 + tags.size()); xp = int(xp * (1.0 + clampf((watching - 48000.0) / 400000.0, 0.0, 1.0)))
+	_xp(xp); toast("+%d XP" % xp, "  ·  ".join(tags), 2.0, Color("ffd166")); _ach()
+
+func _xp(n: int) -> void: xp_match += n; tokens_match += Game.add_xp(n)
+func _ach() -> void:
+	for a: Dictionary in Game.check_achievements(): toast(a.name.to_upper(), "Achievement  ·  +%d tokens" % a.tokens, 4.0, Color("a78bff")); tokens_match += a.tokens; Sfx.play("buy")
+
+func toast(text: String, sub := "", t := 2.0, col := Color.WHITE) -> void:
+	toasts.push_front({text = text, sub = sub, t = t, col = col}); if toasts.size() > 3: toasts.pop_back()
+
+# ---------------------------------------------------------------- results
+
+func ranking() -> Array:
+	var l := robots.duplicate()
+	l.sort_custom(func(a, b): return a.kills > b.kills if a.kills != b.kills else a.deaths < b.deaths)
+	return l
+
+func _end_round() -> void:
+	var winner := -1 # team, or robot in a free for all
+	if ffa:
+		var l := ranking(); var tie: bool = l.size() > 1 and l[0].kills == l[1].kills and l[0].deaths == l[1].deaths
+		if tie: headline = "DRAW"
+		else: l[0].wins += 1; winner = l[0].idx; headline = "%s TAKES THE ROUND" % l[0].callsign.to_upper()
+	elif team_kills[0] == team_kills[1]: headline = "DRAW"
+	else:
+		var w := 0 if team_kills[0] > team_kills[1] else 1
+		team_wins[w] += 1; winner = w; headline = "%s TAKES THE ROUND" % Defs.TEAM_NAME[w]
+	var each := robots.map(func(r: Robot) -> Array: return [r.kills, r.deaths, r.total, r.wins])
+	tell("over", [headline, winner, team_wins, each]); apply_round(headline, winner, team_wins, each)
+
+func apply_round(head: String, winner: int, tw: Array, each: Array) -> void:
+	state = "over"; clock = 7.0; headline = head; if tw.size() == 2: team_wins = tw.duplicate()
+	for i in mini(each.size(), robots.size()): var e: Variant = each[i]; if e is Array and e.size() == 4: robots[i].kills = int(e[0]); robots[i].deaths = int(e[1]); robots[i].total = int(e[2]); robots[i].wins = int(e[3])
+	var won := winner >= 0 and winner == (player.idx if ffa else player.team)
+	_xp(250 if won else 100); Sfx.play("win" if won else "lose"); Game.save()
+
+func _match_over() -> bool:
+	if round_no >= rules.rounds: return true
+	var need := int(rules.rounds / 2) + 1
+	if ffa: return robots.any(func(r): return r.wins >= need)
+	return team_wins[0] >= need or team_wins[1] >= need
+
+func _end_match() -> void:
+	var winner := -1
+	if ffa:
+		var l := robots.duplicate(); l.sort_custom(func(a, b): return a.wins > b.wins if a.wins != b.wins else a.total > b.total)
+		winner = l[0].idx; headline = "%s WINS THE MATCH" % l[0].callsign.to_upper()
+	else:
+		var w := 1 if team_wins[1] > team_wins[0] else 0
+		if team_wins[0] == team_wins[1]:
+			var tot := [0, 0]
+			for r: Robot in robots: tot[r.team] += r.total
+			w = 1 if tot[1] > tot[0] else 0
+			if tot[0] == tot[1]: w = -1
+		winner = w; headline = "%s WINS THE MATCH" % Defs.TEAM_NAME[w] if w >= 0 else "DRAWN MATCH"
+	tell("done", [headline, winner]); apply_match(headline, winner)
+
+func apply_match(head: String, winner: int) -> void:
+	state = "done"; headline = head; var won := winner >= 0 and winner == (player.idx if ffa else player.team)
+	_xp(600 if won else 250); Game.data.tokens += 3 if won else 1; tokens_match += 3 if won else 1
+	if won: Game.bump("wins")
+	Game.bump("matches"); _ach(); Game.save(); Sfx.play("win" if won else "lose"); finished.emit()

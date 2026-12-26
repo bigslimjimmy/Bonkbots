@@ -1,0 +1,190 @@
+extends Node
+## Dev only: godot --headless --path . -- --test   (run with XDG_DATA_HOME pointing somewhere disposable)
+var bad := 0
+var n := 0
+func ok(what: String, yes: bool, extra: Variant = "") -> void:
+	n += 1
+	if not yes: bad += 1
+	print("RESULT %s  %s %s" % ["pass" if yes else "FAIL", what, extra if not yes else ""])
+func ticks(k: int) -> void: for i in k: await get_tree().physics_frame
+func tap(a: String, k := 3) -> void: Input.action_press(a); await get_tree().process_frame; await ticks(k); Input.action_release(a); await get_tree().process_frame; await ticks(1)
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
+	var m := get_parent()
+	# garage
+	m.to_menu(); await ticks(2)
+	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.list.get_child_count() > 0)
+	var t0: int = Game.data.tokens; m.menu.open(2); await get_tree().process_frame
+	var up_: Button = m.menu.list.get_child(1); up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.data.traits.speed == 1 and Game.data.tokens == t0 - 2, Game.data)
+	Game.data.tokens = 0; m.menu.open(2); await get_tree().process_frame; m.menu.list.get_child(1).pressed.emit(); ok("can't buy without tokens", Game.data.traits.speed == 1 and Game.data.tokens == 0)
+	ok("Wraith is locked at first", not Game.has_item("body", "wraith", Defs.BODIES.wraith)); ok("Relic must be bought", not Game.has_item("body", "relic", Defs.BODIES.relic))
+	Game.save(); Game.data.tokens = 99; Game._load(); ok("profile saves and loads", Game.data.tokens == 0 and Game.data.traits.speed == 1 and Game.data.loadout.main == "rifle")
+	Game.data.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}
+	# menus with real controller events, including the duplicates Steam's desktop layout sends
+	Game.pad_dev = 6; Game.pad = true; Game.bind()
+	var btn := func(b: int, down: bool): var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = b; e.pressed = down; Input.parse_input_event(e)
+	var keyb := func(kc: int, down: bool): var e := InputEventKey.new(); e.physical_keycode = kc; e.keycode = kc; e.pressed = down; Input.parse_input_event(e)
+	var ax := func(axis: int, v: float): var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = axis; e.axis_value = v; Input.parse_input_event(e)
+	var where := func() -> int:
+		var f: Control = m.get_viewport().gui_get_focus_owner(); return -1 if f == null else m.menu.list.get_children().filter(func(c): return c is Button).find(f)
+	m.menu.open(0); await ticks(4); ok("garage starts on START MATCH", where.call() == 0, where.call())
+	btn.call(JOY_BUTTON_DPAD_DOWN, true); keyb.call(KEY_DOWN, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_DOWN, false); keyb.call(KEY_DOWN, false); await ticks(3); ok("one D-pad press moves one row, duplicate arrow key ignored", where.call() == 1, where.call())
+	var md: int = Game.data.rules.mode
+	for v: float in [0.3, 0.6, 0.7, 0.8, 0.9, 1.0, 0.98, 1.0, 0.97]: ax.call(0, v); await ticks(1)
+	ax.call(0, 0.0); await ticks(3); ok("one stick push changes a value once", Game.data.rules.mode == 1 - md)
+	ax.call(1, 1.0); await ticks(6); var w0: int = where.call(); await ticks(50); var w1: int = where.call(); ax.call(1, 0.0); await ticks(3); ok("held stick steps once, then repeats steadily", w0 == 2 and w1 >= 4 and w1 <= 7, [w0, w1])
+	btn.call(JOY_BUTTON_RIGHT_SHOULDER, true); await ticks(2); btn.call(JOY_BUTTON_RIGHT_SHOULDER, false); await ticks(4); ok("RB opens the next page once", m.menu.tab == 1, m.menu.tab)
+	btn.call(JOY_BUTTON_DPAD_DOWN, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_DOWN, false); await ticks(2); btn.call(JOY_BUTTON_A, true); keyb.call(KEY_ENTER, true); await ticks(2); btn.call(JOY_BUTTON_A, false); keyb.call(KEY_ENTER, false); await ticks(4)
+	ok("A equips the selected weapon", Game.data.loadout.main == "shotgun", Game.data.loadout.main); ok("selection stays put after equipping", where.call() == 1, where.call()); Game.data.loadout.main = "rifle"
+	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
+	# playing with friends
+	var cd := Net.to_code("203.0.113.77", 51234); var back := Net.from_code(Net.pretty(cd).to_lower()); ok("a code carries an address and survives lower case and dashes", cd.length() == 12 and back.get("ip") == "203.0.113.77" and back.get("port") == 51234, [cd, back])
+	var caught := 0; var tried := 0
+	for i in 12: for ch in "3KZ": if cd[i] != ch: tried += 1; var w := cd; w[i] = ch; caught += int(Net.from_code(w).is_empty() or Net.from_code(w).has("old"))
+	ok("nearly every mistyped letter is noticed", caught >= tried - 1, [caught, tried]); ok("nonsense isn't a code", Net.from_code("hello").is_empty() and Net.from_code("").is_empty())
+	var odd := Net.safe({name = "x".repeat(500), look = {body = "../../evil", head = 7, a = "red; drop"}, skin = [], loadout = "no", traits = {speed = 900, hax = 1}}); ok("a stranger's nonsense becomes a plain robot", odd.look.body == "bulwark" and odd.look.head == "sensor" and odd.skin == "factory" and odd.loadout.main == "rifle" and odd.traits.speed == 5 and not odd.traits.has("hax") and odd.name.length() == 16, odd)
+	ok("a broken match setup is refused", Net.safe_pack({rules = 3}).is_empty() and Net.safe_pack({rules = {}, order = [99], roster = []}).is_empty())
+	for e: Array in [[2, 0, 6, [4, 4]], [2, 0, 0, [2, 2]], [2, 1, 0, [1, 1]], [3, 1, 4, [3, 4]], [4, 0, 10, [6, 6]]]:
+		var pk := Match.pack({mode = 0, bots = e[2], rounds = 3, map = 0, mallet = 0, diff = 1, pals = e[1]}, range(e[0]).map(func(i: int) -> Dictionary: var c: Dictionary = Net.card(); c.id = i + 1; return c)); var tm: Array = [0, 0]; for q: Dictionary in pk.roster: tm[q.team] += 1
+		tm.sort(); ok("%d friends %s, %d bots: %s" % [e[0], ["together", "split"][e[1]], e[2], e[3]], tm == e[3] and (e[1] == 1 or pk.roster.slice(0, e[0]).all(func(q: Dictionary) -> bool: return q.team == 1)), tm)
+	btn.call(JOY_BUTTON_LEFT_SHOULDER, true); await ticks(2); btn.call(JOY_BUTTON_LEFT_SHOULDER, false); await ticks(3); ok("LB from PLAY opens FRIENDS", m.menu.tab == Menu.FRIENDS, m.menu.tab)
+	var typed := [""]; m.menu._type("CODE", "", true, func(t: String) -> String: typed[0] = t; return "" if t.length() == 12 else "short"); await ticks(4)
+	var press := func(b: int) -> void: btn.call(b, true); await ticks(3); btn.call(b, false); await ticks(3)
+	await press.call(JOY_BUTTON_A); await press.call(JOY_BUTTON_DPAD_RIGHT); await press.call(JOY_BUTTON_A); await press.call(JOY_BUTTON_DPAD_DOWN); await press.call(JOY_BUTTON_A); ok("keypad types with the controller", m.menu.keypad.text == "019", m.menu.keypad.text)
+	await press.call(JOY_BUTTON_B); ok("B deletes a letter", m.menu.keypad.text == "01", m.menu.keypad.text)
+	m.menu.keypad.text = "01234567890"; await press.call(JOY_BUTTON_A); await press.call(JOY_BUTTON_A); await ticks(4); ok("twelve letters jump to Done, and A finishes", typed[0].length() == 12 and not is_instance_valid(m.menu.keypad), typed); ok("and the page is back", m.menu.scroll.visible and where.call() == 0, where.call())
+	m.menu.open(0); await ticks(3)
+	# match with inert bots
+	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ticks(8)
+	var g: Match = m.game; var p := g.player
+	for r: Robot in g.robots: if r != p: r.brain = null; r.set_physics_process(true)
+	g.clock = 0.01; await ticks(4); ok("round goes live", g.state == "live")
+	for r: Robot in g.robots: r.protect_t = 0.0
+	await ticks(60); ok("player lands on the ground", p.on_floor)
+	ok("starts with 2 munitions, full guns", p.mun == 2 and p.slots.main.mag == 32 and p.slots.main.res == 160)
+	var stick := func(axis: int, v: float): var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = axis; e.axis_value = v; Input.parse_input_event(e)
+	for e: Array in [["stick forward", 1, -1.0, Vector3(0, 0, -1)], ["stick back", 1, 1.0, Vector3(0, 0, 1)], ["stick left", 0, -1.0, Vector3(-1, 0, 0)], ["stick right", 0, 1.0, Vector3(1, 0, 0)]]:
+		p.global_position += p.up * 30.0; p.velocity = Vector3.ZERO; await ticks(2); stick.call(e[1], e[2]); await ticks(25); var got: Vector3 = p.aim_basis.inverse() * p.velocity; stick.call(e[1], 0.0); await ticks(3)
+		ok(e[0], got.dot(e[3]) > 3.0, [got, p.mv])
+	await ticks(150); var a := p.global_position; var ky := InputEventKey.new(); ky.physical_keycode = KEY_W; ky.pressed = true; Input.parse_input_event(ky); await ticks(30); ok("W key runs", p.mv.y > 0.9 and a.distance_to(p.global_position) > 1.0, [p.mv, a.distance_to(p.global_position)]); ky = ky.duplicate(); ky.pressed = false; Input.parse_input_event(ky)
+	var ab := p.aim_basis; stick.call(2, 1.0); await ticks(15); stick.call(2, 0.0); ok("right stick turns right", (ab.inverse() * -p.aim_basis.z).x > 0.2); var pp := p.pitch; stick.call(3, -1.0); await ticks(10); stick.call(3, 0.0); ok("right stick looks up", p.pitch > pp + 0.1); p.pitch = 0.0
+	Game.use_pad(true); await ticks(20)
+	# duplicates in play: B also sends Escape, Y also sends Space, right stick also moves the mouse
+	btn.call(JOY_BUTTON_B, true); keyb.call(KEY_ESCAPE, true); await ticks(3); btn.call(JOY_BUTTON_B, false); keyb.call(KEY_ESCAPE, false); ok("B doesn't pause", not get_tree().paused); await ticks(20)
+	btn.call(JOY_BUTTON_B, true); await ticks(2); ok("B is melee", p.swing_t > 0.0); btn.call(JOY_BUTTON_B, false); await ticks(60)
+	btn.call(JOY_BUTTON_Y, true); keyb.call(KEY_SPACE, true); await ticks(4); btn.call(JOY_BUTTON_Y, false); keyb.call(KEY_SPACE, false); ok("Y swaps without jumping", p.cur == "side" and p.on_floor, [p.cur, p.on_floor]); await ticks(30); p.swap("main"); await ticks(30)
+	var turn := func(amount: float, mouse: bool, k: int) -> float:
+		p.pilot._turn = Vector2.ZERO; p.pilot._edge = 0.0; var sum := 0.0; stick.call(2, amount)
+		for i in k:
+			var before := p.aim_basis
+			if mouse and i > 1: var e := InputEventMouseMotion.new(); e.screen_relative = Vector2(20, 0); e.relative = Vector2(20, 0); Input.parse_input_event(e)
+			await get_tree().physics_frame; sum += before.z.signed_angle_to(p.aim_basis.z, -p.up)
+		stick.call(2, 0.0); await ticks(20); return rad_to_deg(sum)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var plain: float = await turn.call(1.0, false, 60); var dup: float = await turn.call(1.0, true, 60); ok("right stick isn't doubled by mouse echo", absf(dup - plain) < plain * 0.12, [plain, dup])
+	var half: float = await turn.call(0.5, false, 60); ok("full stick turns 170 to 235 degrees in a second", plain > 170.0 and plain < 235.0, plain); ok("half stick is fine control", half > 20.0 and half < 60.0, half)
+	stick.call(2, 0.9); stick.call(3, -0.12); var lp := p.pitch; await ticks(25); stick.call(2, 0.0); stick.call(3, 0.0); ok("a sideways sweep stays level", absf(p.pitch - lp) < deg_to_rad(2.5), rad_to_deg(p.pitch - lp)); p.pitch = 0.0; await ticks(10); print("RESULT note stick full ", plain, " half ", half, " deg/s")
+	# weight; from open, level ground so that a building in the way can't decide the result
+	var clear := func() -> void:
+		var best := {}; var bs := 1e9
+		for sp: Dictionary in g.arena.spawns:
+			for d in 16:
+				var b := Arena.frame(Vector3.ZERO, sp.up, d * TAU / 16.0).basis.orthonormalized(); var f := -b.z; var rough := 0.0; var y0 := INF; var bad := false
+				for h: float in [0.6, 1.5]: bad = bad or not p._ray(sp.pos + sp.up * h, sp.pos + sp.up * h + f * 34.0).is_empty()
+				if bad: continue
+				for k in 17:
+					var o: Vector3 = sp.pos + f * k * 2.0; var hit := p._ray(o + sp.up * 3.0, o - sp.up * 6.0)
+					if hit.is_empty(): bad = true; break
+					var y: float = hit.position.dot(sp.up); if y0 < INF: rough = maxf(rough, absf(y - y0)); 
+					y0 = y
+				if not bad and rough < bs: bs = rough; best = {pos = sp.pos, b = b}
+		ok("found open ground", not best.is_empty()); p.velocity = Vector3.ZERO; p.aim_basis = best.b; p.global_position = best.pos; p.pitch = 0.0; await ticks(30)
+	await clear.call()
+	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 120.0, p.hull_max) # strength 5 in this test
+	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
+	for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
+	ok("jump is about 1.6 m", top > 1.35 and top < 1.85, top)
+	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 1.5 and early < full * 0.9 and full > 6.3, [early, full]); stick.call(1, 0.0); await ticks(4); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
+	await clear.call()
+	var kerb := StaticBody3D.new(); var kc := CollisionShape3D.new(); var kb := BoxShape3D.new(); kb.size = Vector3(6, 0.4, 1.0); kc.shape = kb; kerb.add_child(kc); g.add_child(kerb); kerb.global_transform = Transform3D(p.aim_basis, p.global_position + p.up * 0.2 - p.aim_basis.z * 3.0)
+	var k0 := p.global_position; stick.call(1, -1.0); await ticks(60); stick.call(1, 0.0); ok("a 40 cm kerb doesn't stop a run", k0.distance_to(p.global_position) > 5.0, k0.distance_to(p.global_position)); kerb.queue_free(); await clear.call()
+	# L3 sprints, L3 again slides, firing or letting go ends it
+	stick.call(1, -1.0); await ticks(20); btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(25); ok("L3 sprints", p.sprinting and p.velocity.length() > full * 1.2, [p.velocity.length(), full])
+	btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(2); ok("L3 again slides", p.sliding > 0.0); await ticks(60); ax.call(5, 1.0); await ticks(5); ok("firing ends the sprint", not p.sprinting and p.slots.main.mag < 32, p.slots.main.mag); ax.call(5, 0.0); stick.call(1, 0.0); await ticks(30); p.slots.main.mag = 32
+	await clear.call(); btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(10); ok("R3 zooms and stays zoomed", p.ads); stick.call(1, -1.0); await ticks(25); ok("zoom keeps full run speed", p.velocity.length() > full * 0.93, [p.velocity.length(), full]); stick.call(1, 0.0)
+	btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(3); ok("R3 again zooms out", not p.ads); p.traits = tr0
+	var m0 := p.mun; ax.call(4, 1.0); await ticks(4); ax.call(4, 0.0); await ticks(3); ok("LT throws a munition", p.mun == m0 - 1, p.mun); p.mun = 2; await ticks(140)
+	Game.data.set.layout = 1; Game.bind(); ax.call(4, 1.0); await ticks(5); ok("Classic layout: LT aims", p.ads and p.mun == 2); ax.call(4, 0.0); await ticks(4); Game.data.set.layout = 0; Game.bind()
+	await ticks(20); await tap("jump"); await ticks(6); ok("jump leaves the ground", not p.on_floor); await ticks(120)
+	await tap("fire", 12); ok("fire uses ammo", p.slots.main.mag < 32, p.slots.main.mag)
+	await tap("reload"); await ticks(110); ok("reload refills", p.slots.main.mag == 32, p.slots.main)
+	await tap("swap"); await ticks(30); ok("swap draws the sidearm", p.cur == "side"); await tap("swap"); await ticks(30)
+	await tap("throw"); ok("munition thrown", p.mun == 1); await ticks(150)
+	var b0 := p.band; await tap("tactic"); ok("tactic spends bandwidth", p.band < b0 - 15.0, [b0, p.band]); await ticks(90)
+	# placing two robots on flat open ground
+	var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var pad: Dictionary = g.arena.spawns[0]
+	var set_up := func(gap: float):
+		p.hull = p.hull_max; p.up = Vector3.UP; p.aim_basis = Basis(); p.pitch = 0.0; p.velocity = Vector3.ZERO; p.global_position = pad.pos + Vector3.UP * 60
+		v.spawn(pad); v.aim_basis = Basis(); v.global_transform = Transform3D(Basis(), p.global_position + Vector3(0, 0, -gap)); v.protect_t = 0.0; v.velocity = Vector3.ZERO
+		w.spawn(pad); w.aim_basis = Basis(); w.global_transform = Transform3D(Basis(), v.global_position + Vector3(2.0, 0, 0)); w.protect_t = 0.0; w.velocity = Vector3.ZERO
+		for r: Robot in [p, v, w]: r.set_physics_process(false); r.force_update_transform()
+		p.bloom = 0.0; p.cool = 0.0; p.ads = true
+	var aim := func(y: float): p.pitch = asin((y - Robot.EYE) / Vector2(8.0, y - Robot.EYE).length())
+	for e: Array in [["head", 1.75], ["core", 1.25], ["limb", 0.5]]:
+		set_up.call(8.0); await ticks(2); aim.call(e[1]); v.shield = 0.0; v.hull = 5.0; var wh := w.hull + w.shield; p.slots.main.mag = 32; p._shoot(Defs.WEAPONS.rifle, p.slots.main); await ticks(3)
+		ok("%s shot scraps" % e[0], not v.alive, v.hull); ok("credited as %s" % e[0], g.feed[0].verb == {"head": "popped", "core": "cored", "limb": "scrapped"}[e[0]], g.feed[0].verb)
+		if e[0] == "head": ok("head flies off", g.fx._wreck.any(func(x): return x.has("pop") and x.v.length() > 8.0))
+		ok("neighbour %s" % ("caught in core blast" if e[0] == "core" else "unhurt"), (w.hull + w.shield < wh) == (e[0] == "core"), [wh, w.hull, w.shield])
+	# shield
+	for x: Dictionary in g.pickups: if x.kind == "repair": x.on = false; x.t = 999.0
+	set_up.call(8.0); await ticks(2); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("shield soaks damage first", v.shield == 40.0 and v.hull == v.hull_max, [v.shield, v.hull]); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("then the hull", v.shield == 0.0 and v.hull == v.hull_max - 20.0, [v.shield, v.hull])
+	v.set_physics_process(true); v.global_position = pad.pos; await ticks(180); ok("no regeneration before 4 seconds", v.shield == 0.0, [v.shield, v.hull, v.alive, v.deaths, v.hurt_t, g.feed]); await ticks(190); ok("shield is back after six", v.alive and v.shield == 100.0, [v.alive, v.shield])
+	# melee: lunge closes the gap, a hit from behind is fatal
+	set_up.call(4.2); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("lunge lands from four metres", v.shield < 30.0 and v.alive, [v.shield, v.hull])
+	set_up.call(1.8); await ticks(2); p.swing_t = 0.0; p.melee(); await ticks(2); ok("a strike from behind is fatal", not v.alive); p.set_physics_process(true)
+	# aim help follows a crossing enemy only while the stick or legs are moving
+	set_up.call(10.0); await ticks(8); p.pilot._find_help(); ok("aim help sees the enemy", p.pilot._help == v)
+	# self-destruct
+	set_up.call(5.0); await ticks(2); v.hull = 60.0; p.protect_t = 0.0; p.sd_fuse = 0.01; p.sd_used = true; p._combat(0.02); await ticks(3); ok("self-destruct takes both", not p.alive and not v.alive)
+	p.set_physics_process(true); await ticks(200); ok("respawns with a fresh loadout", p.alive and p.mun >= 2 and p.slots.main.mag == 32, [p.alive, p.respawn_t, p.mun, p.slots.main.mag]); Input.action_press("selfdestruct"); await ticks(70); Input.action_release("selfdestruct"); ok("only once per round", p.sd_fuse < 0.0 and p.alive)
+	# pickups
+	for k: String in ["light", "booster", "jump"]: g._take(p, k)
+	ok("light-sight, booster and jump pack run", p.light_t > 0 and p.boost_t > 0 and p.jump_t > 0); w.alive = true; await ticks(20); ok("light-sight outlines enemies", w.rig.meshes[0].material_overlay != null)
+	p.set_physics_process(true); p.velocity = Vector3.ZERO; p.global_position = pad.pos + p.up * 0.5; await ticks(50); var mg: Dictionary = g._add_pickup("minigun", p.global_position, p.up); await ticks(8); ok("a heavy waits for a button press", p.near == mg and p.cur == "main" and p.slots.main.id == "rifle", [p.near, p.alive, p.global_position.distance_to(mg.pos), mg.on, g.state, p.cur, g.pickups.has(mg), p.brain]); btn.call(JOY_BUTTON_LEFT_SHOULDER, true); await ticks(3); btn.call(JOY_BUTTON_LEFT_SHOULDER, false); await ticks(6)
+	ok("LB takes it and leaves your rifle", p.slots.main.id == "minigun" and p.slots.size() == 2 and p.near.get("kind") == "gun" and p.near.gun.id == "rifle", [p.slots, p.near]); await tap("swap"); ok("both weapons stay with you", p.cur == "side" and p.slots.main.id == "minigun"); await tap("swap"); await ticks(20); await tap("interact"); ok("and you can swap back", p.slots.main.id == "rifle", p.slots)
+	for i in 5: g._take(p, "munition")
+	ok("munitions cap at 4", p.mun == 4)
+	await tap("pause"); ok("pause works", get_tree().paused); m._pause(); ok("resume works", not get_tree().paused)
+	# launch pads reach their target planetoid, wall jump, wall-run is short
+	m.to_menu(); await ticks(3)
+	Engine.time_scale = 5.0; Engine.max_physics_steps_per_frame = 24
+	for mp: int in [1, 5]:
+		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = mp, mallet = 1}); await ticks(8); g = m.game; p = g.player; g.robots[1].brain = null; g.clock = 0.01; await ticks(4)
+		var good := 0; var all := 0; var A := g.arena; var seen := {}
+		for i in A.links.size():
+			for j: int in A.links[i]:
+				all += 1; p.velocity = Vector3.ZERO; p._padcool = 0.0; p.on_floor = false; p.global_position = A.links[i][j] + (A.links[i][j] - A.bodies[i].c).normalized() * 0.5
+				for q in 420:
+					await get_tree().physics_frame
+					if q > 20 and p.on_floor: break
+				if A.body_at(p.global_position) == j: good += 1
+		var q := [0]
+		while q.size():
+			var x: int = q.pop_front()
+			if not seen.has(x): seen[x] = true; q.append_array(A.links[x].keys())
+		ok("%s: every launch pad lands on its neighbour" % A.cfg.id, good == all, "%d of %d" % [good, all]); ok("%s: all planetoids connected" % A.cfg.id, seen.size() == A.bodies.size()); m.to_menu(); await ticks(3)
+	Engine.time_scale = 1.0
+	m.start({mode = 0, bots = 7, minutes = 5, rounds = 1, cap = 0, diff = 0, map = 4, mallet = 2}); await ticks(8); g = m.game; p = g.player; for r: Robot in g.robots: if r != p: r.brain = null
+	while g.state == "loading": await get_tree().process_frame
+	g.clock = 0.01; await ticks(60); ok("mallet round: mallets, no munitions, no heavies", p.cur == "mallet" and p.mun == 0 and not g.pickups.any(func(x): return x.kind in ["missile", "minigun", "munition", "ammo"]))
+	ok("teams are even", g.robots.filter(func(r): return r.team == 0).size() == 4)
+	for mp: int in [2, 4, 6, 7]: # can robots walk or launch between spawn points on the open maps?
+		var A := Arena.new(); add_child(A); A.setup(Defs.MAPS[mp - 1]); var good := 0; var all := 0
+		for i in A.spawns.size():
+			for j in range(0, A.spawns.size(), 7):
+				all += 1; var goal := A.grid.get_closest_point(A.spawns[j].pos); var path := A.grid.get_id_path(A.grid.get_closest_point(A.spawns[i].pos), goal, true)
+				if path.size() and path[-1] == goal: good += 1
+		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
+	p.pitch = -1.5; Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(8); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
+	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()

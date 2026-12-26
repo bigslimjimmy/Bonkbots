@@ -1,0 +1,55 @@
+class_name Models
+## Robots and weapons. The meshes are modelled in dev/forge_bots.gd and dev/forge_guns.gd after the M-09 sheets and baked
+## into models/; here they are only looked up and painted.
+
+const HEADS := ["sensor", "louver", "tinker", "visor", "mirror", "garden"]
+const HEAD_FOR := {"bulwark": "sensor", "vector": "louver", "relic": "tinker", "wraith": "mirror"}
+const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
+## Where the hands go, how high the eye looks through the sight, where the barrel ends and how high it sits.
+## glass: where the reflex sight's window is, and its half size. sling: butt and forend rings.
+const GUNS := {
+	"rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), sight = 0.1125, muz = -0.61, bore = 0.030, glass = [0.1125, -0.010, 0.0190, 0.0190], sling = [0.33, -0.38]},
+	"shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), sight = 0.1060, muz = -0.47, bore = 0.030, sling = [0.33, -0.32]},
+	"sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), sight = 0.1160, muz = -1.06, bore = 0.030, sling = [0.37, -0.40]},
+	"lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), sight = 0.1110, muz = -0.65, bore = 0.030, glass = [0.1080, -0.008, 0.0180, 0.0165], sling = [0.36, -0.40]},
+	"smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), sight = 0.0990, muz = -0.38, bore = 0.026, glass = [0.0975, -0.018, 0.0180, 0.0150]},
+	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), sight = 0.0500, muz = -0.135, bore = 0.030},
+	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), sight = 0.0640, muz = -0.355, bore = 0.033},
+	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), sight = 0.0500, muz = -0.19, bore = 0.030},
+	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
+	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"mallet": {grip = Vector3(0, 0.0, 0.10), fore = Vector3(0, 0.0, -0.17), sight = 0.1, muz = -0.9, bore = 0.0},
+}
+
+static var _got := {}
+static func mesh(id: String) -> ArrayMesh:
+	if not _got.has(id): _got[id] = load("res://models/%s.res" % id) if ResourceLoader.exists("res://models/%s.res" % id) else null
+	return _got[id]
+static func gun(id: String) -> ArrayMesh: return mesh("gun_" + id)
+## Everything a robot of this look is made of, by part name. Limbs are [left, right].
+static func robot(look: Dictionary) -> Dictionary:
+	var body: String = look.body; var h: String = look.get("head", ""); if not h in HEADS: h = HEAD_FOR.get(body, "sensor")
+	var out := {torso = mesh(body + "_torso"), head = mesh("head_" + h), glass = mesh("head_%s_glass" % h) if h == "garden" else null}
+	for l: String in LIMBS: out[l] = [mesh("%s_%s_l" % [body, l]), mesh("%s_%s_r" % [body, l])]
+	return out
+
+## Paint for one mesh: two coats and the colour of its lights.
+static func dress(m: MeshInstance3D, a: Variant, b: Variant, g: Variant, view := false) -> void:
+	m.material_override = Parts.material("mechview" if view else "mech")
+	m.set_instance_shader_parameter("paint_a", Color(a)); m.set_instance_shader_parameter("paint_b", Color(b)); m.set_instance_shader_parameter("glow_c", Color(g))
+static func skin(m: MeshInstance3D, s: Dictionary, view := false) -> void: dress(m, s.a, s.b, s.g, view)
+static func copy_paint(from: MeshInstance3D, to: MeshInstance3D) -> void: for k: String in ["paint_a", "paint_b", "glow_c", "mud", "finish"]: to.set_instance_shader_parameter(k, from.get_instance_shader_parameter(k))
+
+# ---------------------------------------------------------------- shapes shared with the buildings
+
+## Straight bar from a to c, w wide sideways and t thick.
+static func bar(b: Parts.Builder, a: Vector3, c: Vector3, w: float, t: float, col: Color, m := Parts.METAL, w2 := -1.0, t2 := -1.0) -> void:
+	var y := (c - a).normalized(); var x := Vector3.RIGHT if absf(y.x) < 0.8 else Vector3.FORWARD
+	x = (x - y * x.dot(y)).normalized(); var was := b.soft; b.soft = false; if w2 < 0.0: w2 = w
+	if t2 < 0.0: t2 = t
+	b.loft([[0.0, w / 2, t / 2, minf(w, t) * 0.16], [a.distance_to(c), w2 / 2, t2 / 2, minf(w2, t2) * 0.16]], col, m, Transform3D(Basis(x, y, x.cross(y)), a)); b.soft = was
+
+static func ball(b: Parts.Builder, at: Vector3, r: float, col: Color, m := Parts.METAL, segs := 14, sq := 1.0) -> void:
+	var rows := []
+	for q in 8: var a := (q / 7.0 - 0.5) * PI * 0.985; var row := PackedVector3Array(); for i in segs: var c := i * TAU / segs; row.append(Vector3(cos(c) * cos(a) * r, sin(a) * r * sq, sin(c) * cos(a) * r)); if i == segs - 1: rows.append(row)
+	b.skin(rows, col, m, Transform3D(Basis(), at))

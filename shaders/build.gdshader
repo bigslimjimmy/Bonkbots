@@ -1,0 +1,29 @@
+shader_type spatial;
+#include "lib.gdshaderinc"
+// Buildings. UV.x = material layer (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
+uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
+uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0;
+varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_;
+void vertex() { mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; }
+void fragment() {
+	int K = int(UV.x + 0.5); int L = K > 11 ? K - 3 : (K > 8 ? (K == 9 ? 3 : (K == 10 ? 2 : 0)) : K); vec2 uv = K == 10 ? UV2 / 9.0 + vec2(fract(floor(COLOR.r * 97.0) * 0.37), 0.0) : UV2 / TILE[L];
+	vec4 c = texture(tex_c, vec3(uv, float(L))); vec4 n = texture(tex_n, vec3(uv, float(L)));
+	vec3 col = c.rgb * COLOR.rgb * (K > 11 ? 1.0 : 1.35); float r = n.b * (1.0 - UV.y); float met = n.a; vec2 nn = n.xy * 2.0 - 1.0;
+	if (K == 9) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), COLOR.rgb * 0.95); c = vec4(0.92, 0.92, 0.92, 0.7); n = vec4(0.5, 0.5, 0.20 + 0.10 * vnoise(sh * 3.0), 0.55); nn = vec2(0.0); }
+	if (K == 11) { col = COLOR.rgb * (0.94 + 0.06 * c.a); c.a = 0.8; r = 0.24 + 0.12 * vnoise(sh * 2.0); met = 0.0; nn *= 0.05; }
+	if (K == 10) { // single dressed stone: grain without courses
+		vec4 g = texture(tex_c, vec3(uv * 3.0, 4.0)), g2 = texture(tex_n, vec3(uv * 3.0, 4.0)); col = COLOR.rgb * (0.22 + 1.25 * dot(g.rgb, vec3(0.34))); c.a = 0.45 + g.a * 0.5; r = 0.72 + 0.2 * g2.b; met = 0.0; nn = (g2.xy * 2.0 - 1.0) * 0.45; }
+	float big = vnoise(sh * (big_ > 3.0 ? 0.05 : 0.45)), up = mn.y;
+	if (K == 3) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), col); r *= 0.8; }
+	float grime = smoothstep(2.4, -0.4, mp.y + big * 2.2) * step(abs(up), 0.8) * step(big_, 3.0);
+	col *= mix(1.0, 0.52, grime); r = mix(r, 0.85, grime * 0.6);
+	float m = moss * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35);
+	col = mix(col, moss_col * (0.55 + 0.9 * c.a) * (0.7 + 0.6 * vnoise(sh * 6.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
+	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);
+	float sn = snow * smoothstep(0.45, 0.7, up + (big - 0.5) * 0.5); col = mix(col, vec3(0.82, 0.87, 0.93), sn); r = mix(r, 0.7, sn); met *= 1.0 - sn;
+	float pud = wet * smoothstep(0.42, 0.60, vnoise(sh * vec3(0.8, 0.3, 0.8)) + (up > 0.7 ? 0.12 : -0.08)); r = mix(r, 0.07, pud); col *= mix(1.0, 0.6, pud); nn *= 1.0 - pud * 0.75;
+	float lit = step(0.01, COLOR.a);
+	ALBEDO = mix(col, COLOR.rgb * 0.3, lit); METALLIC = met * (1.0 - lit); ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.55;
+	NORMAL = bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
+	EMISSION = COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
+}

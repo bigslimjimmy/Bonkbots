@@ -1,0 +1,200 @@
+extends Parts.Builder
+## Dev only: solid-modelling kit used by dev/forge.gd. Everything is a bevelled solid, so edges catch the light.
+## A material is [tint, Vector2(metal + 2 * code, roughness)]. code: 1 first paint, 2 second paint, 3 glow, +4 worn edge, +8 stencil.
+## Tints are stored as square roots; the vertex alpha is baked ambient occlusion.
+
+const TEXT := ["M-09 COMBAT", "CAUTION: ACTUATOR", "T4-COMBAT", "SOLARIS AR-6", "C-14 BREACHER", "LR-9", "H-24 HEAVY", "SMG-4", "P-8", "M-12", "NO STEP", "HYD. PRESSURE 210 BAR", "SERVICE HATCH 04", "WARNING: MOVING PARTS", "LIFT HERE", "SN 0934-771-B",
+	"UNIT 07", "SAFE  SEMI  AUTO", "5.56 SOLAR CELL", "DO NOT PAINT", "BATT. 48V", "EXHAUST - HOT", "SECTOR 4", "MADE UNDER THE SUN", "H-90 INDUSTRIAL", "COMET", "TEMPEST", "||| |||| | ||| ||", "/////////////", "CELL A", "CELL B", "OPTICS - CLEAN DAILY"]
+
+static func mt(hex: Variant, metal: float, rough: float, code := 0) -> Array: var c: Color = Color(hex).srgb_to_linear(); return [Color(sqrt(c.r), sqrt(c.g), sqrt(c.b), 1.0), Vector2(metal * 0.98 + 2.0 * code, rough)]
+static var A := mt("ffffff", 0.0, 0.60, 1)
+static var A2 := mt("dedede", 0.0, 0.64, 1) # same paint, another batch
+static var B := mt("ffffff", 0.0, 0.62, 2)
+static var G := mt("ffffff", 0.0, 0.5, 3)
+static var D := mt("26282b", 0.55, 0.46)    # blackened steel
+static var D2 := mt("3a3d40", 0.65, 0.42)
+static var K := mt("141415", 0.0, 0.80)     # rubber and polymer
+static var S := mt("8b8e90", 0.92, 0.36)    # machined steel
+static var H := mt("c4c8cc", 1.0, 0.14)     # hydraulic rod
+static var Y := mt("8a6236", 0.85, 0.42)    # bronze
+static var T := mt("7a6a48", 0.0, 0.92)     # webbing
+static var L := mt("0a1018", 0.45, 0.05)    # lens glass
+static var P1 := mt("0d1a33", 0.5, 0.14)    # solar cells
+static var P2 := mt("132646", 0.5, 0.16)
+
+static func edge(m: Array) -> Array: return [m[0], m[1] + Vector2(8.0, 0.0)]
+static func at(p: Vector3, rot := Vector3.ZERO) -> Transform3D: return Transform3D(Basis.from_euler(rot), p)
+## Frame with +z along `z`, and +y as close to `up` as it goes.
+static func face(p: Vector3, z: Vector3, up := Vector3.UP) -> Transform3D:
+	z = z.normalized(); if absf(z.dot(up)) > 0.98: up = Vector3.FORWARD
+	var x := up.cross(z).normalized(); return Transform3D(Basis(x, z.cross(x), z), p)
+static func along(a: Vector3, b: Vector3) -> Transform3D: # +y runs from a to b
+	var y := (b - a).normalized(); var x := y.cross(Vector3.UP if absf(y.y) < 0.9 else Vector3.RIGHT).normalized(); return Transform3D(Basis(x, y, x.cross(y)), a)
+
+func emit(p: Array, nn: Array, outward: Vector3, m: Array, xf: Transform3D, t := []) -> void: # convex polygon
+	var an := outward.abs(); var U := []
+	for q: Vector3 in p: U.append(Vector2(q.z, q.y) if an.x > an.y and an.x > an.z else (Vector2(q.x, q.z) if an.y > an.z else Vector2(q.x, q.y)))
+	if t: U = t
+	for i in range(1, p.size() - 1):
+		var g: Vector3 = (p[i] - p[0]).cross(p[i + 1] - p[0]); if g.length_squared() < 1e-16: continue
+		var o := [0, i + 1, i] if g.dot(outward) > 0.0 else [0, i, i + 1]
+		for q: int in o: v.append(xf * p[q]); n.append((xf.basis * nn[q]).normalized()); c.append(m[0]); uv.append(m[1]); uv2.append(U[q])
+
+## Convex hull of the points with every sharp edge cut back by `bev`.
+func hull(P: Array, m: Array, bev := 0.004, xf := Transform3D.IDENTITY) -> void:
+	var pts: Array[Vector3] = []; var mid := Vector3.ZERO
+	for p: Vector3 in P:
+		var dup := false; for q in pts: if q.distance_squared_to(p) < 1e-9: dup = true; break
+		if not dup: pts.append(p); mid += p
+	mid /= pts.size(); var N := pts.size(); var F := []
+	for i in N:
+		for j in range(i + 1, N):
+			for k in range(j + 1, N):
+				var g := (pts[j] - pts[i]).cross(pts[k] - pts[i]); if g.length_squared() < 1e-13: continue
+				g = g.normalized(); var d := g.dot(pts[i]); if g.dot(mid) > d: g = -g; d = -d
+				var ok := true; for f: Array in F: if f[0].dot(g) > 0.9999 and absf(f[1] - d) < 2e-4: ok = false; break
+				if not ok: continue
+				for q in pts: if g.dot(q) > d + 5e-5: ok = false; break
+				if ok: F.append([g, d])
+	var main := F.size(); var on := []; for f: Array in F: on.append(range(N).filter(func(q): return f[0].dot(pts[q]) > f[1] - 1.5e-4))
+	if bev > 0.0:
+		for a in main:
+			for b in range(a + 1, main):
+				var na: Vector3 = F[a][0]; var nb: Vector3 = F[b][0]; if na.dot(nb) > 0.965: continue
+				var sh: Array = on[a].filter(func(q): return q in on[b]); if sh.size() < 2: continue
+				var e: Vector3 = (pts[sh[1]] - pts[sh[0]]).normalized(); var o: Vector3 = pts[sh[0]]; var w := bev; var ta := Vector3.ZERO
+				for s: Array in [[na, on[a]], [nb, on[b]]]:
+					var t: Vector3 = s[0].cross(e); var ext := 0.0; for q: int in s[1]: var h := t.dot(pts[q] - o); if absf(h) > absf(ext): ext = h
+					w = minf(w, absf(ext) * 0.32); if ta == Vector3.ZERO: ta = t * signf(ext)
+				var nn := (na + nb).normalized(); F.append([nn, nn.dot(o) + nn.dot(ta) * w])
+	for f in F.size():
+		var fn: Vector3 = F[f][0]; var fr := face(fn * F[f][1], fn); var poly: Array = [fr * Vector3(-3, -3, 0), fr * Vector3(3, -3, 0), fr * Vector3(3, 3, 0), fr * Vector3(-3, 3, 0)]
+		for h in F.size():
+			if h == f: continue
+			var hn: Vector3 = F[h][0]; var hd: float = F[h][1]; var out := []; var c_ := poly.size()
+			for q in c_:
+				var a: Vector3 = poly[q]; var b: Vector3 = poly[(q + 1) % c_]; var da := hn.dot(a) - hd; var db := hn.dot(b) - hd
+				if da <= 1e-6: out.append(a)
+				if (da < -1e-6 and db > 1e-6) or (da > 1e-6 and db < -1e-6): out.append(a.lerp(b, da / (da - db)))
+			poly = out; if poly.size() < 3: break
+		if poly.size() < 3: continue
+		var ns := []
+		if f < main: for q in poly: ns.append(fn)
+		else:
+			for q: Vector3 in poly:
+				var s := Vector3.ZERO; for h in main: if absf(F[h][0].dot(q) - F[h][1]) < 3e-5: s = F[h][0]; break
+				if s == Vector3.ZERO: for h in range(main, F.size()): if absf(F[h][0].dot(q) - F[h][1]) < 3e-5: s += F[h][0]
+				ns.append(s.normalized() if s != Vector3.ZERO else fn)
+		emit(poly, ns, fn, m if f < main else edge(m), xf)
+
+## Eight-sided sections: [y, half width, front z, back z, corner cut in x, corner cut in z, x offset].
+static func octo(secs: Array) -> Array:
+	var P := []
+	for s: Array in secs:
+		var w: float = s[1]; var f: float = s[2]; var b: float = s[3]; var cx: float = minf(s[4], w * 0.98); var cz: float = minf(s[5] if s.size() > 5 else s[4], (b - f) * 0.49); var ox: float = s[6] if s.size() > 6 else 0.0
+		for q: Array in [[w, f + cz], [w, b - cz], [w - cx, b], [cx - w, b], [-w, b - cz], [-w, f + cz], [cx - w, f], [w - cx, f]]: P.append(Vector3(q[0] + ox, s[0], q[1]))
+	return P
+func secs_(s: Array, m: Array, bev := 0.004, xf := Transform3D.IDENTITY) -> void: hull(octo(s), m, bev, xf)
+func blk(p: Vector3, size: Vector3, m: Array, bev := 0.003, rot := Vector3.ZERO, taper := Vector2.ONE) -> void: # taper narrows the top (+y)
+	var h := size * 0.5; var P := []; for y: float in [-1.0, 1.0]: for x: float in [-1.0, 1.0]: for z: float in [-1.0, 1.0]: var k := taper if y > 0.0 else Vector2.ONE; P.append(Vector3(x * h.x * k.x, y * h.y, z * h.z * k.y))
+	hull(P, m, bev, at(p, rot))
+## Outline in the frame's x, y pushed from z0 to z1. The far side is scaled by `k`.
+func ext(poly: Array, z0: float, z1: float, m: Array, bev := 0.003, xf := Transform3D.IDENTITY, k := 1.0) -> void:
+	var P := []; var mid := Vector2.ZERO; for p: Vector2 in poly: mid += p / poly.size()
+	for p: Vector2 in poly: var q := mid + (p - mid) * k; P.append(Vector3(p.x, p.y, z0)); P.append(Vector3(q.x, q.y, z1))
+	hull(P, m, bev, xf)
+## Outline in (z, y), pushed w to each side: gun parts.
+func side(poly: Array, w: float, m: Array, bev := 0.003, x := 0.0) -> void:
+	var P := []; for p: Vector2 in poly: P.append(Vector3(x - w, p.y, p.x)); P.append(Vector3(x + w, p.y, p.x))
+	hull(P, m, bev)
+static func rect(cx: float, cy: float, w: float, h: float, cut := 0.0) -> Array:
+	var x := w / 2; var y := h / 2
+	if cut <= 0.0: return [Vector2(cx - x, cy - y), Vector2(cx + x, cy - y), Vector2(cx + x, cy + y), Vector2(cx - x, cy + y)]
+	return [Vector2(cx - x + cut, cy - y), Vector2(cx + x - cut, cy - y), Vector2(cx + x, cy - y + cut), Vector2(cx + x, cy + y - cut), Vector2(cx + x - cut, cy + y), Vector2(cx - x + cut, cy + y), Vector2(cx - x, cy + y - cut), Vector2(cx - x, cy - y + cut)]
+
+## Turned part: corners of the profile [[y, r], ...] are rounded over.
+func turn(pr: Array, m: Array, xf := Transform3D.IDENTITY, segs := 20, bev := 0.0015) -> void:
+	if bev <= 0.0: bev = 1e-9
+	var L := pr.size(); var E := [] # [y0, r0, y1, r1, normal0, normal1, edge]
+	var P := []; for p: Array in pr: P.append(Vector2(p[1], p[0]))
+	var nrm := func(a: Vector2, b: Vector2) -> Vector2: var d := (b - a).normalized(); return Vector2(d.y, -d.x)
+	var S0 := []; var E0 := []
+	for i in L - 1:
+		var l: float = P[i].distance_to(P[i + 1]); var k := minf(bev, l * 0.3); var d: Vector2 = (P[i + 1] - P[i]).normalized()
+		S0.append(P[i] + d * (k if i else 0.0)); E0.append(P[i + 1] - d * (k if i < L - 2 else 0.0))
+	for i in L - 1:
+		var a: Vector2 = nrm.call(P[i], P[i + 1]); E.append([S0[i], E0[i], a, a, false])
+		if i < L - 2: var b: Vector2 = nrm.call(P[i + 1], P[i + 2]); E.append([E0[i], S0[i + 1], a, b, true])
+	var y0: float = pr[0][0]; var y1: float = pr[-1][0]; var flip := -1.0 if y1 < y0 else 1.0
+	for e: Array in E:
+		var a: Vector2 = e[0]; var b: Vector2 = e[1]; if a.distance_squared_to(b) < 1e-11: continue
+		var na: Vector2 = e[2] * flip; var nb: Vector2 = e[3] * flip; var mm := edge(m) if e[4] else m
+		for q in segs:
+			var t0 := q * TAU / segs; var t1 := (q + 1) * TAU / segs; var d0 := Vector3(cos(t0), 0, sin(t0)); var d1 := Vector3(cos(t1), 0, sin(t1)); var u := Vector3.UP
+			emit([d0 * a.x + u * a.y, d1 * a.x + u * a.y, d1 * b.x + u * b.y, d0 * b.x + u * b.y], [d0 * na.x + u * na.y, d1 * na.x + u * na.y, d1 * nb.x + u * nb.y, d0 * nb.x + u * nb.y], (d0 + d1) * (na.x + nb.x) * 0.5 + u * (na.y + nb.y), mm, xf,
+				[Vector2(t0 * a.x, a.y + a.x), Vector2(t1 * a.x, a.y + a.x), Vector2(t1 * b.x, b.y + b.x), Vector2(t0 * b.x, b.y + b.x)])
+func cyl(a: Vector3, b: Vector3, r: float, m: Array, segs := 18, bev := 0.0015, r2 := -1.0) -> void:
+	var l := a.distance_to(b); if r < 0.013: segs = mini(segs, 10); bev = 0.0
+	turn([[0.0, 0.0], [0.0, r], [l, r if r2 < 0.0 else r2], [l, 0.0]], m, along(a, b), segs, bev)
+func hoop(p: Vector3, axis: Vector3, r: float, w: float, l: float, m: Array, segs := 22, bev := 0.0012) -> void: var x := along(p, p + axis); turn([[-l / 2, r - w], [-l / 2, r], [l / 2, r], [l / 2, r - w], [-l / 2, r - w]], m, x, segs, bev)
+func wire(pts: Array, r: Variant, m: Array, segs := 7, sub := 5, flat := 1.0) -> void: sweep(pts, r, m[0], m[1], Transform3D.IDENTITY, mini(segs, 7), mini(sub, 4), flat)
+
+func cap(p: Vector3, z: Vector3, r := 0.005, m := D2) -> void: # socket-head screw
+	var f := along(p, p + z); turn([[0.0, r], [r * 0.5, r * 0.90], [r * 0.5, r * 0.50], [r * 0.12, 0.0]], m, f, 7, 0.0)
+func caps(P: Array, z: Vector3, r := 0.005, m := D2) -> void: for p: Vector3 in P: cap(p, z, r, m)
+func seam(a: Vector3, b: Vector3, z: Vector3, w := 0.0022) -> void: # dark gap between two panels
+	z = z.normalized(); var y := (b - a).normalized(); var x := y.cross(z).normalized() * w * 0.5; var u := z * 0.0004
+	emit([a - x + u, a + x + u, b + x + u, b - x + u], [z, z, z, z], z, mt("050505", 0.0, 0.9), Transform3D.IDENTITY)
+func seams(P: Array, z: Vector3, w := 0.0022) -> void: for i in P.size() - 1: seam(P[i], P[i + 1], z, w)
+func sten(row: int, p: Vector3, z: Vector3, w: float, up := Vector3.UP, m := A) -> void: # line of stencilled text, 8 : 1
+	var f := face(p + z.normalized() * 0.0005, z, up); var h := w / 8.0; var o := Vector2(row / 16 * 0.5, (row % 16) / 16.0); var s := Vector2(0.5, 1.0 / 16.0)
+	emit([Vector3(-w / 2, -h / 2, 0), Vector3(w / 2, -h / 2, 0), Vector3(w / 2, h / 2, 0), Vector3(-w / 2, h / 2, 0)], [Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK], Vector3.BACK, [m[0], m[1] + Vector2(16.0, 0)], f, [o + Vector2(0, s.y), o + s, o + Vector2(s.x, 0), o])
+func solar(f: Transform3D, w: float, h: float, nx: int, ny: int, fr := D) -> void: # framed cells, facing +z
+	ext(rect(0, 0, w + 0.008, h + 0.008), 0.0, 0.004, fr, 0.0012, f); var g := 0.0012
+	for i in nx: for j in ny: var cw := w / nx; var ch := h / ny; ext(rect((i + 0.5) * cw - w / 2, (j + 0.5) * ch - h / 2, cw - g, ch - g), 0.004, 0.0052, P1 if (i + j) % 2 else P2, 0.0, f)
+func optic(p: Vector3, z: Vector3, r: float, m := D, lit := 0.0) -> void: # lens in its barrel, looking along z
+	var f := along(p, p + z); turn([[-r * 0.9, r * 1.18], [0.0, r * 1.18], [0.0, r * 0.90], [-r * 0.35, r * 0.82], [-r * 0.35, r * 0.60], [-r * 0.5, r * 0.55]], m, f, 18, r * 0.08)
+	var rows := []; for q in 5: var a := q / 4.0 * PI * 0.48; var row := PackedVector3Array(); for i in 16: var t := i * TAU / 16; row.append(Vector3(cos(t) * cos(a) * r * 0.80, sin(a) * r * 0.22 - r * 0.32, sin(t) * cos(a) * r * 0.80)); if i == 15: rows.append(row)
+	skin(rows, L[0], L[1], f)
+	if lit > 0.0: turn([[-r * 0.09, 0.0], [-r * 0.09, r * lit], [-r * 0.06, r * lit * 0.5], [-r * 0.06, 0.0]], G, f, 10, 0.0)
+func disc(p: Vector3, ax: Vector3, r: float, w: float, m := D, hub := A) -> void: # joint cover: rim, groove, hub and screws, facing along ax
+	var f := along(p, p + ax); turn([[0.0, r], [w, r], [w, r * 0.80], [w * 0.62, r * 0.76], [w * 0.62, r * 0.66]], m, f, 22, r * 0.05); turn([[w * 0.4, r * 0.67], [w * 0.92, r * 0.62], [w * 0.92, r * 0.30], [w * 0.7, r * 0.26], [w * 0.7, 0.0]], hub, f, 20, r * 0.04)
+	for q in 5: var t := q * TAU / 5; cap(f * Vector3(cos(t) * r * 0.46, w * 0.92, sin(t) * r * 0.46), ax, r * 0.075)
+func ram(a: Vector3, b: Vector3, r: float, split := 0.55) -> void: # hydraulic cylinder and rod
+	var m := a.lerp(b, split); cyl(a, m, r, D, 12); cyl(m.lerp(a, 0.12), m, r * 1.2, D2, 12, 0.0); cyl(m, b, r * 0.52, H, 8, 0.0); for p: Vector3 in [a, b]: ball_(p, r * 1.05, D2, 1.0, 8, 5)
+func ball_(p: Vector3, r: float, m: Array, sq := 1.0, segs := 14, k := 8) -> void:
+	var rows := []; for q in k + 1: var a := (q / float(k) - 0.5) * PI * 0.985; var row := PackedVector3Array(); for i in segs: var t := i * TAU / segs; row.append(Vector3(cos(t) * cos(a) * r, sin(a) * r * sq, sin(t) * cos(a) * r)); if i == segs - 1: rows.append(row)
+	skin(rows, m[0], m[1], at(p))
+func vents(f: Transform3D, w: float, h: float, k: int, m := K) -> void: # dark slots in a recessed frame, facing +z
+	ext(rect(0, 0, w, h, minf(w, h) * 0.12), 0.0, 0.003, D, 0.0012, f)
+	for q in k: ext(rect(0, (q + 0.5 - k * 0.5) * h * 0.84 / k, w * 0.84, h * 0.84 / k * 0.45), 0.003, 0.0055, m, 0.0008, f * at(Vector3.ZERO, Vector3(0.0, 0, 0)))
+func loop_(p: Vector3, up: Vector3, w: float, h: float, r: float, m := D, ax := Vector3.RIGHT) -> void: wire([p - ax * w / 2 - up * h * 0.1, p - ax * w / 2 + up * h * 0.7, p - ax * w * 0.32 + up * h, p + ax * w * 0.32 + up * h, p + ax * w / 2 + up * h * 0.7, p + ax * w / 2 - up * h * 0.1], r, m, 7, 3)
+
+func mirrored() -> RefCounted:
+	var b = get_script().new(); var F := Vector3(-1, 1, 1)
+	for i in range(0, v.size(), 3):
+		for q: int in [i, i + 2, i + 1]: b.v.append(v[q] * F); b.n.append(n[q] * F); b.c.append(c[q]); b.uv.append(uv[q]); b.uv2.append(uv2[q])
+	return b
+
+## Splits long triangles, bakes occlusion into the vertex alpha, builds levels of detail.
+func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
+	for pass_ in 4:
+		var w: RefCounted = get_script().new(); var any := false
+		for i in range(0, v.size(), 3):
+			var k := 0; var best := 0.0; for q in 3: var l := v[i + q].distance_to(v[i + (q + 1) % 3]); if l > best: best = l; k = q
+			var a := i + k; var b := i + (k + 1) % 3; var d := i + (k + 2) % 3
+			if best <= split or int(uv[i].x * 0.5) >= 8: for q: int in [i, i + 1, i + 2]: w.v.append(v[q]); w.n.append(n[q]); w.c.append(c[q]); w.uv.append(uv[q]); w.uv2.append(uv2[q])
+			else:
+				any = true; var mv := (v[a] + v[b]) / 2; var mn := (n[a] + n[b]).normalized(); var mu := (uv2[a] + uv2[b]) / 2
+				for t: Array in [[a, -1, d], [-1, b, d]]: for q: int in t: w.v.append(v[q] if q >= 0 else mv); w.n.append(n[q] if q >= 0 else mn); w.c.append(c[a]); w.uv.append(uv[a]); w.uv2.append(uv2[q] if q >= 0 else mu)
+		v = w.v; n = w.n; c = w.c; uv = w.uv; uv2 = w.uv2; if not any: break
+	var tm := done().generate_triangle_mesh(); var seen := {}; var dirs := []
+	for q in 26: var y := 1.0 - (q + 0.5) / 26.0; var t := q * 2.39996; dirs.append(Vector3(cos(t) * sqrt(1.0 - y * y), y, sin(t) * sqrt(1.0 - y * y)))
+	for i in v.size():
+		var key := [v[i].snappedf(0.0004), n[i].snappedf(0.05)]
+		if not seen.has(key):
+			var o := v[i] + n[i] * 0.0012; var f := Basis(n[i].cross(Vector3.UP if absf(n[i].y) < 0.9 else Vector3.RIGHT).normalized(), n[i], Vector3.ZERO); f.z = f.x.cross(f.y); var s := 0.0; var sum := 0.0
+			for d: Vector3 in dirs: var w: float = d.y + 0.15; sum += w; var h := tm.intersect_ray(o, f * d); if h: s += w * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
+			seen[key] = 1.0 - s / sum
+		c[i].a = seen[key]
+	var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); st.optimize_indices_for_cache(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(40.0, 25.0, []); return im.get_mesh()

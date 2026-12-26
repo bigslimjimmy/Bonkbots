@@ -1,0 +1,63 @@
+extends Node
+## Dev only: two or more copies of the game play each other without anyone at the controls. See dev/nettest.sh.
+## --nettest --as=host|join|lan --n=2 --share=DIR (codes are swapped through files there) --stun=ip:port,ip:port --secs=S --map= --mins= --rounds= --bots= --pals= --mode= --me=NAME [--quit=S]
+var a := {}
+var t := 0.0
+var log_t := 0.0
+var out: FileAccess
+var used := {}
+var asked := false
+var went := false
+var was := ""
+var said := ""
+var shot_at := 0.0
+var shots := 0
+var spent := 0.0
+var frames := 0
+var worst := 0.0
+func _snap(p: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(p)
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("="); a[p[0]] = p[1] if p.size() > 1 else "1"
+	if a.has("stun"): Net.stun = Array(a.stun.split(",")).map(func(q: String) -> Array: return [q.get_slice(":", 0), int(q.get_slice(":", 1))])
+	Game.data.callsign = a.me; get_parent().net_ai = not a.has("idle"); out = FileAccess.open("%s/%s.log" % [a.share, a.me], FileAccess.WRITE)
+	for k: String in ["map", "mode", "minutes", "rounds", "mallet", "diff"]: if a.has(k): Game.data.rules[k] = float(a[k]) if k == "minutes" else int(a[k])
+	for k: String in ["bots", "pals"]: if a.has(k): Game.data.net[k] = int(a[k])
+	get_parent().to_menu(); get_parent().menu.open(Menu.FRIENDS)
+	Net.ended.connect(func(w: String) -> void: note("ENDED " + w))
+	await get_tree().create_timer(1.0).timeout
+	match a.as:
+		"host": Net.host()
+		"join": Net.prepare()
+
+func note(s: String) -> void: print("RESULT %s %.1f %s" % [a.me, t, s])
+
+func _physics_process(dt: float) -> void:
+	t += dt
+	if Net.status != said: said = Net.status; note("status: " + said)
+	if Net.code != "" and not used.has("me"): used.me = 1; note("code ok strict=%s" % Net.strict); var f := FileAccess.open("%s/%s.code" % [a.share, a.me], FileAccess.WRITE); f.store_string(Net.code)
+	if a.as == "lan" and not asked and Net.nearby.size(): asked = true; var g: Dictionary = Net.nearby.values()[0]; note("found %s nearby" % g.name); Net.join(g.ip, g.port)
+	if a.as != "lan" and not a.has("mute") and Net.conn and Engine.get_physics_frames() % 30 == 0:
+		for f in DirAccess.get_files_at(a.share):
+			if not f.ends_with(".code") or f == a.me + ".code" or used.has(f) or (a.as == "join" and not f.begins_with("host")): continue
+			used[f] = 1; note("typed %s: %s" % [f, Net.use_code(Net.pretty(FileAccess.get_file_as_string(a.share + "/" + f)).to_lower())])
+	if a.as == "host" and not went and Net.people.size() >= int(a.get("n", "2")): went = true; note("all in, ping %d" % Net.ping(Net.peers.keys()[0])); await get_tree().create_timer(1.0).timeout; Net.begin()
+	var g: Match = get_parent().game
+	if g and g.state != was: was = g.state; note("state %s round %d %s" % [was, g.round_no, g.headline if was in ["over", "done"] else ""])
+	if g and g.arena and g.state in ["live", "over", "done"] and t > log_t:
+		log_t = t + 0.1; var row := {at = Time.get_unix_time_from_system(), st = g.state, clock = g.clock, tk = g.team_kills, items = g.pickups.filter(func(p: Dictionary) -> bool: return p.on).size(), r = g.robots.map(func(r: Robot) -> Array: var p := r.global_position; return [int(r.mine), int(r.alive), p.x, p.y, p.z, r.kills, r.deaths, ceili(r.hull), r.weapon_id() if r.slots else "", r.life])}
+		out.store_line(JSON.stringify(row))
+	if g: for q: Dictionary in g.toasts: if ("match" in q.text or "left" in q.text) and not used.has(q.text): used[q.text] = 1; note("toast: " + q.text)
+	if a.has("shots") and t > shot_at: # --shots=first,step
+		if t > float(a.shots.get_slice(",", 0)): shots += 1; _snap("%s/%s_%02d.png" % [a.share, a.me, shots])
+		shot_at = maxf(t + float(a.shots.get_slice(",", 1)) if shots else 0.0, float(a.shots.get_slice(",", 0)))
+	if a.has("pad") and t > float(a.pad) and get_parent().menu and not is_instance_valid(get_parent().menu.keypad): a.erase("pad"); get_parent().menu._type("YOUR FRIEND'S CODE", "It's on their screen under HOST A GAME.", true, Net.use_code); get_parent().menu.keypad.text = "7KQ2M"; get_parent().menu.keypad._update()
+	if t > 15.0: spent += dt; frames = Engine.get_frames_drawn() if frames == 0 else frames; worst = maxf(worst, Performance.get_monitor(Performance.TIME_PROCESS))
+	if a.has("quit") and t > float(a.quit): note("pulls the plug"); OS.kill(OS.get_process_id())
+	if t > float(a.get("secs", "60")) and not a.has("over"):
+		a.over = "1"; set_physics_process(false)
+		if spent > 1.0: note("average %.1f fps, slowest step %.1f ms" % [(Engine.get_frames_drawn() - frames) / spent, worst * 1000.0])
+		if g: note("END state=%s round=%d kills=%s ping=%d fps=%d robots=%s" % [g.state, g.round_no, g.team_kills, Net.ping(1 if a.as != "host" else (Net.peers.keys()[0] if Net.peers.size() else 0)), Engine.get_frames_per_second(), g.robots.map(func(r: Robot) -> String: return "%s:%d/%d" % [r.callsign, r.kills, r.deaths])])
+		else: note("END in the garage, role=%s people=%d" % [Net.role, Net.people.size()])
+		out.close(); Net.close(); await get_tree().create_timer(0.3).timeout; get_tree().quit()

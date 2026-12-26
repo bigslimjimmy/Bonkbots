@@ -1,0 +1,538 @@
+class_name Robot extends CharacterBody3D
+## One fighter. A Pilot (the player) or a Bot fills in the intent variables; everything else is shared.
+
+const EYE := 1.66
+var game: Match
+var arena: Arena
+var rig := RobotRig.new()
+var brain: Bot
+var pilot: Pilot
+var callsign := "BOT"
+var team := 0
+var look_def := {}
+var skin := {}
+var loadout := {}
+var traits := {}
+var dmg_mul := 1.0
+
+# intent
+var mv := Vector2.ZERO
+var jump := false
+var jump_held := false
+var slide := false
+var fire := false
+var ads := false            # looking through the optic
+var sprint := false
+var interact := false
+var self_destruct := false
+
+# state
+var alive := false
+var hull := Defs.HULL
+var hull_max := Defs.HULL
+var shield := Defs.SHIELD
+var shield_max := Defs.SHIELD
+var near := {}              # weapon lying within reach
+var sprinting := false
+var lunge_t := 0.0
+var throw_t := 0.0
+var lunge_at: Robot
+var band := 100.0
+var band_max := 100.0
+var aim_basis := Basis()
+var pitch := 0.0
+var up := Vector3.UP
+var slots := {}
+var cur := "main"
+var last_slot := "side"
+var mun := 0
+var cool := 0.0
+var reload_t := 0.0
+var swap_t := 0.0
+var spin := 0.0
+var bloom := 0.0
+var wind := 0.0
+var swing_t := 0.0
+var stun_t := 0.0
+var light_t := 0.0
+var boost_t := 0.0
+var jump_t := 0.0
+var over_t := 0.0
+var protect_t := 0.0
+var sd_hold := 0.0
+var sd_fuse := -1.0
+var sd_used := false
+var tactic := 0
+var tactic_wait := 0.0
+var hurt_t := 99.0
+var fired_t := 99.0
+var on_floor := false
+var sliding := 0.0
+var wallrun := 0.0          # seconds left this jump
+var wall_side := 0.0
+var kills := 0
+var deaths := 0
+var wins := 0
+var total := 0
+var streak := 0
+var respawn_t := 0.0
+var nemesis: Robot
+var _coyote := 0.0
+var _jbuf := 0.0
+var _padcool := 0.0
+var _slidecool := 0.0
+const STEP := 0.5
+var _step := 0.0
+var _fire_was := false
+var _flash := 0.0
+var _wall_n := Vector3.ZERO
+var _wall_t := 0.0
+var _vdown := 0.0
+var _flung := false          # thrown by a launch pad: plain ballistic flight until landing
+var _heavy := 0.0           # seconds of slowed footing after a hard landing
+var _climb := 0.0
+var home := -1               # planetoid this robot currently belongs to
+var _col: CollisionShape3D
+var idx := 0                 # place in the match's list, the same on every Deck
+var pid := 0                 # which friend flies it, 0 for a bot
+var mine := true             # simulated on this Deck
+var life := 0
+var snaps: Array = []        # reported positions of a robot simulated elsewhere
+var gun_left := {}           # what falls from its hands
+
+func _ready() -> void:
+	collision_layer = 2; collision_mask = 3
+	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
+	_col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = 1.9; _col.shape = c; _col.position.y = 0.95
+	add_child(_col); add_child(rig); rig.build(look_def)
+
+## Things the others should hear or see as well.
+func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(id, at, db, pitch_); if game.link and mine: game.tell("snd", [id, at, db, pitch_], false)
+func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
+
+func lvl(k: String) -> int: return int(traits.get(k, 0))
+func eye() -> Vector3: return global_position + up * (EYE - (0.6 if sliding > 0.0 else 0.0))
+func chest() -> Vector3: return global_position + up * 1.15
+func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
+func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
+func weapon() -> Dictionary: return Defs.MALLET if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
+func weapon_id() -> String: return "mallet" if cur == "mallet" else slots[cur].id
+func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
+
+func spawn(spot: Dictionary) -> void:
+	var yaw: float = spot.get("yaw", randf() * TAU); snaps.clear()
+	if mine: life = (life + 1) & 255; game.tell("spawn", [idx, spot.pos, spot.up, yaw, life])
+	up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
+	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation()
+	hull_max = Defs.HULL + lvl("strength") * 10.0; hull = hull_max; band_max = 100.0 + lvl("software") * 12.0; band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; sprinting = false; lunge_at = null
+	slots = {}
+	for s: String in ["main", "side"]:
+		var w: Dictionary = Defs.WEAPONS[loadout[s]]; slots[s] = {id = loadout[s], mag = w.mag, res = w.reserve}
+	mun = 0 if game.mallet else Defs.MUN_START
+	cur = "mallet" if game.mallet else "main"; last_slot = "side"
+	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
+	_flung = false; home = -1
+	sd_fuse = -1.0; protect_t = 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
+	rig.visible = pilot == null; rig.hold(weapon_id(), skin); rig.flash(0.0); _flash = 0.0
+	if brain: brain.reset()
+	if pilot: pilot.on_spawn()
+
+func look(yaw: float, p: float) -> void:
+	aim_basis = (aim_basis * Basis(Vector3.UP, yaw)).orthonormalized()
+	pitch = clampf(pitch + p, -1.54, 1.54)
+
+## Gravity at the middle of the robot. Turning never moves the middle, so the answer can't chase its own tail.
+func pull() -> Vector3:
+	var mid := global_position + up * 0.95
+	if arena.kind == "belt": home = arena.hold_body(mid, home)
+	return arena.gravity_at(mid, home)
+
+## Turns the whole robot toward the local "up". Called per frame for the player, per tick for bots.
+func align(dt: float) -> void:
+	var g := pull()
+	if g.length() < arena.grav * 0.3: return # near the axis of the Spindle there is no meaningful "down"
+	var want := -g.normalized(); var ang := up.angle_to(want)
+	if ang < 0.0005: return
+	var axis := up.cross(want)
+	axis = axis.normalized() if ang < PI - 0.02 else aim_basis.x # exactly upside down has no axis of its own
+	var t := minf(ang, dt * (9.0 if on_floor else 3.2))
+	var old := up
+	aim_basis = (Basis(axis, t) * aim_basis).orthonormalized(); up = aim_basis.y
+	if not on_floor: global_position += (old - up) * 0.95
+
+func _physics_process(dt: float) -> void:
+	if not alive: return
+	if not mine: game.link.follow(self, dt); return
+	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
+	hurt_t += dt; fired_t += dt
+	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
+	elif brain: brain.think(dt)
+	if brain: align(dt)
+	_move(dt)
+	if not alive: return
+	_combat(dt)
+	band = minf(band_max, band + (6.0 + lvl("software")) * dt)
+	if hurt_t > Defs.SHIELD_WAIT and shield < shield_max:
+		if hurt_t - dt <= Defs.SHIELD_WAIT: Sfx.play("shield_up", null if pilot else chest(), -6.0)
+		shield = minf(shield_max, shield + Defs.SHIELD_RATE * dt)
+	if hurt_t > 8.0: hull = minf(hull_max, hull + 5.0 * dt)
+	jump = false; slide = false; interact = false
+	if arena.outside(global_position): die(null, "the void", "limb", Vector3.ZERO)
+
+func _process(dt: float) -> void:
+	if not alive: return
+	if rig.visible:
+		rig.swing = lerpf(rig.swing, -1.0 if swing_t > 0.12 else wind, minf(1.0, dt * 22.0))
+		rig.animate(dt, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side)
+	var up_ := shield > 0.0 # a hit lights up the shield, or the bare metal once it's gone
+	rig.shield(clampf(1.0 - hurt_t * 4.5, 0.0, 1.0) if up_ and hurt_t < 0.3 else (0.35 if hurt_t > Defs.SHIELD_WAIT and shield < shield_max else 0.0))
+	var f := 0.0 if up_ else clampf(1.0 - hurt_t * 7.0, 0.0, 1.0)
+	if sd_fuse > 0.0: f = 1.0 if fmod(sd_fuse, 0.2) > 0.1 else 0.0
+	if absf(f - _flash) > 0.02: _flash = f; rig.flash(f)
+
+# ---------------------------------------------------------------- movement
+
+func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b, mask); q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+func _move(dt: float) -> void:
+	global_basis = aim_basis; up_direction = up
+	var g := pull()
+	var M: Dictionary = Defs.MOVE
+	_heavy = maxf(0.0, _heavy - dt); _climb = maxf(0.0, _climb - dt)
+	var speed := (float(M.run) + lvl("speed") * 0.35) * float(weapon().move)
+	if boost_t > 0.0: speed *= 1.35
+	sprinting = sprint and mv.y > 0.45 and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and reload_t <= 0.0 and sd_fuse <= 0.0
+	if sprinting: speed *= float(M.sprint)
+	if stun_t > 0.0: speed *= 0.35
+	if _heavy > 0.0: speed *= 1.0 - 0.3 * minf(1.0, _heavy / 0.2)
+	if on_floor and mv.y < -0.1: speed *= 0.9 # backing up is slower
+	var wish := (aim_basis.x * mv.x - aim_basis.z * mv.y).limit_length(1.0)
+	var vup := velocity.dot(up); var hv := velocity - up * vup
+	if jump: _jbuf = 0.13
+	var jv := sqrt(2.0 * arena.grav * (float(M.jump) + lvl("agility") * 0.13)) * (1.12 if boost_t > 0.0 else 1.0)
+	wall_side = 0.0
+	if on_floor:
+		_coyote = 0.1; wallrun = 0.55 + lvl("agility") * 0.09
+		if slide and _slidecool <= 0.0 and hv.length() > 4.0:
+			sliding = 0.7; _slidecool = 1.3; hv = hv.normalized() * maxf(hv.length(), speed * 1.4); _say("dash", global_position, -10.0, 0.6)
+		if sliding > 0.0: sliding -= dt; hv = hv.move_toward(hv.normalized() * speed * 0.6, 9.0 * dt) + wish * 4.0 * dt
+		else:
+			var goal := wish * speed; var acc: float = M.accel + lvl("speed") * 2.0
+			if goal.length() < 0.2 or hv.dot(goal) < 0.0: acc = M.brake
+			elif hv.length() > speed + 0.1: acc = 24.0
+			hv = hv.move_toward(goal, acc * dt)
+		vup = minf(vup, 0.0) - 0.5
+	else:
+		sliding = 0.0
+		var cap := maxf(hv.length(), speed)
+		hv = (hv + wish * (float(M.air) + lvl("agility") * 1.2) * dt).limit_length(cap)
+		var pull := 1.0 if _flung or vup > 0.0 or jump_t > 0.0 else float(M.fall)
+		vup += g.dot(up) * pull * dt; hv += (g - up * g.dot(up)) * dt
+		if is_on_wall(): _wall_n = get_wall_normal(); _wall_t = 0.16
+		for s: float in [-1.0, 1.0]:
+			var h := _ray(global_position + up, global_position + up + aim_basis.x * s * 0.95)
+			if h and absf(h.normal.dot(up)) < 0.4:
+				_wall_n = h.normal; _wall_t = 0.16
+				if wallrun > 0.0 and mv.y > 0.3 and hv.length() > 4.5 and vup < 4.5: # short wall-run
+					wallrun -= dt; wall_side = s
+					vup = maxf(vup, -0.8) - g.dot(up) * dt * 0.8; hv -= h.normal * 2.0 * dt
+				break
+		if mv.y > 0.3 and _climb <= 0.0 and vup < 4.0 and stun_t <= 0.0: # haul up onto a ledge
+			var f := -aim_basis.z; var foot := global_position
+			var face := _ray(foot + up * 0.5, foot + up * 0.5 + f * 0.95)
+			if not face: face = _ray(foot + up * 1.3, foot + up * 1.3 + f * 0.95)
+			if face and absf(face.normal.dot(up)) < 0.45:
+				var top := _ray(foot + f * 1.05 + up * (float(M.climb) + 0.3), foot + f * 1.05 + up * 0.3)
+				if top and top.normal.dot(up) > 0.75 and not _ray(foot + up * 1.0, foot + up * (float(M.climb) + 0.4)):
+					var rise: float = (top.position - foot).dot(up)
+					if rise > 0.35:
+						vup = sqrt(2.0 * g.length() * (rise + 0.25)); hv = f * 2.6; _climb = 0.6; _jbuf = 0.0; _say("land", foot, -8.0, 1.4)
+						if pilot: pilot.shake(0.25)
+	if _jbuf > 0.0 and stun_t <= 0.0:
+		if _coyote > 0.0:
+			vup = jv; _coyote = 0.0; _jbuf = 0.0; on_floor = false; sliding = 0.0; _say("jump", global_position, -8.0, 0.8)
+		elif _wall_t > 0.0:
+			var into := hv.dot(_wall_n); hv += _wall_n * (5.5 - minf(into, 0.0)); vup = jv
+			_wall_t = 0.0; _jbuf = 0.0; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -6.0, 1.1)
+			if pilot: pilot.walljump_t = 1.5
+	if jump_t > 0.0 and jump_held and not on_floor: vup = minf(vup - g.dot(up) * dt + 9.0 * dt, maxf(vup, 7.0))
+	if lunge_t > 0.0 and is_instance_valid(lunge_at) and lunge_at.alive: # carried into the punch
+		var to := lunge_at.chest() - chest(); var gap := to.length()
+		if gap < 1.9: lunge_t = 0.0; _strike(lunge_at); hv *= 0.35
+		else: var v := to / gap * minf(19.0, (gap - 1.4) / dt); hv = v - up * v.dot(up); vup = v.dot(up)
+		if lunge_t <= dt: lunge_at = null
+	velocity = (hv + up * vup).limit_length(70.0)
+	_vdown = vup
+	floor_snap_length = 0.55 if vup <= 0.0 else 0.0
+	if on_floor and vup <= 0.0: _step_up(dt)
+	move_and_slide()
+	var was := on_floor
+	on_floor = is_on_floor() and vup <= 0.5
+	if on_floor: _flung = false
+	if on_floor and not was and _padcool > 0.6: _padcool = 0.6
+	if on_floor and not was and _vdown < -5.0:
+		_say("land", global_position, clampf(-_vdown * 0.9 - 14.0, -12.0, 3.0), clampf(1.1 + _vdown * 0.03, 0.55, 1.0))
+		var k := clampf((-_vdown - 6.0) / 14.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
+		if pilot: pilot.landed(-_vdown)
+	if on_floor and sliding <= 0.0 and hv.length() > 2.0:
+		_step += hv.length() * dt
+		if _step > 2.3: _step = 0.0; Sfx.play("step", global_position, -13.0 if pilot else -8.0, 0.75)
+	if _padcool <= 0.0:
+		var p := arena.pad_at(global_position)
+		if p:
+			velocity = p.vel; on_floor = false; _coyote = 0.0; _padcool = 9.0; _flung = true; global_position += p.up * 0.3
+			_say("pad", global_position, -2.0); _ring(p.pos, 3.5, Color(arena.cfg.build[2]), 0.3)
+
+func _step_up(dt: float) -> void: # kerbs, plinths and rubble up to knee height don't stop a run
+	var run := velocity - up * velocity.dot(up)
+	if run.length() < 0.3: return
+	var go := run * dt; var k := KinematicCollision3D.new(); var steep := cos(floor_max_angle)
+	if not test_move(global_transform, go, k) or k.get_normal().dot(up) > steep or k.get_normal().dot(up) < -0.1: return
+	var t := global_transform.translated(up * STEP)
+	go = run.normalized() * maxf(go.length(), 0.14)
+	if test_move(global_transform, up * STEP) or test_move(t, go): return
+	if not test_move(t.translated(go), -up * STEP, k) or k.get_normal().dot(up) < steep: return
+	var rise := STEP - k.get_travel().length()
+	if rise > 0.02:
+		global_position += up * (rise + 0.01)
+		if pilot: pilot.stepped(rise)
+
+func shove(v: Vector3) -> void:
+	if not mine: game.link.ask(self, "shove", [idx, v]); return
+	velocity += v; if v.dot(up) > 1.0: on_floor = false; _coyote = 0.0
+
+# ---------------------------------------------------------------- combat
+
+func _combat(dt: float) -> void:
+	if sd_fuse > 0.0:
+		var was := sd_fuse; sd_fuse -= dt
+		if int(was * 7) != int(sd_fuse * 7): _say("beep", global_position, 2.0, 2.0 - sd_fuse)
+		if sd_fuse <= 0.0:
+			var at := chest(); var me := self
+			game.fx.blast(at, 12.0, Color("ff5a14")); Sfx.play("boom", at, 6.0, 0.8)
+			die(null, "self-destruct", "core", Vector3.ZERO, true)
+			game.explode(at, 12.0, 260.0, me, "self-destruct", 0.0); return
+	elif self_destruct and not sd_used and not game.mallet:
+		sd_hold += dt
+		if sd_hold > 0.7: sd_used = true; sd_fuse = 1.1; sd_hold = 0.0
+	else: sd_hold = 0.0
+	bloom = maxf(0.0, bloom - dt * 7.0)
+	var edge := fire and not _fire_was; var letgo := _fire_was and not fire; _fire_was = fire
+	if stun_t > 0.0: wind = 0.0; return
+	if cur == "mallet":
+		if fire and cool <= 0.0: wind = minf(1.0, wind + dt * (1.5 + lvl("strength") * 0.12))
+		elif letgo and wind > 0.0: _bonk(wind, true); wind = 0.0; swing_t = 0.3; cool = 0.38
+		return
+	var w := weapon(); var s: Dictionary = slots[cur]
+	if reload_t > 0.0:
+		reload_t -= dt * (1.0 + lvl("agility") * 0.09) * (1.5 if over_t > 0.0 else 1.0)
+		if reload_t <= 0.0: var n: int = mini(int(w.mag) - s.mag, s.res); s.mag += n; s.res -= n
+		return
+	if w.has("spin"): spin = move_toward(spin, 1.0 if fire and s.mag > 0 else 0.0, dt / float(w.spin))
+	if swap_t > 0.0 or cool > 0.0 or not fire: return
+	if s.mag <= 0:
+		if s.res > 0: reload()
+		elif w.slot == "heavy" and not edge: swap()
+		elif edge: Sfx.play("empty", global_position); swap()
+		return
+	if (not w.auto and not edge) or (w.has("spin") and spin < 1.0): return
+	_shoot(w, s)
+
+func _shoot(w: Dictionary, s: Dictionary) -> void:
+	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
+	var from := eye(); var dir := view_dir(); var id: String = s.id
+	var muzzle: Vector3 = pilot.muzzle() if pilot else rig.gun.global_position + dir * 0.45
+	Sfx.play(id, muzzle, 0.0 if pilot else 1.0)
+	game.fx.light(muzzle, Color("ffc070"), 2.2, 7.0, 0.06)
+	if id == "missile":
+		game.launch("missile", from + dir * 0.7, dir * 46.0, self)
+	else:
+		var spread: float = lerpf(w.spread, w.ads, 1.0 if ads else 0.0) * (1.0 - lvl("perception") * 0.07) + bloom * (0.5 if ads else 1.0)
+		if not on_floor and not ads: spread *= 1.1
+		var tally := {}; var ends := []
+		for i in int(w.pellets):
+			var a := randf() * TAU; var q := deg_to_rad(spread) * sqrt(randf())
+			var d := (aim_basis * Basis(Vector3.RIGHT, pitch) * (Vector3(cos(a) * sin(q), sin(a) * sin(q), -cos(q)))).normalized()
+			var end := from + d * 420.0
+			var h := _ray(from, end, 7)
+			if h:
+				end = h.position
+				if h.collider is Robot:
+					var r: Robot = h.collider
+					if enemy_of(r):
+						var z := r.zone_at(end, d); var dist := from.distance_to(end)
+						var amt: float = w.dmg * dmg_mul * (1.0 if dist < w.falloff else maxf(0.35, 1.0 - (dist - w.falloff) / (w.falloff * 1.6)))
+						amt *= w.head if z == "head" else (1.0 if z == "core" else 0.85)
+						var t: Dictionary = tally.get_or_add(r, {amt = 0.0, n = {}, z = z}); t.amt += amt; t.n[z] = t.n.get(z, 0) + 1
+						if t.n[z] > t.n.get(t.z, 0): t.z = z
+						game.fx.sparks(end, h.normal, Color("ffb060"))
+				else: game.fx.sparks(end, h.normal, Color("ffd9a0") if h.collider.collision_layer == 1 else Color("63e6ff"))
+			if i < 5: ends.append(end); game.fx.beam(muzzle, end, _tracer(id), 0.05 if id == "sniper" else 0.022, 0.35 if id == "sniper" else 0.07)
+		game.tell("shot", [idx, id, ends], false)
+		for r: Robot in tally: r.hurt(tally[r].amt, self, id, tally[r].z, dir)
+	bloom = minf(3.0, bloom + float(w.kick) * (0.5 - lvl("strength") * 0.05))
+	if pilot: pilot.kick(float(w.kick) * (1.0 - lvl("strength") * 0.09) * (0.65 if ads else 1.0))
+	if id == "missile": shove(-dir * 4.0)
+
+func _tracer(id: String) -> Color:
+	if id == "sniper": return Color("9be8ff")
+	return Color(Defs.TEAM_COL[team]).lerp(Color.WHITE, 0.35) if not game.ffa else Color("ffd28a")
+
+## Which part a shot travelling along dir would pass through.
+func zone_at(hit: Vector3, dir: Vector3) -> String:
+	var inv := global_basis.inverse(); var p := inv * (hit - global_position); var d := inv * dir
+	var h := Vector2(d.x, d.z); var t := clampf(-Vector2(p.x, p.z).dot(h) / maxf(h.length_squared(), 0.001), 0.0, 0.6)
+	var q := p + d * t; var low := 0.55 if sliding > 0.0 else 0.0
+	if q.y > 1.50 - low: return "head"
+	if q.y > 0.95 - low and Vector2(q.x, q.z).length() < 0.27: return "core"
+	return "limb"
+
+func melee() -> void:
+	if swing_t > 0.0 or stun_t > 0.0 or cur == "mallet": return
+	swing_t = 0.62; cool = maxf(cool, 0.45); reload_t = 0.0; ads = false; _punch()
+	if pilot: pilot.punch()
+
+## Quick strike. With an enemy ahead inside five metres it carries you into them.
+func _punch() -> void:
+	_say("melee", global_position, 0.0, 1.2); protect_t = 0.0
+	var best: Robot = null; var bs := 0.0; var dir := view_dir(); var from := eye()
+	for r: Robot in game.robots:
+		if not r.alive or not enemy_of(r): continue
+		var to := r.chest() - from; var d := to.length()
+		if d > 5.4 or (d > 1.2 and to.normalized().dot(dir) < (0.62 if d < 2.6 else 0.90)) or _ray(from, r.chest(), 1): continue
+		var score := to.normalized().dot(dir) + (5.4 - d) * 0.12
+		if score > bs: bs = score; best = r
+	if best == null: return
+	if best.chest().distance_to(chest()) < 2.1: _strike(best)
+	else: lunge_at = best; lunge_t = 0.32; on_floor = false; _coyote = 0.0
+
+func _strike(r: Robot) -> void:
+	var dir := (r.chest() - chest()).normalized(); var flat := (dir - r.up * dir.dot(r.up)).normalized(); var behind := flat.dot(-r.aim_basis.z) > 0.55
+	var y := (eye() + view_dir() * 1.6 - r.global_position).dot(r.up); var z := "head" if y > 1.55 else ("core" if y > 0.95 else "limb")
+	r.shove(dir * 7.0 + r.up * 2.0); _ring(r.chest(), 1.4, Color("ffe08a"), 0.22); _say("bonk", r.chest(), 4.0, 0.9 if behind else 1.3)
+	r.hurt(999.0 if behind else Defs.FIST * (1.0 + lvl("strength") * 0.08) * dmg_mul, self, "fist", z, dir)
+	if pilot: pilot.shake(0.45)
+
+func _bonk(power: float, mallet: bool) -> void:
+	var dir := view_dir(); var from := eye(); var hit := false
+	_say("swing" if mallet else "melee", global_position, 0.0, 1.2 - power * 0.4); protect_t = 0.0
+	var reach := (3.3 + power * 0.9) if mallet else 2.7
+	for r: Robot in game.robots:
+		if not r.alive or not enemy_of(r): continue
+		var to := r.chest() - from
+		if to.length() > reach or (to.length() > 1.0 and to.normalized().dot(dir) < 0.62) or _ray(from, r.chest(), 1): continue
+		var t := clampf(to.dot(dir), 0.0, reach); var y := (from + dir * t - r.global_position).dot(r.up)
+		var z := "head" if y > 1.5 else ("core" if y > 0.95 else "limb")
+		var amt := (lerpf(48.0, 175.0, power) if mallet else 55.0) * (1.0 + lvl("strength") * 0.08) * (1.3 if z == "head" else 1.0) * dmg_mul
+		hit = true
+		r.shove(dir * (lerpf(9.0, 26.0, power) if mallet else 6.0) + r.up * (lerpf(4.0, 9.0, power) if mallet else 2.5))
+		_ring(r.chest(), 1.6 + power * 2.0, Color("ffe08a"), 0.25)
+		_say("bonk", r.chest(), 4.0, 1.3 - power * 0.5)
+		r.hurt(amt, self, "mallet" if mallet else "fist", z, dir)
+	if hit:
+		if pilot: pilot.shake(0.4 + power)
+	elif mallet: # rubber bounces: bonk the ground or a wall to launch yourself
+		var h := _ray(from, from + dir * (reach + 0.4), 1)
+		if h:
+			shove(h.normal * lerpf(5.0, 17.0, power)); _ring(h.position, 2.0 + power * 2.0, Color("ff8a7a"), 0.3)
+			_say("boing", h.position, 2.0, 1.3 - power * 0.5)
+			if pilot: pilot.shake(0.3 + power * 0.5)
+
+func reload() -> void:
+	if cur == "mallet" or reload_t > 0.0 or swap_t > 0.0: return
+	var s: Dictionary = slots[cur]; var w := weapon()
+	if s.mag >= w.mag or s.res <= 0: return
+	reload_t = w.reload; _say("reload", global_position, -4.0)
+
+func swap(to := "") -> void:
+	if cur == "mallet": return
+	if to == "": to = "side" if cur == "main" else "main"
+	last_slot = cur; cur = to; reload_t = 0.0; spin = 0.0; swap_t = 0.32 / (1.0 + lvl("agility") * 0.12)
+	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
+
+## Puts a found weapon in your hands and returns the one it replaces. Two weapons is the limit.
+func trade(gun: Dictionary) -> Dictionary:
+	var old: Dictionary = slots[cur]; slots[cur] = gun.duplicate(); reload_t = 0.0; spin = 0.0; bloom = 0.0; ads = false; swap_t = 0.35
+	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
+	return old
+
+func throw_munition() -> void:
+	if mun <= 0 or stun_t > 0.0 or game.mallet or swing_t > 0.35: return
+	mun -= 1; throw_t = 0.3; cool = maxf(cool, 0.3); ads = false; reload_t = 0.0; protect_t = 0.0
+	game.launch(loadout.mun, eye() + view_dir() * 0.6, view_dir() * (21.0 + lvl("strength") * 1.5) + up * 3.0 + velocity * 0.6, self)
+	_say("swing", global_position)
+
+func use_tactic() -> void:
+	var id := tactic_id(); var t: Dictionary = Defs.TACTICS[id]
+	if stun_t > 0.0 or tactic_wait > 0.0: return
+	if lvl("software") < t.need or band < t.cost:
+		if pilot: Sfx.play("deny")
+		return
+	band -= t.cost; tactic_wait = 0.35
+	match id:
+		"dash":
+			var d := (aim_basis.x * mv.x - aim_basis.z * mv.y)
+			if d.length() < 0.2: d = view_dir()
+			var vu := velocity.dot(up)
+			velocity = d.normalized() * maxf(15.0, minf(velocity.length() + 4.0, 24.0)) + up * maxf(1.8, vu * 0.5); on_floor = false; _coyote = 0.0
+			_say("dash", global_position); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
+		"patch": hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
+		"firewall": game.firewall(Transform3D(aim_basis, global_position - aim_basis.z * 2.6)); _say("stun", global_position, -8.0, 1.6)
+		"overclock": over_t = 6.0; _say("pad", global_position, -2.0, 1.4)
+		"shock":
+			_ring(chest(), 14.0, Color("a14bff"), 0.5); _say("stun", global_position, 2.0, 0.8)
+			for r: Robot in game.robots:
+				if r.alive and enemy_of(r) and r.chest().distance_to(chest()) < 14.0: r.stun(1.6, 0.4)
+
+func next_tactic(d: int) -> void:
+	for i in Defs.TACTIC_ORDER.size():
+		tactic = posmod(tactic + d, Defs.TACTIC_ORDER.size())
+		if Defs.TACTICS[tactic_id()].need <= lvl("software"): break
+	Sfx.play("ui")
+
+func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left afterwards
+	if protect_t > 0.0: return
+	if not mine: game.link.ask(self, "stun", [idx, t, keep]); return
+	band *= keep
+	stun_t = maxf(stun_t, t); reload_t = 0.0
+
+func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> void:
+	if not alive or protect_t > 0.0 or game.state != "live": return
+	if not mine: # its own Deck settles it; show the hit straight away
+		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])
+		if who and who.pilot: who.pilot.confirm(zone, false, amt)
+		return
+	var was := shield; var soak := minf(shield, amt * (4.0 if with == "stun" else 1.0)); shield -= soak; hull -= maxf(0.0, amt - soak); hurt_t = 0.0
+	if was > 0.0 and shield <= 0.0: # pop goes the shield
+		Sfx.play("shield_down", null if pilot else chest(), -2.0); game.tell("snd", ["shield_down", chest(), -2.0, 1.0], false); _ring(chest(), 1.7, rig.tint, 0.28); game.fx.sparks(chest(), up, rig.tint, true)
+		if pilot: pilot.shake(0.4)
+	elif was > 0.0: Sfx.play("shield_hit", null if pilot else chest(), -10.0)
+	if pilot: pilot.hurt(amt, dir)
+	if brain: brain.hit_by(who)
+	var dead := hull <= 0.0
+	if who and who.pilot: who.pilot.confirm(zone, dead, amt)
+	if dead: die(who, with, zone, dir)
+
+func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -> void:
+	if not alive: return
+	if mine:
+		gun_left = {} if cur == "mallet" else {id = slots[cur].id, mag = int(slots[cur].mag), res = int(slots[cur].res)}
+		game.tell("die", [idx, who.idx if who else -1, with, zone, dir, velocity, global_position, gun_left])
+	else:
+		if who and who.pilot and who != self: who.pilot.confirm(zone, true, 0.0)
+		if with == "self-destruct": game.fx.blast(chest(), 12.0, Color("ff5a14")); Sfx.play("boom", chest(), 6.0, 0.8); quiet = true
+	alive = false; deaths += 1; streak = 0; _col.set_deferred("disabled", true); respawn_t = 3.0; nemesis = who
+	rig.visible = true; rig.emf(false)
+	rig.force_update_transform()
+	game.fx.wreck(rig, velocity, zone, dir)
+	rig.visible = false
+	var at := chest()
+	if zone == "head": Sfx.play("pop", at, 5.0)
+	else: Sfx.play("clang", at, 2.0, 0.6)
+	game.killed(self, who, with, zone)
+	if zone == "core" and not quiet: # the reactor goes, and takes the neighbours with it
+		game.fx.blast(at, 5.5, Color("ffb020")); Sfx.play("boom", at, 2.0, 1.25)
+		if mine: game.explode.call_deferred(at, 5.5, 60.0, who, "core blast", 0.3 if game.mallet else 0.6)
+	if pilot: pilot.on_death()

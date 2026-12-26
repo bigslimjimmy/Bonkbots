@@ -1,0 +1,106 @@
+extends Node
+## Dev only: godot --path . -- --dev --sandbox [--map=N] [--mode=0|1] [--mallet=0|1|2] [--secs=S] [--shots=DIR] [--every=S] [--menu] [--speed=X] [--rounds=N] [--bots=N]
+var a := {}
+var t := 0.0
+var shot := 0
+var next := 0.0
+var frames := 0
+var worst := 0.0
+var falls := 0
+var travel := {}
+var last := {}
+var log_t := 0.0
+var cam_hold := 0.0
+var cam: Camera3D
+var samples: Array = []
+var gpu := 0.0
+var cpu := 0.0
+var phys := 0.0
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("="); a[p[0]] = p[1] if p.size() > 1 else "1"
+	var m := get_parent()
+	if a.has("menu"):
+		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
+	else:
+		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
+		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
+	next = float(a.get("first", "5"))
+
+var jit := {}
+var pup := {}
+var prot := {}
+func _physics_process(_dt: float) -> void: # counts how often a robot's "up" swings back and forth: that is what you see as shaking
+	var g: Match = get_parent().game
+	if g == null or g.state != "live": return
+	for r: Robot in g.robots:
+		if r.alive and pup.has(r):
+			var rot: Vector3 = pup[r].cross(r.up)
+			if rot.length() > 0.004 and prot.has(r) and prot[r].length() > 0.004 and rot.normalized().dot(prot[r].normalized()) < -0.5: jit[r] = jit.get(r, 0) + 1
+			prot[r] = rot
+		pup[r] = r.up
+
+func _process(dt: float) -> void:
+	t += dt; frames += 1; var g: Match = get_parent().game
+	var vp := get_viewport().get_viewport_rid()
+	if frames == 1: RenderingServer.viewport_set_measure_render_time(vp, true)
+	if t > 6.0:
+		worst = maxf(worst, dt); samples.append(dt); gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp); cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000; phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
+	if g and g.state == "live":
+		if a.has("log") and t > log_t:
+			log_t = t + float(a.log); var k := 0; var vis := 0; var dry := 0; var near := []; var lo := 0; var fl := 0
+			for r: Robot in g.robots:
+				k += r.kills; if not r.alive: continue
+				vis += int(r.brain.visible_); dry += int(r.cur != "mallet" and r.slots.main.mag + r.slots.main.res + r.slots.side.mag + r.slots.side.res == 0); fl += int(r.on_floor); lo += int(r.slots.main.mag + r.slots.main.res == 0)
+				var nd := 999.0
+				for o: Robot in g.robots: if o.alive and r.enemy_of(o): nd = minf(nd, o.global_position.distance_to(r.global_position))
+				near.append(int(nd))
+			if a.has("bots_log"):
+				for r: Robot in g.robots:
+					var goal: Vector3 = r.brain.goal; var pa: PackedVector3Array = r.brain.memo.get("path", PackedVector3Array())
+					print("RESULT   %-13s alive=%s pos=%s v=%.1f floor=%s mv=%.1f stun=%.1f vis=%s goal=%s d=%d path=%d step=%s next=%s hull=%d ammo=%d/%d" % [r.callsign, r.alive, Vector3i(r.global_position), r.velocity.length(), r.on_floor, r.mv.length(), r.stun_t, r.brain.visible_, Vector3i(goal), goal.distance_to(r.global_position), pa.size(), r.brain.memo.get("step", -1), Vector3i(pa[r.brain.memo.step]) if pa.size() > int(r.brain.memo.get("step", 0)) else "-", r.hull, r.slots[r.cur].mag, r.slots[r.cur].res])
+			print("RESULT t=%d kills=%d seeing=%d main_empty=%d all_empty=%d on_floor=%d nearest=%s" % [t, k, vis, lo, dry, fl, near])
+		for r: Robot in g.robots:
+			if r.alive and last.has(r): travel[r] = travel.get(r, 0.0) + minf(3.0, last[r].distance_to(r.global_position))
+			last[r] = r.global_position
+	if a.has("board") and g: Input.action_press("board")
+	if a.has("pause") and g and g.state == "live" and t > float(a.pause): a.erase("pause"); get_parent()._pause()
+	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
+		var ids := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol", "missile", "minigun"]; var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
+		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
+		if pl.slots[pl.cur].id != id: pl.slots[pl.cur].id = id; pl.slots[pl.cur].mag = Defs.WEAPONS[id].mag; pl.pilot.show_gun()
+		pl.protect_t = 5.0; pl.pitch = 0.0; pl.pilot._zoom = not a.has("hip"); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
+		foe.global_position = pl.global_position + pl.view_dir() * 13.0 + pl.up * 0.1; foe.velocity = Vector3.ZERO
+	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
+	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
+		var v: Robot = g.robots[int(a.get("chase", "2"))]; a.erase("pop")
+		if v.alive: v.protect_t = 0.0; v.hull = 1.0; cam_hold = 2.0; v.hurt(50.0, g.player, "sniper", a.get("zone", "head"), -v.aim_basis.z * -1.0)
+	if a.has("fly") and g and g.arena: # still photographs of the arena: from beside a spawn point, looking at the nearest landmark
+		if not cam: cam = Camera3D.new(); add_child(cam); cam.fov = 74; cam.far = 1600.0
+		cam.current = true; get_parent().hud.visible = false; get_parent().feed.visible = false
+		var A: Arena = g.arena; var s: Dictionary = A.spawns[(shot * 7 + int(a.fly)) % A.spawns.size()]; var look: Vector3 = s.pos + s.up.cross(Vector3(0.3, 0.2, 0.9)).normalized() * 9.0; var bd := 1e9
+		for q: Array in A._taken: var d: float = q[0].distance_to(s.pos); if q[1] > 3.0 and d > float(a.get("near", "9")) and d < bd and (q[0] - s.pos).normalized().dot(s.up) > -0.3: bd = d; look = q[0]
+		cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(look + s.up * float(a.get("tilt", "4")), s.up)
+		if a.has("face"): var fd := A.sky_dir(float(a.face) + shot * float(a.get("turn", "0")), float(a.get("tilt", "8"))); cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(s.pos + s.up * float(a.get("up", "2.2")) + fd * 50.0, s.up)
+	cam_hold -= dt
+	if a.has("chase") and cam_hold <= 0.0 and g and g.state in ["intro", "live"]:
+		var r: Robot = g.robots[int(a.chase)]
+		if not cam: cam = Camera3D.new(); add_child(cam); cam.fov = 55
+		cam.current = true; get_parent().hud.visible = false; get_parent().feed.visible = false
+		var b := r.aim_basis; cam.global_transform = Transform3D(Basis(), r.chest() + (-b.z * 2.6 + b.x * 1.6 + b.y * 0.5) if a.get("side", "0") == "0" else r.chest() + b.z * 3.4 + b.x * 0.9 + b.y * 0.8).looking_at(r.chest(), b.y)
+	if a.has("shots") and t >= next:
+		next = t + float(a.get("every", "4")); await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%02d.png" % [a.shots, a.get("name", "s"), shot]); shot += 1
+	if t >= float(a.get("secs", "30")) or (g and g.state == "done"):
+		if samples.size() > 10:
+			var n := samples.size(); var sum := 0.0
+			for x in samples: sum += x
+			samples.sort(); print("RESULT PERF avg=%.1ffps p99=%.1fms gpu=%.1fms process=%.1fms physics=%.1fms" % [n / sum, samples[int(n * 0.99)] * 1000, gpu / n, cpu / n, phys / n])
+		if g and g.arena:
+			print("RESULT LOAD %s %d ms" % [g.arena.cfg.id, g.load_ms]); print("RESULT map=%s state=%s round=%d wins=%s fps=%d worst=%.0fms objs=%d draws=%d tris=%d spawns=%d items=%d pads=%d heavies=%d" % [g.arena.cfg.id, g.state, g.round_no, g.team_wins, Engine.get_frames_per_second(), worst * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), g.arena.spawns.size(), g.arena.item_spots.size(), g.arena.pads.size(), g.arena.heavy_spots.size()])
+			var js := 0
+			for r in jit: js += jit[r]
+			print("RESULT SHAKE %s reversals=%d" % [g.arena.cfg.id, js])
+			for r: Robot in g.robots: print("  %-14s team=%d K=%d D=%d total=%d travel=%dm %s" % [r.callsign, r.team, r.kills, r.deaths, r.total, travel.get(r, 0.0), r.loadout.main])
+		get_tree().quit()

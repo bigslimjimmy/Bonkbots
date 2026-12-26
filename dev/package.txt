@@ -1,0 +1,33 @@
+BONK BOTS for Steam Deck
+
+Start it
+  1. In Desktop Mode, copy this folder somewhere it can stay, for example your home folder.
+  2. Double-click bonk-bots.sh and choose Execute.
+  3. For Gaming Mode: right-click bonk-bots.sh, choose "Add to Steam", then start it from your library under Non-Steam.
+     Launched from Steam, the controls work best with the "Gamepad with Joystick Trackpad" template.
+
+Play together on the same Wi-Fi
+  1. Both open the FRIENDS page (LB from the first page).
+  2. One of you picks HOST A GAME.
+  3. The other sees that game under GAMES ON THIS WI-FI and presses A on it.
+  4. The host picks START MATCH.
+
+Play together over the internet
+  1. One of you picks HOST A GAME. The other picks "Join with a code".
+  2. Both screens now show YOUR CODE. Send yours to your friend, by phone or chat.
+  3. Both pick "Enter your friend's code" and type the other one's code. BOTH of you have to do this.
+  4. You're connected within a few seconds. The host picks START MATCH.
+
+  Codes change every time someone hosts or joins again, so swap fresh ones each time.
+  A code contains your internet address. Share it only with people you trust.
+  To find your code, the game asks a public address server run by Google or Cloudflare "what is my address?".
+  Nothing else goes to anyone but your friend.
+
+If it won't connect
+  - Check that both of you typed the other's code. That is the most common reason.
+  - Some connections (many mobile networks, some apartment and campus Wi-Fi) don't allow direct links. Try another one.
+  - Guest Wi-Fi often keeps devices from seeing each other. Use the main network.
+  - Both copies must be the same version.
+
+Made with Godot Engine (godotengine.org/license, MIT). Font: Selawik (SIL Open Font License, see game/fonts).
+Surface and sky photographs: Poly Haven (polyhaven.com, CC0).

@@ -1,0 +1,39 @@
+# Bonk Bots
+Robot arena shooter for Steam Deck. Godot 4.8. Models, maps and sounds are made by the code in this folder; surface and sky photographs are from Poly Haven (CC0).
+
+Start: `./bonk-bots.sh`  (engine: `~/.local/share/godot-4.8/godot`)
+
+- `src/defs.gd` every weapon, map, upgrade, price and achievement. Tune the game here.
+- `src/robot.gd` movement and combat shared by player and bots. `pilot.gd` = player, `bot.gd` = AI.
+- `src/net.gd` playing with friends: lobby, codes, finding games on the Wi-Fi, hole punching. `src/link.gd` keeps a running match in step. `src/keypad.gd` on-screen keys.
+- `src/arena.gd` map generation, gravity, navigation. `src/match.gd` rounds, scoring, pickups.
+- `src/kit.gd` the building kits: human, alien and stone. `shaders/` surfaces, sky, camera feed. `tex/` baked by `dev/bake.gd`.
+- `src/models.gd` robots, the four heads and the guns, baked into `models/` by `dev/forge.gd`. `parts.gd` = the shape-building tools. `rig.gd` = poses.
+- `src/wild.gd` grown and sketched structures: mushrooms, helix towers, solar dishes, sky islands, obelisks, palms, ferns, water.
+- `src/style.gd` the look of menus and HUD: fonts, colours, leaning panels, vines, stained glass. Two palettes, chosen per map with `hud = "sun"` or `"tech"`.
+- `src/fx.gd` explosions and deaths, following the sketched storyboards. `src/sfx.gd` sounds and music.
+- `fonts/` Selawik (Microsoft, SIL Open Font License, licence included).
+
+Sky and landscape keys for a map in `defs.gd`: `moon`, `giant`, `moonlet` = [bearing, height, size, colour, name]; `strata`, `ledge` = banded cliffs with greenery;
+`river`, `water`, `falls`; `plants` = [kind, count, min size, max size, dark, light]; `mist`, `aerial` = haze.
+
+## Controls (Settings > Button layout has "Classic" too)
+RT fire, LT throw, click right stick = zoom on/off, click left stick = sprint (again = slide), B melee, Y swap weapon, X tactic,
+RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct.
+
+## Friends
+FRIENDS page: host, or join from the list (same Wi-Fi) or with codes (internet; both sides must type the other's code). Up to 4 players.
+Each Deck runs its own player; the host runs bots, pickups, clock and score. Raise `VERSION` in `src/net.gd` whenever messages, weapons or arenas change.
+Two strict (symmetric) routers, or one strict and one port-filtering, can't be punched; there is no relay.
+`dev/package.sh OUTDIR` makes the copy for a friend. `dev/nettest.sh DIR home|strict|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`), `dev/netdiff.py` compares their logs.
+
+## Arenas
+Arena "Journey" plays Verdant Reach, Quarantine, Redline Citadel, Shatterbelt, Cinder Twins (`JOURNEY` in `defs.gd`, indexes into `MAPS`); "Shuffle" is random.
+
+## Checks
+Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test`;
+bot matches: `dev/harness.gd` lists the options; `dev/shoot.sh DIR NAME --map=1` takes screenshots off-screen.
+`--sights=0` photographs every gun aimed (`--hip` from the hip), `--menu --tab=N` the menus, `--board` the scoreboard.
+`dev/studio.gd` renders robots and guns alone. `dev/tour.sh DIR 1 2 3` stills of arenas; `-- --walk --sandbox --map=N` (headless) runs a robot off every spawn point and reports snags.
+After adding a script with `class_name`, run the engine once with `--headless --path . --import`.
+Save file: `~/.local/share/godot/app_userdata/Bonk Bots/pilot.json`

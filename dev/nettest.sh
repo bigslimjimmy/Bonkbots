@@ -1,0 +1,47 @@
+#!/bin/bash
+# dev/nettest.sh OUTDIR home|strict|lan N [game args...]   plays N copies against each other in a made-up network.
+# home: every player behind their own router (address-and-port filtering, like most homes). strict: one router also scrambles ports.
+# Nothing here touches the real network: it all lives in private network namespaces.
+cd "$(dirname "$0")/.."; OUT=$(readlink -f "$1"); KIND=$2; N=$3; shift 3; rm -f $OUT/*.code $OUT/*.log $OUT/*.txt
+export GPU OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
+exec unshare -Urnm --kill-child --pid --fork --mount-proc bash -s -- "$@" <<'IN'
+[ -n "$GPU" ] && mount -t tmpfs tmpfs /tmp/.X11-unix  # private to this test
+ns() { unshare -n sleep 900 & eval "$1=$!"; sleep 0.15; }           # a machine
+in_() { local p=$1; shift; nsenter -t $p -n "$@"; }
+wire() { ip link add x0 type veth peer name x1; ip link set x0 netns $1 name $2; ip link set x1 netns $3 name $4; }
+ns NET; in_ $NET ip link add br0 type bridge; in_ $NET ip link set br0 up; in_ $NET ip link set lo up
+in_ $NET ip addr add 203.0.113.10/24 dev br0; in_ $NET ip addr add 203.0.113.11/24 dev br0
+if [ $KIND = lan ]; then
+  for i in $(seq 1 $N); do ns D$i; d=D$i; wire ${!d} eth0 $NET p$i; in_ $NET ip link set p$i master br0 up; in_ ${!d} ip link set lo up; in_ ${!d} ip addr add 203.0.113.$((20+i))/24 brd + dev eth0; in_ ${!d} ip link set eth0 up; in_ ${!d} ip route add default via 203.0.113.10; done
+else
+  for i in $(seq 1 $N); do
+    ns R$i; ns D$i; r=R$i; d=D$i; wire ${!r} wan $NET p$i; in_ $NET ip link set p$i master br0 up; wire ${!d} eth0 ${!r} lan
+    in_ ${!r} ip link set lo up; in_ ${!r} ip addr add 203.0.113.$((20+i))/24 dev wan; in_ ${!r} ip link set wan up; in_ ${!r} ip addr add 192.168.$i.1/24 dev lan; in_ ${!r} ip link set lan up; in_ ${!r} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'
+    m=masquerade; [ $KIND = strict -a $i = 1 ] && m="masquerade random"; [ $KIND = strict2 ] && m="masquerade random"
+    in_ ${!r} nft -f - <<R
+table ip t {
+ chain p {
+  type nat hook postrouting priority 100;
+  oifname "wan" $m
+ }
+ chain f {
+  type filter hook forward priority 0; policy drop;
+  iifname "lan" accept
+  ct state established,related accept
+ }
+ chain i {
+  type filter hook input priority 0; policy drop;
+  iifname "lan" accept
+  ct state established,related accept
+ }
+}
+R
+    in_ ${!d} ip link set lo up; in_ ${!d} ip addr add 192.168.$i.2/24 dev eth0; in_ ${!d} ip link set eth0 up; in_ ${!d} ip route add default via 192.168.$i.1
+    [ $LAG != 0 ] && in_ ${!r} tc qdisc add dev wan root netem delay ${LAG}ms $((LAG/4))ms loss ${LOSS}%
+  done
+fi
+[ $KIND = lan ] || in_ $NET python3 -I dev/fakestun.py 203.0.113.10 203.0.113.11 & sleep 0.6
+for i in $(seq 1 $N); do d=D$i; as=join; me=join$i; [ $i = 1 ] && { as=host; me=host; } ; [ $KIND = lan -a $i != 1 ] && as=lan
+  mkdir -p $OUT/home$i; wrap=; [ "$GPU" = $i ] && wrap="gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --"; hl=--headless; [ "$GPU" = $i ] && hl=; XDG_DATA_HOME=$OUT/home$i in_ ${!d} timeout 600 $wrap $G $hl --path . -- --nettest --sandbox --as=$as --me=$me --n=$N --share=$OUT --stun=203.0.113.10:3478,203.0.113.11:3478 "$@" $( [ $i = 1 ] && echo $HOST_ARGS || echo $JOIN_ARGS ) > $OUT/$me.txt 2>&1 & P="$P $!"; done
+wait $P; kill $(jobs -p) 2>/dev/null
+IN
