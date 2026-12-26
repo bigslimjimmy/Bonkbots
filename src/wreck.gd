@@ -169,7 +169,7 @@ func _off(b: Body, m: MeshInstance3D) -> MeshInstance3D: # let go of a part with
 func _pop(b: Body, v: Vector3) -> void:
 	if b.head == null: return
 	var at := b.p[NK]; var m := _off(b, b.head); b.head = null; var e := throw_part(m, v, 13.0, 0.12, LIFE - 0.8, {pop = true, trail = 1.1}); e.a = (b.root.basis.x + _wild(0.25)).normalized()
-	Sfx.play("pop", at, 5.0); burst(at, b.up, Color("ffb045"), 70.0); burst(at + b.up * 0.05, b.up, Color("ffe2a8"), 30.0); fx.light(at + b.up * 0.2, Color("ffc070"), 2.6, 6.0, 0.22); puff(at + b.up * 0.05, b.up, Color(0.40, 0.37, 0.35, 0.8), 0.45, true)
+	Sfx.play("pop", at, -1.0); burst(at, b.up, Color("ffb045"), 70.0); burst(at + b.up * 0.05, b.up, Color("ffe2a8"), 30.0); fx.light(at + b.up * 0.2, Color("ffc070"), 2.6, 6.0, 0.22); puff(at + b.up * 0.05, b.up, Color(0.40, 0.37, 0.35, 0.8), 0.45, true)
 	fx.disc(at, b.up, 1.25, Color("fff0c0"), 0.32); fx.disc(at + b.up * 0.18, (b.up + (b.root.basis * b.away) * 0.3).normalized(), 0.8, Color("63e6d0"), 0.45)
 	shards(at + b.up * 0.1, v * 0.40, 20, 0.7, 3.8); spit(at + b.up * 0.1, b.up, Color("9fe8ff"))
 
@@ -282,7 +282,7 @@ func _stagger(b: Body, t: float, s: float) -> void: # nobody at the controls: th
 		var q := i * 2.0 - 1.0; var a := t * (9.0 + i * 1.7) + i * 2.1; var fl := D + Vector3(q * (0.50 + 0.12 * sin(a)), (1.12 + 0.34 * sin(a * 0.9)) * s, -0.12 + 0.34 * cos(a)); hands.append(fl.lerp(D + Vector3(q * 0.27, lerpf(0.35, 0.06, hang), -0.42 - 0.16 * hang), sag))
 	var on := clampf(t / 0.12, 0.0, 1.0); _pose(b, hip, lean, hands, feet, 0.26 * on, lerpf(0.16, 0.10, sag) * on, 0.42 * on)
 	if t > 1.95: # and it falls on its front
-		b.limp = true; Sfx.play("clang", b.p[UP], -4.0, 0.5); var f := -b.root.basis.z
+		b.limp = true; Sfx.play("clang", b.p[UP], -13.0, 0.6); var f := -b.root.basis.z
 		for i: int in [SL, SR, NK, UP]: b.o[i] -= f * 1.5 * TICK
 
 func _twitch(b: Body, t: float) -> void: # the last of the current
@@ -459,7 +459,7 @@ func puff(p: Vector3, up: Vector3, c: Color, size: float, burning: bool) -> void
 
 func thud(p: Vector3, up: Vector3, k: float) -> void:
 	if not p.is_finite(): return
-	puff(p, up, Color(0.52, 0.47, 0.40, 0.40 * k) if arena.kind != "halls" else Color(0.45, 0.46, 0.46, 0.25 * k), 0.45 + 0.45 * k, false); Sfx.play("land", p, -9.0 + 6.0 * k, 0.8); Sfx.play("clang", p, -15.0 + 6.0 * k, 0.55)
+	puff(p, up, Color(0.52, 0.47, 0.40, 0.40 * k) if arena.kind != "halls" else Color(0.45, 0.46, 0.46, 0.25 * k), 0.45 + 0.45 * k, false); Sfx.play("land", p, -15.0 + 6.0 * k, 0.8); Sfx.play("clang", p, -20.0 + 6.0 * k, 0.55)
 
 ## Smoke that keeps rising from `who` for as long as somebody asks for it.
 var _plumes := {}

@@ -83,7 +83,6 @@ var _jbuf := 0.0
 var _padcool := 0.0
 var _slidecool := 0.0
 const STEP := 0.5
-var _step := 0.0
 var _fire_was := false
 var _flash := 0.0
 var _wall_n := Vector3.ZERO
@@ -117,9 +116,13 @@ func _ready() -> void:
 	collision_layer = 2; collision_mask = 3
 	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
 	build = Models.rig(look_def.body); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
-	add_child(_col); add_child(rig); rig.build(look_def)
+	add_child(_col); add_child(rig); rig.build(look_def); rig.tread = trod
 
 ## Things the others should hear or see as well.
+## A foot comes down: what it sounds like depends on the ground.
+func trod(speed: float) -> void:
+	if on_floor and alive and sliding <= 0.0 and arena: Sfx.step(arena.surface(global_position, up)[0], global_position, pilot != null, speed)
+
 func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(id, at, db, pitch_); if game.link and mine: game.tell("snd", [id, at, db, pitch_], false)
 func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
 
@@ -265,7 +268,7 @@ func _move(dt: float) -> void:
 	if on_floor:
 		_coyote = 0.1; wallrun = 0.55 + lvl("agility") * 0.09
 		if slide and _slidecool <= 0.0 and hv.length() > 4.0:
-			sliding = 0.7; _slidecool = 1.3; hv = hv.normalized() * maxf(hv.length(), speed * 1.4); _say("dash", global_position, -10.0, 0.6)
+			sliding = 0.7; _slidecool = 1.3; hv = hv.normalized() * maxf(hv.length(), speed * 1.4); _say("dash", global_position, -14.0, 0.7)
 		if sliding > 0.0: sliding -= dt; hv = hv.move_toward(hv.normalized() * speed * 0.6, 9.0 * dt) + wish * 4.0 * dt
 		else:
 			var goal := wish * speed; var acc: float = M.accel + lvl("speed") * 2.0
@@ -297,14 +300,14 @@ func _move(dt: float) -> void:
 				if top and top.normal.dot(up) > 0.75 and not _ray(foot + up * 1.0, foot + up * (float(M.climb) + 0.4)):
 					var rise: float = (top.position - foot).dot(up)
 					if rise > 0.35:
-						vup = sqrt(2.0 * g.length() * (rise + 0.25)); hv = f * 2.6; _climb = 0.6; _jbuf = 0.0; _say("land", foot, -8.0, 1.4)
+						vup = sqrt(2.0 * g.length() * (rise + 0.25)); hv = f * 2.6; _climb = 0.6; _jbuf = 0.0; _say("land", foot, -16.0, 1.3)
 						if pilot: pilot.shake(0.25)
 	if _jbuf > 0.0 and stun_t <= 0.0:
 		if _coyote > 0.0:
-			vup = jv; _coyote = 0.0; _jbuf = 0.0; on_floor = false; sliding = 0.0; _say("jump", global_position, -8.0, 0.8)
+			vup = jv; _coyote = 0.0; _jbuf = 0.0; on_floor = false; sliding = 0.0; _say("jump", global_position, -15.0, 0.9)
 		elif _wall_t > 0.0:
 			var into := hv.dot(_wall_n); hv += _wall_n * (5.5 - minf(into, 0.0)); vup = jv
-			_wall_t = 0.0; _jbuf = 0.0; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -6.0, 1.1)
+			_wall_t = 0.0; _jbuf = 0.0; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -13.0, 1.1)
 			if pilot: pilot.walljump_t = 1.5
 	if jump_t > 0.0 and jump_held and not on_floor: vup = minf(vup - g.dot(up) * dt + 9.0 * dt, maxf(vup, 7.0))
 	if lunge_t > 0.0 and is_instance_valid(lunge_at) and lunge_at.alive: # carried into the punch
@@ -324,17 +327,14 @@ func _move(dt: float) -> void:
 	if on_floor and not was and _padcool > 0.6: _padcool = 0.6
 	if on_floor and not was and _vdown < -5.0:
 		_mark_landing()
-		_say("land", global_position, clampf(-_vdown * 0.9 - 14.0, -12.0, 3.0), clampf(1.1 + _vdown * 0.03, 0.55, 1.0))
+		_say("land", global_position, clampf(-_vdown * 0.9 - 26.0, -22.0, -8.0), clampf(1.1 + _vdown * 0.03, 0.55, 1.0))
 		var k := clampf((-_vdown - 6.0) / 14.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
 		if pilot: pilot.landed(-_vdown)
-	if on_floor and sliding <= 0.0 and hv.length() > 2.0:
-		_step += hv.length() * dt
-		if _step > 2.3: _step = 0.0; Sfx.play("step", global_position, -13.0 if pilot else -8.0, 0.75)
 	if _padcool <= 0.0:
 		var p := arena.pad_at(global_position)
 		if p:
 			velocity = p.vel; on_floor = false; _coyote = 0.0; _padcool = 9.0; _flung = true; global_position += p.up * 0.3
-			_say("pad", global_position, -2.0); _ring(p.pos, 3.5, Color(arena.cfg.build[2]), 0.3)
+			_say("pad", global_position, -8.0); _ring(p.pos, 3.5, Color(arena.cfg.build[2]), 0.3)
 
 func _step_up(dt: float) -> void: # kerbs, plinths and rubble up to knee height don't stop a run
 	var run := velocity - up * velocity.dot(up)
@@ -364,7 +364,7 @@ func _combat(dt: float) -> void:
 		if int(was * 7) != int(sd_fuse * 7): _say("beep", global_position, 2.0, 2.0 - sd_fuse)
 		if sd_fuse <= 0.0:
 			var at := chest(); var me := self
-			game.fx.blast(at, 12.0, Color("ff5a14")); Sfx.play("boom", at, 6.0, 0.8)
+			game.fx.blast(at, 12.0, Color("ff5a14")); Sfx.bang("boom", at, 5.0, 0.86)
 			die(null, "self-destruct", "core", Vector3.ZERO, true)
 			game.explode(at, 12.0, 260.0, me, "self-destruct", 0.0); return
 	elif self_destruct and not sd_used and not game.mallet:
@@ -387,7 +387,7 @@ func _combat(dt: float) -> void:
 		return
 	if w.has("energy"): energy.tick(w, s, dt, edge); return
 	wind = 0.0
-	if w.has("spin"): spin = move_toward(spin, 1.0 if fire and s.mag > 0 else 0.0, dt / float(w.spin))
+	if w.has("spin"): spin = move_toward(spin, 1.0 if fire and s.mag > 0 else 0.0, dt / float(w.spin)); if spin > 0.02: Sfx.hum(1000 + idx, "spin", chest() + view_dir() * 0.6, lerpf(-26.0, -11.0 if pilot else -5.0, spin), 0.30 + 0.70 * spin)
 	if swap_t > 0.0 or cool > 0.0 or not fire: return
 	if s.mag <= 0:
 		if s.res > 0: reload()
@@ -401,7 +401,9 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
 	var from := eye(); var dir := view_dir(); var id: String = s.id
 	var held: Node3D = pilot.gun if pilot else rig.gun; var tip := Vector3(0, Models.GUNS[id].bore, Models.GUNS[id].muz); var muzzle: Vector3 = held.global_transform * tip
-	Sfx.play(id, muzzle, 0.0 if pilot else 1.0); game.fx.muzzle(held, tip, dir, id, pilot != null); game.fx.case_out(held, id, velocity)
+	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)))
+	else: Sfx.shot(id, muzzle, idx)
+	game.fx.muzzle(held, tip, dir, id, pilot != null); game.fx.case_out(held, id, velocity)
 	if id == "missile":
 		game.launch("missile", from + dir * 0.7, dir * 46.0, self)
 	else:
@@ -505,19 +507,20 @@ func reload() -> void:
 	if cur == "mallet" or reload_t > 0.0 or swap_t > 0.0: return
 	var s: Dictionary = slots[cur]; var w := weapon()
 	if s.mag >= w.mag or s.res <= 0: return
-	reload_t = w.reload; _say("reload", global_position, -4.0)
+	reload_t = w.reload; if not pilot: _say("reload", global_position, -12.0)
+	elif game.link: game.tell("snd", ["reload", global_position, -12.0, 1.0], false) # its pilot hears every part of it by itself
 
 func swap(to := "") -> void:
 	if cur == "mallet" or lost >= 0: return
 	if to == "": to = "side" if cur == "main" else "main"
 	last_slot = cur; cur = to; reload_t = 0.0; spin = 0.0; swap_t = 0.32 / (1.0 + lvl("agility") * 0.12)
-	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
+	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun(); Sfx.play("draw", null, -9.0)
 
 ## Puts a found weapon in your hands and returns the one it replaces. Two weapons is the limit.
 func trade(gun: Dictionary) -> Dictionary:
 	if cur == "side" and slots.main.mag + slots.main.res == 0 and not gun.id in Defs.SIDES: cur = "main"; last_slot = "side" # that hand is empty since the leg
 	var old: Dictionary = slots[cur]; slots[cur] = gun.duplicate(); reload_t = 0.0; spin = 0.0; bloom = 0.0; ads = false; swap_t = 0.35
-	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
+	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun(); Sfx.play("draw", null, -7.0)
 	return old
 
 func throw_munition() -> void:
@@ -542,7 +545,7 @@ func use_tactic() -> void:
 			if d.length() < 0.2: d = view_dir()
 			var vu := velocity.dot(up)
 			velocity = d.normalized() * maxf(15.0, minf(velocity.length() + 4.0, 24.0)) + up * maxf(1.8, vu * 0.5); on_floor = false; _coyote = 0.0
-			_say("dash", global_position); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
+			_say("dash", global_position, -7.0); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
 		"patch": regrow(); hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
 		"firewall": game.firewall(Transform3D(aim_basis, global_position - aim_basis.z * 2.6)); _say("stun", global_position, -8.0, 1.6)
 		"overclock": over_t = 6.0; _say("pad", global_position, -2.0, 1.4)
@@ -579,7 +582,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 	if with == "pulse": amt = Energy.bite(self, amt)
 	var was := shield; var soak := minf(shield, amt * (4.0 if with == "stun" else 1.0)); shield -= soak; hull -= maxf(0.0, amt - soak); hurt_t = 0.0
 	if was > 0.0 and shield <= 0.0: # pop goes the shield
-		Sfx.play("shield_down", null if pilot else chest(), -2.0); game.tell("snd", ["shield_down", chest(), -2.0, 1.0], false); _ring(chest(), 1.7, rig.tint, 0.28); game.fx.sparks(chest(), up, rig.tint, true)
+		Sfx.play("shield_down", null if pilot else chest(), -8.0); game.tell("snd", ["shield_down", chest(), -2.0, 1.0], false); _ring(chest(), 1.7, rig.tint, 0.28); game.fx.sparks(chest(), up, rig.tint, true)
 		if pilot: pilot.shake(0.4)
 	elif was > 0.0: Sfx.play("shield_hit", null if pilot else chest(), -10.0)
 	if pilot: pilot.hurt(amt, dir)
@@ -600,7 +603,7 @@ func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -
 		game.tell("die", [idx, who.idx if who else -1, with, zone, dir, velocity, global_position, gun_left])
 	else:
 		if who and who.pilot and who != self: who.pilot.confirm(zone, true, 0.0)
-		if with == "self-destruct": game.fx.blast(chest(), 12.0, Color("ff5a14")); Sfx.play("boom", chest(), 6.0, 0.8); quiet = true
+		if with == "self-destruct": game.fx.blast(chest(), 12.0, Color("ff5a14")); Sfx.bang("boom", chest(), 5.0, 0.86); quiet = true
 	alive = false; deaths += 1; streak = 0; _col.set_deferred("disabled", true); respawn_t = 3.0; nemesis = who
 	rig.visible = true; rig.emf(false); rig.crawl = flat()
 	if pilot: for i in 3: rig.animate(0.04, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side) # nobody has posed it while its pilot looked out of it
@@ -608,14 +611,14 @@ func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -
 	game.fx.wreck(rig, velocity, _how(zone, with, quiet), dir)
 	rig.visible = false
 	var at := chest()
-	if zone != "head": Sfx.play("clang", at, 2.0, 0.6)
+	if zone != "head": Sfx.play("clang", at, -9.0, 0.7)
 	game.killed(self, who, with, zone)
 	if zone == "core" and not quiet: # the reactor goes, and takes the neighbours with it. There is just time to see it coming
-		Sfx.play("shield_down", at, -4.0, 1.9); game.fx.later(Wreck.FUSE, _core_blast.bind(at, who))
+		Sfx.play("shield_down", at, -9.0, 1.9); game.fx.later(Wreck.FUSE, _core_blast.bind(at, who))
 	if pilot: pilot.on_death()
 
 func _core_blast(at: Vector3, who: Robot) -> void:
-	game.fx.blast(at, 5.5, Color("ffb020")); Sfx.play("boom", at, 2.0, 1.25)
+	game.fx.blast(at, 5.5, Color("ffb020")); Sfx.bang("core", at, 3.0)
 	if mine: game.explode(at, 5.5, 60.0, who, "core blast", 0.3 if game.mallet else 0.6)
 
 ## Which of the wrecks in wreck.gd this death gets. Something that blew up throws the robot instead of sweeping it.
@@ -650,7 +653,7 @@ func _gives(zone: String) -> bool:
 func lose_leg(who: Robot, with: String, dir: Vector3, side := -1) -> void:
 	if not alive or lost >= 0: return
 	lost = side if side in [0, 1] else Wreck._side(self, dir); swept_by = who if who != self else null; fall_t = Defs.LEG.fall; beat = 0.0; _legwait = 0.6; sliding = 0.0; _lie(true)
-	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, 3.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7)
+	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, -4.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7)
 	if mine:
 		game.tell("leg", [idx, lost, who.idx if who else -1, with, dir]); shield = 0.0; hull = Defs.LEG.hull; hurt_t = 0.0; reload_t = 0.0; ads = false; swing_t = 0.0; lunge_t = 0.0; lunge_at = null
 		var s: Dictionary = slots.side; s.mag = Defs.WEAPONS[s.id].mag; s.res = maxi(s.res, Defs.WEAPONS[s.id].mag); game.drop_main(self); cur = "side"; last_slot = "main"; swap_t = 0.0; rig.hold(weapon_id(), skin)

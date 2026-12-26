@@ -85,7 +85,7 @@ func begin_round(n := 0, m := false) -> void:
 	pickups.clear(); feed.clear()
 	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
-	fx = Fx.new(); fx.arena = arena; add_child(fx)
+	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
 	if host: _pickups()
 	team_kills = [0, 0]
 	for r: Robot in robots:
@@ -169,6 +169,7 @@ func _process(dt: float) -> void:
 			if clock <= 0.0 and host: begin_play()
 		"live":
 			var was := clock; clock -= dt
+			Sfx.rush = clock < 30.0
 			if clock < 10.0 and int(was) != int(clock): Sfx.play("beep", null, -6.0, 1.3)
 			var top := 0
 			if ffa: for r: Robot in robots: top = maxi(top, r.kills)
@@ -234,7 +235,7 @@ func _wants(r: Robot, kind: String) -> bool:
 func give(r: Robot, p: Dictionary) -> void:
 	if host: tell("took", [p.id, r.idx])
 	p.on = false; p.t = Defs.PICKUPS[p.kind].wait; p.node.visible = false; r.near = {}
-	var gun: bool = (p.kind == "gun" or p.kind in Defs.HEAVIES); Sfx.play("pickup", p.pos, 0.0, 0.7 if gun else 1.0)
+	var gun: bool = (p.kind == "gun" or p.kind in Defs.HEAVIES); Sfx.play("pickup", p.pos, -10.0, 0.7 if gun else 1.0)
 	if not r.mine: return
 	if gun: _equip(r, p)
 	else: _take(r, p.kind); if r == player and p.kind != "scrap": toast(Defs.PICKUPS[p.kind].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)

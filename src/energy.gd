@@ -249,7 +249,7 @@ class Well extends Node3D:
 			elif o.protect_t <= 0.0: # off the ground first: feet hold better than gravity does
 				var k := 1.0 - pow(l / float(w.reach), 2.0) * 0.75; if o.on_floor and o.velocity.dot(o.up) < 2.0: o.velocity += o.up * 3.0; o.on_floor = false; o._coyote = 0.0
 				o.velocity = o.velocity.move_toward(d * minf(l * 3.2, float(w.drift)), float(w.pull) * k * dt) - game.arena.gravity_at(o.global_position) * dt * 0.8 * k
-		if done: game.fx.shell(p, float(w.blast), Energy.GLOW.gravity, 0.4); game.fx.shell(p, 1.6, Color.WHITE, 0.16); game.fx.disc(p, _up, float(w.reach) * 0.8, Color("ffb070"), 0.45); game.fx.light(p, Energy.GLOW.gravity, 8.0, 14.0, 0.3); game.fx.sparks(p, _up, Energy.GLOW.gravity, true); Sfx.play("implode", p, 4.0); queue_free()
+		if done: game.fx.shell(p, float(w.blast), Energy.GLOW.gravity, 0.4); game.fx.shell(p, 1.6, Color.WHITE, 0.16); game.fx.disc(p, _up, float(w.reach) * 0.8, Color("ffb070"), 0.45); game.fx.light(p, Energy.GLOW.gravity, 8.0, 14.0, 0.3); game.fx.sparks(p, _up, Energy.GLOW.gravity, true); Sfx.bang("implode", p, 4.0); queue_free()
 
 # ---------------------------------------------------------------- the parts that move
 

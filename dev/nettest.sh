@@ -42,6 +42,6 @@ R
 fi
 [ $KIND = lan ] || in_ $NET python3 -I dev/fakestun.py 203.0.113.10 203.0.113.11 & sleep 0.6
 for i in $(seq 1 $N); do d=D$i; as=join; me=join$i; [ $i = 1 ] && { as=host; me=host; } ; [ $KIND = lan -a $i != 1 ] && as=lan
-  mkdir -p $OUT/home$i; wrap=; [ "$GPU" = $i ] && wrap="gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --"; hl=--headless; [ "$GPU" = $i ] && hl=; XDG_DATA_HOME=$OUT/home$i in_ ${!d} timeout 600 $wrap $G $hl --path . -- --nettest --sandbox --as=$as --me=$me --n=$N --share=$OUT --stun=203.0.113.10:3478,203.0.113.11:3478 "$@" $( [ $i = 1 ] && echo $HOST_ARGS || echo $JOIN_ARGS ) > $OUT/$me.txt 2>&1 & P="$P $!"; done
+  mkdir -p $OUT/home$i; wrap=; [ "$GPU" = $i ] && wrap="gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --"; hl=--headless; [ "$GPU" = $i ] && hl="--audio-driver Dummy"; XDG_DATA_HOME=$OUT/home$i in_ ${!d} timeout 600 $wrap $G $hl --path . -- --nettest --sandbox --as=$as --me=$me --n=$N --share=$OUT --stun=203.0.113.10:3478,203.0.113.11:3478 "$@" $( [ $i = 1 ] && echo $HOST_ARGS || echo $JOIN_ARGS ) > $OUT/$me.txt 2>&1 & P="$P $!"; done
 wait $P; kill $(jobs -p) 2>/dev/null
 IN

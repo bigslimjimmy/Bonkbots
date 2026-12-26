@@ -29,6 +29,7 @@ func _ready() -> void:
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
 		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
 	next = float(a.get("first", "5"))
+	if a.has("hear"): _rec = AudioEffectRecord.new(); AudioServer.add_bus_effect(0, _rec); _rec.set_recording_active(true)
 
 var jit := {}
 var pup := {}
@@ -43,7 +44,19 @@ func _physics_process(_dt: float) -> void: # counts how often a robot's "up" swi
 			prot[r] = rot
 		pup[r] = r.up
 
+var _rec: AudioEffectRecord
+var _loud := {}
+## Who makes the noise: adds up the power of everything playing, by name, louder ones first.
+func _weigh(dt: float) -> void:
+	var c := get_viewport().get_camera_3d(); if c == null: return
+	for p in Sfx.get_children():
+		if not p.get("playing") or p.stream == null: continue
+		var v: float = p.volume_db
+		if p is AudioStreamPlayer3D: v = minf(p.max_db, v + linear_to_db(p.unit_size / maxf(0.1, c.global_position.distance_to(p.global_position))))
+		var id: String = (p.stream as AudioStream).resource_path.get_file().get_basename() if p.stream.resource_path != "" else "music"; id = id.rstrip("0123456789").trim_suffix("_"); _loud[id] = _loud.get(id, 0.0) + db_to_linear(v) * db_to_linear(v) * dt
 func _process(dt: float) -> void:
+	if _rec: _weigh(dt)
+	if _rec and t > float(a.get("secs", "14")) - 0.6: _rec.set_recording_active(false); var w := _rec.get_recording(); w.save_to_wav(a.hear); var ks := _loud.keys(); ks.sort_custom(func(x: String, y: String) -> bool: return _loud[x] > _loud[y]); print("RESULT LOUD " + "  ".join(ks.slice(0, 22).map(func(x: String) -> String: return "%s:%.0f" % [x, linear_to_db(sqrt(_loud[x] / 30.0))]))); print("RESULT HEARD %.1f s -> %s" % [w.get_length(), a.hear]); _rec = null
 	t += dt; frames += 1; var g: Match = get_parent().game
 	var vp := get_viewport().get_viewport_rid()
 	if frames == 1: RenderingServer.viewport_set_measure_render_time(vp, true)

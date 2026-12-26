@@ -37,7 +37,7 @@ func to_menu(told := false) -> void:
 	elif game and Net.on() and not told: Net.send("gone", [], 1); Net.playing = false
 	elif told: Net.playing = false
 	for n: Node in [game, layer]: if n and is_instance_valid(n): n.queue_free()
-	game = null; layer = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
+	Sfx.place(""); game = null; layer = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
 	menu = Menu.new(); menu.play.connect(start); add_child(menu)
 	if friends: menu.open(Menu.FRIENDS)
 

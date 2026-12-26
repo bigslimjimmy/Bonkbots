@@ -116,7 +116,7 @@ func _below(p: Vector3) -> Array:
 ## A round hits scenery. d: the way it was going.
 func hit(p: Vector3, n: Vector3, d: Vector3, id: String, small := false) -> void:
 	if not p.is_finite() or not n.is_finite() or n.length_squared() < 0.5: return
-	var s := arena.surface(p, n); var k: float = {"sniper": 1.7, "magnum": 1.35, "shotgun": 0.75, "lmg": 1.15, "minigun": 1.0, "pistol": 0.8, "smg": 0.75, "machpistol": 0.7}.get(id, 1.0); var off := (n * 1.1 + d.bounce(n)).normalized(); var g := arena.gravity_at(p); var c: Color = s[1]
+	var s := arena.surface(p, n); Sfx.lands(s[0], p, float({"sniper": 1.7, "magnum": 1.35, "lmg": 1.15}.get(id, 1.0)), small); var k: float = {"sniper": 1.7, "magnum": 1.35, "shotgun": 0.75, "lmg": 1.15, "minigun": 1.0, "pistol": 0.8, "smg": 0.75, "machpistol": 0.7}.get(id, 1.0); var off := (n * 1.1 + d.bounce(n)).normalized(); var g := arena.gravity_at(p); var c: Color = s[1]
 	match s[0]:
 		"metal":
 			cloud.shower(p, off, 5 if small else int(11 * k), 15.0, 0.42, 0.42, Color("ffb868"), g * 0.6, 2.5, 0.005); cloud.mark(p, n, randf_range(0.10, 0.14) * k, Cloud.METAL)
@@ -131,12 +131,14 @@ func hit(p: Vector3, n: Vector3, d: Vector3, id: String, small := false) -> void
 ## A round hits a robot: paint, sparks and a wisp of smoke.
 func strike(p: Vector3, n: Vector3, d: Vector3, small := false) -> void:
 	if not p.is_finite() or not n.is_finite(): return
+	Sfx.clank(p, small)
 	var off := (n + d.bounce(n) * 0.6).normalized() if n.length_squared() > 0.5 else -d; cloud.shower(p, off, 5 if small else 13, 12.0, 0.5, 0.40, Color("ffb35c"), arena.gravity_at(p) * 0.6, 1.6, 0.006)
 	if not small: cloud.puff(p + off * 0.04, off * 1.4, 0.06, 0.45, 0.45, Color(0.35, 0.34, 0.33, 0.4)); cloud.puff(p, off * 0.6, 0.10, 0.34, 0.13, Color(0.5, 0.4, 0.3, 0.8), Cloud.FIRE)
 
 ## The round itself, seen as a streak on its way, and what the longest rifle leaves in the air.
 func tracer(a: Vector3, b: Vector3, c: Color, id: String) -> void:
 	var l := a.distance_to(b); if not (l > 1.0 and l < 5000.0): return
+	Sfx.passes(a, b)
 	var fast := 620.0 if id == "sniper" else 340.0; cloud.spark(a, (b - a) / l * fast, l / fast, c, 0.020 if id == "sniper" else 0.011, Vector3.ZERO, 90.0, 0.01, (9.0 if id == "sniper" else 4.5) / fast)
 	if id == "sniper": beam(a, b, Color(c.r, c.g, c.b, 0.16), 0.016, 0.5)
 
@@ -162,6 +164,7 @@ func case_out(gun: Node3D, id: String, v: Vector3) -> void:
 	if not CASE.has(id): return
 	var X := gun.global_transform.orthonormalized(); var p := X * Vector3(0.035, 0.030, 0.03); var b := _below(p); var s: Array = CASE[id]
 	cloud.brass(p, v + X.basis * Vector3(randf_range(1.6, 2.6), randf_range(1.0, 1.9), randf_range(-0.2, 0.6)), (b[0] as Vector3) * 0.55, b[1], s[0], s[1], Color(0.45, 0.06, 0.03) if id == "shotgun" else Color(0.78, 0.53, 0.20))
+	var g: Vector3 = b[0]; var low: float = b[1]; if g.length() > 0.1 and low < 6.0: var q := p + g.normalized() * low + X.basis.x * 1.2; Sfx.drops(id, q, sqrt(2.0 * (low + 0.1) / (g.length() * 0.55)) + 0.12, arena.surface(q, -g.normalized())[0])
 
 func blast(p: Vector3, r: float, c: Color) -> void:
 	if not p.is_finite(): return

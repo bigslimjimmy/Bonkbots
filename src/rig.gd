@@ -16,6 +16,8 @@ var swing := 0.0       # mallet pose: 1 wound up, -1 struck
 var holding := "rifle"
 var _hold := Vector3.ZERO
 var _ph := 0.0
+var _half := 0
+var tread := Callable()      # called with the speed whenever a foot comes down
 var _t := randf() * 9.0
 var _air := 0.0
 var _lean := Vector2.ZERO
@@ -179,6 +181,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	_knockv += (-_knock * 150.0 - _knockv * 13.0) * dt; _knock = (_knock + _knockv * dt).limit_length(0.5)
 	# stride: while a foot is down it moves back exactly as fast as the robot goes forward
 	var dx := vel.x / maxf(sp, 0.1); var dz := vel.z / maxf(sp, 0.1); var stride := clampf(0.9 + 0.5 * sp, 1.2, 5.2); if sp > 0.3: _ph = fposmod(_ph + dt * sp / stride, 1.0)
+	var half := int(_ph * 2.0); if half != _half: _half = half; if tread.is_valid() and sp > 1.2 and _air < 0.3 and _slid < 0.3: tread.call(sp)
 	var amp := clampf(sp / 7.0, 0.0, 1.0) * (1.0 - _air) * (1.0 - _slid); var go := smoothstep(0.35, 1.6, sp); var L := minf(stride * 0.62, lerpf(1.02, 0.66, absf(dx)) * size); var duty := L / stride
 	_lean = _lean.lerp(Vector2(clampf(-vel.z * 0.028, -0.3, 0.3), clampf(-vel.x * 0.025, -0.25, 0.25)) * (1.0 - crawl), minf(1.0, dt * 8.0))
 	_yaw = lerpf(_yaw, -atan2(dx, absf(dz) + 0.3) * (0.5 if dz < 0.3 else -0.5) * go * (1.0 - _air), minf(1.0, dt * 9.0))

@@ -67,11 +67,11 @@ func thumped() -> void: _drop = 0.9; shake(0.75); Input.start_joy_vibration(maxi
 func shake(a: float) -> void: _shake = minf(1.6, _shake + a)
 func landed(v: float) -> void: _drop = maxf(_drop, clampf(v * 0.028, 0.06, 0.55)); held.jolt(Vector3(0, -0.085 * v, 0.02 * v), Vector3(-0.14 * v, 0, randf_range(-0.04, 0.04) * v)); shake(clampf((v - 9.0) * 0.035, 0.0, 0.5)); if v > 9.0: Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.2, clampf(v * 0.03, 0.0, 0.8), 0.12)
 func hurt(amt: float, dir: Vector3) -> void:
-	hurts.append({dir = dir, t = 1.2}); glitch = minf(0.9, glitch + amt * 0.012); shake(amt * 0.012); Sfx.play("hurt", null, -6.0)
+	hurts.append({dir = dir, t = 1.2}); glitch = minf(0.9, glitch + amt * 0.012); shake(amt * 0.012); Sfx.play("hurt", null, -9.0)
 	if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.4, minf(1.0, amt * 0.03), 0.15)
 func confirm(zone: String, dead: bool, _amt: float) -> void:
 	marker = {t = 0.35 if dead else 0.16, zone = zone, dead = dead}
-	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -4.0)
+	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0)
 func on_death() -> void: held.visible = false; glitch = 1.0; orbit = 0.0; Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.9, 0.9, 0.35)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -104,7 +104,7 @@ func _drive(dt: float) -> void:
 	if Input.is_action_just_pressed("ads"): _snap = 0.14; _run = false
 	if r.reload_t > 0.0 or r.swing_t > 0.0 or r.cur == "mallet" or r.stun_t > 0.0: _zoom = false
 	var was := r.ads; r.ads = (_zoom or Input.is_action_pressed("ads")) and r.reload_t <= 0.0 and r.swing_t <= 0.0 and r.cur != "mallet"
-	if r.ads != was: Sfx.play("ui", null, -12.0, 1.6 if r.ads else 1.2)
+	if r.ads != was: Sfx.play("aim_in" if r.ads else "aim_out", null, -10.0)
 	r.self_destruct = Input.is_action_pressed("selfdestruct")
 	if Input.is_action_just_pressed("slide"): _slideb = 0.35
 	_slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0

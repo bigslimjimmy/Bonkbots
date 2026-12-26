@@ -223,6 +223,7 @@ static func fall(a: Arena, from: Vector3, into: Vector3, w: float, mat: Material
 	for k in 60:
 		p += into * step; p.y = a.height(p.x, p.z); pts.append(p)
 		if k > 8 and pts[k - 4].y - p.y < 0.8: break
+	Sfx.spot(a, "stream", p + Vector3.UP * 1.5, 1.0 + minf(w * 0.4, 5.0), 95.0)
 	var st := Parts.Builder.new(); var n := 8; var run := 0.0; var rows := []; var uy := []
 	for i in pts.size():
 		if i: run += pts[i].distance_to(pts[i - 1])

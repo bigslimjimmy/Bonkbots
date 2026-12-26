@@ -59,7 +59,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	var v := b.inverse() * r.velocity; var speed := v.length() if r.on_floor else 0.0; var go := clampf(speed / 7.0, 0.0, 1.4); var lag := lerpf(1.0, 0.22, aim) * heft
 	var pt := Vector3(_turn.x * 0.0042 - v.x * 0.0021, -_turn.y * 0.0036 - clampf(v.y, -9.0, 9.0) * 0.0030, clampf(-v.z, -8.0, 8.0) * 0.0014) * lag
 	var qt := Vector3(-_turn.y * 0.0105 - clampf(v.y, -9.0, 9.0) * 0.006, -_turn.x * 0.0125, _turn.x * 0.012 - v.x * 0.0055 * free) * lag
-	var foot := int(floorf(bob / PI)); if foot != _step: _step = foot; if speed > 2.0: jolt(Vector3((0.030 if foot % 2 else -0.030), -0.085, 0.020) * go * (1.0 - aim * 0.8), Vector3(-0.22, 0.0, 0.26 if foot % 2 else -0.26) * go * (1.0 - aim * 0.85))
+	var foot := int(floorf(bob / PI - 0.25)); if foot != _step: _step = foot; if speed > 2.0: r.trod(speed); jolt(Vector3((0.030 if foot % 2 else -0.030), -0.085, 0.020) * go * (1.0 - aim * 0.8), Vector3(-0.22, 0.0, 0.26 if foot % 2 else -0.26) * go * (1.0 - aim * 0.85))
 	var n := clampi(int(ceilf(dt / 0.008)), 1, 6); var h := minf(dt, 0.05) / n; var om := TAU * 4.4 / pow(heft, 0.35)
 	for i in n: _pv += ((pt - _p) * om * om - _pv * 1.25 * om) * h; _p += _pv * h; _qv += ((qt - _q) * om * om - _qv * 1.05 * om) * h; _q += _qv * h
 	# where it is held
@@ -90,7 +90,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 			for e: Array in [[1, 0.155, "mag_out", Vector3(0, -0.10, 0.0), Vector3(0.4, 0, -0.5)], [2, 0.665, "mag_in", Vector3(0, 0.42, 0.0), Vector3(1.1, 0, 0.7)], [3, 0.855, "bolt", Vector3(0, 0, -0.34), Vector3(-0.8, 0.0, -0.5)]]:
 				if k > e[1] and _said < e[0]:
 					_said = e[0]; if e[0] == 3 and not _dry: continue
-					Sfx.play(e[2], null, -5.0, 1.12 if tall else (0.86 if id in ["lmg", "sniper"] else 1.0)); jolt(e[3], e[4])
+					Sfx.play("slide" if tall and e[2] == "bolt" else e[2], null, -5.0, 1.12 if tall else (0.86 if id in ["lmg", "sniper"] else 1.0)); jolt(e[3], e[4])
 		else:
 			var a := sin(k * PI); L = _mix(L, Transform3D(L.basis, L.origin + Vector3(-0.04, -0.12, 0.10)), a)
 	gun.set_instance_shader_parameter("mag", m)

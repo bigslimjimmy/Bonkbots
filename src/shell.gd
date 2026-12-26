@@ -43,6 +43,7 @@ func _physics_process(dt: float) -> void:
 		vel = vel.bounce(h.normal) * 0.48; global_position = h.position + h.normal * 0.06
 		if vel.length() > 2.0: Sfx.play("bounce", global_position, -8.0)
 	else: global_position += vel * dt
+	if kind == "missile": Sfx.hum(5000 + get_instance_id() % 1000, "thermal", global_position, -5.0, 1.35)
 	if vel.length() > 0.5: look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.RIGHT)
 	if life <= 0.0 and not ghost: burst()
 var _done := false
@@ -50,7 +51,7 @@ var _done := false
 ## Flash and bang only.
 static func show_burst(g: Match, kind_: String, p: Vector3) -> void:
 	if kind_ == "stun": g.fx.blast(p, 9.0, Color("b46bff")); Sfx.play("stun", p, 4.0)
-	else: g.fx.blast(p, 8.0 if kind_ == "missile" else 7.0, Color("ff7a1a")); Sfx.play("boom", p, 4.0)
+	else: g.fx.blast(p, 8.0 if kind_ == "missile" else 7.0, Color("ff7a1a")); Sfx.bang("boom", p, 4.0)
 
 func burst() -> void:
 	var p := global_position; show_burst(game, kind, p); if is_instance_valid(who): game.tell("burst", [who.idx, kind, p, id])
