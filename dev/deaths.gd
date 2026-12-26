@@ -25,6 +25,7 @@ func go() -> void:
 	for i in 20: await physics_frame
 	for what: String in env("WHAT", "core,head,leg,crawl").split(","):
 		if what in ["run", "stairs", "slope"]: await gait(what)
+		elif what in ["reload", "toss", "blow", "kick", "draw"]: await busy(what)
 		else: await sequence(what)
 	quit()
 
@@ -65,8 +66,22 @@ func mid() -> Vector3: # follow what is left, halfway between the halves
 	if fx.wrecks.bodies.is_empty(): return Vector3.ZERO
 	var b: Object = fx.wrecks.bodies.back(); var p: Vector3 = (b.p[13] + b.p[14]) * 0.5; return Vector3(p.x, 0, p.z)
 
+func busy(what: String) -> void: # ten moments of what the arms do
+	var gun := env("GUN", "rifle"); var rig := robot(env("BODY", "infantry"), gun); var sp := float(env("SPEED", "0")); var v := Vector3(0, 0, -sp); var shots: Array[Image] = []; var len_ := {reload = 2.0, toss = 0.62, blow = 0.44, kick = 0.30, draw = 0.34}[what] as float; look(3.0, 1.05, Vector3.ZERO)
+	for i in 70: await process_frame; rig.animate(1.0 / 60.0, v, true, 0.0, false, 0.0)
+	match what:
+		"toss": rig.toss()
+		"blow": rig.strike()
+		"kick": rig.kick(float(env("KICK", "3.4")))
+		"draw": rig.hold("smg"); rig.hold(gun)
+	rig.dry = env("DRY", "") != ""; var t := 0.0
+	for k in 10:
+		while t < len_ * (k + 0.5) / 10.0: t += 1.0 / 120.0; rig.loading = t / len_ if what == "reload" else -1.0; rig.animate(1.0 / 120.0, v, true, 0.0, false, 0.0); if k % 4 == 0: await process_frame
+		await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
+	save(shots, "%s_%s" % [what, env("NAME", "a")], 5); rig.queue_free()
+
 func gait(what: String) -> void: # ten moments of one stride, or of walking up steps
-	var rig := robot(env("BODY", "infantry"), "rifle"); var sp := float(env("SPEED", "7.7")); var side := float(env("SIDE", "0")); var v := Vector3(sin(side), 0, -cos(side)) * sp; var shots: Array[Image] = []; var base := Vector3(0, 0, 8)
+	var rig := robot(env("BODY", "infantry"), env("GUN", "rifle")); rig.rush = env("RUSH", "") != ""; rig.easy = env("EASY", "") != ""; var sp := float(env("SPEED", "7.7")); var side := float(env("SIDE", "0")); var v := Vector3(sin(side), 0, -cos(side)) * sp; var shots: Array[Image] = []; var base := Vector3(0, 0, 8)
 	if what == "stairs": for i in 5: solid(Vector3(2.0, 0.22 * (i + 1), 0.36), Transform3D(Basis(), Vector3(0, 0.11 * (i + 1), 6.0 - i * 0.36)), "8f8a84")
 	if what == "slope": solid(Vector3(3, 0.4, 5), Transform3D(Basis(Vector3.RIGHT, 0.42), Vector3(0, 0.62, 5.2)), "8f8a84")
 	rig.position = base; look(3.9, 0.85, base); for i in 60: await process_frame; rig.animate(1.0 / 60.0, v if what == "run" else Vector3.ZERO, true, 0.0, false, 0.0)

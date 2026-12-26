@@ -44,7 +44,8 @@ func build(look: Dictionary) -> void:
 	hold(holding)
 
 func hold(id: String, skin := {}) -> void:
-	holding = id
+	if live and id != holding: _draw = 0.0; _back = Vector3.ZERO; _climb = Vector3.ZERO
+	holding = id; if _mag != Vector4.ZERO: _mag = Vector4.ZERO; gun.set_instance_shader_parameter("mag", _mag)
 	gun.mesh = Models.gun(id); Models.skin(gun, skin if skin else Defs.SKINS.factory); Models.skin(sling, Defs.SKINS.factory); var sl: Array = Models.GUNS[id].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
 	Energy.fit(gun, id, skin if skin else Defs.SKINS.factory, false, get_parent() as Robot)
@@ -126,6 +127,82 @@ var _from := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var _face := PackedVector3Array([Vector3.FORWARD, Vector3.FORWARD])
 var _stept := PackedFloat32Array([-1, -1])
 
+# ---- what the upper body is busy with. The robot sets these too.
+var rush := false         # sprinting: the gun comes across the chest and the shoulders work
+var easy := false         # nobody about: the gun is carried low
+var loading := -1.0       # how far through a reload, 0 to 1
+var dry := false          # that reload began with an empty gun
+var _rush := 0.0
+var _ease := 0.0
+var _draw := 1.0          # bringing up another weapon
+var _toss := 0.0          # throwing, 1 to 0
+var _blow := 0.0          # striking with the gun, 1 to 0
+var _back := Vector3.ZERO # the gun's kick: how far it was pushed, and how far it climbed
+var _backv := Vector3.ZERO
+var _climb := Vector3.ZERO
+var _climbv := Vector3.ZERO
+var _rate := 0.0          # how fast the whole robot turns
+var _was_yaw := 0.0
+var _busy := 0.0          # reloading, faded in and out
+var _twist := 0.0         # the shoulders against the hips
+const SMALL := ["pistol", "magnum", "machpistol"]
+
+## One shot's worth of recoil. 1 is a rifle's.
+func kick(k: float) -> void:
+	k = clampf(k, 0.0, 5.0); var heavy := 1.35 if holding in SMALL else 1.0
+	_backv += Vector3(randf_range(-0.15, 0.15), 0.12, 1.5) * k; _climbv += Vector3(2.0 * heavy, randf_range(-0.7, 0.7), randf_range(-0.6, 0.6)) * k; _knockv.z += 0.10 * k
+func toss() -> void: _toss = 1.0
+func strike() -> void: _blow = 1.0
+
+## Timers and springs of the arms, before anything is posed.
+func _acts(dt: float) -> void:
+	_rush = move_toward(_rush, 1.0 if rush and crawl <= 0.0 else 0.0, dt / (0.24 if rush else 0.12)); _ease = move_toward(_ease, 1.0 if easy and not rush and loading < 0.0 and crawl <= 0.0 else 0.0, dt / (0.55 if easy else 0.15))
+	_draw = minf(1.0, _draw + dt / 0.32); _toss = maxf(0.0, _toss - dt / 0.62); _blow = maxf(0.0, _blow - dt / 0.44); _busy = move_toward(_busy, 1.0 if loading >= 0.0 and loading < 0.90 else 0.0, dt / 0.20)
+	var n := clampi(int(ceilf(dt / 0.010)), 1, 5); var h := dt / n
+	for i in n: _backv += (-_back * 900.0 - _backv * 40.0) * h; _back += _backv * h; _climbv += (-_climb * 420.0 - _climbv * 27.0) * h; _climb += _climbv * h
+	_back.z = clampf(_back.z, -0.03, 0.11); _climb = _climb.limit_length(0.45)
+	var y := global_rotation.y; _rate = lerpf(_rate, clampf(angle_difference(_was_yaw, y) / maxf(dt, 0.001), -9.0, 9.0), minf(1.0, dt * 14.0)); _was_yaw = y
+	var k := 1.0 - _toss; var want := 0.0
+	if _toss > 0.0: want = lerpf(lerpf(0.42 * smoothstep(0.0, 0.14, k), -0.46, smoothstep(0.14, 0.36, k)), 0.0, smoothstep(0.45, 0.95, k))
+	if _blow > 0.0: want += sin(pow(1.0 - _blow, 0.6) * PI) * 0.55
+	_twist = lerpf(_twist, want, minf(1.0, dt * 30.0))
+
+## Where the gun and the free hand are while all that goes on. Gives back where the left hand should be, in the arms' own space.
+func _carry(G: Dictionary, s: float, amp: float) -> Vector3:
+	var small := holding in SMALL; var big := holding in ["missile", "minigun"]; var p := gun.position; var q := gun.rotation; var r := smoothstep(0.0, 1.0, _rush); var e := smoothstep(0.0, 1.0, _ease) * (1.0 - r)
+	# low: the butt stays near the shoulder and the muzzle hangs; at a run it rocks with the steps
+	if e > 0.0: p += (Vector3(-0.055, -0.115, 0.075) if not small else Vector3(-0.03, -0.24, 0.14)) * e * (0.5 if big else 1.0) + Vector3(0.012 * s, 0.0, 0.0) * amp * e; q += (Vector3(-0.52, 0.34, 0.16) if not small else Vector3(-0.70, 0.12, 0.0)) * e * (0.35 if big else 1.0) + Vector3(0.0, 0.05 * s, 0.03 * s) * amp * e
+	if r > 0.0:
+		if small: # the arms pump; the pistol goes with its hand
+			var f := 0.5 - 0.5 * s; var a := lerpf(-0.95, 0.30, f); var h := Vector3(0.27, -0.50, 0.12).lerp(Vector3(0.17, -0.24, -0.36), f) + Vector3(0.0, -0.05 * sin(f * PI), 0.0); q = q.lerp(Vector3(a, 0.10 + 0.25 * f, 0.10), r); p = p.lerp(h - Basis.from_euler(q) * (G.grip as Vector3), r)
+		elif big: p += Vector3(0.018 * s, -0.05, 0.03) * r; q += Vector3(-0.16, 0.14 + 0.06 * s, 0.05 * s) * r
+		else: p = p.lerp(Vector3(0.055 + 0.030 * s, -0.205 + 0.012 * absf(s), -0.275), r); q = q.lerp(Vector3(-0.30, 0.86 + 0.13 * s, 0.34 + 0.05 * s), r)
+	var d := 1.0 - smoothstep(0.0, 1.0, _draw); if d > 0.0: p += Vector3(-0.02, -0.26, 0.12) * d; q += Vector3(-0.95, 0.30, 0.25) * d
+	# turning: the muzzle trails a little behind the shoulders
+	q.y -= clampf(_rate * 0.016, -0.10, 0.10); q.z += clampf(_rate * 0.018, -0.12, 0.12)
+	if _blow > 0.0: var b := sin(pow(1.0 - _blow, 0.6) * PI); p += Vector3(-0.13, 0.06, -0.20) * b; q += Vector3(-0.10, 1.05, 0.70) * b
+	if _toss > 0.0: var b := smoothstep(0.0, 0.2, _toss) * smoothstep(0.0, 0.1, 1.0 - _toss); p += Vector3(0.02, -0.07, 0.07) * b; q += Vector3(-0.30, 0.10, 0.0) * b
+	var b2 := smoothstep(0.0, 1.0, _busy); if b2 > 0.0: p += (Vector3(-0.055, -0.035, 0.065) if not small else Vector3(-0.045, 0.02, 0.13)) * b2 * (0.4 if big else 1.0); q += (Vector3(0.28, 0.26, -0.52) if not small else Vector3(0.42, 0.20, -0.36)) * b2 * (0.3 if big else 1.0)
+	gun.position = p + _back; gun.rotation = q + _climb
+	# the left hand
+	var T := gun.transform; var hand: Vector3 = T * (G.fore as Vector3); var m := Vector4.ZERO
+	if small and r > 0.0: var f := 0.5 + 0.5 * s; hand = hand.lerp(Vector3(-0.29, -0.50, 0.12).lerp(Vector3(-0.15, -0.20, -0.36), f) + Vector3(0.0, -0.05 * sin(f * PI), 0.0), r)
+	if small and e > 0.0 and holding != "machpistol": hand = hand.lerp(T * (G.fore as Vector3) + Vector3(-0.02, 0.0, 0.0), e)
+	if loading >= 0.0 and loading < 1.0:
+		var k := loading
+		if Holds.M.has(holding): # out with the old one, down to the belt, up with the next
+			var M: Dictionary = Holds.M[holding]; var grab: Vector3 = (M.o as Vector3) - Basis(M.q as Quaternion).y * 0.075; var at := T * grab; var belt := Vector3(-0.21, -0.53, -0.04); var away := smoothstep(0.15, 0.36, k) * (1.0 - smoothstep(0.42, 0.62, k)); var seat := smoothstep(0.14, 0.18, k) * (1.0 - smoothstep(0.62, 0.68, k)) * 0.045
+			var to := at.lerp(belt, away) + Vector3(-0.07, 0.0, -0.05) * sin(away * PI) - T.basis.y * seat
+			if k > 0.14 and k < 0.70: var off := T.affine_inverse() * to - grab; var a := 0.35 * away; m = Vector4(off.x, off.y - (cos(a) - 1.0) * grab.y + sin(a) * grab.z, off.z - sin(a) * grab.y - (cos(a) - 1.0) * grab.z, a)
+			hand = hand.lerp(to, smoothstep(0.02, 0.12, k) * (1.0 - smoothstep(0.72, 0.84 if not dry else 0.78, k)))
+			if dry: hand = hand.lerp(T * Vector3(-0.045, 0.055, 0.10 - 0.05 * smoothstep(0.80, 0.86, k)), smoothstep(0.71, 0.79, k) * (1.0 - smoothstep(0.87, 0.99, k)))
+		else: hand = hand.lerp(T * Vector3(-0.07, 0.03, 0.02) + Vector3(0.0, 0.02 * sin(k * 40.0), 0.0), smoothstep(0.05, 0.25, k) * (1.0 - smoothstep(0.75, 0.97, k)))
+	if m != _mag: _mag = m; gun.set_instance_shader_parameter("mag", m)
+	if _toss > 0.0:
+		var k := 1.0 - _toss; var cock := Vector3(-0.38, 0.17, 0.14); var free := Vector3(-0.17, 0.24, -0.50); var down := Vector3(-0.02, -0.22, -0.46); hand = hand.lerp(cock, smoothstep(0.0, 0.14, k)).lerp(free, smoothstep(0.14, 0.34, k)).lerp(down, smoothstep(0.34, 0.60, k)).lerp(hand, smoothstep(0.60, 1.0, k))
+	return hand
+var _mag := Vector4.ZERO
+
 ## A lost leg ends at the knee; -1 gives it back.
 func sever(side: int) -> void:
 	lost = side; for i in 2: legs[i][1].visible = i != side
@@ -172,7 +249,8 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if _closet <= 0.0: _closet = 0.3; var c := get_viewport().get_camera_3d(); _close = c != null and c.global_position.distance_squared_to(global_position) < NEAR * NEAR
 		if not _close and _skip < 0.024: return
 		dt = _skip; _skip = 0.0
-	dt = minf(dt, 0.05); _t += dt; var sp := Vector2(vel.x, vel.z).length(); var size := float(R.hips) / 0.96; var A: float = R.hips - R.thigh - R.shin
+	dt = minf(dt, 0.05); _t += dt; if live: _acts(dt)
+	var sp := Vector2(vel.x, vel.z).length(); var size := float(R.hips) / 0.96; var A: float = R.hips - R.thigh - R.shin
 	_air = move_toward(_air, 0.0 if floor_ or wall != 0.0 else 1.0, dt * 7.0); _slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * 9.0)
 	# springs: knees after a landing, the whole body after a hit
 	if floor_ and not _landed: _sinkv += clampf(-_fall * 0.8, 0.0, 9.0)
@@ -186,12 +264,17 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	_lean = _lean.lerp(Vector2(clampf(-vel.z * 0.028, -0.3, 0.3), clampf(-vel.x * 0.025, -0.25, 0.25)) * (1.0 - crawl), minf(1.0, dt * 8.0))
 	_yaw = lerpf(_yaw, -atan2(dx, absf(dz) + 0.3) * (0.5 if dz < 0.3 else -0.5) * go * (1.0 - _air), minf(1.0, dt * 9.0))
 	var still := (1.0 - clampf(sp / 3.0, 0.0, 1.0)) * (1.0 - _air) * (1.0 - _slid); var stance := still * (1.0 - calm) # planted, knees bent, weight over the front foot
-	var breath := sin(_t * 1.7) * 0.006 * still; var bob := -cos((_ph - duty * 0.5) * TAU * 2.0) * 0.032 * amp
+	var breath := sin(_t * 1.7) * 0.006 * still; var bob := -cos((_ph - duty * 0.5) * TAU * 2.0) * (0.032 + 0.010 * _rush) * amp
+	var beat_ := (_ph - duty * 0.5) * TAU; var c := cos(beat_) * amp; var s_ := sin(beat_) * amp; var rl := _rush * (1.0 - crawl) # c: 1 with all the weight on the left foot, -1 on the right. s_: -1 with the left foot foremost, 1 with the right
+	var shy := absf(dz) * (1.0 - 0.35 * absf(dx))
 	_drop = lerpf(_drop, clampf(minf(_gnd[0], _gnd[1]), -0.34, 0.20) * (1.0 - _air) * (1.0 - _slid) * (1.0 - crawl), minf(1.0, dt * 16.0))
-	hips.position = Vector3(_knock.x * 0.22, R.hips - stance * 0.115 * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22)
-	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + _yaw, _lean.y * (1.0 - _slid) + wall * 0.35 + calm * still * 0.035 - _knock.x * 0.5)
-	var hunch := (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if holding == "mallet" else 1.0) * (1.0 - _slid) + maxf(0.0, _sink) * 1.3; var swing_ := sin((_ph - duty * 0.5) * TAU + PI * 0.5) * amp
-	torso.rotation = Vector3(-hunch + _knock.z * 0.9, swing_ * -0.12 + stance * 0.18 - _yaw * 0.85, -calm * still * 0.05 - _knock.x * 0.8)
+	hips.position = Vector3(_knock.x * 0.22 - c * 0.020 * shy, R.hips - stance * 0.115 * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22)
+	var bank := clampf(_rate * sp * 0.0045, -0.16, 0.16) * (1.0 - _slid) * (1.0 - crawl) if live else 0.0 # into a turn, as anyone at speed
+	var drop := -c * 0.060 * shy; var turn_ := s_ * lerpf(0.10, 0.15, rl) * shy # the hip over the free leg sinks; the hip of the leading leg goes ahead
+	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + _yaw + turn_, _lean.y * (1.0 - _slid) + wall * 0.35 + calm * still * 0.035 - _knock.x * 0.5 + drop + bank)
+	var hunch := (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if holding == "mallet" else 1.0) * (1.0 - _slid) + maxf(0.0, _sink) * 1.3 + 0.13 * rl + 0.012 * cos(beat_ * 2.0) * amp - 0.05 * _ease * still
+	var sway := -s_ * lerpf(0.05, 0.19, rl) * shy # the shoulders go against the hips
+	torso.rotation = Vector3(-hunch + _knock.z * 0.9, stance * 0.18 - _yaw * 0.85 - turn_ + sway + _twist, -calm * still * 0.05 - _knock.x * 0.8 - drop * 1.25 - bank * 0.35)
 	if crawl > 0.0: _belly(sp, dt)
 	# legs
 	var X := get_global_transform_interpolated() if live else Transform3D(); var H := hips.position; var q := clampf(vel.y / 9.0, -1.0, 1.0); var standing := live and go < 0.5 and _air < 0.3 and _slid < 0.3 and crawl <= 0.0
@@ -199,8 +282,8 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		var s := i * 2.0 - 1.0; var w: float = R.hipw
 		# running
 		var u := fposmod(_ph + i * 0.5, 1.0); var al: float; var lift := 0.0; var tip := 0.0; var onward := maxf(0.0, -dz)
-		if u < duty: var k := u / duty; al = 0.43 - k; tip = -0.85 * smoothstep(0.55, 1.0, k) * onward; lift = -sin(tip) * 0.15
-		else: var k := (u - duty) / (1.0 - duty); al = lerpf(-0.57, 0.43, k * k * (3.0 - 2.0 * k)); lift = sin(PI * pow(k, 0.72)) * lerpf(0.09, 0.40, smoothstep(1.5, 8.0, sp)) * lerpf(0.55, 1.0, onward) * size + 0.11 * (1.0 - smoothstep(0.0, 0.3, k)) * onward; tip = lerpf(-0.85, 0.22, smoothstep(0.1, 0.8, k)) * onward
+		if u < duty: var k := u / duty; al = 0.43 - k; tip = (0.22 * (1.0 - smoothstep(0.0, 0.22, k)) - 0.85 * smoothstep(0.55, 1.0, k)) * onward; lift = -sin(tip) * 0.15 if tip < 0.0 else sin(tip) * 0.055 # down on the heel, off on the toes
+		else: var k := (u - duty) / (1.0 - duty); al = lerpf(-0.57, 0.43, k * k * (3.0 - 2.0 * k)); lift = sin(PI * pow(k, 0.72)) * lerpf(0.09, 0.40, smoothstep(1.5, 8.0, sp)) * lerpf(0.55, 1.0, onward) * size + 0.11 * (1.0 - smoothstep(0.0, 0.3, k)) * onward + 0.012 * smoothstep(0.7, 1.0, k) * onward; tip = lerpf(-0.85, 0.22, smoothstep(0.1, 0.8, k)) * onward - 0.38 * (1.0 - onward) * sin(PI * k) # backward and sideways the toes hang and come down first
 		var a := Vector3(s * w * lerpf(1.12, 0.74, amp * absf(dz)) + dx * al * L, 0.0, dz * al * L + s * 0.07 * absf(dx)); var turn := _yaw * 0.8
 		# standing
 		var st := Vector3(s * (w + lerpf(0.105, 0.035, calm)), 0.0, lerpf(-0.27 if i == 0 else 0.30, -0.05 if i == 0 else 0.01, calm)) * size; var sturn := lerpf(0.05 if i == 0 else -0.50, -s * 0.14, calm)
@@ -225,20 +308,26 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if crawl > 0.0: legs[i][2].basis = legs[i][2].basis.orthonormalized().slerp(Basis(Vector3.RIGHT, -1.05), crawl)
 	# head and arms
 	var tilt := pitch - hips.rotation.x - torso.rotation.x; var G: Dictionary = Models.GUNS.get(holding, Models.GUNS.rifle)
-	head.rotation = Vector3(clampf(tilt, -0.9, 0.9), 0.0, 0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm))
+	var level := -torso.rotation.y - hips.rotation.y; var up_ := -(torso.rotation.z + hips.rotation.z) * 0.8 * (1.0 - calm) # the eyes stay level and on the target whatever the body does under them
+	var to_gun := smoothstep(0.0, 1.0, _busy) * (1.0 - smoothstep(0.62, 0.80, maxf(loading, 0.0)))
+	head.rotation = Vector3(clampf(tilt - 0.34 * to_gun, -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun, clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
 	if holding == "mallet":
 		aim.rotation = Vector3(tilt * 0.6, 0, 0); var a := lerpf(0.5, 1.9, maxf(0.0, swing)) + minf(0.0, swing) * 1.1
 		gun.rotation = Vector3(a, 0, 0)
 	else:
-		aim.rotation = Vector3(tilt - calm * 0.55, calm * 0.42 + _yaw * -0.15, 0); gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.05, 0.15) * calm
-	var fore: Vector3 = gun.transform * G.fore; var out := Vector3(-0.60, -1.0, 0.10)
+		aim.rotation = Vector3(tilt * (1.0 - 0.75 * _rush) - calm * 0.55, calm * 0.42 + (_yaw * -0.15 if not live else level * (1.0 - 0.8 * _rush) + _twist * 0.55), up_ * (1.0 - _rush) if live else 0.0); gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.05, 0.15) * calm
+	var fore: Vector3 = gun.transform * G.fore; var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
+	if live and holding != "mallet":
+		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
+		if _rush > 0.0 and holding in SMALL: out = out.lerp(Vector3(-0.35, -0.7, 0.9), _rush); elbow = elbow.lerp(Vector3(0.35, -0.7, 0.9), _rush)
+		if _toss > 0.0: out = out.lerp(Vector3(-1.0, -0.2, 0.3), smoothstep(0.0, 0.3, _toss))
 	if crawl > 0.0: # looks ahead, one hand for the gun, the other claws at the ground
 		var M := (hips.basis * torso.basis).orthonormalized(); var look := M.transposed() * Basis(Vector3.RIGHT, clampf(pitch, -1.0, 1.1)); head.basis = head.basis.orthonormalized().slerp(look, crawl); aim.basis = aim.basis.orthonormalized().slerp(M.transposed() * Basis(Vector3.RIGHT, pitch), crawl)
 		if holding != "mallet": gun.position = gun.position.lerp(Vector3(0.15, -0.03, -0.50), crawl)
 		var k := smoothstep(0.42, 1.0, beat); var claw := Vector3(-0.33, 0.045 + _gnd[0] + (sin(beat / 0.42 * PI) * 0.13 if beat < 0.42 else 0.0) * _drag, lerpf(lerpf(-0.14, -0.70, smoothstep(0.0, 0.42, beat)), -0.14, k) if _drag > 0.05 else -0.45)
 		if crawl < 1.0: claw.z = lerpf(-0.75, claw.z, smoothstep(0.7, 1.0, crawl)) # hands out to break the fall
 		var at := (hips.transform * torso.transform * aim.transform).affine_inverse() * claw; fore = (gun.transform * G.fore).lerp(at, smoothstep(0.1, 0.65, crawl)); out = out.lerp(Vector3(-1.0, 0.35, 0.3), crawl)
-	_reach(1, gun.transform * G.grip, Vector3(0.55, -1.0, 0.35)); _reach(0, fore, out)
+	_reach(1, gun.transform * G.grip, elbow); _reach(0, fore, out)
 
 ## Flat out: chest propped on the arms, hips dragging, rocking with every pull.
 func _belly(sp: float, dt: float) -> void:

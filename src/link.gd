@@ -71,6 +71,7 @@ const SIZE := 38
 const CRAWLS := 1 << 12      # bits of the flags field: on its belly, and which leg is missing
 const LOST_RIGHT := 1 << 13
 const SLOWED := 1 << 14      # caught in a time lag
+const RELOADS := 1 << 15
 func _pack(to: int) -> PackedByteArray:
 	var l: Array = g.robots.filter(func(r: Robot) -> bool: return r.alive and (r.pid != to if g.host else r.mine))
 	var b := PackedByteArray(); b.resize(6 + l.size() * SIZE); b[0] = 83; b.encode_u32(1, Time.get_ticks_msec()); b[5] = l.size(); var o := 6
@@ -79,6 +80,7 @@ func _pack(to: int) -> PackedByteArray:
 		for on: bool in [r.on_floor, r.sliding > 0.0, r.sprinting, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
 		if r.lost >= 0: f |= CRAWLS | (LOST_RIGHT if r.lost == 1 else 0)
 		if r.slow_t > 0.0: f |= SLOWED
+		if r.reload_t > 0.0: f |= RELOADS
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
@@ -100,7 +102,7 @@ func _state(b: PackedByteArray, from: int) -> void:
 
 ## Moves someone else's robot along the path its owner reported.
 func follow(r: Robot, dt: float) -> void:
-	for k in ["swing_t", "sd_fuse", "protect_t", "stun_t", "light_t"]: r.set(k, maxf(0.0, r.get(k) - dt))
+	for k in ["swing_t", "sd_fuse", "protect_t", "stun_t", "light_t", "throw_t"]: r.set(k, maxf(0.0, r.get(k) - dt))
 	r.hurt_t += dt; r.fired_t += dt; var l: Array = r.snaps; if l.is_empty(): r.velocity = Vector3.ZERO; return
 	var c: Array = _clock.get(l[-1].from, [0.0, 0.0]); var now: float = Time.get_ticks_msec() - c[0] - DELAY - c[1] * 1.3
 	while l.size() > 2 and l[1].t <= now: l.pop_front()
@@ -117,6 +119,8 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 128: r.stun_t = 0.1
 	if f & SLOWED: r.slow_t = 0.1
 	else: r.slow_t = 0.0
+	if f & RELOADS: r.reload_t = maxf(0.05, r.reload_t - dt) if r.reload_t > 0.0 else float(r.weapon().get("reload", 1.0))
+	else: r.reload_t = 0.0
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
@@ -163,7 +167,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 			for i in mini(a[2].size(), g.robots.size()): var e: Variant = a[2][i]; if e is Array and e.size() == 4: var o: Robot = g.robots[i]; o.kills = int(e[0]); o.deaths = int(e[1]); o.total = int(e[2]); o.wins = int(e[3])
 		"spawn": r.life = a[4]; r.spawn({pos = a[1], up = a[2].normalized(), yaw = a[3]})
 		"shot": if r.alive and a[1] in guns: _shot(r, a[1], a[2])
-		"launch": if a[1] in ["missile", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true)
+		"launch": if a[1] in ["missile", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true); if a[1] == r.loadout.get("mun", ""): r.throw_t = 0.3
 		"burst":
 			var s: Variant = _ghosts.get([a[0], a[3]]); _ghosts.erase([a[0], a[3]]); if is_instance_valid(s): s.queue_free()
 			if Energy.SHELLS.has(a[1]): Energy.land(g, r, a[1], a[2])

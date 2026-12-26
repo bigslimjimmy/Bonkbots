@@ -67,6 +67,7 @@ var tactic := 0
 var tactic_wait := 0.0
 var hurt_t := 99.0
 var fired_t := 99.0
+var _fired_was := 99.0; var _swing_was := 0.0; var _throw_was := 0.0 # what the body has already shown
 var on_floor := false
 var sliding := 0.0
 var wallrun := 0.0          # seconds left this jump
@@ -229,7 +230,16 @@ func _process(dt: float) -> void:
 	if not alive: return
 	if lost >= 0 or low_k > 0.0: _trail(dt)
 	if rig.visible:
-		rig.crawl = flat(); rig.beat = beat
+		rig.crawl = flat(); rig.beat = beat; rig.rush = sprinting and on_floor; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
+		var full: float = maxf(0.1, float(weapon().get("reload", 1.0))) if cur != "mallet" else 1.0
+		if reload_t > 0.0:
+			if rig.loading < 0.0: rig.dry = cur != "mallet" and slots[cur].mag == 0
+			rig.loading = clampf(1.0 - reload_t / full, 0.0, 0.999)
+		else: rig.loading = -1.0
+		if fired_t < _fired_was and cur != "mallet": rig.kick(float(weapon().kick))
+		if swing_t > _swing_was + 0.1 and cur != "mallet": rig.strike()
+		if throw_t > _throw_was: rig.toss()
+		_fired_was = fired_t; _swing_was = swing_t; _throw_was = throw_t
 		rig.swing = lerpf(rig.swing, -1.0 if swing_t > 0.12 else wind, minf(1.0, dt * 22.0))
 		rig.animate(dt, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side)
 	var up_ := shield > 0.0 # a hit lights up the shield, or the bare metal once it's gone
