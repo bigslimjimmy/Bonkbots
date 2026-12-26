@@ -99,11 +99,12 @@ var mine := true             # simulated on this Deck
 var life := 0
 var snaps: Array = []        # reported positions of a robot simulated elsewhere
 var gun_left := {}           # what falls from its hands
+var build := {}              # its archetype's proportions, see Models.RIG
 
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 3
 	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
-	_col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = 1.9; _col.shape = c; _col.position.y = 0.95
+	build = Models.rig(look_def.body); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
 	add_child(_col); add_child(rig); rig.build(look_def)
 
 ## Things the others should hear or see as well.
@@ -123,7 +124,7 @@ func spawn(spot: Dictionary) -> void:
 	var yaw: float = spot.get("yaw", randf() * TAU); snaps.clear()
 	if mine: life = (life + 1) & 255; game.tell("spawn", [idx, spot.pos, spot.up, yaw, life])
 	up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
-	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation()
+	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation(); _good = global_transform; _slips = 0.0
 	hull_max = Defs.HULL + lvl("strength") * 10.0; hull = hull_max; band_max = 100.0 + lvl("software") * 12.0; band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; sprinting = false; lunge_at = null
 	slots = {}
 	for s: String in ["main", "side"]:
@@ -138,6 +139,7 @@ func spawn(spot: Dictionary) -> void:
 	if pilot: pilot.on_spawn()
 
 func look(yaw: float, p: float) -> void:
+	if not is_finite(yaw) or not is_finite(p): return
 	aim_basis = (aim_basis * Basis(Vector3.UP, yaw)).orthonormalized()
 	pitch = clampf(pitch + p, -1.54, 1.54)
 
@@ -160,15 +162,41 @@ func align(dt: float) -> void:
 	aim_basis = (Basis(axis, t) * aim_basis).orthonormalized(); up = aim_basis.y
 	if not on_floor: global_position += (old - up) * 0.95
 
+## Broken numbers never reach the physics engine or the camera: back to the last good place, and out if it keeps happening.
+var _good := Transform3D()
+var _slips := 0.0
+var _fence := 0.0
+func _sound() -> bool:
+	if global_position.is_finite() and velocity.is_finite() and aim_basis.is_finite() and is_finite(pitch) and absf(aim_basis.determinant()) > 0.5: return true
+	Game.note("%s had a broken position (%s, going %s) on %s; put back at %s" % [callsign, global_position, velocity, arena.cfg.id, _good.origin])
+	_slips += 1.0; velocity = Vector3.ZERO; lunge_t = 0.0; lunge_at = null; pitch = 0.0; aim_basis = _good.basis; up = aim_basis.y; global_transform = _good; reset_physics_interpolation()
+	if _slips > 3.0: _slips = 0.0; die(null, "the void", "limb", Vector3.ZERO)
+	return false
+
+func _hold_in(dt: float) -> void:
+	_slips = maxf(0.0, _slips - dt * 0.5); _fence -= dt
+	var c := arena.contain(global_position, velocity)
+	if c[2] and _fence <= 0.0: _fence = 0.35; _ring(global_position + up, 2.4, Color("63e6ff"), 0.35); _say("shield_hit", global_position, -4.0, 0.7)
+	if global_position != c[0]: global_position = c[0]
+	velocity = c[1]
+	if arena.outside(global_position): Game.note("%s left %s at %s" % [callsign, arena.cfg.id, global_position]); die(null, "the void", "limb", Vector3.ZERO); return
+	_good = Transform3D(aim_basis, global_position)
+
+## The host saw this robot somewhere it can't be.
+func eject() -> void: if alive and mine: Game.note("%s sent back by the host from %s" % [callsign, global_position]); die(null, "the void", "limb", Vector3.ZERO)
+
 func _physics_process(dt: float) -> void:
 	if not alive: return
 	if not mine: game.link.follow(self, dt); return
+	if not _sound(): return
 	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
 	hurt_t += dt; fired_t += dt
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
 	elif brain: brain.think(dt)
 	if brain: align(dt)
 	_move(dt)
+	if not alive or not _sound(): return
+	_hold_in(dt)
 	if not alive: return
 	_combat(dt)
 	band = minf(band_max, band + (6.0 + lvl("software")) * dt)
@@ -177,7 +205,6 @@ func _physics_process(dt: float) -> void:
 		shield = minf(shield_max, shield + Defs.SHIELD_RATE * dt)
 	if hurt_t > 8.0: hull = minf(hull_max, hull + 5.0 * dt)
 	jump = false; slide = false; interact = false
-	if arena.outside(global_position): die(null, "the void", "limb", Vector3.ZERO)
 
 func _process(dt: float) -> void:
 	if not alive: return
@@ -193,6 +220,7 @@ func _process(dt: float) -> void:
 # ---------------------------------------------------------------- movement
 
 func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
+	if not a.is_finite() or not b.is_finite(): return {}
 	var q := PhysicsRayQueryParameters3D.create(a, b, mask); q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
@@ -264,6 +292,7 @@ func _move(dt: float) -> void:
 		else: var v := to / gap * minf(19.0, (gap - 1.4) / dt); hv = v - up * v.dot(up); vup = v.dot(up)
 		if lunge_t <= dt: lunge_at = null
 	velocity = (hv + up * vup).limit_length(70.0)
+	if not velocity.is_finite(): Game.note("%s: broken speed %s %s" % [callsign, hv, vup]); velocity = Vector3.ZERO; vup = 0.0
 	_vdown = vup
 	floor_snap_length = 0.55 if vup <= 0.0 else 0.0
 	if on_floor and vup <= 0.0: _step_up(dt)
@@ -300,6 +329,8 @@ func _step_up(dt: float) -> void: # kerbs, plinths and rubble up to knee height 
 		if pilot: pilot.stepped(rise)
 
 func shove(v: Vector3) -> void:
+	if not v.is_finite(): return
+	v = v.limit_length(90.0)
 	if not mine: game.link.ask(self, "shove", [idx, v]); return
 	velocity += v; if v.dot(up) > 1.0: on_floor = false; _coyote = 0.0
 
@@ -385,8 +416,8 @@ func zone_at(hit: Vector3, dir: Vector3) -> String:
 	var inv := global_basis.inverse(); var p := inv * (hit - global_position); var d := inv * dir
 	var h := Vector2(d.x, d.z); var t := clampf(-Vector2(p.x, p.z).dot(h) / maxf(h.length_squared(), 0.001), 0.0, 0.6)
 	var q := p + d * t; var low := 0.55 if sliding > 0.0 else 0.0
-	if q.y > 1.50 - low: return "head"
-	if q.y > 0.95 - low and Vector2(q.x, q.z).length() < 0.27: return "core"
+	if q.y > float(build.chin) - low: return "head"
+	if q.y > float(build.belt) - low and Vector2(q.x, q.z).length() < float(build.core): return "core"
 	return "limb"
 
 func melee() -> void:
@@ -499,7 +530,7 @@ func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left aft
 	stun_t = maxf(stun_t, t); reload_t = 0.0
 
 func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> void:
-	if not alive or protect_t > 0.0 or game.state != "live": return
+	if not alive or protect_t > 0.0 or game.state != "live" or not is_finite(amt): return
 	if not mine: # its own Deck settles it; show the hit straight away
 		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])
 		if who and who.pilot: who.pilot.confirm(zone, false, amt)

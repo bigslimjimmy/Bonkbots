@@ -12,7 +12,14 @@ const WEAPONS := {
 	"machpistol": {name = "P-8A Stutter", slot = "side", dmg = 8.5, rpm = 1000.0, mag = 22, reserve = 110, reload = 1.2, spread = 1.9, ads = 1.4, kick = 0.6, falloff = 18.0, auto = true, pellets = 1, head = 1.3, zoom = 1.15, move = 1.1, note = "Panic button"},
 	"missile": {name = "Comet Launcher", slot = "heavy", dmg = 120.0, rpm = 55.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 4.0, falloff = 900.0, auto = false, pellets = 1, head = 1.0, zoom = 1.4, move = 0.92, note = "Arena pickup"},
 	"minigun": {name = "Tempest Minigun", slot = "heavy", dmg = 11.0, rpm = 1500.0, mag = 220, reserve = 0, reload = 1.0, spread = 1.7, ads = 1.4, kick = 0.3, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.15, move = 0.82, spin = 0.55, note = "Arena pickup"},
+	"coil": {name = "SCL-8 Coil-Lance", slot = "heavy", energy = true, dmg = 95.0, rpm = 60.0, mag = 8, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.6, falloff = 900.0, auto = true, pellets = 1, head = 1.5, zoom = 1.8, move = 0.94, note = "Arena pickup"},
+	"pulse": {name = "PAR-4 Pulse-Arc", slot = "heavy", energy = true, dmg = 10.0, rpm = 720.0, mag = 120, reserve = 0, reload = 1.0, spread = 0.8, ads = 0.4, kick = 0.3, falloff = 22.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 1.0, note = "Arena pickup"},
+	"thermal": {name = "TBR-12 Rupturer", slot = "heavy", energy = true, dmg = 9.0, rpm = 900.0, mag = 160, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.1, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.5, move = 0.92, note = "Arena pickup"},
+	"chrono": {name = "CPB-6 Chrono-Plasma", slot = "heavy", energy = true, dmg = 26.0, rpm = 420.0, mag = 48, reserve = 0, reload = 1.0, spread = 1.0, ads = 0.6, kick = 0.8, falloff = 900.0, auto = true, pellets = 1, head = 1.2, zoom = 1.4, move = 0.9, note = "Arena pickup"},
+	"gravity": {name = "GAP-1 Gravity-Arc", slot = "heavy", energy = true, dmg = 45.0, rpm = 50.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 0.94, note = "Arena pickup"},
 }
+## Weapons that lie about in the arena and are never chosen in the garage.
+const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity"]
 const MALLET := {name = "Rubber Mallet", slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Hold to wind up, let go to bonk"}
 ## How robots move. Everything here is before upgrades.
 const SHIELD := 100.0     # comes back by itself
@@ -64,16 +71,25 @@ const PICKUPS := {
 	"jump": {name = "Jump Pack", col = Color("a78bff"), wait = 32.0},
 	"missile": {name = "Comet Launcher", col = Color("ff4d2e"), wait = 50.0},
 	"minigun": {name = "Tempest Minigun", col = Color("ff4d2e"), wait = 50.0},
+	"coil": {name = "Solaris Coil-Lance", col = Color("b8ff5a"), wait = 50.0},
+	"pulse": {name = "Pulse-Arc Resonator", col = Color("5ab8ff"), wait = 50.0},
+	"thermal": {name = "Thermal Beam Rupturer", col = Color("ff7a3a"), wait = 50.0},
+	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 50.0},
+	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 50.0},
 	"gun": {name = "Weapon", col = Color("c8d2dc"), wait = 0.0},
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
 }
 
+## The five archetypes. All human sized and on one skeleton (Models.RIG).
 const BODIES := {
-	"bulwark": {name = "Bulwark", cost = 0, note = "Boxy. Built like a vending machine"},
-	"vector": {name = "Vector", cost = 0, note = "Aerodynamic. Born in a wind tunnel"},
-	"relic": {name = "Relic", cost = 8, note = "Round shoulders, one big screen for a face"},
-	"wraith": {name = "Wraith", cost = 0, ach = "ace", note = "Thin, horned and unpleasant"},
+	"scout": {name = "Scout", role = "Recon", cost = 0, note = "Light frame, long aerials, first one there"},
+	"loader": {name = "Loader", role = "Breacher", cost = 0, note = "Warehouse stock. Doors are a suggestion"},
+	"infantry": {name = "Infantry", role = "Tactical", cost = 0, note = "Helmet, plates, pouches. The one in all the posters"},
+	"synth": {name = "Synthetic", role = "Infiltrator", cost = 0, ach = "ace", note = "Smooth white shell, two blue eyes, no small talk"},
+	"enforcer": {name = "Enforcer", role = "Shock", cost = 8, note = "Two metres of shoulder and a visor"},
 }
+## What the bodies were called before round 6, for old saves.
+const OLD_BODIES := {"bulwark": "infantry", "vector": "scout", "relic": "loader", "wraith": "synth"}
 const HEADS := {
 	"sensor": {name = "M-09 Sensor", cost = 0, note = "Six lenses in an armored box, and a jaw that turns"},
 	"louver": {name = "Angular", cost = 0, note = "Folded plate, two slits to look through, one tall aerial"},
@@ -108,7 +124,7 @@ const SKINS := {
 
 const ACHIEVEMENTS := {
 	"first": {name = "Hello, World", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
-	"ace": {name = "Unhandled Exception", note = "5 kills without being scrapped (unlocks Wraith body)", stat = "best_streak", goal = 5, tokens = 3},
+	"ace": {name = "Unhandled Exception", note = "5 kills without being scrapped (unlocks the Synthetic)", stat = "best_streak", goal = 5, tokens = 3},
 	"sharp": {name = "Headless Mode", note = "25 headshot kills (unlocks Void skin)", stat = "headshots", goal = 25, tokens = 4},
 	"hundred": {name = "Garbage Collector", note = "100 kills (unlocks Gilded skin)", stat = "kills", goal = 100, tokens = 6},
 	"champion": {name = "Root Access", note = "Win 3 matches (unlocks Champion Gold paint)", stat = "wins", goal = 3, tokens = 6},

@@ -32,7 +32,7 @@ func volumes() -> void:
 	AudioServer.set_bus_volume_db(2, linear_to_db(maxf(0.0001, Game.data.set.music * 0.5)))
 
 func play(id: String, pos: Variant = null, db := 0.0, pitch := 1.0) -> void:
-	if not bank.has(id): return
+	if not bank.has(id) or (pos != null and not (pos as Vector3).is_finite()): return
 	var p: Node
 	if pos == null: _i2 = (_i2 + 1) % _p2.size(); p = _p2[_i2]
 	else: _i3 = (_i3 + 1) % _p3.size(); p = _p3[_i3]; p.global_position = pos; p.reset_physics_interpolation()

@@ -1,9 +1,9 @@
 class_name RobotRig extends Node3D
 ## The visible robot: jointed limbs, procedural run cycle, and whatever it is holding.
 
-const SHOULDER := {"bulwark": 0.335, "vector": 0.290, "relic": 0.325, "wraith": 0.235}
 var meshes: Array = []
-var style := "bulwark"
+var style := "infantry"
+var R := Models.rig("infantry") # this body's proportions
 var hips: Node3D
 var torso: MeshInstance3D
 var head: MeshInstance3D
@@ -23,23 +23,22 @@ var _lean := Vector2.ZERO
 var _look := {}
 func _part(parent: Node3D, mesh: Mesh, at: Vector3, mud := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a, _look.b, _look.glow)
-	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", 3.0 if style == "wraith" else 0.0)
+	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", 3.0 if style == "synth" else 0.0)
 	parent.add_child(m); meshes.append(m); return m
 
 func build(look: Dictionary) -> void:
 	for c in get_children(): c.free()
 	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; legs = []; meshes = []
-	var p := Models.robot(look); _look = look; style = look.body; tint = Color(look.glow).lightened(0.2); _sh = 0.0
-	add_child(hips); hips.position.y = 0.96
+	var p := Models.robot(look); _look = look; style = look.body; R = Models.rig(style); tint = Color(look.glow).lightened(0.2); _sh = 0.0
+	add_child(hips); hips.position.y = R.hips
 	torso = _part(hips, p.torso, Vector3(0, 0.04, 0))
-	head = _part(torso, p.head, Vector3(0, 0.625, 0))
+	head = _part(torso, p.head, Vector3(0, R.neck, 0))
 	if p.glass: var gl := MeshInstance3D.new(); gl.mesh = p.glass; gl.material_override = Fx.mat(1); gl.set_instance_shader_parameter("tint", Color(0.75, 0.95, 1.0, 0.34)); gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; head.add_child(gl)
-	aim.position = Vector3(0, 0.44, 0); torso.add_child(aim)
-	var sw: float = SHOULDER.get(look.body, 0.36)
+	aim.position = Vector3(0, R.aim, 0); torso.add_child(aim)
 	for i in 2:
-		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * sw, 0, 0)); arms.append([u, _part(u, p.arml[i], Vector3(0, -0.29, 0))])
-		var l := _part(hips, p.legu[i], Vector3(s * 0.15, 0, 0)); var k := _part(l, p.legl[i], Vector3(0, -0.45, 0), 1.0); legs.append([l, k, _part(k, p.foot[i], Vector3(0, -0.425, 0), 2.0)])
-	if style == "bulwark": var w := MeshInstance3D.new(); w.mesh = Models.mesh("pouch"); Models.dress(w, look.a, look.b, look.glow); legs[1][0].add_child(w)
+		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0)); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0))])
+		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0)); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 1.0); legs.append([l, k, _part(k, p.foot[i], Vector3(0, -R.shin, 0), 2.0)])
+	if style == "infantry": var w := MeshInstance3D.new(); w.mesh = Models.part("infantry", "pouch"); Models.dress(w, look.a, look.b, look.glow); legs[1][0].add_child(w)
 	sling = MeshInstance3D.new(); sling.mesh = Models.gun("sling"); gun.add_child(sling); aim.add_child(gun)
 	hold(holding)
 
@@ -64,7 +63,7 @@ func flash(v: float) -> void:
 
 ## Bends one arm so its hand closes on a point given in the aim node's space.
 func _reach(i: int, to: Vector3, elbow: Vector3) -> void:
-	const U := 0.29; const L := 0.355
+	var U: float = R.armu; var L: float = R.arml
 	var u: MeshInstance3D = arms[i][0]; var d := to - u.position; var len_ := clampf(d.length(), 0.12, U + L - 0.004); var n := d.normalized()
 	var a := (U * U - L * L + len_ * len_) / (2.0 * len_); var h := sqrt(maxf(0.0, U * U - a * a)); var side := (elbow - n * elbow.dot(n)).normalized(); var e := n * a + side * h
 	var y1 := -e.normalized(); var x1 := y1.cross(side.cross(n).cross(y1)).normalized(); if x1.length_squared() < 0.5: x1 = Vector3.RIGHT
@@ -83,7 +82,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	_lean = _lean.lerp(Vector2(clampf(-vel.z * 0.028, -0.3, 0.3), clampf(-vel.x * 0.025, -0.25, 0.25)), minf(1.0, dt * 8.0))
 	var still := (1.0 - clampf(sp / 3.0, 0.0, 1.0)) * (1.0 - _air) * (0.0 if sliding else 1.0); var stance := still * (1.0 - calm) # planted, knees bent, weight over the front foot
 	var breath := sin(_t * 1.7) * 0.006 * still
-	hips.position.y = 0.96 - stance * 0.115 - amp * 0.085 + absf(sin(_ph)) * amp * 0.07 - (0.42 if sliding else 0.0) + breath
+	hips.position.y = R.hips - stance * 0.115 - amp * 0.085 + absf(sin(_ph)) * amp * 0.07 - (0.42 if sliding else 0.0) + breath
 	hips.rotation = Vector3(-_lean.x * 0.6 + (0.5 if sliding else 0.0), stance * -0.18, _lean.y + wall * 0.35 + calm * still * 0.035)
 	var hunch := 0.0 if sliding else (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if holding == "mallet" else 1.0)
 	torso.rotation = Vector3(-hunch, sin(_ph) * 0.1 * amp + stance * 0.18, -calm * still * 0.05)

@@ -70,7 +70,7 @@ func _mi(m: Mesh, mode: int) -> MeshInstance3D:
 
 func beam(a: Vector3, b: Vector3, c: Color, w := 0.025, d := 0.07) -> void:
 	var len_ := a.distance_to(b)
-	if len_ < 0.5: return
+	if not (len_ >= 0.5 and len_ < 5000.0): return # also catches broken numbers
 	_bi = (_bi + 1) % _beams.size(); var e: Dictionary = _beams[_bi]
 	var z := (a - b) / len_
 	var x := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized()
@@ -79,20 +79,24 @@ func beam(a: Vector3, b: Vector3, c: Color, w := 0.025, d := 0.07) -> void:
 	e.n.basis = e.basis * Basis.from_scale(Vector3(w, w, len_))
 
 func shell(p: Vector3, r: float, c: Color, d := 0.4) -> void:
+	if not p.is_finite(): return
 	_si = (_si + 1) % _shells.size(); var e: Dictionary = _shells[_si]
 	e.t = d; e.d = d; e.r = r; e.c = c; e.n.position = p; e.n.scale = Vector3.ONE * 0.1; e.n.visible = true
 
 func light(p: Vector3, c: Color, e := 3.0, r := 8.0, d := 0.08) -> void:
+	if not p.is_finite(): return
 	_li = (_li + 1) % _lights.size(); var o: Dictionary = _lights[_li]
 	o.t = d; o.d = d; o.e = e; o.n.position = p; o.n.light_color = c; o.n.omni_range = r; o.n.light_energy = e; o.n.visible = true
 
 func sparks(p: Vector3, n: Vector3, c: Color, big := false) -> void:
+	if not p.is_finite() or not n.is_finite(): return
 	var s: CPUParticles3D
 	if big: s = _sparks[20 + randi() % 6]
 	else: _pi = (_pi + 1) % 20; s = _sparks[_pi]
 	s.position = p; s.direction = n; s.set_instance_shader_parameter("tint", c); s.restart()
 
 func blast(p: Vector3, r: float, c: Color) -> void:
+	if not p.is_finite(): return
 	shell(p, r, c, 0.45); shell(p, r * 0.45, Color.WHITE, 0.2); light(p, c, 9.0, r * 2.5, 0.35); sparks(p, Vector3.UP, c, true)
 	if r > 3.0: var g := arena.gravity_at(p); smoke(p, -g.normalized() if g.length() > 0.1 else Vector3.UP, Color(0.40, 0.36, 0.33, 0.9), clampf(r / 5.5, 0.6, 1.3), false)
 
@@ -100,6 +104,7 @@ func blast(p: Vector3, r: float, c: Color) -> void:
 ## there a moment before it notices. "core": the chest bursts, arms leave sideways, smoke climbs off the hips, and the legs
 ## stay standing. "limb": it folds up.
 func wreck(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
+	if not rig.global_transform.is_finite() or not vel.is_finite(): return
 	var up := rig.global_basis.y; var chest := rig.torso.global_transform * Vector3(0, 0.36, 0); var neck := rig.head.global_position; var ash := Color(0.42, 0.38, 0.35, 0.95)
 	var legs_ := []; for l: Array in rig.legs: legs_.append_array(l)
 	for m: MeshInstance3D in rig.meshes:

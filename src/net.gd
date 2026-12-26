@@ -121,7 +121,9 @@ func _drop_hop() -> void: # an attempt that never got an answer
 	if _hop and not _ids.has(_hop) and _hop.get_state() != ENetPacketPeer.STATE_DISCONNECTED: _hop.reset()
 	_hop = null
 
-func _say(s: String) -> void: status = s; changed.emit()
+func _say(s: String) -> void:
+	status = s; changed.emit()
+	if s != "": Game.note("friends: " + s)
 
 func _open(n: int) -> bool:
 	conn = ENetConnection.new(); var e := conn.create_host_bound("*", _port, n, 3)
@@ -179,14 +181,15 @@ func listen(yes: bool) -> void:
 func _physics_process(dt: float) -> void:
 	_hear_beacons(dt)
 	if conn == null: return
-	_beat -= dt; _keep -= dt; _retry -= dt
-	if _beacon and _beat <= 0.0: _beacon.put_packet(var_to_bytes(["BONK", VERSION, _port, String(Game.data.callsign), people.size(), code, playing]))
+	_beat -= dt; _keep -= dt; _retry -= dt; _look -= dt
+	if _look <= 0.0: _look = 2.0; var was_up := up; up = online(); if up != was_up: Game.note("network is %s" % ("back" if up else "gone")); if up: _keep = 0.0
+	if _beacon and up and _beat <= 0.0: _beacon.put_packet(var_to_bytes(["BONK", VERSION, _port, String(Game.data.callsign), people.size(), code, playing]))
 	if _beat <= 0.0:
 		_beat = 0.35 if _targets.size() else 1.0
 		if _targets.size() and _beacon: _beat = 0.35
-		for t: Dictionary in _targets: conn.socket_send(t.ip, t.port, PackedByteArray([0xFE, 0xFE, 0xB0, 0x07])) # not an ENet packet: ignored over there, but it opens our router
+		for t: Dictionary in _targets if up else []: conn.socket_send(t.ip, t.port, PackedByteArray([0xFE, 0xFE, 0xB0, 0x07])) # not an ENet packet: ignored over there, but it opens our router
 	for i in range(_targets.size() - 1, -1, -1): _targets[i].t -= dt; if _targets[i].t <= 0.0: _targets.remove_at(i); _say("Your friend didn't get through. Check both codes and try again." if people.size() < 2 else "")
-	if _keep <= 0.0 and code != "" and _stun_ip != "": _keep = 12.0; conn.socket_send(_stun_ip, _stun_port, _request()) # keeps the door in the router from closing
+	if _keep <= 0.0 and up and code != "" and _stun_ip != "": _keep = 12.0; conn.socket_send(_stun_ip, _stun_port, _request()) # keeps the door in the router from closing
 	if role == "client" and not joined and not _want.is_empty():
 		_want.t -= dt
 		if _want.t <= 0.0: _want = {}; _say("Couldn't get through. " + ("Did your friend type in your code too? If yes, one of your routers blocks direct links: try another connection, like a phone hotspot." if code != "" else "Is your friend still hosting?"))
@@ -199,6 +202,13 @@ func _physics_process(dt: float) -> void:
 		if e[0] == ENetConnection.EVENT_ERROR: break
 		_event(e[0], e[1], e[3])
 		if conn == null: return
+
+## Is there any network to send into? While the Deck sleeps or changes Wi-Fi there isn't.
+var up := true
+var _look := 2.0
+static func online() -> bool:
+	for a: String in IP.get_local_addresses(): if a.contains(".") and not a.begins_with("127.") and not a.begins_with("169.254."): return true
+	return false
 
 func _hear_beacons(dt: float) -> void:
 	if _ear == null: return
@@ -241,7 +251,7 @@ func _event(what: int, p: ENetPacketPeer, channel: int) -> void:
 				if m is Array and m.size() == 3 and _types(m, [TYPE_STRING, TYPE_ARRAY, TYPE_INT]): _message(p, from, m)
 				if conn == null: return
 
-func _gone(why: String) -> void: close(); status = why; ended.emit(why); changed.emit()
+func _gone(why: String) -> void: Game.note("game with friends ended: " + why); close(); status = why; ended.emit(why); changed.emit()
 
 func _message(p: ENetPacketPeer, from: int, m: Array) -> void:
 	var a: Array = m[1]
@@ -303,7 +313,7 @@ static func safe(d: Dictionary) -> Dictionary:
 	var tint := func(v: Variant, other: String) -> String: return v if v is String and Color.html_is_valid(v) else other
 	var out := {id = 0, name = str(d.get("name", "PILOT")).strip_edges().left(16), skin = pick.call(d.get("skin"), Defs.SKINS, "factory"), traits = {}}
 	if out.name == "": out.name = "PILOT"
-	out.look = {body = pick.call(look.get("body"), Defs.BODIES, "bulwark"), head = pick.call(look.get("head"), Models.HEADS, "sensor"), a = tint.call(look.get("a"), "d8d2c2"), b = tint.call(look.get("b"), "34383a"), glow = tint.call(look.get("glow"), "36e0ff")}
+	out.look = {body = pick.call(look.get("body"), Defs.BODIES, "infantry"), head = pick.call(look.get("head"), Models.HEADS, "sensor"), a = tint.call(look.get("a"), "d8d2c2"), b = tint.call(look.get("b"), "34383a"), glow = tint.call(look.get("glow"), "36e0ff")}
 	out.loadout = {main = pick.call(lo.get("main"), Defs.MAINS, "rifle"), side = pick.call(lo.get("side"), Defs.SIDES, "pistol"), mun = pick.call(lo.get("mun"), Defs.MUNITIONS, "explosive")}
 	for t: String in Defs.TRAITS: out.traits[t] = clampi(int(tr[t]) if tr.get(t) is int or tr.get(t) is float else 0, 0, Defs.TRAIT_MAX)
 	return out

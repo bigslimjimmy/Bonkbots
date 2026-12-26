@@ -3,7 +3,19 @@ class_name Models
 ## into models/; here they are only looked up and painted.
 
 const HEADS := ["sensor", "louver", "tinker", "visor", "mirror", "garden"]
-const HEAD_FOR := {"bulwark": "sensor", "vector": "louver", "relic": "tinker", "wraith": "mirror"}
+const HEAD_FOR := {"scout": "louver", "loader": "tinker", "infantry": "sensor", "synth": "mirror", "enforcer": "visor"}
+## One skeleton, five people. Metres. Everybody is between 1.5 and 2.0 tall. The rig, the hitboxes and dev/forge_bots.gd all
+## read this table. hips: height of the hip joints standing straight. hipw: hip joint to the middle. neck: neck joint above
+## the torso's origin, which sits 4 cm above the hips. aim: shoulder line above the torso's origin. shoulder: shoulder joint
+## to the middle. chin and belt: where the head and the core begin, for hits. core: how wide the core is.
+const RIG := {
+	"scout": {height = 1.74, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.290, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.25},
+	"loader": {height = 1.94, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.325, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.29},
+	"infantry": {height = 1.84, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.335, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.27},
+	"synth": {height = 1.78, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.235, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.24},
+	"enforcer": {height = 1.98, hips = 0.96, thigh = 0.45, shin = 0.425, hipw = 0.15, neck = 0.625, aim = 0.44, shoulder = 0.335, armu = 0.29, arml = 0.355, chin = 1.50, belt = 0.95, core = 0.29},
+}
+static func rig(body: String) -> Dictionary: return RIG.get(body, RIG.infantry)
 const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
 ## Where the hands go, how high the eye looks through the sight, where the barrel ends and how high it sits.
 ## glass: where the reflex sight's window is, and its half size. sling: butt and forend rings.
@@ -18,6 +30,11 @@ const GUNS := {
 	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), sight = 0.0500, muz = -0.19, bore = 0.030},
 	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
 	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"coil": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"pulse": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"thermal": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"chrono": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"gravity": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
 	"mallet": {grip = Vector3(0, 0.0, 0.10), fore = Vector3(0, 0.0, -0.17), sight = 0.1, muz = -0.9, bore = 0.0},
 }
 
@@ -25,12 +42,14 @@ static var _got := {}
 static func mesh(id: String) -> ArrayMesh:
 	if not _got.has(id): _got[id] = load("res://models/%s.res" % id) if ResourceLoader.exists("res://models/%s.res" % id) else null
 	return _got[id]
-static func gun(id: String) -> ArrayMesh: return mesh("gun_" + id)
+## File names: SK_Bot_<Archetype>_<part>, SK_Bot_Head_<Head>, SM_Weapon_<Type>. 1 unit is 1 metre, forward is -Z.
+static func part(body: String, what: String) -> ArrayMesh: return mesh("SK_Bot_%s_%s" % [body.capitalize(), what])
+static func gun(id: String) -> ArrayMesh: return mesh("SM_Weapon_" + id.capitalize())
 ## Everything a robot of this look is made of, by part name. Limbs are [left, right].
 static func robot(look: Dictionary) -> Dictionary:
 	var body: String = look.body; var h: String = look.get("head", ""); if not h in HEADS: h = HEAD_FOR.get(body, "sensor")
-	var out := {torso = mesh(body + "_torso"), head = mesh("head_" + h), glass = mesh("head_%s_glass" % h) if h == "garden" else null}
-	for l: String in LIMBS: out[l] = [mesh("%s_%s_l" % [body, l]), mesh("%s_%s_r" % [body, l])]
+	var out := {torso = part(body, "torso"), head = part("head", h.capitalize()), glass = part("head", h.capitalize() + "_glass")}
+	for l: String in LIMBS: out[l] = [part(body, l + "_l"), part(body, l + "_r")]
 	return out
 
 ## Paint for one mesh: two coats and the colour of its lights.

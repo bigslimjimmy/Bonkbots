@@ -10,8 +10,8 @@ func go() -> void:
 	var we := WorldEnvironment.new(); we.environment = e; w.add_child(we); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-42, 150, 0); s.light_energy = 1.9; s.light_color = Color("fff2e2"); s.shadow_enabled = true; s.directional_shadow_max_distance = 14.0; w.add_child(s); var r := DirectionalLight3D.new(); r.rotation_degrees = Vector3(-20, -60, 0); r.light_color = Color("cfe0ff"); r.light_energy = 0.5; w.add_child(r)
 	var fl := MeshInstance3D.new(); fl.mesh = PlaneMesh.new(); fl.mesh.size = Vector2(30, 30); var fm := StandardMaterial3D.new(); fm.albedo_color = Color("a9a8a6"); fm.roughness = 0.8; fl.material_override = fm; w.add_child(fl)
 	c = Camera3D.new(); c.fov = 30; w.add_child(c); root.msaa_3d = Viewport.MSAA_4X; var rigs := []; var tris := 0; var i := 0
-	for b: String in ["bulwark", "vector", "relic", "wraith"]:
-		var rig: Node3D = load("res://src/rig.gd").new(); w.add_child(rig); rigs.append(rig); rig.position.x = (1.5 - i) * 1.15; rig.build({body = b, head = env("HEADS", "sensor,louver,tinker,mirror").split(",")[i], a = ["68705a", "68705a", "dfe3e6", "6a4fc0"][i], b = ["2c302a", "2c302a", "39424d", "2a2140"][i], glow = ["ffb020", "36e0ff", "9dff3a", "ff3ec8"][i]}); rig.hold(["rifle", "smg", "shotgun", "sniper"][i])
+	for b: String in M.RIG:
+		var rig: Node3D = load("res://src/rig.gd").new(); w.add_child(rig); rigs.append(rig); rig.position.x = (2.0 - i) * 0.98; rig.build({body = b, head = env("HEADS", "louver,tinker,sensor,mirror,visor").split(",")[i], a = ["d9d4c4", "e0a81c", "68705a", "eef0f0", "6d7276"][i], b = ["3a3c3a", "26282a", "2c302a", "b8bcc0", "c8641e"][i], glow = ["ffb020", "6fc8ff", "ffb020", "3ea8ff", "ff5a2a"][i]}); rig.hold(["rifle", "smg", "shotgun", "sniper"][i])
 		rig.calm = float(env("CALM", "0")); for k in 8: rig.animate(0.1, Vector3(0, 0, -float(env("RUN", "0"))), true, 0.0, false, 0.0)
 		rig.rotation.y = 0.35 + float(env("TURN", "0")); i += 1
 		for m in rig.meshes: tris += m.mesh.get_faces().size() / 3
@@ -22,7 +22,7 @@ func go() -> void:
 	for g in rigs: g.queue_free()
 	var props := []; i = 0
 	for h: String in M.HEADS:
-		var m := MeshInstance3D.new(); m.mesh = M.mesh("head_" + h); M.dress(m, "68705a", "2c302a", "ffb020"); w.add_child(m); m.position = Vector3(0.5 - (i % 3) * 0.5, 1.45 - (i / 3) * 0.5, 0); m.rotation.y = -0.6; props.append(m); i += 1
+		var m := MeshInstance3D.new(); m.mesh = M.part("head", h.capitalize()); M.dress(m, "68705a", "2c302a", "ffb020"); w.add_child(m); m.position = Vector3(0.5 - (i % 3) * 0.5, 1.45 - (i / 3) * 0.5, 0); m.rotation.y = -0.6; props.append(m); i += 1
 	c.position = Vector3(0, 1.35, -2.4); c.look_at(Vector3(0, 1.35, 0)); await shot("heads")
 	for g in props: g.queue_free()
 	i = 0; props = []; var sk_: Dictionary = Df.SKINS[env("SKIN", "factory")]; fl.visible = false

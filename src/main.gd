@@ -11,15 +11,23 @@ var done_t := 0.0
 var net_ai := false
 
 func _ready() -> void:
-	process_mode = PROCESS_MODE_ALWAYS
+	process_mode = PROCESS_MODE_ALWAYS; Game.box.where = _where
 	Net.started.connect(func(p: Dictionary) -> void: start(p.rules, net_ai, p))
 	Net.ended.connect(func(_why: String) -> void: if game: to_menu(true))
 	Net.heard.connect(func(k: String, _a: Array, from: int) -> void: if k == "lobby" and game and not Net.hosting() and from == 1: to_menu(true))
 	if "--test" in OS.get_cmdline_user_args(): add_child(load("res://dev/test.gd").new()); return
-	if "--nettest" in OS.get_cmdline_user_args(): add_child(load("res://dev/nettest.gd").new()); return
+	if "--nettest" in OS.get_cmdline_user_args(): add_child(load("res://dev/nettest.gd").new()); if "--torture" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new())
+	if "--nettest" in OS.get_cmdline_user_args(): return
+	if "--soak" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new()); return
 	if "--walk" in OS.get_cmdline_user_args(): add_child(load("res://dev/walk.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return
 	to_menu()
+
+## One line for the black box: where the game is right now.
+func _where() -> String:
+	if not is_instance_valid(game) or game.arena == null or game.player == null or not game.player.is_inside_tree(): return "garage" if is_instance_valid(menu) else "between"
+	var p := game.player.global_position
+	return "%s round %d %s, %s, at %.0f %.0f %.0f going %.0f m/s, %d friends" % [game.arena.cfg.id, game.round_no, game.state, "host" if Net.hosting() else ("guest" if game.link else "alone"), p.x, p.y, p.z, game.player.velocity.length(), Net.peers.size()]
 
 ## told: the host ended the match, or is gone; nobody needs to hear that we left.
 func to_menu(told := false) -> void:

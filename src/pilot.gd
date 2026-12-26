@@ -43,7 +43,7 @@ func _ready() -> void:
 	add_child(cam); cam.near = 0.05; cam.far = 1600.0; cam.current = true; cam.fov = Game.data.set.fov
 	cam.add_child(hand); hand.scale = Vector3.ONE * 0.85; hand.add_child(gun); gun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in 2:
-		var m := MeshInstance3D.new(); m.mesh = Models.mesh("sleeve_" + ["l", "r"][i]); Models.dress(m, r.look_def.a, r.look_def.b, r.look_def.glow, true); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := MeshInstance3D.new(); m.mesh = Models.part("sleeve", ["l", "r"][i]); Models.dress(m, r.look_def.a, r.look_def.b, r.look_def.glow, true); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hand.add_child(m); _arms.append(m)
 
 func on_spawn() -> void:

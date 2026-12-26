@@ -6,7 +6,7 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Smith := preload("res://dev/smith.gd")
 const ST := { # w half chest, k limb thickness, s half shoulder span
-	"bulwark": {w = 0.235, k = 1.10, s = 0.335}, "vector": {w = 0.200, k = 0.96, s = 0.290}, "relic": {w = 0.235, k = 1.04, s = 0.325}, "wraith": {w = 0.165, k = 0.80, s = 0.235}}
+	"infantry": {w = 0.235, k = 1.10, s = 0.335}, "scout": {w = 0.200, k = 0.96, s = 0.290}, "loader": {w = 0.235, k = 1.04, s = 0.325}, "synth": {w = 0.165, k = 0.80, s = 0.235}, "enforcer": {w = 0.245, k = 1.14, s = 0.335}}
 static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var H = Smith.H; static var Br = Smith.Y; static var T = Smith.T; static var L = Smith.L
 static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
 static func u(x: float, y: float) -> Vector2: return Vector2(x, y)
@@ -40,9 +40,9 @@ static func torso(body: String) -> RefCounted:
 			b.cap(v(g * (w + 0.007), 0.44 + sin(t) * 0.081 * k, cos(t) * 0.081 * k), X * g, 0.005, S)
 		b.ram(v(g * w * 0.66, 0.548, -0.045), v(g * (s - 0.012), 0.515, -0.040), 0.011); b.ram(v(g * w * 0.62, 0.548, 0.060), v(g * (s - 0.012), 0.510, 0.045), 0.010)
 	match body:
-		"vector": _chest_vector(b, w)
-		"relic": _chest_relic(b, w)
-		"wraith": _chest_wraith(b, w)
+		"scout": _chest_vector(b, w)
+		"loader": _chest_relic(b, w)
+		"synth": _chest_wraith(b, w)
 		_: _chest_m09(b, w)
 	# collar around the neck
 	b.hoop(v(0, 0.572, 0.012), Y, 0.092, 0.024, 0.040, D, 26, 0.004); b.turn([[0.545, 0.0], [0.560, 0.066], [0.572, 0.050], [0.572, 0.0]], K, b.at(v(0, 0, 0.012)), 20)
@@ -133,7 +133,7 @@ static func _chest_wraith(b, w: float) -> void: # stripped to the frame
 
 ## Limbs hang down -y. The outer face is +x; the other side is mirrored.
 static func armu(body: String) -> RefCounted:
-	var b = Smith.new(); var k: float = ST[body].k; var slim := body == "wraith"
+	var b = Smith.new(); var k: float = ST[body].k; var slim := body == "synth"
 	b.cyl(v(-0.052 * k, 0, 0), v(0.044 * k, 0, 0), 0.050 * k, D, 20, 0.004); b.disc(v(0, 0.0, -0.030 * k), F, 0.054 * k, 0.036 * k, D2, A2); b.disc(v(0, 0.0, 0.030 * k), Z, 0.050 * k, 0.030 * k, D2, A2)
 	b.cyl(v(0, -0.03, 0), v(0, -0.265, 0), 0.027 * k, D, 14)
 	b.cyl(v(0, -0.075, 0), v(0, -0.185, 0), 0.040 * k, D2, 20, 0.004)
@@ -147,9 +147,9 @@ static func armu(body: String) -> RefCounted:
 	if slim:
 		b.hull([v(0.010, 0.060, -0.052), v(0.010, 0.060, 0.050), v(0.056, 0.020, -0.052), v(0.062, -0.060, -0.026), v(0.062, -0.060, 0.030), v(0.056, 0.026, 0.060), v(0.040, 0.160, 0.095), v(0.034, 0.150, 0.100), v(0.018, 0.0, 0.0)], A, 0.004); b.sten(28, v(0.0625, -0.02, 0.006), v(1, 0.05, 0), 0.04)
 	else:
-		var x0 := 0.046 * k; var x1 := 0.094 * k; var r := body == "relic"
-		b.hull([v(x0, 0.096, -0.056 * k), v(x0, 0.096, 0.056 * k), v(x0 + 0.010, 0.106, -0.040 * k), v(x0 + 0.010, 0.106, 0.040 * k), v(x1, 0.066, -0.060 * k), v(x1, 0.066, 0.060 * k), v(x1, -0.052, -0.060 * k), v(x1, -0.052, 0.060 * k), v(x1, 0.020, -0.076 * k), v(x1, 0.020, 0.076 * k), v(x0, 0.020, -0.076 * k), v(x0, 0.020, 0.076 * k), v(x0, -0.082, -0.044 * k), v(x0, -0.082, 0.044 * k), v(x1 - 0.012, -0.086, -0.038 * k), v(x1 - 0.012, -0.086, 0.038 * k)], B if body == "vector" else A, 0.007 if not r else 0.016)
-		b.ext(b.rect(0, 0, 0.092 * k, 0.084, 0.014), 0.0, 0.0045, A2, 0.002, b.face(v(x1, 0.004, 0), X)); b.caps([v(x1 + 0.0045, 0.036, -0.036 * k), v(x1 + 0.0045, 0.036, 0.036 * k), v(x1 + 0.0045, -0.028, -0.036 * k), v(x1 + 0.0045, -0.028, 0.036 * k)], X, 0.0048); b.sten([28, 16, 15, 0][["bulwark", "vector", "relic", "wraith"].find(body)], v(x1 + 0.0045, 0.016, 0), X, 0.068); b.sten(14, v(x1 + 0.0045, -0.006, 0), X, 0.052)
+		var x0 := 0.046 * k; var x1 := 0.094 * k; var r := body == "loader"
+		b.hull([v(x0, 0.096, -0.056 * k), v(x0, 0.096, 0.056 * k), v(x0 + 0.010, 0.106, -0.040 * k), v(x0 + 0.010, 0.106, 0.040 * k), v(x1, 0.066, -0.060 * k), v(x1, 0.066, 0.060 * k), v(x1, -0.052, -0.060 * k), v(x1, -0.052, 0.060 * k), v(x1, 0.020, -0.076 * k), v(x1, 0.020, 0.076 * k), v(x0, 0.020, -0.076 * k), v(x0, 0.020, 0.076 * k), v(x0, -0.082, -0.044 * k), v(x0, -0.082, 0.044 * k), v(x1 - 0.012, -0.086, -0.038 * k), v(x1 - 0.012, -0.086, 0.038 * k)], B if body == "scout" else A, 0.007 if not r else 0.016)
+		b.ext(b.rect(0, 0, 0.092 * k, 0.084, 0.014), 0.0, 0.0045, A2, 0.002, b.face(v(x1, 0.004, 0), X)); b.caps([v(x1 + 0.0045, 0.036, -0.036 * k), v(x1 + 0.0045, 0.036, 0.036 * k), v(x1 + 0.0045, -0.028, -0.036 * k), v(x1 + 0.0045, -0.028, 0.036 * k)], X, 0.0048); b.sten([28, 16, 15, 0][["infantry", "scout", "loader", "synth"].find(body)], v(x1 + 0.0045, 0.016, 0), X, 0.068); b.sten(14, v(x1 + 0.0045, -0.006, 0), X, 0.052)
 		b.blk(v(x0 + 0.004, 0.0, 0), v(0.028, 0.060, 0.080 * k), D, 0.004); b.loop_(v(x0 + 0.030, 0.094, 0), Y, 0.040, 0.020, 0.0045, D, Z)
 	# elbow
 	b.cyl(v(-0.034 * k, -0.29, 0), v(0.034 * k, -0.29, 0), 0.032 * k, D, 18, 0.003); b.disc(v(0.030 * k, -0.29, 0), X, 0.044 * k, 0.018, D2, A2); b.disc(v(-0.030 * k, -0.29, 0), -X, 0.044 * k, 0.018, D2, A2); b.blk(v(0, -0.262, 0), v(0.050 * k, 0.050, 0.052 * k), D, 0.005)
@@ -161,9 +161,9 @@ static func arml(body: String) -> RefCounted:
 	b.secs_([[-0.038, 0.034 * k, -0.034 * k, 0.050 * k, 0.012], [-0.072, 0.050 * k, -0.056 * k, 0.062 * k, 0.018], [-0.155, 0.050 * k, -0.056 * k, 0.058 * k, 0.018], [-0.262, 0.036 * k, -0.038 * k, 0.040 * k, 0.013]], A, 0.005)
 	for g: float in [-1.0, 1.0]:
 		var n := v(g, -0.09, 0); b.ext([u(-0.030 * k, 0.050), u(0.030 * k, 0.050), u(0.036 * k, 0.030), u(0.022 * k, -0.082), u(-0.022 * k, -0.082), u(-0.036 * k, 0.030)], 0.0, 0.006, A2, 0.002, b.face(v(g * 0.0475 * k, -0.150, 0.001), n), 0.95); b.caps([v(g * 0.0560 * k, -0.115, -0.020 * k), v(g * 0.0560 * k, -0.115, 0.022 * k), v(g * 0.0480 * k, -0.216, 0.0)], n, 0.0042)
-	b.sten(5 if body == "bulwark" else 12, v(0.0555 * k, -0.150, 0.001), v(1, -0.09, 0), 0.050, Z); b.seam(v(-0.034 * k, -0.170, -0.0565 * k), v(0.034 * k, -0.170, -0.0565 * k), F); b.blk(v(0, -0.105, -0.058 * k), v(0.044 * k, 0.058, 0.012), D, 0.003); b.ext(b.rect(0, 0, 0.026 * k, 0.005), 0.0, 0.002, G, 0.0, b.face(v(0, -0.092, -0.064 * k), F)); b.vents(b.face(v(0, -0.115, 0.061 * k), Z), 0.046 * k, 0.050, 3)
+	b.sten(5 if body == "infantry" else 12, v(0.0555 * k, -0.150, 0.001), v(1, -0.09, 0), 0.050, Z); b.seam(v(-0.034 * k, -0.170, -0.0565 * k), v(0.034 * k, -0.170, -0.0565 * k), F); b.blk(v(0, -0.105, -0.058 * k), v(0.044 * k, 0.058, 0.012), D, 0.003); b.ext(b.rect(0, 0, 0.026 * k, 0.005), 0.0, 0.002, G, 0.0, b.face(v(0, -0.092, -0.064 * k), F)); b.vents(b.face(v(0, -0.115, 0.061 * k), Z), 0.046 * k, 0.050, 3)
 	b.ram(v(0.0, -0.045, 0.070 * k), v(0, -0.270, 0.046 * k), 0.010 * k); b.hoop(v(0, -0.274, 0), Y, 0.040 * k, 0.016, 0.018, D, 20, 0.003); b.hoop(v(0, -0.292, 0), Y, 0.032 * k, 0.012, 0.014, D2, 18)
-	if body == "wraith": b.hull([v(0.010, -0.20, 0.030), v(-0.010, -0.20, 0.030), v(0.012, -0.05, 0.050), v(-0.012, -0.05, 0.050), v(0, -0.06, 0.080), v(0, 0.13, 0.135)], B, 0.002)
+	if body == "synth": b.hull([v(0.010, -0.20, 0.030), v(-0.010, -0.20, 0.030), v(0.012, -0.05, 0.050), v(-0.012, -0.05, 0.050), v(0, -0.06, 0.080), v(0, 0.13, 0.135)], B, 0.002)
 	hand(b, 0.62 + k * 0.42)
 	return b
 

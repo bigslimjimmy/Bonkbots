@@ -14,7 +14,7 @@ static var guns: Array = ["mallet"] + Defs.WEAPONS.keys()
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
-	"hurt": "ifissv", "shove": "iv", "stun": "iff", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s"}
+	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s"}
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
 const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop"]
@@ -86,7 +86,7 @@ func _state(b: PackedByteArray, from: int) -> void:
 	for n in b[5]:
 		var o := 6 + n * SIZE; var r := bot(b[o]); if r == null or r.mine or (g.host and r.pid != from) or not r.alive or r.life != b[o + 1]: continue
 		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], from = from}
-		if not s.p.is_finite() or s.q.length_squared() < 1000.0: continue
+		if not s.p.is_finite() or s.p.length_squared() > 4e6 or s.q.length_squared() < 1000.0: continue
 		s.q = s.q.normalized()
 		var l: Array = r.snaps; if l.size() and l[-1].t >= s.t: continue # arrived late
 		l.append(s); if l.size() > 24: l.pop_front()
@@ -163,6 +163,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"wall": g.firewall(a[0], true)
 		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
 		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
+		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
 		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
 		"die": r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
 		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break

@@ -24,6 +24,7 @@ func _physics_process(dt: float) -> void:
 	life -= dt; _trail -= dt
 	if ghost and life < -2.0: queue_free(); return
 	if ghost and _done: return
+	if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): life = -9.0; queue_free(); return
 	if kind != "missile": vel += game.arena.gravity_at(global_position) * dt
 	else:
 		if _trail <= 0.0: _trail = 0.03; game.fx.shell(global_position, 0.35, Color("ff9a4a"), 0.35)

@@ -14,6 +14,8 @@ var spawns: Array = []      # {pos, up}
 var item_spots: Array = []
 var heavy_spots: Array = []
 var limit := 400.0
+var half := Vector2(400, 400) # flat worlds: the fence, measured from the middle
+var roof := 1e9             # flat worlds: nobody flies higher than this
 var noise := FastNoiseLite.new()
 var grid: AStar3D
 var motes: CPUParticles3D
@@ -78,9 +80,22 @@ func gravity_at(p: Vector3, held := -1) -> Vector3:
 ## Worlds with one fixed down and a path grid.
 func flat() -> bool: return kind == "terrain" or kind == "halls"
 
-func outside(p: Vector3) -> bool:
-	if flat(): return p.y < -30.0 or absf(p.x) > limit or absf(p.z) > limit
-	return p.length() > limit
+## The play volume. Flat worlds are a box with a fence and a roof; the others are a ball of space.
+func outside(p: Vector3, slack := 0.0) -> bool:
+	if not p.is_finite(): return true
+	if flat(): return p.y < -30.0 or p.y > roof + 1.0 + slack or absf(p.x) > half.x + 1.0 + slack or absf(p.z) > half.y + 1.0 + slack
+	return p.length() > limit + slack
+
+## Keeps something that moves inside the play volume. Returns [position, velocity, touched]. Climbing gets slower and
+## slower under the roof, and the fence gives like a trampoline, so nobody is ever stopped dead or squeezed.
+func contain(p: Vector3, v: Vector3) -> Array:
+	if not flat(): return [p, v, false]
+	var hit := false; var room := roof - p.y
+	if v.y > 0.0 and room < 14.0: v.y = minf(v.y, maxf(0.0, room) * 2.2)
+	if room < 0.0: p.y = roof; hit = v.y > 1.0; v.y = minf(v.y, 0.0)
+	if absf(p.x) > half.x: p.x = signf(p.x) * half.x; hit = hit or v.x * p.x > 0.0; if v.x * p.x > 0.0: v.x *= -0.35
+	if absf(p.z) > half.y: p.z = signf(p.z) * half.y; hit = hit or v.z * p.z > 0.0; if v.z * p.z > 0.0: v.z *= -0.35
+	return [p, v, hit]
 
 func pad_at(p: Vector3) -> Dictionary:
 	for d: Dictionary in pads:
@@ -89,6 +104,7 @@ func pad_at(p: Vector3) -> Dictionary:
 
 ## World direction to walk from a to b. `memo` holds the caller's cached path.
 func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
+	if not a.is_finite() or not b.is_finite(): return Vector3.ZERO
 	var goal := b
 	match kind:
 		"belt":
@@ -101,7 +117,7 @@ func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
 		"terrain", "halls":
 			var now := Time.get_ticks_msec()
 			if not memo.has("path") or now > memo.until or b.distance_to(memo.goal) > 14.0:
-				memo.path = grid.get_point_path(grid.get_closest_point(a), grid.get_closest_point(b), true)
+				var from := grid.get_closest_point(a.limit_length(2000.0)); var to := grid.get_closest_point(b.limit_length(2000.0)); memo.path = grid.get_point_path(from, to, true) if from >= 0 and to >= 0 else PackedVector3Array()
 				memo.goal = b; memo.step = 1; memo.until = now + 2500
 			var path: PackedVector3Array = memo.path
 			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < 2.6: memo.step += 1
@@ -631,7 +647,7 @@ func height(x: float, z: float) -> float:
 
 func _make_terrain() -> void:
 	var size: float = cfg.size; var half := size * 0.5; var step := 2.0; var n := int(size / step)
-	limit = half + 30.0
+	limit = half + 30.0; self.half = Vector2.ONE * (half - 2.5); roof = 46.0 + float(cfg.mesa) + 24.0
 	var g := PackedVector3Array()
 	for z in range(-1, n + 2):
 		for x in range(-1, n + 2):
@@ -808,7 +824,7 @@ func _cell(x: int, y: int) -> String:
 	var L: Array = cfg.layout; return L[y][x] if y >= 0 and y < L.size() and x >= 0 and x < L[y].length() else "#"
 
 func _make_halls() -> void:
-	var L: Array = cfg.layout; var W: int = L[0].length(); var H: int = L.size(); limit = maxf(W, H) * CELL
+	var L: Array = cfg.layout; var W: int = L[0].length(); var H: int = L.size(); limit = maxf(W, H) * CELL; half = Vector2(W, H) * CELL * 0.5; roof = 10.3 # below the top of the walls, so the open yard isn't a way out
 	var at := func(x: float, y: float) -> Vector3: return Vector3((x - W * 0.5 + 0.5) * CELL, 0, (y - H * 0.5 + 0.5) * CELL)
 	var occ_v := PackedVector3Array(); var occ_i := PackedInt32Array(); var open := []; var g := {}
 	for y in H: for x in W: if _cell(x, y) != "#": open.append(Vector2i(x, y))

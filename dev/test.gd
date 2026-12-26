@@ -18,7 +18,10 @@ func _ready() -> void:
 	var t0: int = Game.data.tokens; m.menu.open(2); await get_tree().process_frame
 	var up_: Button = m.menu.list.get_child(1); up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.data.traits.speed == 1 and Game.data.tokens == t0 - 2, Game.data)
 	Game.data.tokens = 0; m.menu.open(2); await get_tree().process_frame; m.menu.list.get_child(1).pressed.emit(); ok("can't buy without tokens", Game.data.traits.speed == 1 and Game.data.tokens == 0)
-	ok("Wraith is locked at first", not Game.has_item("body", "wraith", Defs.BODIES.wraith)); ok("Relic must be bought", not Game.has_item("body", "relic", Defs.BODIES.relic))
+	ok("the Synthetic is locked at first", not Game.has_item("body", "synth", Defs.BODIES.synth)); ok("the Enforcer must be bought", not Game.has_item("body", "enforcer", Defs.BODIES.enforcer))
+	Game.data.look.body = "vector"; Game.data.owned["body:relic"] = true; Game._modernise(); ok("old bodies become archetypes", Game.data.look.body == "scout" and Game.data.owned.has("body:loader") and not Game.data.owned.has("body:relic"), Game.data.look); Game.data.owned.clear(); Game.data.look.body = "infantry"
+	ok("every archetype is human sized", Models.RIG.values().all(func(q: Dictionary) -> bool: return q.height >= 1.5 and q.height <= 2.0) and Models.RIG.keys().size() == 5 and Defs.BODIES.keys().all(func(b: String) -> bool: return Models.RIG.has(b) and Models.part(b, "torso") != null))
+	ok("every weapon has a model and hand positions", Defs.WEAPONS.keys().all(func(q: String) -> bool: return Models.GUNS.has(q) and Models.gun(q) != null))
 	Game.save(); Game.data.tokens = 99; Game._load(); ok("profile saves and loads", Game.data.tokens == 0 and Game.data.traits.speed == 1 and Game.data.loadout.main == "rifle")
 	Game.data.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}
 	# menus with real controller events, including the duplicates Steam's desktop layout sends
@@ -43,7 +46,7 @@ func _ready() -> void:
 	var caught := 0; var tried := 0
 	for i in 12: for ch in "3KZ": if cd[i] != ch: tried += 1; var w := cd; w[i] = ch; caught += int(Net.from_code(w).is_empty() or Net.from_code(w).has("old"))
 	ok("nearly every mistyped letter is noticed", caught >= tried - 1, [caught, tried]); ok("nonsense isn't a code", Net.from_code("hello").is_empty() and Net.from_code("").is_empty())
-	var odd := Net.safe({name = "x".repeat(500), look = {body = "../../evil", head = 7, a = "red; drop"}, skin = [], loadout = "no", traits = {speed = 900, hax = 1}}); ok("a stranger's nonsense becomes a plain robot", odd.look.body == "bulwark" and odd.look.head == "sensor" and odd.skin == "factory" and odd.loadout.main == "rifle" and odd.traits.speed == 5 and not odd.traits.has("hax") and odd.name.length() == 16, odd)
+	var odd := Net.safe({name = "x".repeat(500), look = {body = "../../evil", head = 7, a = "red; drop"}, skin = [], loadout = "no", traits = {speed = 900, hax = 1}}); ok("a stranger's nonsense becomes a plain robot", odd.look.body == "infantry" and odd.look.head == "sensor" and odd.skin == "factory" and odd.loadout.main == "rifle" and odd.traits.speed == 5 and not odd.traits.has("hax") and odd.name.length() == 16, odd)
 	ok("a broken match setup is refused", Net.safe_pack({rules = 3}).is_empty() and Net.safe_pack({rules = {}, order = [99], roster = []}).is_empty())
 	for e: Array in [[2, 0, 6, [4, 4]], [2, 0, 0, [2, 2]], [2, 1, 0, [1, 1]], [3, 1, 4, [3, 4]], [4, 0, 10, [6, 6]]]:
 		var pk := Match.pack({mode = 0, bots = e[2], rounds = 3, map = 0, mallet = 0, diff = 1, pals = e[1]}, range(e[0]).map(func(i: int) -> Dictionary: var c: Dictionary = Net.card(); c.id = i + 1; return c)); var tm: Array = [0, 0]; for q: Dictionary in pk.roster: tm[q.team] += 1
