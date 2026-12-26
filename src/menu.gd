@@ -57,8 +57,8 @@ class Deco extends Control:
 func _stage() -> void: # a greenhouse terrace, late in the day
 	stage = Node3D.new(); add_child(stage)
 	var c := Camera3D.new(); c.position = Vector3(-1.15, 1.25, 4.1); c.rotation_degrees.x = 1.0; c.fov = 44; stage.add_child(c); c.current = true
-	var key := DirectionalLight3D.new(); key.rotation_degrees = Vector3(-16, 152, 0); key.light_color = Color("ffcf8a"); key.light_energy = 1.7; key.shadow_enabled = true; key.directional_shadow_max_distance = 40.0; stage.add_child(key)
-	var fill := DirectionalLight3D.new(); fill.rotation_degrees = Vector3(-30, -28, 0); fill.light_color = Color("f4ead8"); fill.light_energy = 0.62; fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; stage.add_child(fill)
+	var key := DirectionalLight3D.new(); key.rotation_degrees = Vector3(-16, 152, 0); key.light_color = Color("ffe0b4"); key.light_energy = 1.9; key.shadow_enabled = true; key.directional_shadow_max_distance = 40.0; stage.add_child(key)
+	var fill := DirectionalLight3D.new(); fill.rotation_degrees = Vector3(-30, -28, 0); fill.light_color = Color("e4e8ea"); fill.light_energy = 0.75; fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; stage.add_child(fill)
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/space.gdshader")
 	for k: Array in [["zenith", Color("3a6a90")], ["horizon", Color("d8a878")], ["neb_a", Color("3a6a88")], ["neb_b", Color("6a86a0")], ["cloud_col", Color("ffe6c8")], ["stars", 0.0], ["clouds", 0.28], ["ring", 0.0], ["photo", Arena._tex("sky_warm")], ["photo_on", 1.0], ["photo_u", 0.6001], ["photo_gain", 1.0], ["photo_tint", Color("ffe2c0")], ["floor_col", Color("4a4030")], ["flat_world", 1.0], ["air", 0.85], ["moon", Vector4(0.10, 0.16, -1.0, 0.0).normalized()], ["moon_col", Color("fff4e0")], ["giant_col", Color("f0d8b0")], ["tilt", 0.42]]: sm.set_shader_parameter(k[0], k[1])
 	var md := Vector3(0.26, 0.24, -1.0).normalized(); sm.set_shader_parameter("moon", Vector4(md.x, md.y, md.z, 0.17)); md = Vector3(0.55, 0.40, -1.0).normalized(); sm.set_shader_parameter("giant", Vector4(md.x, md.y, md.z, 0.055))
@@ -68,11 +68,8 @@ func _stage() -> void: # a greenhouse terrace, late in the day
 	var put := func(m: Mesh, mat: Material, xf: Transform3D, shadow := true) -> void: var q := MeshInstance3D.new(); q.mesh = m; q.material_override = mat; q.transform = xf; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; stage.add_child(q)
 	var lm := func(low: String, high: String) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", 0.03); m.set_shader_parameter("reach", 400.0); m.set_shader_parameter("tex", Arena._tex("leaves")); return m
 	var ivy: ShaderMaterial = lm.call("24401a", "f0f4d8")
-	for e: Array in [["helix", Vector3(24, -9, -62), 1.15], ["helix", Vector3(66, -12, -120), 1.0], ["dish", Vector3(1.5, -4.5, -34), 1.0], ["dish", Vector3(33, -6, -46), 1.25], ["rockarch", Vector3(60, -8, -96), 2.4], ["spire", Vector3(-8, -14, -110), 2.4], ["islet", Vector3(30, 34, -120), 1.0], ["mushroom", Vector3(9.5, -4.4, -19), 0.9]]:
-		var k := Kit.new(cfg, 3); Wild.draw(k, e[0]); var xf := Transform3D(Basis(Vector3.UP, 0.4).scaled(Vector3.ONE * float(e[2])), e[1]); put.call(k.base.done(), bm, xf, false); if k.vine.v.size(): put.call(k.vine.done(), ivy, xf, false)
-	var hills := Parts.Builder.new(); var rows := []
-	for q in 2: var row := PackedVector3Array(); for i in 40: var a := i * TAU / 40; row.append(Vector3(cos(a) * (170.0 if q == 0 else 1.0), -9.0 + (3.0 * sin(a * 3.0) if q == 0 else 4.0), -60.0 + sin(a) * (170.0 if q == 0 else 1.0))); if i == 39: rows.append(row)
-	hills.skin(rows, Parts.solid("93a862"), Vector2(5, 0)); put.call(hills.done(), bm, Transform3D.IDENTITY, false)
+	var far := MeshInstance3D.new(); var fq := QuadMesh.new(); fq.size = Vector2(1.8, 1.0) * 2.0 * 200.0 * tan(deg_to_rad(c.fov * 0.5)); far.mesh = fq; far.transform = c.transform * Transform3D(Basis(), Vector3(0, 0, -200)); far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Verdant Reach, photographed by dev/view.gd
+	var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/backdrop.gdshader"); fm.set_shader_parameter("photo", load("res://tex/menu_view.res")); fm.set_shader_parameter("soft", 0.5); far.material_override = fm; stage.add_child(far)
 	var K := Kit.new(cfg, 9); var b := K.base; var cream := Parts.solid("cdbfa2"); var gold := Parts.solid("b98d48"); var dark := Parts.solid("2c3a34")
 	b.lathe([[-0.5, 1.62], [-0.10, 1.55], [-0.04, 1.48], [-0.04, 1.36]], 56, cream, Kit.SLAB); b.lathe([[-0.04, 1.36], [0.0, 1.33], [0.0, 0.02]], 56, dark, Kit.CLEAN); b.lathe([[-0.03, 1.44], [-0.005, 1.42], [-0.005, 1.38], [-0.03, 1.36]], 56, gold, Kit.STEEL); b.lathe([[-0.30, 1.60], [-0.24, 1.60]], 56, Parts.glow("ffc860"), Kit.LIT) # turntable
 	for w: float in [0.62, 1.22]: b.lathe([[0.0, w + 0.016], [0.0045, w + 0.011], [0.0045, w - 0.011], [0.0, w - 0.016]], 56, gold, Kit.STEEL)
@@ -90,7 +87,6 @@ func _stage() -> void: # a greenhouse terrace, late in the day
 	for p: Array in [[3.9, -3.6, 1.15], [-1.5, -4.0, 0.9], [2.9, -4.3, 0.8], [4.6, -1.8, 0.8]]: var xf := Transform3D(Basis(Vector3.UP, p[0]).scaled(Vector3.ONE * float(p[2])), Vector3(p[0], -0.5, p[1])); put.call(fr, gm, xf)
 	for p: Array in [[6.4, -7.0, 0.95], [-3.2, -6.4, 1.1]]: var xf := Transform3D(Basis(Vector3.UP, p[0] * 0.6).scaled(Vector3.ONE * float(p[2])), Vector3(p[0], -0.6, p[1])); put.call(pm[0], bm, xf); put.call(pm[1], gm, xf)
 	for q in 7: put.call(fl, pink if q % 2 else blue, Transform3D(Basis(Vector3.UP, q * 1.0), Vector3(q * 1.05 - 2.9, 0.02, -4.75)), false)
-	Wild.mist(stage, Vector3(10, -6, -34), 16.0, 8, 22.0)
 	rig = RobotRig.new(); rig.calm = 1.0; stage.add_child(rig); redress()
 
 func redress() -> void:

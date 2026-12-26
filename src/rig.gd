@@ -315,8 +315,9 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		aim.rotation = Vector3(tilt * 0.6, 0, 0); var a := lerpf(0.5, 1.9, maxf(0.0, swing)) + minf(0.0, swing) * 1.1
 		gun.rotation = Vector3(a, 0, 0)
 	else:
-		aim.rotation = Vector3(tilt * (1.0 - 0.75 * _rush) - calm * 0.55, calm * 0.42 + (_yaw * -0.15 if not live else level * (1.0 - 0.8 * _rush) + _twist * 0.55), up_ * (1.0 - _rush) if live else 0.0); gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.05, 0.15) * calm
+		aim.rotation = Vector3(tilt * (1.0 - 0.75 * _rush) - calm * 0.55, calm * 0.42 + (_yaw * -0.15 if not live else level * (1.0 - 0.8 * _rush) + _twist * 0.55), up_ * (1.0 - _rush) if live else 0.0); gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.17, 0.06) * calm
 	var fore: Vector3 = gun.transform * G.fore; var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
+	if calm > 0.0: var down := aim.basis.inverse(); elbow = elbow.lerp(down * Vector3(0.30, -1.0, 0.45), calm); out = out.lerp(down * Vector3(-0.35, -1.0, 0.25), calm) # standing easy, the elbows hang
 	if live and holding != "mallet":
 		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
 		if _rush > 0.0 and holding in SMALL: out = out.lerp(Vector3(-0.35, -0.7, 0.9), _rush); elbow = elbow.lerp(Vector3(0.35, -0.7, 0.9), _rush)
