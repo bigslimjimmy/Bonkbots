@@ -24,7 +24,8 @@ func _add(id: String, mesh: Mesh, shader: String, n: int, order: int) -> void:
 	_sets[id] = [mm, k, 0, n]
 
 ## The light smoke stands in: the way to the sun, its colour, and the colour of the shade.
-func daylight(to_sun: Vector3, sun: Color, shade: Color) -> void:
+func daylight(to_sun: Vector3, sun: Color, shade: Color, haze := Color(0, 0, 0, 0)) -> void:
+	(_sets.puff[1] as ShaderMaterial).set_shader_parameter("haze", Vector4(haze.r, haze.g, haze.b, haze.a))
 	var m: ShaderMaterial = _sets.puff[1]; m.set_shader_parameter("sun_dir", to_sun.normalized()); m.set_shader_parameter("sun_col", Vector3(sun.r, sun.g, sun.b)); m.set_shader_parameter("amb", Vector3(shade.r, shade.g, shade.b))
 
 func _process(dt: float) -> void:

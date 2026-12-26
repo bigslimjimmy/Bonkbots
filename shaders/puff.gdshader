@@ -1,12 +1,12 @@
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, cull_disabled, shadows_disabled, depth_draw_never, skip_vertex_transform;
+render_mode unshaded, blend_premul_alpha, cull_disabled, shadows_disabled, depth_draw_never, skip_vertex_transform, fog_disabled; // the engine would lay its haze over the empty corners too
 // Smoke, dust and fireballs, all in one draw. Every puff is one instance that is written once, when it is made; where it has got to since then
 // is worked out here. Instance: x axis its speed, y axis (size at first, size at last, drag), z axis its pull, origin where it began.
 // INSTANCE_CUSTOM: born, lives, kind (0 smoke, 1 dust fan standing on the ground, 2 fireball, 3 smoke lit from inside), its own number.
 // The pictures come from dev/burst.gd: light from above, from the left, from the right, and cover; the fireball has its glow in green.
 uniform sampler2D smoke_t : filter_linear_mipmap, repeat_disable; uniform sampler2D blast_t : filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float now = 0.0; uniform vec3 sun_dir = vec3(0.4, 0.7, 0.5); uniform vec3 sun_col = vec3(1.6); uniform vec3 amb = vec3(0.5);
+uniform float now = 0.0; uniform vec3 sun_dir = vec3(0.4, 0.7, 0.5); uniform vec3 sun_col = vec3(1.6); uniform vec3 amb = vec3(0.5); uniform vec4 haze = vec4(0.0); // colour and density
 varying flat vec4 own; varying flat float age; varying flat vec3 L; varying flat float size; varying vec4 tint;
 void vertex() {
 	own = INSTANCE_CUSTOM; float t = now - own.x; age = t / max(own.y, 0.001); tint = COLOR; size = 0.0; L = vec3(0.0, 1.0, 0.0);
@@ -32,5 +32,5 @@ void fragment() {
 		if (own.z > 2.5) { float hot = smoothstep(0.45, 0.0, age); glow = vec3(1.0, 0.33, 0.06) * hot * hot * (1.2 - t.r) * t.a * 2.2; }
 	}
 	float lit = t.r * max(L.y, 0.0) + t.g * max(-L.x, 0.0) + t.b * max(L.x, 0.0) + abs(L.z) * mix(0.25, 0.65, t.r) * (L.z > 0.0 ? 1.0 : 0.7) + (1.0 - a) * max(-L.z, 0.0) * 0.5;
-	a *= tint.a * soft; ALBEDO = tint.rgb * (amb * (0.45 + 0.55 * t.r) + sun_col * lit) * a + glow * soft * min(tint.a * 1.2, 1.0); ALPHA = a;
+	a *= tint.a * soft; ALBEDO = tint.rgb * (amb * (0.45 + 0.55 * t.r) + sun_col * lit) * a + glow * soft * min(tint.a * 1.2, 1.0); ALBEDO = mix(ALBEDO, haze.rgb * a, 1.0 - exp(-length(VERTEX) * haze.a)); ALPHA = a;
 }

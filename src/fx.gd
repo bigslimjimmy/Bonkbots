@@ -41,7 +41,7 @@ func _ready() -> void:
 		var l := OmniLight3D.new(); l.visible = false; l.shadow_enabled = false; add_child(l); _lights.append({n = l, t = 0.0, d = 0.1, e = 1.0})
 	var tm := TorusMesh.new(); tm.inner_radius = 0.975; tm.outer_radius = 1.0; tm.rings = 36; tm.ring_segments = 5
 	for i in 8: _discs.append({n = _mi(tm, 0), t = 0.0, d = 0.4, r = 1.0, c = Color.WHITE})
-	add_child(cloud); var e := arena.daylight(); cloud.daylight(e[0], e[1], e[2]); wrecks.arena = arena; add_child(wrecks)
+	add_child(cloud); var e := arena.daylight(); cloud.daylight(e[0], e[1], e[2], e[3]); wrecks.arena = arena; add_child(wrecks)
 
 	_energy()
 

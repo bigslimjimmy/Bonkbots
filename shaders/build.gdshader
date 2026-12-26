@@ -5,11 +5,17 @@ shader_type spatial;
 uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
 uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0;
 uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size = 0.0; uniform vec3 soil : source_color = vec3(0.36, 0.27, 0.18); // height of the ground, where there is one: what stands in it gets dirty feet
-varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_;
-void vertex() { mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; }
+varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_; varying vec3 wn;
+void vertex() { wn = mat3(MODEL_MATRIX) * NORMAL; mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; }
 void fragment() {
 	int K = int(UV.x + 0.5); int L = K == 22 ? 18 : K > 11 ? K - 3 : (K > 8 ? (K == 9 ? 3 : (K == 10 ? 2 : 0)) : K); vec2 uv = K == 10 ? UV2 / 9.0 + vec2(fract(floor(COLOR.r * 97.0) * 0.37), 0.0) : UV2 / TILE[L];
-	vec4 c = texture(tex_c, vec3(uv, float(L))); vec4 n = texture(tex_n, vec3(uv, float(L)));
+	vec4 c, n; vec3 dn = vec3(0.0), W = normalize(wn);
+	if (K == 4) { // natural rock is wrapped in its picture from three sides, so it never smears
+		vec3 w = max(pow(abs(W), vec3(6.0)) - 0.02, 0.0); w /= w.x + w.y + w.z; vec3 p = sh / TILE[4], px = dFdx(p), py = dFdy(p); c = vec4(0.0); n = vec4(0.0); vec4 q;
+		if (w.x > 0.0) { vec3 u = vec3(p.z, -p.y, 4.0); c += textureGrad(tex_c, u, vec2(px.z, -px.y), vec2(py.z, -py.y)) * w.x; q = textureGrad(tex_n, u, vec2(px.z, -px.y), vec2(py.z, -py.y)); n += q * w.x; q.xy = q.xy * 2.0 - 1.0; dn += vec3(0.0, -q.y, q.x) * w.x; }
+		if (w.y > 0.0) { vec3 u = vec3(p.x, p.z, 4.0); c += textureGrad(tex_c, u, px.xz, py.xz) * w.y; q = textureGrad(tex_n, u, px.xz, py.xz); n += q * w.y; q.xy = q.xy * 2.0 - 1.0; dn += vec3(q.x, 0.0, q.y) * w.y; }
+		if (w.z > 0.0) { vec3 u = vec3(p.x, -p.y, 4.0); c += textureGrad(tex_c, u, vec2(px.x, -px.y), vec2(py.x, -py.y)) * w.z; q = textureGrad(tex_n, u, vec2(px.x, -px.y), vec2(py.x, -py.y)); n += q * w.z; q.xy = q.xy * 2.0 - 1.0; dn += vec3(q.x, -q.y, 0.0) * w.z; }
+	} else { c = texture(tex_c, vec3(uv, float(L))); n = texture(tex_n, vec3(uv, float(L))); }
 	vec3 col = c.rgb * COLOR.rgb * (K > 11 ? 1.0 : 1.35); float r = n.b * (1.0 - UV.y); float met = n.a; vec2 nn = n.xy * 2.0 - 1.0;
 	if (K == 9) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), COLOR.rgb * 0.95); c = vec4(0.92, 0.92, 0.92, 0.7); n = vec4(0.5, 0.5, 0.20 + 0.10 * tnoise(sh * 3.0), 0.55); nn = vec2(0.0); }
 	if (K == 11) { col = COLOR.rgb * (0.94 + 0.06 * c.a); c.a = 0.8; r = 0.24 + 0.12 * tnoise(sh * 2.0); met = 0.0; nn *= 0.05; }
@@ -35,6 +41,6 @@ void fragment() {
 	float pud = wet * smoothstep(0.42, 0.60, tnoise(sh * vec3(0.8, 0.3, 0.8)) + (up > 0.7 ? 0.12 : -0.08)); r = mix(r, 0.07, pud); col *= mix(1.0, 0.6, pud); nn *= 1.0 - pud * 0.75;
 	float lit = step(0.01, COLOR.a);
 	ALBEDO = mix(col, COLOR.rgb * 0.3, lit); METALLIC = met * (1.0 - lit); ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.55;
-	NORMAL = bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
+	NORMAL = K == 4 ? normalize((VIEW_MATRIX * vec4(normalize(W + dn * 1.1), 0.0)).xyz) : bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
 	EMISSION = COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
 }

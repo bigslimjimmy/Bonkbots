@@ -289,8 +289,9 @@ func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if kind == "terr
 
 ## The way to the sun, its light, and the light of the shade, for whatever is drawn without the engine's own lamps.
 func daylight() -> Array:
+	var h := Color(cfg.get("fog_col", "808080")).srgb_to_linear() * 0.8; h.a = float(cfg.get("fog", 0.0))
 	var s := Color(cfg.get("sun", "ffffff")).srgb_to_linear(); var a := Color(cfg.get("amb", "909090")).srgb_to_linear(); var e: float = (sun.light_energy if sun else 1.0) * (0.22 if kind == "halls" else 0.85)
-	return [sun.global_basis.z if sun else Vector3.UP, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1)]
+	return [sun.global_basis.z if sun else Vector3.UP, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1), h]
 
 static func frame(pos: Vector3, up: Vector3, yaw := 0.0) -> Transform3D:
 	var r := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
@@ -478,9 +479,12 @@ func _scatter(spots: Array) -> void:
 		_:
 			for k in 3:
 				var rows := [] # lumpy boulder
-				for y in 6:
-					var row := PackedVector3Array(); var v := y / 5.0
-					for q in 9: var a := q * TAU / 9; var rr := sin(clampf(0.16 + v * 0.82, 0, 1) * PI) * (0.62 + 0.5 * noise.get_noise_3d(cos(a) * 60.0 + k * 90.0, v * 70.0, sin(a) * 60.0)); row.append(Vector3(cos(a) * rr, (v - 0.35) * 1.1, sin(a) * rr))
+				for y in 9:
+					var row := PackedVector3Array(); var v := y / 8.0
+					for q in 14:
+						var a := q * TAU / 14; var rr := pow(sin(clampf(0.10 + v * 0.86, 0, 1) * PI), 0.62) * (0.66 + 0.55 * noise.get_noise_3d(cos(a) * 60.0 + k * 90.0, v * 70.0, sin(a) * 60.0) + 0.22 * noise.get_noise_3d(cos(a) * 190.0 + k * 40.0, v * 210.0, sin(a) * 190.0))
+						rr *= 1.0 - 0.16 * smoothstep(0.25, 0.9, cos(a * 2.0 + k * 1.9)) # split faces
+						row.append(Vector3(cos(a) * rr, (v - 0.35) * 1.1 + 0.07 * noise.get_noise_3d(cos(a) * 120.0, v * 90.0, sin(a) * 120.0 + k * 50.0), sin(a) * rr))
 					rows.append(row)
 				var tall := 1.0 if cfg.scatter == "rock" else 1.9
 				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2))))
@@ -872,6 +876,30 @@ func _cyl(a: float, z: float) -> Vector3:
 	r -= maxf(0.0, noise.get_noise_3d(cos(a) * r * 1.6, sin(a) * r * 1.6, z * 1.6)) * 5.0
 	return Vector3(cos(a) * r, sin(a) * r, z)
 
+## The end of the drum: rings of hull plates in several makes, girders, rows of lit ports and a round hub.
+func _bulkhead(R: float, z0: float, in_: float) -> void:
+	var b := Parts.Builder.new(); var up := Vector3(0, 300, 0); var P := func(r: float, a: float, d: float) -> Vector3: return Vector3(cos(a) * r, sin(a) * r, z0 + in_ * d) + up # kept high in its own space, where the dirt near a floor does not reach
+	var greys := [Parts.solid("8f9896"), Parts.solid("7c8684"), Parts.solid("a3a89f"), Parts.solid("66706f"), Parts.solid("86776a")]; var h := RandomNumberGenerator.new(); h.seed = 77 + int(in_)
+	var rings := []; var r0 := 8.0
+	while r0 < R + 1.0: rings.append(r0); r0 += 4.6 + 1.8 * fmod(rings.size() * 0.62, 1.0)
+	rings.append(R + 2.0)
+	for j in rings.size() - 1:
+		var a0: float = rings[j]; var a1: float = rings[j + 1]; var n := maxi(8, int(TAU * a0 / 7.0) / 8 * 8); var ports := j % 3 == 1
+		for q in n:
+			var g := 0.05 / a0; var x0 := q * TAU / n + g; var x1 := (q + 1) * TAU / n - g; var d := 0.10 + 0.34 * h.randf(); var col: Color = greys[h.randi() % (5 if h.randf() < 0.3 else 3)]; var m: Vector2 = [Kit.PLATED, Kit.STEEL, Kit.PLATED, Kit.PLATED][h.randi() % 4]
+			var o := [P.call(a0 + 0.05, x0, 0.0), P.call(a0 + 0.05, x1, 0.0), P.call(a1 - 0.05, x1, 0.0), P.call(a1 - 0.05, x0, 0.0)]; var bev := 0.10; var bx := bev / a0
+			var i_ := [P.call(a0 + 0.05 + bev, x0 + bx, d), P.call(a0 + 0.05 + bev, x1 - bx, d), P.call(a1 - 0.05 - bev, x1 - bx, d), P.call(a1 - 0.05 - bev, x0 + bx, d)]; var mid: Vector3 = (o[0] + o[2]) * 0.5 - Vector3(0, 0, in_ * 3.0)
+			b.tri(i_[0], i_[1], i_[2], mid, Transform3D.IDENTITY, col, m); b.tri(i_[0], i_[2], i_[3], mid, Transform3D.IDENTITY, col, m)
+			for e in 4: var w := (e + 1) % 4; b.tri(o[e], o[w], i_[w], mid, Transform3D.IDENTITY, col, m); b.tri(o[e], i_[w], i_[e], mid, Transform3D.IDENTITY, col, m)
+			if ports: for e in 2: var ax := lerpf(x0, x1, 0.32 + 0.36 * e); var rr := lerpf(a0, a1, 0.5); var c: Vector3 = P.call(rr, ax, d + 0.02); var X := Vector3(-sin(ax), cos(ax), 0) * 0.42; var Y := Vector3(cos(ax), sin(ax), 0) * 0.85; var lit := h.randf() < 0.62; var cc: Color = Parts.glow("ffdcae", 0.5) if lit else Parts.solid("12181c"); b.tri(c - X - Y, c + X - Y, c + X + Y, mid, Transform3D.IDENTITY, cc, Kit.LIT if lit else Kit.CLEAN); b.tri(c - X - Y, c + X + Y, c - X + Y, mid, Transform3D.IDENTITY, cc, Kit.LIT if lit else Kit.CLEAN)
+		if j % 2 == 0:
+			var ring := []
+			for q in 73: ring.append(P.call(a0, q * TAU / 72, 0.42))
+			b.sweep(ring, 0.34, Parts.solid("4c5556"), Kit.STEEL, Transform3D.IDENTITY, 6, 1)
+	for q in 16: var a := (q + 0.5) * TAU / 16; b.sweep([P.call(8.0, a, 0.5), P.call(R * 0.5, a, 0.62), P.call(R + 1.0, a, 0.5)], 0.42, Parts.solid("5a6463"), Kit.STEEL, Transform3D.IDENTITY, 4, 1)
+	b.lathe([[0.0, 8.4], [1.2, 8.2], [1.5, 7.6], [1.5, 6.4], [0.9, 6.1], [0.9, 2.6], [2.4, 2.2], [2.6, 0.05]], 48, Parts.solid("99a19c"), Kit.PLATED, Transform3D(Basis(Vector3.RIGHT, PI / 2 * in_), Vector3(0, 300, z0)))
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = _build_mat(""); mi.position = -up; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
 func _make_cyl() -> void:
 	var R: float = cfg.radius; var L: float = cfg.length; limit = L
 	var na := 160; var nz := 100; var g := PackedVector3Array(); var st := _fresh()
@@ -882,6 +910,7 @@ func _make_cyl() -> void:
 		var f := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, s * (L / 2 + 0.5)))
 		_box(f, Vector3.ZERO, Vector3(R * 2.2, 2, R * 2.2), 1)
 		for k in 8: _box(f * Transform3D(Basis(Vector3.UP, k * TAU / 8), Vector3.ZERO), Vector3(R * 0.55, -s * 1.1, 0), Vector3(R * 0.7, 0.3, 0.5), 2, Vector3.ZERO, false)
+		_bulkhead(R, s * (L / 2 - 0.5), -s)
 	var rod := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.7; cm.bottom_radius = 0.7; cm.height = L
 	rod.mesh = cm; rod.rotation.x = PI / 2; rod.material_override = Fx.mat(0); rod.set_instance_shader_parameter("tint", Color(cfg.sun)); add_child(rod)
 	for k in 5:
