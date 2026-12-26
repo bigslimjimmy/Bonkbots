@@ -4,6 +4,7 @@ extends RefCounted
 
 const AGENT := "BonkBotsLauncher"
 const QUIET := 20000        # ms without a single byte before the connection counts as dead
+var quiet_ms := QUIET
 var stop := false
 var _here := ""             # only in dev/launchtest.sh: a pretend GitHub on this same machine
 var _port := 443
@@ -14,6 +15,7 @@ func _init() -> void:
 	if OS.get_environment("BONK_LAUNCHER_TEST") != "fakehub": return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hub="): _here = "127.0.0.1"; _port = int(a.get_slice("=", 1))
+		elif a.begins_with("--hub-quiet="): quiet_ms = int(a.get_slice("=", 1))
 		elif a.begins_with("--hub-cert="): _ca = X509Certificate.new(); _ca.load(a.trim_prefix("--hub-cert="))
 
 static func split(url: String) -> Dictionary:
@@ -53,7 +55,7 @@ func _once(host: String, path: String, extra: PackedStringArray, sink: Dictionar
 		if stop: r.why = "stopped"; break
 		c.poll(); var b := c.read_response_body_chunk()
 		if b.is_empty():
-			if Time.get_ticks_msec() - quiet > QUIET: r.why = "slow"; break
+			if Time.get_ticks_msec() - quiet > quiet_ms: r.why = "slow"; break
 			OS.delay_msec(2); continue
 		quiet = Time.get_ticks_msec(); got += b.size()
 		if got > cap: r.why = "big"; break
@@ -68,7 +70,7 @@ func _wait(c: HTTPClient, states: Array) -> String:
 	var t := Time.get_ticks_msec()
 	while c.get_status() in states:
 		if stop: return "stopped"
-		if Time.get_ticks_msec() - t > QUIET: return "slow"
+		if Time.get_ticks_msec() - t > quiet_ms: return "slow"
 		c.poll(); OS.delay_msec(5)
 	match c.get_status():
 		HTTPClient.STATUS_CONNECTED, HTTPClient.STATUS_BODY: return ""

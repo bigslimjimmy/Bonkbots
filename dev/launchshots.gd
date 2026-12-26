@@ -14,6 +14,7 @@ func go() -> void:
 				"wait": await create_timer(float(arg)).timeout
 				"a": await pad(JOY_BUTTON_A)
 				"b": await pad(JOY_BUTTON_B)
+				"start": await pad(JOY_BUTTON_START)
 				"x": await pad(JOY_BUTTON_X)
 				"up": await pad(JOY_BUTTON_DPAD_UP)
 				"down": await pad(JOY_BUTTON_DPAD_DOWN)

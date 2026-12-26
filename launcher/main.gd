@@ -175,9 +175,11 @@ func _cli(what: String) -> void:
 		"status": print("version %s, way back %s, source %s" % [_have(), Store.number_of(store.previous()) if store.previous() != "" else "none", store.source() if store.source() != "" else "not set"])
 		"source": var c := Store.clean_source(what.trim_prefix("source=")); ok = c != "" and store.set_source(c); print("Updates now come from github.com/" + c if ok else "That isn't a GitHub project. It looks like owner/name.")
 		"back": ok = store.go_back(); print("Now on " + _have() if ok else "There's no earlier version here.")
-		"check", "verify", "update":
-			if what != "verify": ok = await _job("force"); var s := work.look(); if what == "update" and ok and (s.news == "new" or (s.news == "same" and store.damaged(store.current()).size() > 0)): ok = await _job("install")
-			else: ok = await _job("verify")
+		"verify": ok = await _job("verify")
+		"check": ok = await _job("force")
+		"update":
+			ok = await _job("force"); var s := work.look()
+			if ok and (s.news == "new" or (s.news == "same" and store.damaged(store.current()).size() > 0)): ok = await _job("install")
 		_: ok = false; print("I know: status, check, update, verify, back, source=owner/name")
 	get_tree().quit(0 if ok else 1)
 func _job(j: String) -> bool:

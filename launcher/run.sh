@@ -42,7 +42,7 @@ if [ "${1:-}" = --source ]; then
 fi
 
 root=$1 version=$2; shift 2; dir=$root/versions/$version; state=$root/state; busy=; up=yes; code=0; play=; flags=()
-while [ $# -gt 0 ]; do case $1 in --play) play=yes; shift ;; --cli=*|--hub=*|--hub-cert=*|--hold=*) flags+=("$1"); shift ;; *) break ;; esac; done
+while [ $# -gt 0 ]; do case $1 in --play) play=yes; shift ;; --cli=*|--hub=*|--hub-cert=*|--hub-quiet=*|--hold=*) flags+=("$1"); shift ;; *) break ;; esac; done
 godot=$(engine "$root" "$dir") || exit 43
 mkdir -p "$state" 2>/dev/null || true
 if ! { : >> "$state/lock"; } 2>/dev/null; then state=$(mktemp -d); busy=locked # a folder we can't write in: play from a throwaway one
