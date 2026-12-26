@@ -170,7 +170,7 @@ func _play() -> void:
 	var maps := range(1, Defs.MAPS.size() + 1); maps.sort_custom(func(x, y): return posmod(Defs.JOURNEY.find(x - 1), 99) < posmod(Defs.JOURNEY.find(y - 1), 99))
 	_pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
 	_pick("Bots", "Bots fill both teams evenly with you.", r, "bots", [1, 3, 5, 7, 9, 11], ["1", "3", "5", "7", "9", "11"])
-	_pick("Bot skill", "How good the other pilots are.", r, "diff", [0, 1, 2, 3], Defs.DIFFS)
+	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS)
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
@@ -232,7 +232,7 @@ func _friends_host() -> void:
 	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	var maps := range(1, Defs.MAPS.size() + 1); _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
-	_pick("Bot skill", "How good the bots are.", r, "diff", [0, 1, 2, 3], Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
+	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Mallet round", "Large rubber mallets, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
 
 func _friends_client() -> void:

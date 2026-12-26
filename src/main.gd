@@ -18,6 +18,7 @@ func _ready() -> void:
 	if "--test" in OS.get_cmdline_user_args(): add_child(load("res://dev/test.gd").new()); return
 	if "--nettest" in OS.get_cmdline_user_args(): add_child(load("res://dev/nettest.gd").new()); if "--torture" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new())
 	if "--nettest" in OS.get_cmdline_user_args(): return
+	if "--duel" in OS.get_cmdline_user_args(): add_child(load("res://dev/duel.gd").new()); return
 	if "--soak" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new()); return
 	if "--walk" in OS.get_cmdline_user_args(): add_child(load("res://dev/walk.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return

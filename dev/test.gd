@@ -9,6 +9,11 @@ func ok(what: String, yes: bool, extra: Variant = "") -> void:
 func ticks(k: int) -> void: for i in k: await get_tree().physics_frame
 func tap(a: String, k := 3) -> void: Input.action_press(a); await get_tree().process_frame; await ticks(k); Input.action_release(a); await get_tree().process_frame; await ticks(1)
 
+## The arena is up and everybody stands in it, however slow the machine is.
+func ready_(m: Node) -> void:
+	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
+	await ticks(8)
+
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
@@ -59,7 +64,7 @@ func _ready() -> void:
 	m.menu.keypad.text = "01234567890"; await press.call(JOY_BUTTON_A); await press.call(JOY_BUTTON_A); await ticks(4); ok("twelve letters jump to Done, and A finishes", typed[0].length() == 12 and not is_instance_valid(m.menu.keypad), typed); ok("and the page is back", m.menu.scroll.visible and where.call() == 0, where.call())
 	m.menu.open(0); await ticks(3)
 	# match with inert bots
-	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ticks(8)
+	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ready_(m)
 	var g: Match = m.game; var p := g.player
 	for r: Robot in g.robots: if r != p: r.brain = null; r.set_physics_process(true)
 	g.clock = 0.01; await ticks(4); ok("round goes live", g.state == "live")
@@ -163,7 +168,7 @@ func _ready() -> void:
 	m.to_menu(); await ticks(3)
 	Engine.time_scale = 5.0; Engine.max_physics_steps_per_frame = 24
 	for mp: int in [1, 5]:
-		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = mp, mallet = 1}); await ticks(8); g = m.game; p = g.player; g.robots[1].brain = null; g.clock = 0.01; await ticks(4)
+		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = mp, mallet = 1}); await ready_(m); g = m.game; p = g.player; g.robots[1].brain = null; g.clock = 0.01; await ticks(4)
 		var good := 0; var all := 0; var A := g.arena; var seen := {}
 		for i in A.links.size():
 			for j: int in A.links[i]:
@@ -178,8 +183,13 @@ func _ready() -> void:
 			if not seen.has(x): seen[x] = true; q.append_array(A.links[x].keys())
 		ok("%s: every launch pad lands on its neighbour" % A.cfg.id, good == all, "%d of %d" % [good, all]); ok("%s: all planetoids connected" % A.cfg.id, seen.size() == A.bodies.size()); m.to_menu(); await ticks(3)
 	Engine.time_scale = 1.0
-	m.start({mode = 0, bots = 7, minutes = 5, rounds = 1, cap = 0, diff = 0, map = 4, mallet = 2}); await ticks(8); g = m.game; p = g.player; for r: Robot in g.robots: if r != p: r.brain = null
+	m.start({mode = 0, bots = 7, minutes = 5, rounds = 1, cap = 0, diff = 0, map = 4, mallet = 2}); await ready_(m); g = m.game; p = g.player; for r: Robot in g.robots: if r != p: r.brain = null
 	while g.state == "loading": await get_tree().process_frame
+	# sound goes round corners, and only thuds through a wall
+	var cam := g.get_viewport().get_camera_3d(); var far_ := g.arena.global_position + Vector3(0, 400, 0); var cam_was := cam.get_parent(); var probe := Camera3D.new(); g.add_child(probe); probe.global_position = far_; probe.make_current(); await ticks(2)
+	var wall := StaticBody3D.new(); wall.collision_layer = 1; var bx := BoxShape3D.new(); bx.size = Vector3(6, 6, 0.4); var wc := CollisionShape3D.new(); wc.shape = bx; wall.add_child(wc); g.add_child(wall); wall.global_position = far_ + Vector3(0, 0, -5); await ticks(3)
+	var src := far_ + Vector3(0, 0, -12); var hr: Array = Sfx.hears(src); ok("a sound behind a wall is dull and comes round the side", hr[0] == "Edge" and hr[1].distance_to(src) > 2.0, hr); ok("a sound in the open is just there", Sfx.hears(far_ + Vector3(0, 0, 9))[0] == "Effects")
+	bx.size = Vector3(90, 90, 0.4); await ticks(3); ok("with no way round only the thud is left", Sfx.hears(src)[0] == "Behind", Sfx.hears(src)); wall.queue_free(); probe.queue_free(); cam.make_current(); await ticks(2)
 	g.clock = 0.01; await ticks(60); ok("mallet round: mallets, no munitions, no heavies", p.cur == "mallet" and p.mun == 0 and not g.pickups.any(func(x): return x.kind in ["missile", "minigun", "munition", "ammo"]))
 	ok("teams are even", g.robots.filter(func(r): return r.team == 0).size() == 4)
 	for mp: int in [2, 4, 6, 7]: # can robots walk or launch between spawn points on the open maps?
