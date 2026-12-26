@@ -1,5 +1,5 @@
 # Bonk Bots
-Robot arena shooter for Steam Deck. Godot 4.8. Models, maps and sounds are made by the code in this folder; surface and sky photographs are from Poly Haven (CC0).
+Robot arena shooter for Steam Deck. Godot 4.8. Models and maps are made by the code in this folder; surface and sky photographs are from Poly Haven (CC0), and the sounds start from CC0 recordings (`snd/README.md` lists them all).
 
 Start: `./bonk-bots.sh`  (engine: `~/.local/share/godot-4.8/godot`)
 
@@ -9,9 +9,9 @@ Start: `./bonk-bots.sh`  (engine: `~/.local/share/godot-4.8/godot`)
 - `src/arena.gd` map generation, gravity, navigation. `src/match.gd` rounds, scoring, pickups.
 - `src/kit.gd` the building kits: human, alien and stone. `shaders/` surfaces, sky, camera feed. `tex/` baked by `dev/bake.gd`.
 - `src/models.gd` robots, the four heads and the guns, baked into `models/` by `dev/forge.gd`. `parts.gd` = the shape-building tools. `rig.gd` = poses.
-- `src/wild.gd` grown and sketched structures: mushrooms, helix towers, solar dishes, sky islands, obelisks, palms, ferns, water.
+- `src/wild.gd` grown and sketched structures: mushrooms, helix towers, solar dishes, obelisks, palms, pines, ferns, water. `src/land.gd` the lie of the land, `src/rock.gd` boulders, arches, stacks, waterfalls and drifting islands.
 - `src/style.gd` the look of menus and HUD: fonts, colours, leaning panels, vines, stained glass. Two palettes, chosen per map with `hud = "sun"` or `"tech"`.
-- `src/fx.gd` explosions and deaths, following the sketched storyboards. `src/sfx.gd` sounds and music.
+- `src/fx.gd` explosions and hits, `src/cloud.gd` smoke, dust, sparks and marks, `src/wreck.gd` robots coming apart. `src/sfx.gd` sounds and music; `dev/sound.py` mixes `snd/` from the recordings.
 - `fonts/` Selawik (Microsoft, SIL Open Font License, licence included).
 
 Sky and landscape keys for a map in `defs.gd`: `moon`, `giant`, `moonlet` = [bearing, height, size, colour, name]; `strata`, `ledge` = banded cliffs with greenery;
@@ -28,7 +28,9 @@ Two strict (symmetric) routers, or one strict and one port-filtering, can't be p
 `dev/package.sh OUTDIR` makes the copy for a friend. `dev/nettest.sh DIR home|strict|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`), `dev/netdiff.py` compares their logs.
 
 ## Arenas
-Arena "Journey" plays Verdant Reach, Quarantine, Redline Citadel, Shatterbelt, Cinder Twins (`JOURNEY` in `defs.gd`, indexes into `MAPS`); "Shuffle" is random.
+Verdant Reach: solarpunk valley. Overgrowth: jungle and lagoon at first light. Quarantine: laboratories the plants have taken over. Redline Citadel: refinery in red mesas at dusk.
+Shatterbelt: gardens on the pieces of a moon, above the clouds. Cinder Twins: basalt and lava. The Spindle: farmland inside a turning drum. Whiteout Moon: snow, conifers and frozen scrub.
+Arena "Journey" plays Verdant Reach, Overgrowth, Quarantine, Redline Citadel, Cinder Twins, Shatterbelt in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
 
 ## Checks
 Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test`;

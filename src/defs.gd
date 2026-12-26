@@ -162,7 +162,7 @@ const ACHIEVEMENTS := {
 	"far": {name = "Long-Distance Call", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
 }
 
-## The story the default playlist tells: open air, laboratories, industry, the alien liturgy, and the end of it all.
+## The story the default playlist tells: the green valley, the jungle, the laboratories the plants took back, industry, fire, and gardens above the clouds.
 const JOURNEY := [5, 7, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
