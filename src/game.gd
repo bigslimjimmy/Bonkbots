@@ -101,13 +101,18 @@ func use_pad(on: bool) -> void:
 
 func echoes() -> bool: return pad and not from_steam
 
+## A key and a stick push in the same frame used to switch back and forth for ever, each one sent again by the other: the game
+## froze with the music still playing. A press that was sent again never switches, and there is a pause between switches.
+var _switched := -1000
 func _input(e: InputEvent) -> void:
 	var was := pad
-	if e is InputEventJoypadButton and e.device == pad_dev: use_pad(true)
+	if e.has_meta("again") or Time.get_ticks_msec() - _switched < 300: pass
+	elif e is InputEventJoypadButton and e.device == pad_dev: use_pad(true)
 	elif e is InputEventJoypadMotion and e.device == pad_dev and absf(e.axis_value) > 0.5: use_pad(true)
 	elif e is InputEventKey and e.pressed and not (echoes() and (e.physical_keycode in EMULATED or e.keycode in EMULATED)): use_pad(false)
 	if pad != was: # the press that switched devices arrived before its binding existed: deliver it again
-		get_viewport().set_input_as_handled(); Input.parse_input_event(e.duplicate()); return
+		_switched = Time.get_ticks_msec(); var again := e.duplicate() as InputEvent; again.set_meta("again", true)
+		get_viewport().set_input_as_handled(); Input.parse_input_event(again); return
 	if not echoes(): return
 	if e is InputEventMouseMotion and _stick_t < 0.2: get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and (not menu_open or maxf(axis(JOY_AXIS_TRIGGER_LEFT), axis(JOY_AXIS_TRIGGER_RIGHT)) > 0.05): get_viewport().set_input_as_handled()

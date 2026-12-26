@@ -98,6 +98,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 ## Points the head and gun at the target the way a person would: late, wide at first, drifting, and thrown off by speed.
 ## Returns how far off the shot would be.
 func _aim(dt: float, to: Vector3, dist: float, out: Dictionary) -> float:
+	if not (to.is_finite() and target.velocity.is_finite() and target.up.is_finite()): out.face = r.view_dir(); return PI # its robot is about to be put right; one bad number here would stay in the aim for good
 	var n := to / dist; _spin = lerpf(_spin, _bear.angle_to(n) / maxf(dt, 0.001), minf(1.0, dt * 6.0)) if _bear != Vector3.ZERO and seen_t > dt * 2.0 else 0.0; _bear = n
 	var wide: float = deg_to_rad(T.cone) * _own * (1.0 + (float(T.first) - 1.0) * exp(-seen_t / float(T.settle))) * (1.0 + float(T.track) * minf(_spin, 2.0)) * (1.35 if r.hurt_t < 0.4 else 1.0)
 	var id := r.weapon_id(); wide *= STEADY.get(id, 1.0); var at := target.chest(); var speed: float = {"missile": 46.0}.get(id, 0.0)
