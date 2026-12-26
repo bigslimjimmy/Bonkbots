@@ -204,6 +204,23 @@ static func palm(k: float, twist := false) -> Array: # trunk, crown
 	for q in 17: var a := q * 2.4; var y := q / 16.0; _frond(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.55 - y * 1.1), top), 3.9, 0.62, 0.75 + (1.0 - y) * 0.25, 7, 0.62 + 0.38 * y, 5)
 	return [w.done(), l.done()]
 
+## A conifer: whorls of drooping boughs round a straight trunk, wide at the bottom, some of them broken off. v picks one of two.
+static func pine(v: int) -> Array:
+	var w := Parts.Builder.new(); var l := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 41 + v; var bark := Parts.solid("5e5044"); var H: float = [9.5, 7.6][v]; var P := []; var R := []
+	for q in 7: var t := q / 6.0; P.append(Vector3(sin(t * 2.6 + v) * 0.10, t * (H + 0.6) - 0.6, cos(t * 3.1) * 0.08)); R.append(lerpf(0.24, 0.03, pow(t, 0.85)) + (0.10 if q == 0 else 0.0))
+	w.sweep(P, R, bark, Kit.BARK, Transform3D.IDENTITY, 8, 3); var y: float = [1.7, 0.7][v]; var turn := 0.0
+	while y < H - 0.25:
+		var t := (y - 0.6) / (H - 0.6); var reach := lerpf([2.7, 2.3][v], 0.40, pow(t, 0.85)) * r.randf_range(0.85, 1.12); var n := int(lerpf(7.0, 4.0, t)); turn += 0.9
+		for k in n:
+			if r.randf() < 0.10: continue
+			var a := turn + k * TAU / n + r.randf_range(-0.25, 0.25); var out := Vector3(cos(a), 0, sin(a)); var L := reach * r.randf_range(0.80, 1.15); var fall := lerpf(-0.42, 0.25, t) + r.randf_range(-0.12, 0.12)
+			var dir := (out + Vector3.UP * fall).normalized(); var side := dir.cross(Vector3.UP).normalized(); var up := side.cross(dir).normalized(); var at := Vector3(0, y + r.randf_range(-0.15, 0.15), 0) + out * 0.05
+			if t < 0.75: w.sweep([at, at + dir * L * 0.7], [0.045 * (1.0 - t) + 0.012, 0.008], bark, Kit.BARK, Transform3D.IDENTITY, 4, 1)
+			for q in 2: var tilt := Basis(dir, r.randf_range(0.15, 0.5) * (1.0 if q else -1.0)); Arena._cards(l, Transform3D(tilt * Basis(side, dir, up), at + dir * L * 0.10 * q - up * 0.04 * q), L * 0.78, L * (1.0 - 0.15 * q), 0.55 + 0.35 * t - 0.12 * q, 0.0, 0.15, Arena.CARD.shrub, (out * 0.55 + Vector3.UP * 0.8).normalized())
+		y += lerpf(0.62, 0.36, t)
+	for k in 3: Arena._cards(l, Transform3D(Basis(Vector3.UP, k * PI / 3), Vector3(P[6].x, H - 0.75, P[6].z)), 0.55, 1.15, 0.9, 0.0, 0.1, Arena.CARD.shrub, Vector3.UP)
+	return [w.done(), l.done()]
+
 static func fern() -> ArrayMesh:
 	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5)
 	return l.done()

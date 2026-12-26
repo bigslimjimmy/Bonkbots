@@ -255,7 +255,7 @@ func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.mer
 func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float, dye := -1.0) -> ShaderMaterial:
 	var key := "%s%s%s%s%s%s" % [cards, low, high, reach, sway, dye]
 	if not _mats.has(key):
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", dye if dye >= 0.0 else float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0)))
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", dye if dye >= 0.0 else float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0))); m.set_shader_parameter("snow", float(cfg.get("snow_b", 0.0)))
 		m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", sway); m.set_shader_parameter("reach", reach); _mats[key] = m
 	return _mats[key]
 
@@ -573,6 +573,10 @@ func _trees(spots: Array) -> void:
 func _plant(e: Array, spots: Array) -> void:
 	var xs := spots.map(func(s): return _place_at(s, e[2], e[3])); var mat := _leaf_mat(not e[0] in ["broad", "rosette"], e[4], e[5], 0.16 if e[0] in ["palm", "twist"] else 0.05, 70.0, float(e[6]) if e.size() > 6 else -1.0)
 	match e[0]:
+		"pine":
+			for v in 2:
+				var ys := xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 2 == v); var m := Wild.pine(v); _multi(m[0], _build_mat(""), ys, 240.0, true); _multi(m[1], _leaf_mat(true, e[4], e[5], 0.05, 400.0), ys, 300.0, true)
+			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.24 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0, 1.5, 0)))
 		"palm", "twist":
 			var m := Wild.palm(1.0, e[0] == "twist"); _multi(m[0], _build_mat(""), xs, 220.0, true); _multi(m[1], mat, xs, 260.0, true)
 			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.32 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.08, 1.4, 0.04)))
@@ -716,7 +720,7 @@ func _flora(pick: Callable) -> void:
 			if l.size() >= int(e[1]): break
 			var s: Dictionary = pick.call()
 			if s.is_empty(): continue
-			if e[0] in ["palm", "twist", "shroom"]:
+			if e[0] in ["palm", "twist", "shroom", "pine"]:
 				if not _free(s.pos, 2.6 if e[0] == "shroom" else 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
 				_taken.append([s.pos, 0.6])
 			l.append(s)
