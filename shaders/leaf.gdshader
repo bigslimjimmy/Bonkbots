@@ -5,9 +5,10 @@ uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; unif
 uniform vec3 low : source_color; uniform vec3 high : source_color; uniform float dye = 0.0; // dye 0: the photograph's own colours, tinted by high. 1: painted from low to high
 uniform float sway = 0.1; uniform float reach = 60.0;
 #include "lib.gdshaderinc"
+#include "noise.gdshaderinc"
 varying float shade; varying vec2 patch_;
 void vertex() { // wind, plus shrinking away with distance instead of popping
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float d = distance(w, CAMERA_POSITION_WORLD); shade = COLOR.r; float bend = COLOR.g; patch_ = vec2(smoothstep(0.50, 0.80, vnoise(w * 0.16)) * 0.75, mix(0.72, 1.16, vnoise(w * 0.55 + 9.0)));
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float d = distance(w, CAMERA_POSITION_WORLD); shade = COLOR.r; float bend = COLOR.g; patch_ = vec2(smoothstep(0.50, 0.80, tnoise(w * 0.16)) * 0.75, mix(0.72, 1.16, tnoise(w * 0.55 + 9.0)));
 	VERTEX.x += (sin(TIME * 1.7 + w.x * 0.35 + w.z * 0.5) + 0.35 * sin(TIME * 5.1 + w.x * 2.0 + w.y * 3.0)) * sway * bend; VERTEX.z += cos(TIME * 1.3 + w.z * 0.4) * sway * 0.6 * bend; VERTEX.y *= 1.0 - smoothstep(reach * 0.65, reach, d) * COLOR.b; VERTEX.y *= mix(1.0, smoothstep(0.5, 2.2, d), step(reach, 65.0) * 0.8); // and lying down at your feet, out of the way
 }
 void fragment() {
@@ -17,5 +18,5 @@ void fragment() {
 		c = mix(t.rgb * high * (0.55 + 0.95 * shade), mix(low, high, clamp(dot(t.rgb, vec3(1.4)) * 2.0 * shade, 0.0, 1.0)), dye);
 	}
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	c = mix(c, c * vec3(1.26, 1.02, 0.66), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.9; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
+	c = mix(c, c * vec3(1.12, 1.00, 0.80), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.9; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
 }

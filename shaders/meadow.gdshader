@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, skip_vertex_transform;
+// Ground cover that walks along with the camera: every tuft belongs to a fixed square of the world, so nothing moves or pops, only the
+// squares around the viewer are drawn. `ground` holds the height (r) and how much grows there (g).
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform sampler2D ground : filter_linear, repeat_disable;
+uniform float half_size = 150.0; uniform float cell = 0.4; uniform int side = 120; uniform float tall = 0.42; uniform float dry = 0.1; uniform float bloom = 0.0; uniform float lay = 0.0; uniform float much = 1.0; uniform float desert = 0.0;
+uniform vec3 high : source_color = vec3(1.0); uniform vec3 straw : source_color = vec3(0.86, 0.72, 0.46);
+#include "lib.gdshaderinc"
+#include "noise.gdshaderinc"
+varying float up_; varying float tone; varying vec3 tint;
+vec2 rnd(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float high_at(vec2 p) { return textureLod(ground, p / (half_size * 2.0) + 0.5, 0.0).r; }
+void vertex() {
+	vec3 cam = CAMERA_POSITION_WORLD, look = -INV_VIEW_MATRIX[2].xyz; vec2 fwd = normalize(look.xz + vec2(1e-4)); float reach = float(side) * cell * 0.72;
+	vec2 c = floor((cam.xz + fwd * float(side) * cell * 0.30) / cell) + vec2(float(INSTANCE_ID % side), float(INSTANCE_ID / side)) - float(side / 2);
+	vec2 h1 = rnd(c), h2 = rnd(c + 71.7), at = (c + h1) * cell; vec2 g = textureLod(ground, at / (half_size * 2.0) + 0.5, 0.0).rg; float d = distance(at, cam.xz);
+	float n = tnoise(vec3(at.x, 0.0, at.y) * 0.13), m = tnoise(vec3(at.x, 7.0, at.y) * 0.45); float grow = smoothstep(0.05, 0.6, g.g * (0.35 + 1.1 * m) + (h2.x - 0.5) * 0.35) * smoothstep(reach, reach * 0.72, d + h2.y * reach * 0.12);
+	if (much < 1.0) grow *= step(fract(h1.y * 7.13 + h2.x), much * (0.25 + 2.2 * smoothstep(0.48, 0.72, n))); // thin on the ground, here and there a patch
+	bool away = dot(at - cam.xz, fwd) < -1.0; // behind the viewer
+	if (grow < 0.12 || away) { VERTEX = vec3(0.0); up_ = 0.0; tone = 0.0; tint = vec3(1.0); }
+	else {
+		float s = mix(0.60, 1.35, h2.x) * mix(0.75, 1.25, n); vec2 cs = vec2(cos(h1.y * 6.2832), sin(h1.y * 6.2832)); float wild = smoothstep(0.64, 0.84, n + h2.y * 0.14);
+		int kind = lay > 0.5 ? 14 : 12; float hh = tall * mix(1.0, 1.7, wild); if (h2.y > 0.93 - 0.25 * wild) { kind = h1.x < dry * 3.0 ? 8 : 2; hh *= 1.35; } if (h2.y < 0.05 * wild + 0.004) { kind = 13; hh = tall * 1.9; s *= 0.9; } if (bloom > 0.0 && h2.y > 0.92 - bloom * smoothstep(0.60, 0.80, m) * 0.5 && h2.y < 0.92) { kind = 10; hh = 0.34; s *= 0.62; }
+		if (desert > 0.5) { kind = h1.x < 0.50 ? 8 : (h1.x < 0.56 ? 13 : 15); hh = kind == 15 ? 0.50 : tall * (kind == 13 ? 1.5 : 1.0); s *= kind == 13 ? 0.7 : 0.85; }
+		vec3 q = VERTEX * vec3(0.95 * s * grow, hh * s * grow, 0.95 * s * grow); q.xz = mat2(cs, vec2(-cs.y, cs.x)) * q.xz; float e = 0.6; vec3 nn = normalize(vec3(high_at(at - vec2(e, 0.0)) - high_at(at + vec2(e, 0.0)), 2.0 * e, high_at(at - vec2(0.0, e)) - high_at(at + vec2(0.0, e))));
+		float y = high_at(at + q.xz); float bend = VERTEX.y * VERTEX.y; float gust = tnoise(vec3(at.x * 0.09 - TIME * 0.42, TIME * 0.10, at.y * 0.09)); q.xz += (vec2(0.10, 0.045) * (gust * 2.4 - 0.5) + vec2(0.018, 0.012) * sin(TIME * 4.0 + h1.x * 40.0 + at.x)) * bend * (0.6 + hh);
+		q.y *= mix(0.35, 1.0, smoothstep(0.4, 1.9, d)); vec3 w = vec3(at.x + q.x, y + q.y - 0.03, at.y + q.z);
+		VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz; NORMAL = normalize(mat3(VIEW_MATRIX) * (nn + vec3(q.x, 0.0, q.z) * 0.25)); UV = (vec2(float(kind % 4), float(kind / 4)) + 0.004 + UV * 0.992) * 0.25;
+		up_ = UV2.y; tone = mix(0.70, 1.16, m) * mix(0.90, 1.08, h1.x); tint = mix(high, straw * dot(high, vec3(0.45)), clamp(smoothstep(0.55, 0.85, n) * 0.35 * dry * 8.0 + dry * h2.x, 0.0, 0.9));
+	}
+}
+void fragment() {
+	vec4 t = texture(tex, UV); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.34), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42;
+	t.rgb = mix(t.rgb, vec3(0.175, 0.215, 0.085), 0.20); // photographed blades differ too much from one another in full sun
+	if (desert > 0.5) t.rgb = mix(vec3(dot(t.rgb, vec3(0.4, 0.45, 0.15))) * vec3(1.12, 1.0, 0.80), t.rgb, 0.30);
+	vec3 c = t.rgb * tint * tone * mix(0.80, 1.45, up_); if (!FRONT_FACING) NORMAL = -NORMAL; // both faces catch the light of the ground they stand on
+	ALBEDO = c; ROUGHNESS = 0.85; BACKLIGHT = c * 0.45; AO = mix(0.62, 1.0, up_); AO_LIGHT_AFFECT = 0.25;
+}

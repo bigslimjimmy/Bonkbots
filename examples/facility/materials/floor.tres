@@ -1,0 +1,16 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/floor_albedo.res" id="1_hhbp7"]
+[ext_resource type="Texture2D" path="res://textures/floor_normal.res" id="2_c2xdu"]
+[ext_resource type="Texture2D" path="res://textures/floor_orm.res" id="3_l2teu"]
+
+[resource]
+albedo_texture = ExtResource("1_hhbp7")
+orm_texture = ExtResource("3_l2teu")
+normal_enabled = true
+normal_texture = ExtResource("2_c2xdu")
+ao_enabled = true
+uv1_scale = Vector3(0.33333334, 0.33333334, 0.33333334)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 8.0
+uv1_world_triplanar = true

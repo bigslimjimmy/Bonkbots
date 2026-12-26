@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/glass.gdshader" id="1_2wd1j"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_bcsi8"]
+frequency = 0.012
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ri1ns"]
+noise = SubResource("FastNoiseLite_bcsi8")
+seamless = true
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_2wd1j")
+shader_parameter/dirt = SubResource("NoiseTexture2D_ri1ns")
+shader_parameter/tint = null
+shader_parameter/bend = null
+shader_parameter/smear = null

@@ -1,0 +1,227 @@
+class_name Land extends RefCounted
+## The ground of the open arenas, baked into one height map that the mesh, the paths and the buildings all read.
+## Without a plan it is rolling mesas from noise. With one it is a valley: a river, banks, terraces, benches and cliffs,
+## roads that climb them, level plots for buildings, and a landscape that carries on beyond the fence.
+
+## river: [z, x, half width]. east/west: where each shape begins, going down the river. shapes: steps up from the bank as
+## [distance, rise, width, layers, how much it wanders]. sites: [kind, x, z, bearing, level radius, height (optional)].
+## bridges: [arches, x0, z0, x1, z1, deck height]. roads: half width, then points [x, z, height (optional)].
+## walls, pipes, poles, rows (solar panels) and brooks follow lines of points.
+const PLANS := {
+	"verdant": {
+		river = [[-150, -8, 8], [-124, -10, 12], [-104, -14, 13], [-80, -17, 9], [-50, -6, 8.5], [-15, 9, 12], [12, 13, 17], [40, 5, 12], [66, -6, 9.5], [95, -6, 10], [124, 2, 11], [150, 6, 12], [240, -14, 18], [420, 30, 30], [700, -40, 44], [1500, 60, 80]],
+		east = [[-150, "cliff"], [-58, "terrace"], [88, "hill"]], west = [[-150, "cliff"], [-70, "bench"], [84, "low"]],
+		shapes = {
+			"cliff": [[20, 8.4, 8.0, 3, 1.0], [60, 9.0, 9.0, 3, 1.0]], "bench": [[21, 8.4, 7.5, 3, 0.8], [62, 10.0, 9.0, 3, 1.0]], "low": [[24, 4.4, 5.0, 2, 1.0], [54, 7.0, 8.0, 3, 1.0]],
+			"terrace": [[27, 1.7, 1.3, 1, 0.30], [38, 1.7, 1.3, 1, 0.30], [49, 1.7, 1.3, 1, 0.30], [60, 1.7, 1.3, 1, 0.30], [71, 1.7, 1.3, 1, 0.30]], "hill": [[26, 3.6, 16.0, 1, 1.0], [54, 5.0, 8.0, 2, 1.0]]},
+		rim = [122.0, 31.0], head = [-121.0, 34.0], mouth = 133.0,
+		sites = [["dome", -50, -14, 80, 11.5, 9.2], ["dome", 97, 44, -100, 11.5, 9.6], ["pods", -47, 40, 60, 9.0, 9.2], ["pods", 38, -88, -60, 8.5, 1.6], ["pods", 98, -34, -60, 8.5, 9.6], ["lattice", 42, 101, 0, 8.0, 4.6], ["lattice", -44, 103, 0, 8.0, 5.0],
+			["podium", 13, 10, 20, 6.5, 0.0], ["podium", -52, 14, 45, 6.0, 9.2], ["podium", 62, -74, 10, 6.0, 9.4], ["podium", 4, 118, 0, 6.0, 1.4], ["ruin", 30, 44, 20, 5.0], ["ruin", -20, 88, 100, 5.0], ["ruin", 22, -60, 200, 5.0], ["vat", 44, 74, 0, 4.5], ["vat", -38, -80, 0, 4.5, 9.2]],
+		bridges = [[5, 25.5, -52, -39.5, -47, 9.2], [3, 17.5, 62, -28.5, 69, 6.2]],
+		roads = [
+			[2.6, [13, -112], [12, -90], [6, -76], [14, -58], [22, -40], [32, -20], [40, 0], [42, 20], [31, 40], [21, 54], [22, 74], [21, 96], [24, 118]],
+			[2.3, [40, 2], [50, 14], [60, 26], [72, 28], [84, 16], [90, -2], [89, -22], [78, -38], [58, -48], [40, -52, 9.2], [30, -52, 9.2]],
+			[2.2, [84, 16], [92, 28], [97, 44], [88, 62], [70, 72], [48, 64], [32, 61, 6.2], [20, 62, 6.2]],
+			[2.3, [-35, -47, 9.2], [-46, -46, 9.2], [-50, -30], [-39, -14], [-42, 8], [-40, 26], [-37, 42], [-44, 58], [-36, 70, 6.2], [-27, 69, 6.2]],
+			[2.2, [-46, -46, 9.2], [-52, -64], [-46, -84], [-40, -98], [-31, -108], [-27, -118]],
+			[2.2, [-36, 70, 6.2], [-40, 88], [-30, 104], [-14, 112], [-12, 120]], [2.0, [-14, 62], [-16, 78], [-14, 94], [-14, 112]], [2.0, [21, 96], [34, 96], [42, 101]], [2.0, [-40, 88], [-44, 103]], [2.0, [12, -90], [26, -92], [38, -88]], [2.0, [90, -22], [98, -34]]],
+		walls = [[1.1, [9, -104], [8, -92], [2, -78]], [1.1, [18, -58], [26, -42], [30, -34]], [1.1, [36, -20], [44, -2], [47, 8]], [1.1, [28, -20], [35, -4], [37, 12]], [1.6, [46, 22], [36, 38], [30, 46]], [1.1, [17, 74], [16, 90], [18, 104]], [1.1, [26, 78], [25, 92]], [1.1, [-34, -30], [-34, -8], [-37, 8]], [1.1, [-36, 14], [-35, 30], [-32, 44]], [1.6, [-46, 24], [-54, 30]], [1.1, [-46, -66], [-41, -82]], [1.1, [56, -44], [76, -34], [84, -22]], [1.6, [93, 14], [104, 20]]],
+		pipes = [[0.21, [17, -100], [16, -84], [10, -74], [18, -62]], [0.24, [47, 4], [46, 22], [38, 36], [28, 52]], [0.21, [-56, -34], [-56, 4]], [0.18, [102, -26], [103, 30]]],
+		poles = [[18, -108], [17, -86], [11, -70], [19, -50], [29, -32], [38, -12], [47, 10], [44, 30], [27, 52], [27, 76], [26, 100]],
+		rows = [[60, -30, 60, 60, 3], [71, -34, 71, 56, 3], [83, 58, 83, 76, 2]], crops = [[31, -44, 72], [42, -44, 74], [53, -44, 70]],
+		brooks = [[[-122, 16], [-92, 14], [-66, 18], [-44, 21], [-22, 20]]], falls = [[-9, -141, 0, 1, 9.0], [-112, -76, 1, 0, 6.0], [118, -96, -1, 0, 8.0]],
+		arches = [["natural", -31, 19, 96, 0.92, 6.6], ["natural", 48, -106, 20, 1.0, 0.0]], pads = 7, fill = 26,
+		far = [["aqueduct_9_150_160", 3, 153, 0, 13.0, 1.0], ["lattice", 92, 268, 0, 6.0, 2.2], ["lattice", -96, 300, 40, 6.0, 2.2], ["aqueduct_9_150_160", 20, 420, 14, 22.0, 2.2]]},
+	"redline": {
+		river = [[-150, 20, 7], [-120, 18, 9], [-85, 2, 10], [-45, -8, 9], [-5, -4, 13], [35, 12, 10], [75, 10, 9], [115, -6, 11], [150, -8, 12], [260, 20, 18], [420, -30, 26], [800, 40, 40], [1500, 0, 60]],
+		east = [[-150, "low"], [-78, "bench"], [80, "low"]], west = [[-150, "bench"], [-30, "shelf"], [64, "cliff"]],
+		shapes = {
+			"cliff": [[22, 9.0, 8.0, 3, 1.0], [60, 11.0, 9.0, 3, 1.0]], "bench": [[24, 9.0, 8.0, 3, 0.8], [78, 9.0, 8.0, 3, 1.0]], "shelf": [[18, 4.2, 4.5, 2, 0.8], [44, 5.0, 5.0, 2, 0.8], [84, 9.0, 8.0, 3, 1.0]], "low": [[26, 4.6, 6.0, 2, 1.0], [56, 8.0, 8.0, 3, 1.0]]},
+		rim = [120.0, 36.0], head = [-122.0, 38.0], mouth = 133.0,
+		sites = [["citadel", 62, -6, -90, 24.0, 9.6], ["pylons", -36, 34, 80, 9.0, 5.4], ["dome", -66, -22, 70, 11.5, 10.0], ["pods", 60, 58, -110, 8.5, 9.6], ["pods", -48, -62, 40, 8.5, 9.8], ["vat", 34, 42, 0, 4.5], ["vat", 28, -34, 0, 4.5], ["vat", -30, -8, 0, 4.5],
+			["podium", -4, 4, 20, 6.0], ["podium", 44, 96, 45, 6.0], ["podium", -76, 24, 10, 6.0, 10.4], ["podium", 36, -100, 0, 6.0], ["keep", -46, 98, 60, 9.0], ["twall", 26, 14, 80, 5.0], ["twall", 30, -22, 100, 5.0], ["ruin", -22, -34, 30, 5.0], ["ruin", 30, 74, 200, 5.0], ["tower", 74, -66, 0, 8.0, 9.6], ["tower", -78, 62, 0, 8.0]],
+		bridges = [[5, 25.5, -50, -40.5, -44, 9.6], [3, 34.5, 74, -14.5, 82, 6.6]],
+		roads = [
+			[2.7, [32, -112], [24, -92], [18, -70], [16, -50], [22, -30], [22, -8], [22, 12], [30, 30], [32, 52], [27, 66], [20, 92], [14, 112], [16, 122]],
+			[2.5, [32, -100], [44, -84], [48, -66], [44, -52, 9.6], [30, -50, 9.6]], [2.6, [44, -52, 9.6], [46, -36], [40, -6, 9.6], [44, 22], [52, 42], [56, 58], [50, 68], [40, 73, 6.6]], [2.2, [30, 52], [40, 73, 6.6], [44, 96]], [2.0, [48, -66], [62, -68], [74, -66]],
+			[2.4, [-20, -112], [-34, -98], [-50, -84], [-56, -64], [-48, -44, 9.6], [-44, -44, 9.6]], [2.4, [-48, -44, 9.6], [-62, -38], [-66, -22, 10.0], [-68, -2], [-76, 24, 10.4], [-66, 40], [-52, 42], [-38, 32], [-28, 18], [-22, 0], [-24, -20], [-28, -40]], [2.2, [-36, 34], [-32, 54], [-26, 74], [-20, 82, 6.6]], [2.0, [-26, 74], [-38, 88], [-46, 98]], [2.0, [-24, -20], [-26, -60], [-20, -90], [-6, -112]], [2.0, [-28, 18], [-16, 40], [-10, 64], [-22, 100], [-24, 118]]],
+		walls = [[1.1, [28, -88], [22, -70]], [1.1, [26, -12], [26, 4]], [1.6, [35, 30], [37, 46]], [1.1, [-18, 4], [-24, 16]], [1.1, [-62, 6], [-68, 14]], [1.1, [40, -44], [41, -28]], [1.1, [38, 14], [46, 34]], [1.1, [-50, -78], [-60, -66]]],
+		pipes = [[0.30, [38, -104], [30, -88], [24, -66], [27, -46], [30, -30]], [0.30, [36, 20], [38, 50], [34, 64]], [0.26, [-60, -44], [-72, -36], [-76, -16]], [0.26, [-30, 50], [-28, 68]], [0.34, [84, 30], [84, 60]]],
+		poles = [[36, -108], [27, -90], [23, -70], [21, -46], [27, -26], [17, -4], [28, 22], [37, 40], [36, 60], [24, 80], [22, 104]],
+		rows = [[96, -44, 96, -76, 2], [70, 72, 88, 72, 2]], falls = [], arches = [["natural", -6, -76, 82, 1.15, 0.0], ["natural", 54, 116, 30, 1.0, 0.0], ["natural", -92, -64, 120, 1.0, 9.6]], pads = 7, fill = 30,
+		far = [["aqueduct_9_150_160", -8, 153, 0, 13.0, 1.0], ["pylons", 96, 232, 40, 20.0, 2.6], ["citadel", -120, 380, 160, 40.0, 3.2], ["pylons", -150, 200, -30, 44.0, 2.0]]}}
+
+var a: Arena
+var p := {}
+var n := 0
+var step := 2.0
+var half := 0.0
+var g := PackedVector3Array()      # the grid, with a border of one extra point all round
+var track := PackedFloat32Array()  # how trodden each point is
+var trails: Array = []             # ways up, over and through for the bots: PackedVector3Array each
+var road: PackedVector3Array = []  # one point every few metres of every road
+var W := 0
+
+func _init(arena: Arena) -> void:
+	a = arena; p = PLANS.get(a.cfg.get("plan", ""), {}).duplicate(true); step = 1.5 if p.size() else 2.0; half = float(a.cfg.size) * 0.5; n = int(a.cfg.size / step); W = n + 3
+	g.resize(W * W); track.resize(W * W)
+	for z in range(-1, n + 2):
+		var wz := z * step - half; var c := river(wz) if p.size() else Vector2.ZERO
+		for x in range(-1, n + 2): var wx := x * step - half; g[(z + 1) * W + x + 1] = Vector3(wx, _valley(wx, wz, c) if p.size() else _mesas(wx, wz), wz)
+	if p.size(): _plots(); _brooks(); _roads()
+
+## Height of the ground, exactly as drawn.
+func at(x: float, z: float) -> float:
+	var fx := clampf((x + half) / step, -1.0, n + 0.999); var fz := clampf((z + half) / step, -1.0, n + 0.999); var ix := floori(fx); var iz := floori(fz); fx -= ix; fz -= iz
+	var i := (iz + 1) * W + ix + 1; var A := g[i].y; var B := g[i + 1].y; var D := g[i + W].y; var C := g[i + W + 1].y
+	if (ix + iz) & 1: return A + fx * (B - A) + fz * (C - B) if fx >= fz else A + fx * (C - D) + fz * (D - A)
+	return A + fx * (B - A) + fz * (D - A) if fx + fz <= 1.0 else C + (1.0 - fx) * (D - C) + (1.0 - fz) * (B - C)
+
+func worn(x: float, z: float) -> float:
+	var ix := clampi(roundi((x + half) / step), -1, n + 1); var iz := clampi(roundi((z + half) / step), -1, n + 1); return track[(iz + 1) * W + ix + 1]
+
+## Can this be reached on foot from a road? A guess, good enough to choose where things go.
+func handy(q: Vector3, reach: float, rise := 3.0) -> bool:
+	for r in road: if absf(r.x - q.x) < reach and absf(r.z - q.z) < reach and absf(r.y - q.y) < rise: return true
+	return false
+
+## The middle of the river and half its width, for a place along it.
+func river(z: float) -> Vector2:
+	var R: Array = p.river; var i := 0
+	while i < R.size() - 2 and z > float(R[i + 1][0]): i += 1
+	var u := clampf((z - float(R[i][0])) / (float(R[i + 1][0]) - float(R[i][0])), 0.0, 1.0); var q: Array = R[maxi(0, i - 1)]; var e: Array = R[mini(R.size() - 1, i + 2)]
+	var s0 := (float(R[i + 1][1]) - float(q[1])) / maxf(1.0, float(R[i + 1][0]) - float(q[0])); var s1 := (float(e[1]) - float(R[i][1])) / maxf(1.0, float(e[0]) - float(R[i][0])); var L := float(R[i + 1][0]) - float(R[i][0]) # Hermite, so it bends smoothly
+	var u2 := u * u; var u3 := u2 * u; return Vector2((2.0 * u3 - 3.0 * u2 + 1.0) * float(R[i][1]) + (u3 - 2.0 * u2 + u) * L * s0 + (3.0 * u2 - 2.0 * u3) * float(R[i + 1][1]) + (u3 - u2) * L * s1, lerpf(R[i][2], R[i + 1][2], smoothstep(0.0, 1.0, u)))
+
+# ---------------------------------------------------------------- shape
+
+func _mesas(x: float, z: float) -> float:
+	var nz := a.noise; var cfg := a.cfg; var m: float = cfg.mesa; var q := nz.get_noise_2d(x * 0.9, z * 0.9); var ramp := m * 0.0062 + 0.17 * (0.5 + 0.5 * nz.get_noise_2d(x * 0.6 + 900.0, z * 0.6))
+	var h := smoothstep(0.02, 0.02 + ramp, q) * m + smoothstep(0.24, 0.24 + ramp, q) * m * 0.8 + nz.get_noise_2d(x * 5.0 + 50.0, z * 5.0) * 0.9
+	if cfg.has("river"): h -= float(cfg.river) * (1.0 - smoothstep(0.012, 0.075, absf(nz.get_noise_2d(x * 0.42 + 300.0, z * 0.42 - 300.0)))) * (1.0 - smoothstep(-0.03, 0.03, q))
+	return h + _beds(clampf((maxf(absf(x), absf(z)) / half - 0.86 + 0.05 * nz.get_noise_2d(x * 1.7, z * 1.7)) / 0.14, 0.0, 1.0), 5.0) * 46.0
+
+## A slope broken into beds: a sheer face, then a ledge, and again.
+static func _beds(u: float, k: float) -> float: var q := u * k; var i := floorf(q); return (i + smoothstep(0.0, 0.46, q - i)) / k
+
+func _profile(S: Array, t: float, n1: float, n2: float) -> float:
+	var y := 0.0
+	for e: Array in S:
+		var u := (t + (n1 * 15.0 + n2 * 5.0) * float(e[4]) - float(e[0])) / float(e[2])
+		if u > 0.0: u = minf(u, 1.0); y += float(e[1]) * (_beds(u, e[3]) if int(e[3]) > 1 else smoothstep(0.0, 1.0, u))
+	return y
+
+func _side(Z: Array, z: float, t: float, n1: float, n2: float) -> float:
+	var y := 0.0; var i := 0
+	while i < Z.size() - 1 and z > float(Z[i + 1][0]) - 9.0: i += 1
+	y = _profile(p.shapes[Z[i][1]], t, n1, n2)
+	if i > 0 and z < float(Z[i][0]) + 9.0: y = lerpf(_profile(p.shapes[Z[i - 1][1]], t, n1, n2), y, smoothstep(-9.0, 9.0, z - float(Z[i][0]) + n2 * 8.0))
+	return y
+
+func _valley(x: float, z: float, c: Vector2) -> float:
+	var nz := a.noise; var n1 := nz.get_noise_2d(x * 1.5, z * 1.5); var n2 := nz.get_noise_2d(x * 4.6 + 70.0, z * 4.6); var t := absf(x - c.x) - c.y; var wet: float = a.cfg.get("water", -0.6); var tt := t + n2 * 3.5
+	var fl := 0.75 + clampf(t, 0.0, 30.0) * 0.022 + n2 * 1.5 * smoothstep(3.0, 14.0, t) + nz.get_noise_2d(x * 13.0, z * 13.0) * 0.30
+	var y := lerpf(wet - 1.10 + n2 * 0.5 + 0.35 * nz.get_noise_2d(x * 11.0, z * 11.0), fl, smoothstep(-3.0, 4.6, tt))
+	y += _side(p.east if x > c.x else p.west, z, t, n1, n2) * smoothstep(4.0, 12.0, t)
+	var top := 1.0 + 0.45 * n1 + 0.18 * n2; var R: Array = p.rim; var u := (absf(x) - float(R[0]) + n1 * 16.0 + n2 * 7.0) / 20.0
+	if z < -100.0: var v := (float(p.head[0]) - z + n1 * 12.0 + n2 * 7.0) / 18.0; u = maxf(u, v)
+	if u > 0.0: y = maxf(y, lerpf(y, float(R[1]) * top, _beds(minf(u, 1.0), 6.0)))
+	if z > float(p.mouth): y += (2.6 + 4.0 * n2) * _beds(clampf((z - float(p.mouth) + n2 * 8.0) / 9.0, 0.0, 1.0), 2.0) * smoothstep(5.0, 9.0, t) # a lip of rock where the valley leaves the arena
+	return y
+
+func _cells(x: float, z: float, r: float) -> Array: return [maxi(-1, floori((x - r + half) / step)), mini(n + 1, ceili((x + r + half) / step)), maxi(-1, floori((z - r + half) / step)), mini(n + 1, ceili((z + r + half) / step))]
+
+## Level ground under each building, with a slope down to whatever was there.
+func _plots() -> void:
+	var L := []
+	for s: Array in p.sites:
+		if s.size() < 6: s.append(at(s[1], s[2]))
+		L.append([s[1], s[2], s[4], s[5]])
+	for b: Array in p.bridges: var d := Vector2(b[3] - b[1], b[4] - b[2]).normalized(); L.append([b[1] - d.x * 4.0, b[2] - d.y * 4.0, 4.6, b[5]]); L.append([b[3] + d.x * 4.0, b[4] + d.y * 4.0, 4.6, b[5]])
+	for s: Array in L:
+		var r: float = s[2]; var e := _cells(s[0], s[1], r + 7.0)
+		for z in range(e[2], e[3] + 1):
+			for x in range(e[0], e[1] + 1): var i: int = (z + 1) * W + x + 1; var d := Vector2(g[i].x - float(s[0]), g[i].z - float(s[1])).length(); var y := g[i].y; g[i].y = lerpf(y, s[3], 1.0 - smoothstep(r, r + 2.0 + minf(5.0, absf(y - float(s[3])) * 0.75), d))
+
+## Lines of points as [x, z] or [x, z, height] become a smooth run of points a metre apart. Heights in between are eased.
+func line(P: Array, every := 1.0) -> PackedVector3Array:
+	var o := PackedVector3Array(); var K := []
+	for q: Array in P: K.append(Vector3(q[0], q[2] if q.size() > 2 else at(q[0], q[1]), q[1]))
+	for i in K.size() - 1:
+		var A: Vector3 = K[i]; var B: Vector3 = K[i + 1]; var m := maxi(1, int(Vector2(B.x - A.x, B.z - A.z).length() / every))
+		for k in m: var u := k / float(m); var q := Parts.Builder._cat(K[maxi(0, i - 1)], A, B, K[mini(K.size() - 1, i + 2)], u); q.y = lerpf(A.y, B.y, u); o.append(q)
+	o.append(K[-1]); return o
+
+func _brooks() -> void: # a channel for the little streams on the high ground
+	for b: Array in p.get("brooks", []):
+		for q in line(b, 1.5):
+			var e := _cells(q.x, q.z, 5.0); var y := at(q.x, q.z)
+			for z in range(e[2], e[3] + 1):
+				for x in range(e[0], e[1] + 1): var i: int = (z + 1) * W + x + 1; var d := Vector2(g[i].x - q.x, g[i].z - q.z).length(); g[i].y = minf(g[i].y, maxf(g[i].y - 0.9, y - 0.75 + smoothstep(1.4, 3.4, d) * 1.2))
+
+func _roads() -> void:
+	var near := PackedFloat32Array(); near.resize(W * W); near.fill(99.0); var hb := PackedFloat32Array(); hb.resize(W * W); var runs := []
+	for r: Array in p.roads: runs.append(line(r.slice(1)))
+	for k in runs.size():
+		var w: float = p.roads[k][0]; var P: PackedVector3Array = runs[k]; var way := PackedVector3Array()
+		for m in P.size():
+			var q := P[m]; if m % 4 == 0 or m == P.size() - 1: way.append(q); road.append(q)
+			var e := _cells(q.x, q.z, w + 6.5)
+			for z in range(e[2], e[3] + 1):
+				for x in range(e[0], e[1] + 1):
+					var i: int = (z + 1) * W + x + 1; var d := Vector2(g[i].x - q.x, g[i].z - q.z).length() - w
+					if d < near[i]: near[i] = d; hb[i] = q.y
+		trails.append(way)
+	for i in W * W:
+		if near[i] > 20.0: continue
+		var y := g[i].y; g[i].y = lerpf(hb[i], y, smoothstep(0.0, 1.8 + minf(4.6, absf(y - hb[i]) * 0.9), near[i])); track[i] = 1.0 - smoothstep(-1.2, 0.9, near[i])
+	for w: PackedVector3Array in trails: for k in w.size(): w[k].y = at(w[k].x, w[k].z)
+
+# ---------------------------------------------------------------- picture
+
+const CHUNK := 25
+func show() -> void:
+	var st := a._fresh(); a._sheet(st, g, n, n, false, a._shade)
+	var sh := ConcavePolygonShape3D.new(); sh.set_faces(st.f); a._hit(sh, Transform3D.IDENTITY); var R := n + 1; var mat := a._ground_mat()
+	for cz in ceili(n / float(CHUNK)):
+		for cx in ceili(n / float(CHUNK)):
+			var w := mini(CHUNK, n - cx * CHUNK); var h := mini(CHUNK, n - cz * CHUNK); var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array()
+			for z in h + 1: var i0 := (cz * CHUNK + z) * R + cx * CHUNK; V.append_array(st.v.slice(i0, i0 + w + 1)); N.append_array(st.n.slice(i0, i0 + w + 1)); C.append_array(st.c.slice(i0, i0 + w + 1))
+			for z in h:
+				for x in w:
+					var q := z * (w + 1) + x; var odd := (x + cx * CHUNK + z + cz * CHUNK) & 1
+					I.append_array([q, q + 1, q + w + 2, q, q + w + 2, q + w + 1] if odd else [q, q + 1, q + w + 1, q + 1, q + w + 2, q + w + 1])
+			_piece(V, N, C, I, mat, true)
+	if p.size(): _beyond(mat)
+
+func _piece(V: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, I: PackedInt32Array, mat: Material, shadow: bool) -> void:
+	var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
+	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi)
+
+## Land out of reach: the valley runs on between mesas until the haze takes it.
+func _wide(x: float, z: float) -> float:
+	var nz := a.noise; var n1 := nz.get_noise_2d(x * 0.34 + 40.0, z * 0.34); var n2 := nz.get_noise_2d(x * 1.3, z * 1.3 + 90.0); var c := river(z); var d := absf(x - c.x) - c.y; var out := maxf(absf(x), absf(z))
+	var plain := 1.5 + clampf(d, 0.0, 200.0) * 0.035 + 5.0 * n2; plain = lerpf(float(a.cfg.get("water", -0.6)) - 1.5, plain, smoothstep(-2.0, 10.0, d + n2 * 10.0))
+	var w := 58.0 + maxf(0.0, z - 150.0) * 0.34; var u := (d - w + n1 * 110.0 + n2 * 26.0) / (34.0 + out * 0.05)
+	if z < 150.0: u = maxf(u, 1.0 - smoothstep(60.0, 150.0, z) * smoothstep(150.0, 132.0, absf(x)))
+	var high := 34.0 + 16.0 * n1 + 10.0 * n2 + smoothstep(0.02, 0.14, n1) * (22.0 + out * 0.035); var y := lerpf(plain, high, _beds(clampf(u, 0.0, 1.0), 5.0))
+	return y + smoothstep(0.20, 0.27, nz.get_noise_2d(x * 0.55 - 200.0, z * 0.55)) * (26.0 + out * 0.05) * smoothstep(180.0, 260.0, out) * smoothstep(8.0, 60.0, d)
+
+func _beyond(mat: Material) -> void:
+	var M := 60; var K := 27; var rows := []; var s := half - 1.5
+	for k in K:
+		var row := PackedVector3Array()
+		for q in M * 4:
+			var u := (q % M) / float(M) * 2.0 - 1.0; var e: Vector2 = [Vector2(u, -1), Vector2(1, u), Vector2(-u, 1), Vector2(-1, -u)][q / M] * s; if k > 2: e *= 1.0 - 0.16 * smoothstep(0.55, 1.0, absf(u)) # rounder further out
+			var y := at(clampf(e.x, -half, half), clampf(e.y, -half, half)) - (0.4 if k == 0 else 0.0); if k: y = lerpf(y, _wide(e.x, e.y), smoothstep(half, half + 34.0, maxf(absf(e.x), absf(e.y))))
+			row.append(Vector3(e.x, y, e.y))
+		rows.append(row); s = half + 4.0 if k == 0 else s * 1.055 + 3.0
+	for side in 4: # four pieces, so what is behind the camera is skipped
+		var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var T := M * 4
+		for k in K:
+			for q in M + 1:
+				var i := (side * M + q) % T; var c: Vector3 = rows[k][i]; var A: Vector3 = rows[k][(i + 1) % T] - rows[k][(i + T - 1) % T]; var B: Vector3 = rows[mini(k + 1, K - 1)][i] - rows[maxi(k - 1, 0)][i]; var nn := A.cross(B).normalized(); if nn.y < 0.0: nn = -nn
+				V.append(c); N.append(nn); C.append(Color(1.0, 0.0, 0.9))
+		for k in K - 1:
+			for q in M: var i := k * (M + 1) + q; I.append_array([i, i + M + 2, i + 1, i, i + M + 1, i + M + 2])
+		_piece(V, N, C, I, mat, false)

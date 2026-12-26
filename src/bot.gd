@@ -1,17 +1,25 @@
 class_name Bot extends RefCounted
 ## Bot pilot. Sees, chases, strafes, shoots and picks things up through the same controls as the player.
+## How well it does all that comes from one row of Defs.TIERS; nothing about the robot itself changes with skill.
 
 var r: Robot
 var skill := 1
+var T: Dictionary           # its row of Defs.TIERS
 var target: Robot
-var visible_ := false
-var seen_t := 0.0
+var visible_ := false       # the target is in view
+var seen_t := 0.0           # seconds spent fighting it
 var goal := Vector3.ZERO
 var goal_t := 0.0
 var memo := {}
+var firing := false         # in a burst right now, for its mates to see
 var _scan := 0.0
-var _err := Vector3.ZERO
-var _errt := 0.0
+var _wait := 0.0            # has seen it, hasn't reacted yet
+var _tell := 0.0            # taking aim before the first shot
+var _lost := 9.0            # seconds since the target was last in view
+var _seen_at := Vector3.ZERO
+var _off := Vector2.ZERO    # where the aim has wandered to, in radians
+var _bear := Vector3.ZERO
+var _spin := 0.0            # how fast the target moves across the view
 var _strafe := 1.0
 var _strafet := 0.0
 var _turn := 0.0
@@ -19,70 +27,152 @@ var _turnt := 0.0
 var _last := Vector3.ZERO
 var _stuck := 0.0
 var _burst := 0.0
+var _rest := 0.0
 var _act := 0.0
 var _hunt := false
+var _side := 0.0            # which way round it goes: -1, 0 or 1
+var _back := 0.0            # seconds left of getting out of there
+var _cover := Vector3.ZERO
+var _push := 0.0            # following a mate's grenade in
+var _had_shield := true
 var _mark := Vector3.ZERO
 var _markt := 0.0
+var _own := randf_range(0.85, 1.15) # nobody is exactly average
+const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0, "missile": 26.0, "minigun": 17.0, "coil": 36.0, "pulse": 9.0, "thermal": 22.0, "chrono": 24.0, "gravity": 22.0}
 
-func _init(robot: Robot, s: int) -> void: r = robot; skill = s; r.dmg_mul = [0.5, 0.75, 0.9, 1.0][s]
-func reset() -> void: target = null; visible_ = false; goal_t = 0.0; memo = {}; _last = r.global_position; _stuck = 0.0
+const STEADY := {"sniper": 0.45, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time
+
+func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
+func reset() -> void: target = null; visible_ = false; goal_t = 0.0; memo = {}; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+func _pick(k: String) -> float: return randf_range(T[k][0], T[k][1]) * _own
 
 func hit_by(who: Robot) -> void:
-	if who and who.alive and not visible_ and r.enemy_of(who): target = who; seen_t = 0.0; _scan = 0.0
+	if not who or not who.alive or visible_ or not r.enemy_of(who): return
+	target = who; seen_t = 0.0; _seen_at = who.global_position; _lost = 0.0; _wait = maxf(_wait, _pick("notice") * 0.6)
 
 func think(dt: float) -> void:
-	r.fire = r.fire and r.cur == "mallet"; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false
-	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _errt -= dt; _act -= dt
-	if _scan <= 0.0: _scan = randf_range(0.12, 0.22); _look_around()
-	seen_t = seen_t + dt if visible_ else 0.0
-	var up := r.up; var pos := r.global_position; var dir := Vector3.ZERO; var face := Vector3.ZERO
-	if target and visible_:
-		var to := target.chest() - r.eye(); var dist := to.length()
-		if _errt <= 0.0: _errt = randf_range(0.25, 0.6); _err = Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * dist * [0.055, 0.03, 0.018, 0.009][skill]
-		var aim := target.chest() + _err * clampf(1.6 - seen_t * 0.8, 0.35, 1.6) + (target.velocity - r.velocity) * 0.045
-		if skill >= 2 and r.weapon_id() in ["sniper", "magnum", "rifle"]: aim += target.up * 0.45
-		if r.weapon_id() == "missile": aim += target.velocity * dist / 46.0 - target.up * 0.8
-		face = aim - r.eye()
-		var off: float = r.view_dir().angle_to(face); var ready_: bool = seen_t > [0.65, 0.42, 0.26, 0.14][skill]
-		if r.cur == "mallet":
-			dir = r.arena.nav_dir(pos, target.global_position, up, memo)
-			if dist < 9.0 and r.wind < [0.45, 0.6, 0.8, 0.95][skill]: r.fire = true
-			elif dist < 3.5 and off < 0.5: r.fire = false
-			if dist > 7.0 and dist < 16.0 and _act <= 0.0: _act = randf_range(2.5, 6.0); r.jump = true
-		else:
-			_burst = _burst - dt if _burst > -0.35 else randf_range(0.5, 1.4)
-			if ready_ and off < maxf(0.05, 1.5 / dist) and (_burst > 0.0 or dist < 15.0): r.fire = Engine.get_physics_frames() % 2 == 0 if not r.weapon().auto else true
-			r.ads = dist > 28.0 and ready_
-			var want: float = {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0}.get(r.weapon_id(), 20.0)
-			if _strafet <= 0.0: _strafet = randf_range(0.5, 1.4); _strafe = -_strafe if randf() < 0.75 else _strafe; if randf() < 0.18 + skill * 0.08: r.jump = true
-			var flat := (to - up * to.dot(up)).normalized()
-			dir = up.cross(flat) * _strafe
-			if dist > want * 1.35: dir += r.arena.nav_dir(pos, target.global_position, up, memo) * 1.2
-			elif dist < want * 0.6: dir -= flat
-			if _act <= 0.0: _extras(dist)
-			if dist < [2.0, 2.6, 3.6, 4.6][skill] and off < 0.5 and (r.shield < 60.0 or target.shield <= 0.0 or dist < 2.2): r.melee()
+	r.fire = r.fire and r.cur == "mallet"; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
+	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _lost += dt
+	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around()
+	var fight := target != null and visible_ and _wait <= 0.0
+	seen_t = seen_t + dt if fight else 0.0
+	var want := {dir = Vector3.ZERO, face = Vector3.ZERO}
+	if fight and _back <= 0.0: _fight(dt, want)
+	else: _roam(want)
+	r.alert = 2 if fight and (firing or _tell > 0.0) else (1 if visible_ or _lost < 3.0 else 0)
+	_drive(dt, want.dir, want.face)
+
+# ---------------------------------------------------------------- fighting
+
+func _fight(dt: float, out: Dictionary) -> void:
+	var up := r.up; var to := target.chest() - r.eye(); var dist := maxf(to.length(), 0.1); var flat := to - up * to.dot(up); flat = flat.normalized() if flat.length() > 0.05 else -r.aim_basis.z
+	var off := _aim(dt, to, dist, out)
+	if r.cur == "mallet":
+		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo)
+		if dist < 9.0 and r.wind < lerpf(0.45, 0.95, skill / 4.0): r.fire = true
+		elif dist < 3.5 and off < 0.5: r.fire = false
+		if dist > 7.0 and dist < 16.0 and _act <= 0.0: _act = randf_range(2.5, 6.0); r.jump = true
+		return
+	_tell -= dt; var busy := _crowded(); var held := _tell > 0.0 or busy
+	if _burst > 0.0: _burst -= dt; if _burst <= 0.0: _rest = _pick("rest") * (0.6 if dist < 7.0 else 1.0)
+	else: _rest -= dt; if _rest <= 0.0: _burst = _pick("burst")
+	if not held and _burst > 0.0 and off < maxf(deg_to_rad(T.slack) * float(STEADY.get(r.weapon_id(), 1.0)), (0.9 if not STEADY.has(r.weapon_id()) else 0.5) / dist):
+		firing = true; r.fire = r.weapon().auto or Engine.get_physics_frames() % 2 == 0
+	r.ads = dist > (12.0 if STEADY.has(r.weapon_id()) else 26.0) and (firing or _tell > 0.0)
+	var near: float = WANT.get(r.weapon_id(), 20.0); var dodge: float = T.dodge
+	if _strafet <= 0.0:
+		_strafet = randf_range(0.5, 1.4) / maxf(0.4, dodge); _strafe = -_strafe if randf() < 0.75 else _strafe
+		if randf() < T.hop: r.jump = true
+	out.dir = up.cross(flat) * _strafe * dodge
+	if _push > 0.0: out.dir += r.arena.nav_dir(r.global_position, target.global_position, up, memo) * 2.0; r.sprint = dist > 9.0 and not firing
+	elif dist > near * 1.35: out.dir += r.arena.nav_dir(r.global_position, _way_round(target.global_position, dist), up, memo) * 1.2
+	elif dist < near * 0.6 and T.grit > 0.3: out.dir -= flat
+	if held: out.dir *= 0.4 # standing up straight and pointing: the moment to shoot first
+	if _act <= 0.0 and not busy: _extras(dist)
+	if dist < T.fist and off < 0.5 and (r.shield < 60.0 or target.shield <= 0.0 or dist < 2.2): r.melee()
+	if r.shield > r.shield_max * 0.5: _had_shield = true
+	elif r.shield <= 0.0 and _had_shield: # one decision each time it goes
+		_had_shield = false
+		if randf() < T.grit * 0.6 and dist > 5.0 and _find_cover(): _back = randf_range(2.0, 4.0)
+
+## Points the head and gun at the target the way a person would: late, wide at first, drifting, and thrown off by speed.
+## Returns how far off the shot would be.
+func _aim(dt: float, to: Vector3, dist: float, out: Dictionary) -> float:
+	if not (to.is_finite() and target.velocity.is_finite() and target.up.is_finite()): out.face = r.view_dir(); return PI # its robot is about to be put right; one bad number here would stay in the aim for good
+	var n := to / dist; _spin = lerpf(_spin, _bear.angle_to(n) / maxf(dt, 0.001), minf(1.0, dt * 6.0)) if _bear != Vector3.ZERO and seen_t > dt * 2.0 else 0.0; _bear = n
+	var wide: float = deg_to_rad(T.cone) * _own * (1.0 + (float(T.first) - 1.0) * exp(-seen_t / float(T.settle))) * (1.0 + float(T.track) * minf(_spin, 2.0)) * (1.35 if r.hurt_t < 0.4 else 1.0)
+	var id := r.weapon_id(); wide *= STEADY.get(id, 1.0); var at := target.chest(); var speed: float = {"missile": 46.0}.get(id, 0.0)
+	_off += -_off * minf(1.0, 3.0 * dt) + Vector2(randfn(0, 1), randfn(0, 1)) * wide * sqrt(6.0 * dt)
+	if skill >= 3 and id in ["sniper", "magnum", "rifle"] and seen_t > 0.5: at += target.up * 0.45 # the good ones go for the head
+	if speed > 0.0: at += (target.velocity * dist / speed - target.up * 0.8) * T.lead
+	else: at += (target.velocity - r.velocity) * 0.045 * T.lead
+	var face := at - r.eye(); var side := face.cross(r.up); if side.length() < 0.01: side = r.aim_basis.x
+	out.face = face.rotated(r.up, _off.x).rotated(side.normalized(), clampf(_off.y, -0.5, 0.5))
+	return r.view_dir().angle_to(out.face)
+
+## Enough mates on this one already? It fights anyway if it's the one being shot at.
+func _crowded() -> bool:
+	if r.hurt_t < 1.5: return false
+	var n := 0
+	for o: Robot in r.game.robots:
+		if o != r and o.alive and o.brain and o.brain.firing and o.brain.target == target: n += 1
+	return n >= int(T.crowd)
+
+## The straight line, or a detour that comes in from the side nobody else is using.
+func _way_round(to: Vector3, dist: float) -> Vector3:
+	if _side == 0.0 or dist < 12.0: return to
+	var d := to - r.global_position; var s := d.cross(r.up); return to + s.normalized() * _side * minf(dist * 0.55, 20.0) if s.length() > 0.1 else to
+
+func _pick_side() -> void:
+	_side = 0.0
+	if target == null or randf() > T.flank: return
+	var d := target.global_position - r.global_position; var s := d.cross(r.up); var n := 0.0
+	for o: Robot in r.game.robots: if o != r and o.alive and not r.enemy_of(o) and o.global_position.distance_to(target.global_position) < 45.0: n += signf((o.global_position - r.global_position).dot(s))
+	_side = -signf(n) if n != 0.0 else [-1.0, 1.0].pick_random()
+
+## Somewhere near that the target can't see.
+func _find_cover() -> bool:
+	var best := 1e9
+	for k in 10:
+		var s: Vector3 = r.arena.random_spot().pos; var d := s.distance_to(r.global_position)
+		if d < 4.0 or d > 45.0 or d > best: continue
+		if r._ray(target.eye(), s + r.up * 1.2, 1): best = d; _cover = s
+	return best < 1e9
+
+# ---------------------------------------------------------------- getting about
+
+func _roam(out: Dictionary) -> void:
+	var pos := r.global_position
+	if _back > 0.0:
+		goal = _cover; if pos.distance_to(goal) < 3.0: _back = minf(_back, 0.6)
 	else:
 		if goal_t <= 0.0 or pos.distance_to(goal) < 2.5: _new_goal()
-		if _hunt and target and target.alive: goal = target.global_position
-		dir = r.arena.nav_dir(pos, goal, up, memo); face = dir
-		if r.cur != "mallet":
-			var s: Dictionary = r.slots[r.cur]
-			if s.mag < r.weapon().mag * 0.5 and s.res > 0: r.reload()
-			elif s.res <= 0 and s.mag <= 0: r.swap()
-		r.sprint = pos.distance_to(goal) > 9.0 and _turnt <= 0.0
-		if r.on_floor and randf() < 0.004: r.slide = true
-		if r.hull < r.hull_max * 0.7 and r.band >= 45.0 and _act <= 0.0: _act = 2.0; r.tactic = 1; r.use_tactic()
-	if dir.length() > 0.1:
-		dir = _steer(dir.normalized())
-		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0)
+		if _lost < 5.0 and target and target.alive: goal = _seen_at if _lost > 0.4 and pos.distance_to(_seen_at) > 3.0 else target.global_position # where it was last
+		elif _hunt and target and target.alive: goal = target.global_position
+	out.dir = r.arena.nav_dir(pos, _way_round(goal, pos.distance_to(goal)) if _back <= 0.0 else goal, r.up, memo); out.face = out.dir
+	if visible_ and target and _wait > 0.0 and _lost > 90.0: out.face = target.chest() - r.eye()
+	if r.cur != "mallet":
+		var s: Dictionary = r.slots[r.cur]
+		if s.mag == 0 and s.res > 0: r.reload()
+		elif s.mag < r.weapon().mag * 0.5 and s.res > 0 and not visible_ and randf() < T.reload * 0.02: r.reload()
+		elif s.res <= 0 and s.mag <= 0: r.swap()
+	r.sprint = (pos.distance_to(goal) > 9.0 or _back > 0.0) and _turnt <= 0.0
+	if r.on_floor and randf() < 0.004: r.slide = true
+	if r.hull < r.hull_max * 0.7 and r.band >= 45.0 and _act <= 0.0: _act = 2.0; if randf() < T.tricks: r.tactic = 1; r.use_tactic()
+
+func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
+	var pos := r.global_position
+	if dir.length() > 0.05:
+		var k := minf(1.0, dir.length()); dir = _steer(dir.normalized())
+		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if face.length() > 0.05:
-		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = [3.6, 5.5, 8.0, 12.0][skill] * dt
-		r.look(clampf(atan2(-l.x, -l.z) * 0.5, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * 0.5, -rate, rate))
+		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = T.turn * dt; var ease_ := minf(0.5, dt * (6.0 + float(T.turn) * 2.0))
+		r.look(clampf(atan2(-l.x, -l.z) * ease_, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * ease_, -rate, rate))
 	_markt += dt
 	if visible_ or pos.distance_to(_mark) > 9.0: _mark = pos; _markt = 0.0
 	elif _markt > 4.0: # going nowhere: route around it, and give up on this goal for a while
-		r.arena.avoid(memo); memo = {}; _markt = 0.0; _new_goal(); _hunt = false; goal = r.arena.random_spot().pos
+		r.arena.avoid(memo); memo = {}; _markt = 0.0; _new_goal(); _hunt = false; _side = 0.0; _lost = 99.0; goal = r.arena.random_spot().pos
 	_stuck += dt
 	if _stuck > 1.1:
 		if pos.distance_to(_last) < 1.0 and r.mv.length() > 0.3 and not (target and visible_):
@@ -91,20 +181,30 @@ func think(dt: float) -> void:
 		_last = pos; _stuck = 0.0
 
 func _look_around() -> void:
-	var best: Robot = null; var bd := 1e9; var near: Robot = null; var nd := 1e9; var e := r.eye(); var f := r.view_dir()
+	var best: Robot = null; var bd := 1e9; var near: Robot = null; var nd := 1e9; var e := r.eye(); var f := r.view_dir(); var was := target if visible_ else null
 	for o: Robot in r.game.robots:
 		if not o.alive or not r.enemy_of(o): continue
 		var d := e.distance_to(o.chest())
 		if d < nd: nd = d; near = o
-		if d > 150.0 or (d > 14.0 and f.dot((o.chest() - e) / d) < 0.35 and o != target): continue
+		var loud: bool = o.fired_t < 0.3 # muzzle flash and noise carry further
+		if d > float(T.see[0]) * (1.5 if loud else 1.0) or (d > (16.0 if loud else 7.0) and f.dot((o.chest() - e) / maxf(d, 0.1)) < T.see[1] and o != target): continue
 		if o == target: d *= 0.7
 		if d < bd and not r._ray(e, o.chest() + o.up * 0.3, 5): bd = d; best = o
-	visible_ = best != null
-	if best: target = best
-	elif r.light_t > 0.0 or target == null or not target.alive: target = near
+	if best:
+		if best != was: # somebody new, or back again
+			_wait = _pick("again" if best == target and _lost < 4.0 else "notice") * (0.6 if bd < 6.0 else 1.0); _off = Vector2.from_angle(randf() * TAU) * deg_to_rad(T.cone * T.first) * randf_range(0.6, 1.3); _bear = Vector3.ZERO
+			if r.fired_t > 2.0: _tell = _pick("tell"); if _tell > 0.15: r._say("tell", r.chest(), -6.0, 1.0 + randf() * 0.2)
+			_burst = _pick("burst"); _rest = 0.0
+			if best != target: _pick_side_for(best)
+		target = best; visible_ = true; _lost = 0.0; _seen_at = best.global_position
+	else:
+		visible_ = false
+		if r.light_t > 0.0 or target == null or not target.alive: target = near
+
+func _pick_side_for(o: Robot) -> void: target = o; _pick_side()
 
 func _new_goal() -> void:
-	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.cur == "mallet" else 0.8)
+	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.cur == "mallet" else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
 	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind != "scrap")
 	if not _hunt and spots.size():
 		spots.sort_custom(func(a, b): return a.pos.distance_squared_to(r.global_position) < b.pos.distance_squared_to(r.global_position))
@@ -112,12 +212,17 @@ func _new_goal() -> void:
 	else: goal = r.arena.random_spot().pos
 
 func _extras(dist: float) -> void:
-	_act = randf_range(1.6, 5.0) / (1.0 + skill * 0.3)
+	_act = randf_range(1.6, 5.0) / (1.0 + skill * 0.25)
 	var roll := randf(); var sw := r.lvl("software")
 	if r.shield <= 0.0 and r.hull < r.hull_max * 0.75:
-		if not r.sd_used and dist < 8.0 and randf() < 0.12 + skill * 0.06: r.sd_hold = 0.8; r.self_destruct = true; return
-		r.tactic = 2 if sw >= 1 and roll < 0.5 else 1; r.use_tactic(); return
-	if r.mun > 0 and dist > 9.0 and dist < 34.0 and roll < 0.45: r.throw_munition(); return
+		if not r.sd_used and dist < 8.0 and randf() < 0.10 + skill * 0.05: r.sd_hold = 0.8; r.self_destruct = true; return
+		if randf() < T.tricks: r.tactic = 2 if sw >= 1 and roll < 0.5 else 1; r.use_tactic()
+		return
+	if r.mun > 0 and dist > 9.0 and dist < 34.0 and roll < T.nade:
+		r.throw_munition()
+		for o: Robot in r.game.robots: if o != r and o.alive and o.brain and not r.enemy_of(o) and o.global_position.distance_to(r.global_position) < 35.0 and randf() < o.brain.T.push: o.brain._push = 2.6; o.brain._back = 0.0
+		return
+	if randf() > T.tricks: return
 	if roll < 0.75: r.tactic = 0
 	elif sw >= 3 and dist < 13.0: r.tactic = 4
 	elif sw >= 2: r.tactic = 3
