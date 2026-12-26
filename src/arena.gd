@@ -513,6 +513,22 @@ func _meadow() -> void:
 		for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
 	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
 	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): _mats[k].set_shader_parameter("land", tx); _mats[k].set_shader_parameter("land_size", size); _mats[k].set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
+	_meadow_show(tx, size)
+
+## The same on the inside of a cylinder: around it, and along it.
+func _meadow_round() -> void:
+	var R: float = cfg.radius; var L: float = cfg.length; var na := 512; var nz := 320; var d := PackedFloat32Array(); d.resize(na * nz * 2)
+	for z in nz:
+		for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := (z * na + x) * 2; d[i] = R - Vector2(p.x, p.y).length(); d[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+	for t: Array in _taken:
+		var r: float = float(t[1]) * 0.72; if r < 2.2: continue
+		var q: Vector3 = t[0]; var ax := (q.z / L + 0.5) * nz; var cx := fposmod(atan2(q.y, q.x), TAU) / TAU * na; var sx := TAU * R / na; var sz := L / nz
+		for z in range(maxi(0, int(ax - r / sz)), mini(nz, int(ax + r / sz) + 2)): for x in range(int(cx - r / sx) - 1, int(cx + r / sx) + 2): d[(z * na + posmod(x, na)) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2((x + 0.5 - cx) * sx, (z + 0.5 - ax) * sz).length())
+	var m := _meadow_show(ImageTexture.create_from_image(Image.create_from_data(na, nz, false, Image.FORMAT_RGF, d.to_byte_array())), L * 2.0); var c: float = cfg.meadow.get("cell", 0.40)
+	m.set_shader_parameter("round_r", R); m.set_shader_parameter("long_", L); m.set_shader_parameter("cell", TAU * R / roundf(TAU * R / c))
+
+func _meadow_show(tx: Texture2D, size: float) -> ShaderMaterial:
+	var g: Dictionary = cfg.meadow
 	var side: int = 84 if Game.data.set.get("detail", 1) == 0 else int(g.get("side", 124))
 	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 2:
@@ -521,7 +537,7 @@ func _meadow() -> void:
 	for k: String in ["tall", "dry", "bloom", "lay", "much", "desert", "sere"]: if g.has(k): m.set_shader_parameter(k, float(g[k]))
 	for k: String in ["high", "straw"]: if g.has(k): m.set_shader_parameter(k, Color(g[k]))
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st2.commit(); mm.instance_count = side * side; var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.custom_aabb = AABB(Vector3(-size, -60, -size), Vector3(size * 2, 160, size * 2)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); return m
 
 ## Two kinds of tree: a round broadleaf hung with creepers, and a flat-topped feathery one.
 func _trees(spots: Array) -> void:
@@ -893,6 +909,7 @@ func _make_cyl() -> void:
 	_scatter(sc)
 	_flora(func():
 		var a := rng.randf() * TAU; var z := rng.randf_range(-0.48, 0.48) * L; return {pos = _cyl(a, z), up = -Vector3(cos(a), sin(a), 0)})
+	if cfg.has("meadow"): _meadow_round()
 
 # ---------------------------------------------------------------- halls
 
