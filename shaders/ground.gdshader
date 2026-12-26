@@ -5,7 +5,7 @@ shader_type spatial;
 uniform int mode = 0; // 0 flat world, 1 planetoid, 2 inside of a cylinder
 uniform float l_top = 5.0; uniform float l_mix = 6.0; uniform float l_cliff = 4.0; uniform float l_path = 10.0;
 uniform vec3 t_top : source_color = vec3(1.0); uniform vec3 t_mix : source_color = vec3(1.0); uniform vec3 t_cliff : source_color = vec3(1.0); uniform vec3 t_path : source_color = vec3(1.0);
-uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0;
+uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float vivid = 1.0; // 0 grey, 1 as photographed
 uniform vec3 vein : source_color = vec3(1.0, 0.4, 0.1); uniform float vein_power = 0.0;
 instance uniform vec3 core = vec3(0.0);
 varying vec3 wp; varying vec3 wn; varying vec3 wu;
@@ -23,7 +23,7 @@ vec3 paint(vec4 q, vec3 t) { return mix(vec3(dot(q.rgb, vec3(0.34))) * 1.05, q.r
 void fragment() {
 	vec3 N = normalize(wn); vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z; w = max(w - 0.03, 0.0); w /= w.x + w.y + w.z;
 	float n1 = tnoise(wp * 0.11), n2 = tnoise(wp * 0.55), steep = 1.0 - dot(N, normalize(wu));
-	float cliff = smoothstep(0.10, 0.24, steep + (n2 - 0.5) * 0.10), mx = smoothstep(0.36, 0.64, n1 * 0.7 + n2 * 0.3 + patchy - 0.5) * (1.0 - cliff), path = smoothstep(0.30, 0.62, COLOR.g + (n2 - 0.5) * 0.35) * (1.0 - cliff * 0.8);
+	float cliff = max(1.0 - COLOR.a, smoothstep(0.10, 0.24, steep + (n2 - 0.5) * 0.10)), mx = smoothstep(0.36, 0.64, n1 * 0.7 + n2 * 0.3 + patchy - 0.5) * (1.0 - cliff), path = smoothstep(0.30, 0.62, COLOR.g + (n2 - 0.5) * 0.35) * (1.0 - cliff * 0.8);
 	if (wet_y > -90.0) path = max(path, smoothstep(0.55, 0.05, wp.y - wet_y + (n2 - 0.5) * 0.5) * (1.0 - cliff)); // shingle at the water's edge
 	mx *= 1.0 - path; cliff *= 1.0 - path; float top = max(0.0, 1.0 - cliff - mx - path);
 	vec4 c = vec4(0.0), k = vec4(0.0), q; vec3 dn = vec3(0.0), col = vec3(0.0); float sum = 0.0, hi = 0.0, far = smoothstep(14.0, 70.0, -VERTEX.z);
@@ -38,7 +38,7 @@ void fragment() {
 		float yy = dot(wp, wu) + (n1 - 0.5) * 5.0; float bd = tnoise(vec3(yy * 0.55, 3.0, 1.0)), bf = tnoise(vec3(yy * 2.3, 9.0, 4.0)); col = mix(col, col * mix(vec3(1.18, 1.0, 0.86), vec3(0.74, 0.68, 0.66), smoothstep(0.30, 0.72, bd)) * (0.80 + 0.40 * bf), strata * cliff); dn.y += (bf - 0.5) * strata * cliff;
 		float gr = ledge * cliff * smoothstep(0.50, 0.66, tnoise(vec3(wp.x * 0.16, yy * 0.42, wp.z * 0.16)) * 0.62 + tnoise(wp * 1.1) * 0.28 + n2 * 0.18 + (N.y - 0.45) * 0.25); if (gr > 0.02) { vec4 t = texture(tex_c, vec3((w.x > w.z ? wp.zy : wp.xy) * 0.42, 5.0)); col = mix(col, ledge_col * (0.25 + 2.2 * dot(t.rgb, vec3(0.5)) * t.a), gr); k.b = mix(k.b, 0.9, gr); } }
 	float mac = tnoise(wp * 0.035) * 0.6 + tnoise(wp * 0.23) * 0.4;
-	col *= COLOR.r * mix(0.76, 1.24, mac) * 1.3;
+	col = max(mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, vivid), 0.0) * COLOR.r * mix(0.80, 1.20, mac) * 1.3;
 	float r = k.b; float pud = wet * smoothstep(0.50, 0.64, n1 * 0.6 + (1.0 - c.a) * 0.4) * (1.0 - smoothstep(0.02, 0.08, steep)); if (wet_y > -90.0) pud = max(pud, 0.6 * smoothstep(0.30, 0.0, wp.y - wet_y)); r = mix(r, 0.12, pud); col *= mix(1.0, 0.45, pud); dn *= 1.0 - pud * 0.7;
 	ALBEDO = col; ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.35; AO = (0.42 + 0.58 * smoothstep(0.0, 0.55, c.a)) * mix(0.35, 1.0, COLOR.b); AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(N + dn * 1.15), 0.0)).xyz);

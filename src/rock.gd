@@ -60,8 +60,9 @@ static func strew(a: Arena, much := 1.0) -> void:
 		for x in range(near + 1, W - near - 1, 2):
 			var i := z * W + x; var u := r.randf(); var tr := L.track[i]; var p := g[i] + Vector3(r.randf_range(-1.2, 1.2), 0, r.randf_range(-1.2, 1.2)); var yaw := Basis(Vector3.UP, r.randf() * TAU); p.y = L.at(p.x, p.z)
 			if busy.has(Vector2i(floori(p.x / 3.0), floori(p.z / 3.0))): continue
-			if tr > 0.02: if tr < 0.75 and u < 0.16 * much: put.call("rubble", 3, p, r.randf_range(0.6, 1.0), 0.0, yaw); continue
-				elif tr > 0.02: continue
+			if tr > 0.02:
+				if tr < 0.75 and u < 0.16 * much: put.call("rubble", 3, p, r.randf_range(0.6, 1.0), 0.0, yaw)
+				continue
 			var lo := p.y; var hi := p.y; var gx := (g[i + 1].y - g[i - 1].y) / (2.0 * st); var gz := (g[i + W].y - g[i - W].y) / (2.0 * st); var slope := Vector2(gx, gz).length()
 			for o: Vector2i in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]: var y := g[i + (o.y * W + o.x) * near].y; lo = minf(lo, y); hi = maxf(hi, y)
 			var tilt := Basis(Vector3.UP, atan2(-gx, -gz)) # +z looks down the slope

@@ -165,7 +165,7 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
@@ -236,7 +236,7 @@ func _ground_mat() -> ShaderMaterial:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/ground.gdshader"); textured(mat)
 	mat.set_shader_parameter("vein", Color(cfg.vein)); mat.set_shader_parameter("vein_power", float(cfg.get("veinp", 0.0)))
 	mat.set_shader_parameter("mode", {"belt": 1, "cyl": 2}.get(kind, 0)); mat.set_shader_parameter("wet", float(cfg.get("wet", 0.0))); mat.set_shader_parameter("hue", float(cfg.get("hue", 0.2))); mat.set_shader_parameter("patchy", float(cfg.get("patchy", 0.5)))
-	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c")))
+	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0)))
 	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
 	for i in 3: mat.set_shader_parameter(["l_top", "l_mix", "l_cliff"][i], float(cfg.soil[i])); mat.set_shader_parameter(["t_top", "t_mix", "t_cliff"][i], Color(cfg.ground[i]))
 	_mats.ground = mat; return mat
@@ -471,6 +471,10 @@ func _grass(spots: Array) -> void:
 		var b := Parts.Builder.new()
 		for k in 3: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 3 + 0.2 + v) * Basis(Vector3.RIGHT, 0.14 * (k - 1)), Vector3(cos(k * 2.1 + v), -0.07, sin(k * 2.1 + v)) * 0.17), 0.80 + 0.10 * k, [0.66, 0.50, 0.74][v] + k * 0.06, 0.8 + k * 0.1, 1.0, 1.0, CARD.hay if v == 2 else CARD.grass)
 		_multi(b.done(), mat, piles[v], 62.0)
+	if g.has("turf"): # short, dense, only close by: what keeps the soil from showing
+		var b := Parts.Builder.new(); for k in 4: _cards(b, Transform3D(Basis(Vector3.UP, k * 0.8 + 0.3), Vector3(cos(k * 1.7), -0.05, sin(k * 1.7)) * 0.34), 1.0, 0.24 + 0.05 * (k % 3), 0.72 + k * 0.06, 0.5, 1.0, CARD.grass)
+		var l := []; for k in int(g.turf): var s: Dictionary = _pick.call(); if s.size() and path_at(s.pos) < 0.4: l.append(_place_at(s, 0.8, 1.35))
+		_multi(b.done(), _leaf_mat(true, g.low, g.high, 0.04, 26.0), l, 32.0)
 
 ## Two kinds of tree: a round broadleaf hung with creepers, and a flat-topped feathery one.
 func _trees(spots: Array) -> void:
@@ -504,7 +508,11 @@ func _plant(e: Array, spots: Array) -> void:
 			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.32 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.08, 1.4, 0.04)))
 		"fern": _multi(Wild.fern(), mat, xs, 62.0)
 		"shrub":
-			var b := Parts.Builder.new(); for k in 5: _cards(b, Transform3D(Basis(Vector3.UP, k * TAU / 5) * Basis(Vector3.RIGHT, 0.32 if k else 0.0), Vector3(sin(k * TAU / 5), 0, cos(k * TAU / 5)) * 0.16 - Vector3.UP * 0.05), 1.35, 1.15 + 0.1 * (k % 3), 0.85, 0.0, 0.3, CARD.shrub)
+			# a rounded bush: small sprays all over a dome, darker inside and underneath, a few twigs sticking out
+			var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 11
+			for k in 26:
+				var yaw := k * 2.39996; var el := asin(clampf(0.06 + 0.90 * (k + 0.5) / 26.0, 0.0, 1.0)); var n := Vector3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el)); var s := r.randf_range(0.46, 0.66); var at := n * Vector3(0.62, 0.66, 0.62) * r.randf_range(0.70, 1.0) + Vector3.UP * 0.10
+				var bs := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5 - el + r.randf_range(-0.5, 0.5)) * Basis(Vector3.BACK, r.randf_range(-0.9, 0.9)); _cards(b, Transform3D(bs, at - bs.y * s * 0.45), s, s, clampf(0.30 + n.y * 0.55 + r.randf_range(-0.08, 0.12), 0.2, 1.0), 0.0, 0.3, CARD.shrub if k % 4 == 0 else CARD.bough, (n + Vector3.UP * 0.3).normalized())
 			_multi(b.done(), mat, xs, 85.0)
 		"flower":
 			_multi(Wild.flower(), mat, xs, 50.0)
@@ -602,7 +610,9 @@ func _make_belt() -> void:
 		var d := _rand_dir(); return {pos = _surf(i, d), up = d})
 
 ## pick returns a random point on the ground, or nothing.
+var _pick: Callable
 func _flora(pick: Callable) -> void:
+	_pick = pick
 	if cfg.has("trees"):
 		var l := []
 		for k in int(cfg.trees.n) * 6:
@@ -662,7 +672,9 @@ func _make_terrain() -> void:
 		if p.y < wet_y + 0.15: return false
 		for k in 6: if absf(height(p.x + cos(k * TAU / 6) * r, p.z + sin(k * TAU / 6) * r) - p.y) > 1.6: return false
 		return true
-	if land.p.size(): Built.lay_out(self)
+	if land.p.size():
+		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		Built.lay_out(self); Rock.water(self); Rock.strew(self, float(cfg.get("rocks", 1.0)))
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground
 		if made >= int(land.p.get("pads", 12)): break

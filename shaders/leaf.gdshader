@@ -18,5 +18,5 @@ void fragment() {
 		c = mix(t.rgb * high * (0.55 + 0.95 * shade), mix(low, high, clamp(dot(t.rgb, vec3(1.4)) * 2.0 * shade, 0.0, 1.0)), dye);
 	}
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	c = mix(c, c * vec3(1.26, 1.02, 0.66), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.9; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
+	c = mix(c, c * vec3(1.12, 1.00, 0.80), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.9; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
 }
