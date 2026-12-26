@@ -25,6 +25,7 @@ var ads := false            # looking through the optic
 var sprint := false
 var interact := false
 var self_destruct := false
+var alert := 0              # 0 calm, 1 has seen someone, 2 about to shoot
 
 # state
 var alive := false
