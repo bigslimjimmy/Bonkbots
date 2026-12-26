@@ -41,7 +41,9 @@ class Body:
 	var torso: MeshInstance3D
 	var lower: MeshInstance3D      # the other half, once there is one
 	var head: MeshInstance3D
-	var head0 := Transform3D()
+	var head0 := Transform3D()     # the head against the torso
+	var stem: MeshInstance3D       # its neck, if that is a piece of its own
+	var feet: Array = []           # legs on their toes: [the long bone, the shank, how it hung there, which leg]
 	var nod := 0.0
 	var bones: Array = []          # [node, from, to]
 	var skin: Array = []           # every mesh, for soot and fading
@@ -88,13 +90,16 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	b.p.resize(N); b.o.resize(N); b.g.resize(N); b.gn.resize(N); b.gt.resize(N)
 	var X := rig.torso.global_transform.orthonormalized()
 	for i in 2:
-		b.p[HL + i] = rig.legs[i][0].global_position; b.p[KL + i] = rig.legs[i][1].global_position; b.p[AL + i] = rig.legs[i][2].global_position
+		b.p[HL + i] = rig.legs[i][0].global_position; b.p[KL + i] = rig.legs[i][1].global_position; b.p[AL + i] = (rig.hocks[i] if rig.hocks else rig.legs[i][2]).global_position
 		b.p[SL + i] = rig.arms[i][0].global_position; b.p[EL + i] = rig.arms[i][1].global_position; b.p[WL + i] = rig.arms[i][1].global_transform.orthonormalized() * Vector3(0, -float(b.R.arml), 0)
-	b.p[NK] = X * Vector3(0, float(b.R.neck) + 0.10, 0); b.p[LO] = X * Vector3(0, WAIST, 0); b.p[UP] = b.p[LO]
-	b.torso = _copy(rig.torso, b); b.head = _copy(rig.head, b); b.head0 = Transform3D(rig.head.transform.basis.orthonormalized(), rig.head.position)
+	b.p[NK] = X * Vector3(0, float(b.R.neck) + 0.10, b.R.get("neckz", 0.0)); b.p[LO] = X * Vector3(0, WAIST, 0); b.p[UP] = b.p[LO]
+	b.torso = _copy(rig.torso, b); b.head = _copy(rig.head, b); b.head0 = X.affine_inverse() * rig.head.global_transform.orthonormalized()
+	if rig.stem: b.stem = _copy(rig.stem, b); b.stem.reparent(b.torso)
 	for i in 2:
 		b.bones.append([_copy(rig.arms[i][0], b), SL + i, EL + i]); b.bones.append([_copy(rig.arms[i][1], b), EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
-		if b.short != i: var shin := _copy(rig.legs[i][1], b); b.bones.append([shin, KL + i, AL + i]); var foot := _copy(rig.legs[i][2], b); foot.reparent(shin)
+		if b.short != i:
+			var shin := _shank(rig, i, b); b.bones.append([shin, KL + i, AL + i])
+			if rig.hocks: var m := shin.get_node("hock") as MeshInstance3D; b.feet.append([m, shin, m.transform, i])
 	_join(b)
 	# the lie of the land
 	var F := -rig.global_basis.z.normalized(); var mid := (b.p[HL] + b.p[HR]) * 0.5; var h := _ray(mid + b.up * 0.1, mid - b.up * 1.5); b.root = Transform3D(Basis(F.cross(b.up).normalized(), b.up, -F), h.position if h else rig.global_position)
@@ -104,7 +109,7 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	var lead := vel.limit_length(16.0) + dir * (1.8 if b.limp else 0.4)
 	for i in N: var v := lead + (dir * 1.6 + _wild(1.1) if how == "limb" else Vector3.ZERO) * (1.0 if i in [SL, SR, NK, UP, EL, ER, WL, WR] else 0.35); b.o[i] = b.p[i] - v * TICK
 	match how:
-		"head": b.heat = 1.3; _wound(b.torso, Vector3(0, float(b.R.neck) - 0.03, 0.01), 0.0, b); burst(b.head.global_position + F * 0.12 + b.up * 0.1, (F + b.up * 0.5 - dir * 0.4).normalized(), Color("ffb45a"), 42.0); shards(b.head.global_position + F * 0.12 + b.up * 0.1, F * 3.0 + b.up, 7, 0.9, 2.0); fx.light(b.p[NK] + F * 0.4 + b.up * 0.1, Color("ffb878"), 1.6, 3.5, 0.10)
+		"head": b.heat = 1.3; _wound(b.stem if b.stem else b.torso, _nape(b) - (Vector3(0, b.R.nape[0], b.R.nape[1]) if b.stem else Vector3.ZERO), 0.0, b); burst(b.head.global_position + F * 0.12 + b.up * 0.1, (F + b.up * 0.5 - dir * 0.4).normalized(), Color("ffb45a"), 42.0); shards(b.head.global_position + F * 0.12 + b.up * 0.1, F * 3.0 + b.up, 7, 0.9, 2.0); fx.light(b.p[NK] + F * 0.4 + b.up * 0.1, Color("ffb878"), 1.6, 3.5, 0.10)
 		"core": b.heat = 0.4; _wound(b.torso, _heart(b), 0.0, b)
 		"burst": b.t = FUSE
 		"leg":
@@ -115,7 +120,13 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 
 ## Which side of the robot a blow travelling along dir comes from.
 static func _side(rig: Node3D, dir: Vector3) -> int: return 0 if (rig.global_basis.inverse() * dir).x > 0.0 else 1
-static func _heart(b: Body) -> Vector3: return Vector3(0, float(b.R.aim) * 0.82, -0.135)
+static func _heart(b: Body) -> Vector3: return b.R.get("heart", Vector3(0, float(b.R.aim) * 0.82, -0.135))
+## Where the head came off, in the torso's space.
+static func _nape(b: Body) -> Vector3: return Vector3(0, float(b.R.neck) - 0.03, float(b.R.get("neckz", 0.0)) + 0.01)
+## A lower leg with everything below it.
+func _shank(rig: RobotRig, i: int, b: Body) -> MeshInstance3D:
+	var shin := _copy(rig.legs[i][1], b); var foot := _copy(rig.legs[i][2], b); if not rig.hocks: foot.reparent(shin); return shin
+	var m := _copy(rig.hocks[i], b); m.name = "hock"; m.reparent(shin); foot.reparent(m); return shin
 func _wild(k: float) -> Vector3: return Vector3(rng.randfn(0, k), rng.randfn(0, k), rng.randfn(0, k))
 
 func _copy(m: MeshInstance3D, b: Body) -> MeshInstance3D:
@@ -135,14 +146,14 @@ static func _limb(m: Node, k: Node) -> bool: # is k a body part of its own?
 	return n != null and k in (n as RobotRig).meshes
 
 func _join(b: Body) -> void:
-	var R := b.R; var w: float = R.hipw; var s: float = R.shoulder; var y: float = R.aim + 0.04; var wy := WAIST + 0.04; var tall: float = R.neck + 0.14
+	var R := b.R; var w: float = R.hipw; var s: float = R.shoulder; var y: float = R.aim + 0.04; var wy := WAIST + 0.04; var tall: float = R.neck + 0.14; var az: float = R.get("aimz", 0.0); var nz: float = R.get("neckz", 0.0)
 	var j := func(a: int, c: int, l: float) -> void: b.ia.append(a); b.ib.append(c); b.len_.append(l); b.fa.append(HEAVY[c] / (HEAVY[a] + HEAVY[c]))
 	b.ia.clear(); b.ib.clear(); b.len_.clear(); b.fa.clear()
 	j.call(HL, HR, w * 2.0); j.call(LO, HL, Vector2(w, wy).length()); j.call(LO, HR, Vector2(w, wy).length())
-	j.call(SL, SR, s * 2.0); j.call(UP, SL, Vector2(s, y - wy).length()); j.call(UP, SR, Vector2(s, y - wy).length()); j.call(NK, SL, Vector2(s, tall - y).length()); j.call(NK, SR, Vector2(s, tall - y).length()); j.call(NK, UP, tall - wy)
+	j.call(SL, SR, s * 2.0); j.call(UP, SL, Vector3(s, y - wy, az).length()); j.call(UP, SR, Vector3(s, y - wy, az).length()); j.call(NK, SL, Vector3(s, tall - y, nz - az).length()); j.call(NK, SR, Vector3(s, tall - y, nz - az).length()); j.call(NK, UP, Vector2(tall - wy, nz).length())
 	if not b.split:
-		for e: Array in [[HL, SL], [HR, SR]]: j.call(e[0], e[1], Vector2(s - w, y).length())
-		for e: Array in [[HL, SR], [HR, SL]]: j.call(e[0], e[1], Vector2(s + w, y).length())
+		for e: Array in [[HL, SL], [HR, SR]]: j.call(e[0], e[1], Vector3(s - w, y, az).length())
+		for e: Array in [[HL, SR], [HR, SL]]: j.call(e[0], e[1], Vector3(s + w, y, az).length())
 		j.call(LO, UP, 0.0)
 	else: j.call(LO, UP, -0.22)
 	for i in 2:
@@ -188,7 +199,7 @@ func _shin(m: MeshInstance3D, vel: Vector3, dir: Vector3, up: Vector3) -> void:
 func leg(rig: RobotRig, side: int, vel: Vector3, dir: Vector3) -> void:
 	if not rig.global_transform.is_finite() or not vel.is_finite() or not dir.is_finite(): return
 	var r := rig.get_parent() as Robot; if r: rng.seed = hash([r.idx, r.life, side])
-	var m := _copy(rig.legs[side][1], null); var foot := _copy(rig.legs[side][2], null); foot.reparent(m); m.visible = true; _shin(m, vel, dir, rig.global_basis.y.normalized())
+	var m := _shank(rig, side, null); m.visible = true; _shin(m, vel, dir, rig.global_basis.y.normalized())
 
 func _arm(b: Body, i: int, vel: Vector3, dir: Vector3) -> void:
 	for e: Array in b.bones.duplicate():
@@ -240,7 +251,8 @@ func _pull(b: Body, i: int, to: Vector3, k: float) -> void: var d := (to - b.p[i
 ## Pulls the points toward a pose given by the hips' middle, the torso's lean, two hands and two ankles, all in root space.
 func _pose(b: Body, hip: Vector3, lean: Vector3, hands: Array, feet: Array, kt: float, kh: float, kf: float) -> void:
 	var R := b.R; var X := b.root; var B := Basis.from_euler(lean); var w: float = R.hipw; var s: float = R.shoulder; var y: float = R.aim + 0.04
-	var H := [hip + B * Vector3(-w, 0, 0), hip + B * Vector3(w, 0, 0)]; var S := [hip + B * Vector3(-s, y, 0), hip + B * Vector3(s, y, 0)]
+	var H := [hip + B * Vector3(-w, 0, 0), hip + B * Vector3(w, 0, 0)]; var az: float = R.get("aimz", 0.0); var S := [hip + B * Vector3(-s, y, az), hip + B * Vector3(s, y, az)]
+	if b.feet: var k := clampf((hip.y - 0.45) / 0.35, 0.0, 1.0); feet = feet.map(func(f: Vector3) -> Vector3: return f + Vector3(0, 0.24, 0.22) * k) # these are hocks, and hocks are carried high
 	for i in 2:
 		_pull(b, HL + i, X * (H[i] as Vector3), kt); _pull(b, SL + i, X * (S[i] as Vector3), kt)
 		if kh > 0.0: _pull(b, WL + i, X * (hands[i] as Vector3), kh); _pull(b, EL + i, X * _bend(S[i], hands[i], R.armu, R.arml, B * Vector3((i * 2 - 1) * 0.7, -0.4, 0.8)), kh)
@@ -362,7 +374,8 @@ func _mid_frame(l: Vector3, r: Vector3, from: Vector3, to: Vector3) -> Basis:
 func _hang(b: Body) -> void:
 	var p := b.p; var R := b.R; var sh := (p[SL] + p[SR]) * 0.5; var hp := (p[HL] + p[HR]) * 0.5; var U := _mid_frame(p[SL], p[SR], p[UP], sh)
 	if not U.is_finite() or absf(U.determinant()) < 0.5: return
-	b.torso.global_transform = Transform3D(U, sh - U.y * float(R.aim))
+	var az: float = R.get("aimz", 0.0); if az: U = U * Basis(Vector3.RIGHT, -atan2(az, float(R.aim) - WAIST)) # shoulders ahead of the spine
+	b.torso.global_transform = Transform3D(U, sh - U * Vector3(0, R.aim, az))
 	if b.lower: var L := _mid_frame(p[HL], p[HR], hp, p[LO]); if L.is_finite() and absf(L.determinant()) > 0.5: b.lower.global_transform = Transform3D(L, hp + L.y * 0.04)
 	if b.head: b.head.global_transform = b.torso.global_transform * Transform3D(Basis(Vector3.RIGHT, clampf(b.nod * 1.15, -0.4, 1.2)) * b.head0.basis.slerp(Basis(), clampf(b.t * 3.0, 0.0, 1.0)), b.head0.origin)
 	for e: Array in b.bones: # turned by the shortest way, so nothing spins about its own axis
@@ -370,6 +383,13 @@ func _hang(b: Body) -> void:
 		if d.length_squared() < 0.5: continue
 		if was.dot(d) > -0.999 and was.dot(d) < 0.999999: B = Basis(Quaternion(was, d)) * B
 		n.global_transform = Transform3D(B.orthonormalized(), p[e[1]])
+	for e: Array in b.feet: # the long bone hangs as it did, but never through the floor
+		if b.short == e[3] or b.gt[AL + int(e[3])] != 1: continue
+		var m: MeshInstance3D = e[0]; var X: Transform3D = (e[1] as Node3D).global_transform * (e[2] as Transform3D); var n := b.gn[AL + int(e[3])]; var d := -X.basis.y; var M: float = R.meta; var least := (0.055 - (X.origin - b.g[AL + int(e[3])]).dot(n)) / M
+		if d.dot(n) < least:
+			least = clampf(least, -1.0, 1.0); var flat := d - n * d.dot(n); if flat.length() < 0.05: flat = b.root.basis.z; flat -= n * flat.dot(n)
+			var to := flat.normalized() * sqrt(1.0 - least * least) + n * least; if d.dot(to) > -0.999 and d.dot(to) < 0.999999: X.basis = Basis(Quaternion(d.normalized(), to.normalized())) * X.basis
+		m.global_transform = X.orthonormalized()
 
 func _dress(b: Body) -> void:
 	var out := clampf(1.0 - (b.life - b.t) / 0.9, 0.0, 1.0)
@@ -381,7 +401,7 @@ func _leaks(b: Body, dt: float) -> void:
 	var up := b.up; var T := b.torso.global_transform; var over := b.life - b.t < 1.2; b.spark -= dt; b.arc -= dt
 	match b.how:
 		"head":
-			var neck := T * Vector3(0, float(b.R.neck) - 0.02, 0.01); var out := T.basis.y.normalized()
+			var neck := T * (_nape(b) + Vector3(0, 0.01, 0)); var out := (T.basis * Vector3(0, 1.0, -0.9 if b.stem else 0.0)).normalized()
 			if b.t > 0.06 and b.arc <= 0.0 and not over: b.arc = randf_range(0.03, 0.09) if b.t < 2.2 else randf_range(0.15, 0.9); for k in (2 if b.t < 2.2 else 1): arc(neck, (out + _soft(0.7)).normalized(), randf_range(0.16, 0.42), ARC); if randf() < 0.5: fx.light(neck + out * 0.2, ARC, 0.9, 3.0, 0.05)
 			if b.t > 0.2 and b.spark <= 0.0 and not over: b.spark = randf_range(0.18, 0.4) if b.t < 2.4 else randf_range(0.6, 1.6); spit(neck, (out + up * 0.3).normalized(), Color("ffd9a0"))
 			if b.t > 0.1: plume(b, neck, up, 0.55 if b.t < 5.0 else 0.35, false)

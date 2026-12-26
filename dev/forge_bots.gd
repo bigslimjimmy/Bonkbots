@@ -7,7 +7,8 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const GG := [-1.0, 1.0]
 const Smith := preload("res://dev/smith.gd")
-const BODIES := ["scout", "loader", "infantry", "synth", "enforcer"]
+const BODIES := ["scout", "loader", "infantry", "synth", "enforcer", "xeno"]
+const Xeno := preload("res://dev/forge_xeno.gd")
 static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var E = Smith.E; static var C = Smith.C; static var W = Smith.W; static var U = Smith.U; static var AE = Smith.AE
 static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var H = Smith.H; static var Br = Smith.Y; static var T = Smith.T; static var L = Smith.L
 static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
@@ -101,6 +102,7 @@ static func torso(body: String) -> RefCounted:
 		"infantry": _torso_infantry(b, q)
 		"synth": _torso_synth(b, q)
 		"enforcer": _torso_enforcer(b, q)
+		"xeno": return Xeno.torso(q)
 	return b
 
 static func _torso_scout(b, q: Dictionary) -> void:
@@ -298,6 +300,7 @@ static func _crest(pv, g: float) -> Array:
 # ---------------------------------------------------------------- arms
 
 static func armu(body: String, left := false) -> RefCounted:
+	if body == "xeno": return Xeno.armu(Models.RIG.xeno)
 	var b = Smith.new(); var l: float = Models.RIG[body].armu
 	match body:
 		"scout":
@@ -351,11 +354,12 @@ static func armu(body: String, left := false) -> RefCounted:
 	return b
 
 static func arml(body: String, left := false) -> RefCounted:
-	var b = Smith.new(); var l: float = Models.RIG[body].arml; _fore(b, body, l - 0.105, left); hand(b, l, {"scout": 0.96, "loader": 1.12, "enforcer": 1.14, "infantry": 1.02, "synth": 0.94}[body], A if body in ["loader", "synth", "enforcer"] else A2, {"loader": 1.08, "enforcer": 1.12}.get(body, 1.0))
+	var b = Smith.new(); var l: float = Models.RIG[body].arml; _fore(b, body, l - 0.105, left); hand(b, l, {"scout": 0.96, "loader": 1.12, "enforcer": 1.14, "infantry": 1.02, "synth": 0.94, "xeno": 0.94}[body], A if body in ["loader", "synth", "enforcer", "xeno"] else A2, {"loader": 1.08, "enforcer": 1.12}.get(body, 1.0))
 	if body == "enforcer": b.paint(b.rect(0, 0.026, 0.054, 0.010), B, b.face(v(0.0299, -l + 0.027, 0), X), 0.0096)
 	return b
 ## Forearm from the elbow to the wrist at -w. The sleeves in first person are made of the same piece.
 static func _fore(b, body: String, w: float, left := false) -> void:
+	if body == "xeno": Xeno.fore(b, w); return
 	match body:
 		"scout":
 			b.blk(v(0, -0.030, 0), v(0.034, 0.064, 0.042), D, 0.005); b.cyl(v(0, 0, 0), v(0, -w, 0), 0.021, D, 14)
@@ -407,6 +411,7 @@ static func pin(b, y: float, r: float, w: float, m: Array, hub: Array) -> void:
 	for g: float in GG: b.disc(v(g * w * 0.94, y, 0), X * g, r, r * 0.42, m, hub)
 
 static func legu(body: String, left := false) -> RefCounted:
+	if body == "xeno": return Xeno.legu(Models.RIG.xeno)
 	var b = Smith.new(); var l: float = Models.RIG[body].thigh
 	match body:
 		"scout":
@@ -461,6 +466,7 @@ static func legu(body: String, left := false) -> RefCounted:
 	return b
 
 static func legl(body: String, left := false) -> RefCounted:
+	if body == "xeno": return Xeno.legl(Models.RIG.xeno)
 	var b = Smith.new(); var l: float = Models.RIG[body].shin
 	match body:
 		"scout":
@@ -507,7 +513,10 @@ static func legl(body: String, left := false) -> RefCounted:
 	return b
 
 ## Ankle at the origin, the ground `hips - thigh - shin` below it.
+static func neckp(_body: String, _left := false) -> RefCounted: return Xeno.neck(Models.RIG.xeno)
+static func meta(_body: String, _left := false) -> RefCounted: return Xeno.meta(Models.RIG.xeno)
 static func foot(body: String, left := false) -> RefCounted:
+	if body == "xeno": return Xeno.foot(Models.RIG.xeno)
 	var b = Smith.new(); var q: Dictionary = Models.RIG[body]; var a: float = q.hips - q.thigh - q.shin; var y0 := -a
 	match body:
 		"scout": # two long toes and a heel, like a goat
@@ -561,8 +570,9 @@ static func neck(b, r := 1.0) -> void:
 	for g: float in GG: b.ram(v(g * 0.050 * r, -0.050, -0.030), v(g * 0.036 * r, 0.070, -0.022), 0.0078, 0.5); b.ram(v(g * 0.048 * r, -0.050, 0.048), v(g * 0.034 * r, 0.075, 0.036), 0.0078, 0.5); b.wire([v(g * 0.032, -0.055, 0.050), v(g * 0.052, 0.01, 0.060), v(g * 0.030, 0.085, 0.046)], 0.0056, K)
 
 static func head(kind: String) -> Array: # [solid, glass or null]
-	var b = Smith.new(); var gl = null; neck(b)
+	var b = Smith.new(); var gl = null; if kind != "xeno": neck(b)
 	match kind:
+		"xeno": Xeno.skull(b)
 		"recon": # the scout's: a flat visor box with a chin guard and two aerials
 			b.form([b.rg(0.112, [[0.066, -0.104], [0.088, -0.070], [0.082, 0.060], [0.050, 0.090]]), b.rg(0.128, [[0.078, -0.128], [0.100, -0.080], [0.096, 0.072], [0.058, 0.108]]), b.rg(0.196, [[0.082, -0.134], [0.104, -0.084], [0.100, 0.080], [0.060, 0.116]]), b.rg(0.240, [[0.066, -0.106], [0.084, -0.066], [0.080, 0.072], [0.052, 0.102]]), b.rg(0.275, [[0.040, -0.044], [0.050, -0.026], [0.048, 0.042], [0.034, 0.062]])], A, 0.006)
 			var fr := func(yb: float, yt: float, d: float) -> Array: return [[-0.1015, -0.030, yb, yt, -1.0, 0.0], [-0.1015, -0.084, yb, yt, -0.85, -0.5], [-0.0800, -0.133, yb, yt, -0.4, -1.0], [0.0800, -0.133, yb, yt, 0.4, -1.0], [0.1015, -0.084, yb, yt, 0.85, -0.5], [0.1015, -0.030, yb, yt, 1.0, 0.0]].map(func(q: Array) -> Array: return [q[0] * (1.0 + d), q[1] * (1.0 + d), q[2], q[3], q[4], q[5]])

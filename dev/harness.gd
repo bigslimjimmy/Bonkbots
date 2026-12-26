@@ -100,6 +100,10 @@ func _process(dt: float) -> void:
 				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.swing_t = 0.3 * (1.0 - k)
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
+	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno
+		for r: Robot in g.robots:
+			if r != g.player: r.look_def.body = a.foes; r.look_def.head = Models.HEAD_FOR[a.foes]; r.build = Models.rig(a.foes); r._lie(false); r.rig.build(r.look_def); r.rig.hold(r.weapon_id(), r.skin)
+		a.erase("foes")
 	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
 		var v: Robot = g.robots[int(a.get("chase", "2"))]; a.erase("pop")
 		if v.alive: v.protect_t = 0.0; v.hull = 1.0; cam_hold = 2.0; v.hurt(50.0, g.player, "sniper", a.get("zone", "head"), -v.aim_basis.z * -1.0)

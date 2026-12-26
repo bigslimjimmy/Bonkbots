@@ -12,7 +12,8 @@ func go() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://models"))
 	for body: String in Bots.BODIES:
 		put("%s_torso" % bot(body), func(): return Bots.torso(body))
-		for limb: String in M.LIMBS:
+		if M.RIG[body].has("nape"): put("%s_neck" % bot(body), func(): return Bots.neckp(body))
+		for limb: String in M.LIMBS + (["meta"] if M.RIG[body].has("meta") else []):
 			for left: bool in [false, true]: put("%s_%s_%s" % [bot(body), limb, "l" if left else "r"], func(): var b = Callable(Bots, limb).call(body, left); return b.mirrored() if left else b)
 	for h: String in M.HEADS:
 		var id := bot("Head_" + h.capitalize()); if not want(id): continue
@@ -24,7 +25,7 @@ func bot(body: String) -> String: return "SK_Bot_" + (body if body.contains("_")
 func want(n: String) -> bool: return only == "" or n.contains(only)
 func put(n: String, f: Callable) -> void:
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Loader") or n.contains("Enforcer") or n.contains("Cyclops") else b.bake())
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Loader") or n.contains("Enforcer") or n.contains("Cyclops") or n.contains("Xeno") else b.bake())
 	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 
 class Sheet extends Control:

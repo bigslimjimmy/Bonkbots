@@ -3,7 +3,7 @@ extends SceneTree
 ## SHEET=<folder> tool/gs.sh 1600x1000 dev/studio.gd      Everything below is optional:
 ## SHOTS=robots,back,side,body,torso,hands,legs,feet,heads,swap,guns,gun1,mood,wear,sleeve   BODY=scout,loader   TURN RUN CALM SKIN HEADS HOLD GUN SIDE SUN
 var w: Node3D; var c: Camera3D; var M: GDScript; var Df: GDScript
-const LOOK := {"scout": ["d9d4c4", "3a3c3a", "6fc8ff"], "loader": ["e0a81c", "26282a", "6fc8ff"], "infantry": ["68705a", "2c302a", "bfe4ff"], "synth": ["eef0f0", "7d838a", "3ea8ff"], "enforcer": ["6d7276", "c8641e", "ffb070"]}
+const LOOK := {"scout": ["d9d4c4", "3a3c3a", "6fc8ff"], "loader": ["e0a81c", "26282a", "6fc8ff"], "infantry": ["68705a", "2c302a", "bfe4ff"], "synth": ["eef0f0", "7d838a", "3ea8ff"], "enforcer": ["6d7276", "c8641e", "ffb070"], "xeno": ["b8b0c8", "3b2f55", "58ffc0"]}
 func _initialize() -> void: go.call_deferred()
 func env(n: String, d: String) -> String: return OS.get_environment(n) if OS.has_environment(n) else d
 func want(n: String) -> bool: return n in env("SHOTS", "robots,back,side,body,torso,hands,legs,feet,heads,guns,gun1").split(",")
@@ -34,8 +34,10 @@ func go() -> void:
 	for q in rigs.size():
 		var g: Node3D = rigs[q]; var b: String = bodies[q]; var H: float = M.RIG[b].height; for o in rigs: o.visible = o == g
 		var p := g.position; var n: Vector3 = g.arms[1][1].global_transform * Vector3(0, -0.30, 0); var n2: Vector3 = g.arms[0][1].global_transform * Vector3(0, -0.30, 0)
+		if want("full"): for k in 4: g.rotation.y = [0.45, PI / 2, PI + 0.5, 0.0][k]; look(p + Vector3(0, 1.10, -5.2), p + Vector3(0, 1.0, 0), 27.0); await shot("full%d_%s" % [k, b])
 		if want("body"): look(p + Vector3(-0.4, 1.15, -4.2), p + Vector3(0, H * 0.5, 0)); await shot("body_" + b)
 		if want("torso"): look(p + Vector3(-0.35, H * 0.80, -2.2), p + Vector3(0, H * 0.70, 0), 26.0); await shot("torso_" + b)
+		if want("muzzle"): var hd: Vector3 = g.head.global_position + g.global_basis * Vector3(0, 0.10, -0.03); for k in 2: look(hd + g.global_basis * [Vector3(-0.75, 0.05, -1.25), Vector3(1.4, 0.10, -0.10)][k], hd, 24.0); await shot("muzzle%d_%s" % [k, b])
 		if want("face"): look(p + Vector3(-0.25, H * 0.92, -1.3), p + Vector3(0, H * 0.86, -0.08), 20.0); await shot("face_" + b)
 		if want("hands"): look((n + n2) * 0.5 + Vector3(-0.5, 0.05, -1.3), (n + n2) * 0.5, 30.0); await shot("hands_" + b)
 		if want("legs"): look(p + Vector3(-0.3, H * 0.36, -2.3), p + Vector3(0, H * 0.24, 0)); await shot("legs_" + b)

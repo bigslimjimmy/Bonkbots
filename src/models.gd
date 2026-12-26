@@ -2,12 +2,15 @@ class_name Models
 ## Robots and weapons. The meshes are modelled in dev/forge_bots.gd and dev/forge_guns.gd after the M-09 sheets and baked
 ## into models/; here they are only looked up and painted.
 
-const HEADS := ["recon", "cyclops", "helmet", "mask", "riot", "sensor", "louver", "tinker", "visor", "mirror", "garden"]
-const HEAD_FOR := {"scout": "recon", "loader": "cyclops", "infantry": "helmet", "synth": "mask", "enforcer": "riot"}
-## One skeleton, five people. Metres. Everybody is between 1.5 and 2.0 tall. The rig, the hitboxes and dev/forge_bots.gd all
+const HEADS := ["recon", "cyclops", "helmet", "mask", "riot", "sensor", "louver", "tinker", "visor", "mirror", "garden", "xeno"]
+const HEAD_FOR := {"scout": "recon", "loader": "cyclops", "infantry": "helmet", "synth": "mask", "enforcer": "riot", "xeno": "xeno"}
+## One skeleton, six people. Metres. Everybody is between 1.5 and 2.0 tall. The rig, the hitboxes and dev/forge_bots.gd all
 ## read this table. hips: height of the hip joints standing straight. hipw: hip joint to the middle. neck: neck joint above
 ## the torso's origin, which sits 4 cm above the hips. aim: shoulder line above the torso's origin. shoulder: shoulder joint
 ## to the middle. chin and belt: where the head and the core begin, for hits. core: how wide the core is.
+## The Xeno stoops and stands on its toes, so it has more: meta, the long bone between hock and toes; sole, how high the toe joint
+## sits; back, how far the hips are behind the middle; aimz and neckz, how far shoulders and neck joint are ahead of the torso's
+## origin; nape [height, z], the foot of the neck; heart, where the core burns; stoop, how much of everyone's hunch it adds; bow, how far it leans all the time.
 ## finish: 0 satin machine paint, 1 flat military paint, 2 polished shell.
 const RIG := {
 	"scout": {height = 1.74, hips = 0.935, thigh = 0.425, shin = 0.425, hipw = 0.120, neck = 0.490, aim = 0.435, shoulder = 0.205, armu = 0.275, arml = 0.340, chin = 1.40, belt = 0.95, core = 0.20, finish = 0.0},
@@ -15,6 +18,7 @@ const RIG := {
 	"infantry": {height = 1.84, hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.135, neck = 0.555, aim = 0.440, shoulder = 0.225, armu = 0.285, arml = 0.355, chin = 1.48, belt = 0.98, core = 0.235, finish = 1.0},
 	"synth": {height = 1.78, hips = 0.945, thigh = 0.430, shin = 0.435, hipw = 0.112, neck = 0.520, aim = 0.415, shoulder = 0.195, armu = 0.275, arml = 0.340, chin = 1.43, belt = 0.96, core = 0.19, finish = 2.0},
 	"enforcer": {height = 1.98, hips = 1.035, thigh = 0.460, shin = 0.475, hipw = 0.165, neck = 0.630, aim = 0.500, shoulder = 0.285, armu = 0.305, arml = 0.385, chin = 1.62, belt = 1.07, core = 0.29, finish = 0.4},
+	"xeno": {height = 1.99, hips = 1.010, thigh = 0.400, shin = 0.425, meta = 0.365, sole = 0.075, hipw = 0.135, neck = 0.665, neckz = -0.400, nape = [0.400, -0.130], aim = 0.300, aimz = -0.130, back = 0.300, stoop = 0.45, bow = 0.20, heart = Vector3(0, 0.300, -0.235), shoulder = 0.190, armu = 0.285, arml = 0.350, chin = 1.61, belt = 1.00, core = 0.22, finish = 2.0},
 }
 ## Every head is this tall above the neck joint, aerials apart, so any head on any body stands exactly `height`.
 const CROWN := 0.275
@@ -52,6 +56,7 @@ static func gun(id: String) -> ArrayMesh: return mesh("SM_Weapon_" + id.capitali
 static func robot(look: Dictionary) -> Dictionary:
 	var body: String = look.body; var h: String = look.get("head", ""); if not h in HEADS: h = HEAD_FOR.get(body, "sensor")
 	var out := {torso = part(body, "torso"), head = part("head", h.capitalize()), glass = part("head", h.capitalize() + "_glass")}
+	if RIG.get(body, {}).has("meta"): out.neck = part(body, "neck"); out.meta = [part(body, "meta_l"), part(body, "meta_r")]
 	for l: String in LIMBS: out[l] = [part(body, l + "_l"), part(body, l + "_r")]
 	return out
 

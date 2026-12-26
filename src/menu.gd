@@ -271,14 +271,18 @@ func _shop(title: String, group: String, items: Dictionary, holder: Dictionary, 
 			if not Game.has_item(group, id, d):
 				if not Game.buy(group, id, d): Sfx.play("deny"); note.text = hint if d.has("ach") else "Not enough tokens: this costs %d." % d.cost; return
 				Sfx.play("buy")
+			if group == "body": holder.head = _head_with(id, holder)
 			holder[k] = id; Game.save(); redress(); _refresh())
 		b.focus_entered.connect(func(): # try it on
 			var look := Game.my_look(); var skin: Dictionary = Defs.SKINS[Game.data.skin]
-			if group == "body": look.body = id
+			if group == "body": look.head = _head_with(id, Game.data.look); look.body = id
 			elif group == "head": look.head = id
 			elif group == "paint": look.a = d.a; look.b = d.b
 			else: skin = d
 			rig.build(look); rig.hold(Game.data.loadout.main, skin))
+
+## A body brings its own head along, unless the pilot has picked another one. The Xeno always comes as it was built.
+func _head_with(body: String, look: Dictionary) -> String: return Models.HEAD_FOR[body] if body == "xeno" or look.head == Models.HEAD_FOR.get(look.body, "") else String(look.head)
 
 func _paint() -> void:
 	_shop("HEAD", "head", Defs.HEADS, Game.data.look, "head"); _shop("BODY", "body", Defs.BODIES, Game.data.look, "body"); _shop("PAINT", "paint", Defs.PAINTS, Game.data.look, "paint"); _shop("WEAPON SKIN", "skin", Defs.SKINS, Game.data, "skin")

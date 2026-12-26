@@ -68,7 +68,7 @@ func _ready() -> void:
 	Game.data.tokens = 0; m.menu.open(2); await get_tree().process_frame; m.menu.list.get_child(1).pressed.emit(); ok("can't buy without tokens", Game.data.traits.speed == 1 and Game.data.tokens == 0)
 	ok("the Synthetic is locked at first", not Game.has_item("body", "synth", Defs.BODIES.synth)); ok("the Enforcer must be bought", not Game.has_item("body", "enforcer", Defs.BODIES.enforcer))
 	Game.data.look.body = "vector"; Game.data.owned["body:relic"] = true; Game._modernise(); ok("old bodies become archetypes", Game.data.look.body == "scout" and Game.data.owned.has("body:loader") and not Game.data.owned.has("body:relic"), Game.data.look); Game.data.owned.clear(); Game.data.look.body = "infantry"
-	ok("every archetype is human sized", Models.RIG.values().all(func(q: Dictionary) -> bool: return q.height >= 1.5 and q.height <= 2.0) and Models.RIG.keys().size() == 5 and Defs.BODIES.keys().all(func(b: String) -> bool: return Models.RIG.has(b) and Models.part(b, "torso") != null))
+	ok("every archetype is human sized", Models.RIG.values().all(func(q: Dictionary) -> bool: return q.height >= 1.5 and q.height <= 2.0) and Models.RIG.keys().size() == 6 and Defs.BODIES.keys().all(func(b: String) -> bool: return Models.RIG.has(b) and Models.part(b, "torso") != null))
 	ok("every weapon has a model and hand positions", Defs.WEAPONS.keys().all(func(q: String) -> bool: return Models.GUNS.has(q) and Models.gun(q) != null))
 	Game.save(); Game.data.tokens = 99; Game._load(); ok("profile saves and loads", Game.data.tokens == 0 and Game.data.traits.speed == 1 and Game.data.loadout.main == "rifle")
 	Game.data.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}

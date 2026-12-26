@@ -104,13 +104,14 @@ const PICKUPS := {
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
 }
 
-## The five archetypes. All human sized and on one skeleton (Models.RIG).
+## The archetypes. All human sized and on one skeleton (Models.RIG).
 const BODIES := {
 	"scout": {name = "Scout", role = "Recon", cost = 0, note = "Light frame, long aerials, first one there"},
 	"loader": {name = "Loader", role = "Breacher", cost = 0, note = "Warehouse stock. Doors are a suggestion"},
 	"infantry": {name = "Infantry", role = "Tactical", cost = 0, note = "Helmet, plates, pouches. The one in all the posters"},
 	"synth": {name = "Synthetic", role = "Infiltrator", cost = 0, ach = "ace", note = "Smooth white shell, two blue eyes, no small talk"},
 	"enforcer": {name = "Enforcer", role = "Shock", cost = 8, note = "Two metres of shoulder and a visor"},
+	"xeno": {name = "Xeno", role = "Off-world", cost = 0, note = "Built for this sport by somebody who had never seen a human. Same rules, more leg"},
 }
 ## What the bodies were called before round 6, for old saves.
 const OLD_BODIES := {"bulwark": "infantry", "vector": "scout", "relic": "loader", "wraith": "synth"}
@@ -126,6 +127,7 @@ const HEADS := {
 	"visor": {name = "Visor Helmet", cost = 0, note = "Smooth shell with a slit visor and an ear for trouble"},
 	"mirror": {name = "Dome Helmet", cost = 0, note = "Black glass. You'll see yourself in it last"},
 	"garden": {name = "Greenhouse", cost = 0, note = "A clear dome with something growing in it"},
+	"xeno": {name = "Xeno Crest", cost = 0, note = "A long skull of black glass. Whatever is behind it is looking at you"},
 }
 const PAINTS := {
 	"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},

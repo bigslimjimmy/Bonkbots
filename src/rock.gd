@@ -138,15 +138,15 @@ static func hang(a: Arena, L: Array) -> void:
 
 ## Water running over the ground along P: calm where it is level, white where it drops. COLOR.r is how steep.
 static func stream(a: Arena, P: PackedVector3Array, wide: float, mat: Material) -> void:
-	var b := Parts.Builder.new(); var n := 6; var rows := []; var run := 0.0; var R := PackedFloat32Array(); var S := PackedFloat32Array(); var foam := []
+	var b := Parts.Builder.new(); var n := 6; var rows := []; var run := 0.0; var R := PackedFloat32Array(); var S := PackedFloat32Array(); var W := PackedFloat32Array(); var foam := [] # W: how long the water has been on its way
 	for i in P.size():
-		var d := P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]; var fl := Vector3(d.x, 0, d.z).normalized(); var side := Vector3.UP.cross(fl); var steep := smoothstep(0.35, 1.3, -d.y / maxf(0.2, Vector2(d.x, d.z).length())); var row := []; run += P[i].distance_to(P[maxi(i - 1, 0)]); R.append(run); S.append(steep)
+		var d := P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]; var fl := Vector3(d.x, 0, d.z).normalized(); var side := Vector3.UP.cross(fl); var steep := smoothstep(0.35, 1.3, -d.y / maxf(0.2, Vector2(d.x, d.z).length())); var row := []; run += P[i].distance_to(P[maxi(i - 1, 0)]); R.append(run); S.append(steep); W.append((W[-1] if i else 0.0) + P[i].distance_to(P[maxi(i - 1, 0)]) / lerpf(1.8, 7.0, steep))
 		for q in n + 1: var u := q / float(n) - 0.5; var w := P[i] + side * u * wide; var y := a.height(w.x, w.z); row.append(Vector3(w.x, lerpf(P[i].y + 0.34, maxf(P[i].y, lerpf(P[i].y, y, 0.5)) + 0.5 * (1.0 - 1.6 * absf(u)), steep), w.z) + fl * steep * 0.75 * (1.0 - 1.4 * absf(u)))
-		rows.append(row)
-		if i > 3 and S[i - 1] > 0.5 and steep <= 0.5: foam.append(P[i])
+		rows.append(row); if i % 2 == 0: a._wet.append([Vector3(P[i].x, a.height(P[i].x, P[i].z), P[i].z), wide * 0.5 + 0.9, true])
+		if i > 3 and S[i - 1] > 0.5 and steep <= 0.5 and (foam[-1] if foam else P[0]).y - P[i].y > 2.5: foam.append(P[i])
 	for i in rows.size() - 1:
 		for q in n:
-			for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: b.v.append(rows[e[0]][e[1]]); b.n.append(Vector3.UP); b.uv.append(Vector2(e[1] / float(n), R[e[0]])); b.uv2.append(Vector2(wide, 0)); b.c.append(Color(S[e[0]], 1, 1, smoothstep(0.0, 2.0, R[e[0]]) * smoothstep(run, run - 1.5, R[e[0]])))
+			for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: b.v.append(rows[e[0]][e[1]]); b.n.append(Vector3.UP); b.uv.append(Vector2(e[1] / float(n), R[e[0]])); b.uv2.append(Vector2(S[e[0]], W[e[0]])); b.c.append(Color(wide * 0.1, 1, 1, smoothstep(0.0, 2.0, R[e[0]]) * smoothstep(run, run - 1.5, R[e[0]])))
 	var m := MeshInstance3D.new(); m.mesh = b.done(); m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 260.0; a.add_child(m)
 	for p: Vector3 in foam: Wild.mist(a, p + Vector3.UP * 0.9, wide * 0.4, 6, wide * 0.8)
 
@@ -206,7 +206,7 @@ static func shard(a: Arena, at: Vector3, R: float, seed_: float, turn: Basis) ->
 			rows.append([row, y])
 		for i in 21:
 			for q in 4:
-				for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: b.v.append(f * (rows[e[0]][0][e[1]] as Vector3)); b.n.append(turn * (out + Vector3.UP * 0.5).normalized()); b.uv.append(Vector2(e[1] / 4.0, float(rows[e[0]][1]) * 0.6)); b.uv2.append(Vector2(1, 0)); b.c.append(Color(1, 1, 1, smoothstep(1.0, 0.25, e[0] / 21.0)))
+				for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: b.v.append(f * (rows[e[0]][0][e[1]] as Vector3)); b.n.append(turn * (out + Vector3.UP * 0.5).normalized()); b.uv.append(Vector2(e[1] / 4.0, float(rows[e[0]][1]) * 0.6)); b.uv2.append(Vector2(1, float(rows[e[0]][1]) * 0.09)); b.c.append(Color(1, 1, 1, smoothstep(1.0, 0.25, e[0] / 21.0)))
 		var fm := MeshInstance3D.new(); fm.mesh = b.done(); fm.material_override = Wild.water_mat(1, a.cfg); fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(fm)
 
 static var _crown_mesh: ArrayMesh

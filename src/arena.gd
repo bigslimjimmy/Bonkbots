@@ -30,6 +30,7 @@ var _mats: Dictionary = {}
 var perches: Array = [] # high places where something could take root
 var _open: Dictionary = {}  # halls: open cells
 var _taken: Array = []      # [position, radius]
+var _wet: Array = []        # the same for running water: [position, radius, true]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
 var land: Land              # terrain: the baked ground
 
@@ -561,8 +562,8 @@ func _meadow() -> void:
 			var i := z * n + x; var px := (x + 0.5) * st - size * 0.5; var pz := (z + 0.5) * st - size * 0.5; var gx := (y[mini(i + 1, n * n - 1)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, n * n - 1)] - y[maxi(i - n, 0)]) / (2.0 * st)
 			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i])
 	for t: Array in _taken: # nothing grows through a floor
-		var r: float = float(t[1]) * 0.72
-		if r < 2.2: continue
+		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
+		if r < 2.2 and t.size() < 3: continue
 		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
 		for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
 	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
@@ -658,11 +659,7 @@ func _plant(e: Array, spots: Array) -> void:
 func _water(half: float) -> void:
 	if cfg.has("water"):
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2.ONE * half * 1.86; m.mesh = q; m.position.y = cfg.water; m.material_override = Wild.water_mat(0, cfg); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
-	var mat := Wild.water_mat(1, cfg) if cfg.has("falls") else null
-	for e: Array in cfg.get("falls", []): # [side 0-3, how far along it -1..1, width]
-		var into: Vector3 = [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK][e[0]]; var side := Vector3.UP.cross(into); Wild.fall(self, -into * half * 0.995 + side * float(e[1]) * half, into, e[2], mat)
 
-## Structures so large and far off that they are landscape.
 ## Northern lights: [bearing, distance, foot height, how tall, how wide in degrees, colour below, colour above, strength].
 func _aurora() -> void:
 	for i in cfg.get("aurora", []).size():
@@ -887,11 +884,11 @@ func _make_terrain() -> void:
 		var p: Vector3 = pt.call(0.8)
 		if _free(p, 2.0) and level.call(p, 1.5):
 			spawns.append({pos = p + Vector3.UP * 0.4, up = Vector3.UP}); if t % 3 == 0: item_spots.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
-	var sc := []
+	_water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
 	for k in 420:
 		var p: Vector3 = pt.call(0.9)
 		if _free(p, 0.5): sc.append({pos = p, up = Vector3.UP})
-	_scatter(sc); _water(half)
+	_scatter(sc)
 	_flora(func():
 		var x := rng.randf_range(-half * 0.92, half * 0.92); var z := rng.randf_range(-half * 0.92, half * 0.92)
 		if maxf(absf(height(x + 1.0, z) - height(x - 1.0, z)), absf(height(x, z + 1.0) - height(x, z - 1.0))) > 1.3: return {}

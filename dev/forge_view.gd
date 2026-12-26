@@ -105,7 +105,7 @@ func forearm(body: String, left: bool) -> RefCounted:
 		q = q.normalized(); var P := []
 		for y: float in [y0, y1]: var h: Dictionary = tm.intersect_ray(q * 0.3 + Y * y, -q); P.append(h.position if h else q * 0.045 + Y * y)
 		var up: Vector3 = (P[1] - P[0]).normalized(); var o := (q - up * q.dot(up)).normalized(); return Transform3D(Basis(up.cross(o), up, o), (P[0] + P[1]) / 2.0)
-	var in_ := v(-1.0, 0, -0.42); var f: Transform3D = spot.call(in_, 0.098, 0.205); var k := 1.0 if body != "synth" else 0.80
+	var in_ := v(-1.0, 0, -0.42); var f: Transform3D = spot.call(in_, 0.098, 0.205); var k := 0.80 if body in ["synth", "xeno"] else 1.0
 	b.ext([u(-0.0250, -0.060), u(0.0250, -0.060), u(0.0290, -0.050), u(0.0290, 0.050), u(0.0220, 0.062), u(-0.0220, 0.062), u(-0.0290, 0.050), u(-0.0290, -0.050)].map(func(q: Vector2) -> Vector2: return u(q.x * k, q.y)), -0.012, 0.0050, S.A2, 0.0020, f, 0.95)
 	b.solar(f * b.at(v(0, 0.004, 0.0045)), 0.036 * k, 0.086, 3, 7); for g: float in [-1.0, 1.0]: b.cap(f * v(g * 0.019 * k, -0.0530, 0.0050), f.basis.z, 0.0030, S.D2)
 	b.sten(15, f * v(0, -0.0500, 0.0046), f.basis.z, 0.026, f.basis.x)
