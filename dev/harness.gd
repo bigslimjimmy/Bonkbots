@@ -26,6 +26,7 @@ func _ready() -> void:
 	if a.has("menu"):
 		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
 	else:
+		if a.has("body"): Game.data.look.body = a.body; Game.data.look.head = Models.HEAD_FOR[a.body]; Game.data.look.paint = a.get("paint", "bone")
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
 		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
 	next = float(a.get("first", "5"))

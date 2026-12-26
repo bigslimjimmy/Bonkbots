@@ -245,7 +245,10 @@ static func shroom(v: int) -> ArrayMesh:
 	return b.done_lod()
 
 static func flower() -> ArrayMesh:
-	var b := Parts.Builder.new(); for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, k * PI / 2 + 0.3), Vector3(0, -0.04, 0)), 0.62, 0.62, 1.0, 1.0, 0.6, Arena.CARD.bloom)
+	var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 5 # a loose drift of small heads at different heights, not one bouquet
+	for k in 7:
+		var d := 0.12 + 0.17 * k; var a := k * 2.39996; var s := r.randf_range(0.26, 0.42)
+		Arena._cards(b, Transform3D(Basis(Vector3.UP, r.randf() * PI) * Basis(Vector3.RIGHT, r.randf_range(-0.2, 0.2)), Vector3(cos(a) * d, r.randf_range(-0.03, 0.16), sin(a) * d)), s, s, r.randf_range(0.45, 0.75), 1.0, 0.6, Arena.CARD.bloom)
 	return b.done()
 
 # ---------------------------------------------------------------- water
