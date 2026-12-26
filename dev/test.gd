@@ -40,7 +40,7 @@ func _ready() -> void:
 	btn.call(JOY_BUTTON_DPAD_DOWN, true); keyb.call(KEY_DOWN, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_DOWN, false); keyb.call(KEY_DOWN, false); await ticks(3); ok("one D-pad press moves one row, duplicate arrow key ignored", where.call() == 1, where.call())
 	# a key and a stick push in one frame once sent each other round for ever: the game froze with the music playing
 	for first: bool in [true, false]:
-		Game.pad = true; Game.bind(); Game._switched = -1000
+		Game.pad = first; Game.bind(); Game._switched = -1000 # whoever comes first switches, the other one waits
 		if first: keyb.call(KEY_F6, true); ax.call(JOY_AXIS_RIGHT_X, 0.9)
 		else: ax.call(JOY_AXIS_RIGHT_X, 0.9); keyb.call(KEY_F6, true)
 		await ticks(3); ok("key and stick in the same frame don't hang (%s first)" % ("key" if first else "stick"), Game.pad != first, Game.pad); keyb.call(KEY_F6, false); ax.call(JOY_AXIS_RIGHT_X, 0.0); await ticks(2)
