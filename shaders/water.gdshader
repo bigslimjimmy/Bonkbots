@@ -12,9 +12,10 @@ void fragment() {
 	if (mode == 0) {
 		float w = gap(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z) * clamp(abs(dot(VIEW, NORMAL)) * 1.6, 0.25, 1.0);
 		float t = TIME * 0.5; vec2 a = wp.xz * 0.55 + vec2(t * 0.6, t * 0.2), b = wp.xz * 1.7 - vec2(t * 0.5, -t * 0.8); vec2 n = vec2(tnoise(vec3(a, t)) - tnoise(vec3(a + vec2(0.25, 0.0), t)), tnoise(vec3(a, t)) - tnoise(vec3(a + vec2(0.0, 0.25), t))) + 0.6 * vec2(tnoise(vec3(b, t)) - tnoise(vec3(b + vec2(0.2, 0.0), t)), tnoise(vec3(b, t)) - tnoise(vec3(b + vec2(0.0, 0.2), t)));
+		vec2 e = wp.xz * 6.5 + vec2(-t * 1.7, t * 1.1); float e0 = tnoise(vec3(e, t * 1.6)); n += (0.55 / (1.0 + length(VERTEX) * 0.07)) * vec2(e0 - tnoise(vec3(e + vec2(0.35, 0.0), t * 1.6)), e0 - tnoise(vec3(e + vec2(0.0, 0.35), t * 1.6))); // fine ripples break the sun into sparks
 		float far = 1.0 / (1.0 + length(VERTEX) * 0.03); NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(n.x * 0.9 * far, 1.0, n.y * 0.9 * far)), 0.0)).xyz);
-		float foam = smoothstep(0.30, 0.05, w + (tnoise(vec3(wp.xz * 2.2, t)) - 0.5) * 0.30); ALBEDO = mix(mix(shallow * 0.55, deep, smoothstep(0.05, 1.1, w)), vec3(0.92, 0.95, 0.92), foam * 0.75);
-		ALPHA = clamp(smoothstep(0.0, 0.10, w) * (0.30 + w * 0.42 + foam * 0.4), 0.0, 0.93); ROUGHNESS = 0.16 + foam * 0.5; SPECULAR = 0.35;
+		float froth = tnoise(vec3(wp.xz * 3.4, t)) * 0.6 + tnoise(vec3(wp.xz * 9.0 + 3.0, t * 1.4)) * 0.4; float foam = smoothstep(0.16, 0.02, w + (froth - 0.35) * 0.34) * smoothstep(0.30, 0.62, froth + 0.12); ALBEDO = mix(mix(shallow * 0.55, deep, smoothstep(0.05, 1.1, w)), vec3(0.74, 0.77, 0.72), foam * 0.7);
+		ALPHA = clamp(smoothstep(0.0, 0.10, w) * (0.30 + w * 0.42 + foam * 0.4), 0.0, 0.93); ROUGHNESS = 0.20 + 0.10 * (1.0 - far) + foam * 0.5; SPECULAR = 0.22;
 	} else {
 		float y = UV.y - TIME * 7.0; float s = tnoise(vec3(UV.x * 26.0, y * 0.22, 1.0)) * 0.55 + tnoise(vec3(UV.x * 60.0, y * 0.55, 5.0)) * 0.45; float ed = smoothstep(0.0, 0.16, min(UV.x, 1.0 - UV.x) + (tnoise(vec3(y * 0.12, UV.x * 4.0, 2.0)) - 0.5) * 0.14);
 		ALBEDO = mix(shallow * 0.55, vec3(0.62, 0.68, 0.70), smoothstep(0.32, 0.80, s)); ALPHA = ed * clamp(0.45 + s * 0.8, 0.0, 0.96) * COLOR.a; ROUGHNESS = 0.6; NORMAL = normalize(NORMAL + vec3((s - 0.5) * 0.7, 0.0, 0.0)); BACKLIGHT = vec3(0.12);

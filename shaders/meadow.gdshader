@@ -3,7 +3,7 @@ render_mode cull_disabled, specular_disabled, skip_vertex_transform;
 // Ground cover that walks along with the camera: every tuft belongs to a fixed square of the world, so nothing moves or pops, only the
 // squares around the viewer are drawn. `ground` holds the height (r) and how much grows there (g).
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform sampler2D ground : filter_linear, repeat_disable;
-uniform float half_size = 150.0; uniform float cell = 0.4; uniform int side = 120; uniform float tall = 0.42; uniform float dry = 0.1; uniform float bloom = 0.0; uniform float lay = 0.0; uniform float much = 1.0; uniform float desert = 0.0;
+uniform float half_size = 150.0; uniform float cell = 0.4; uniform int side = 120; uniform float tall = 0.42; uniform float dry = 0.1; uniform float bloom = 0.0; uniform float lay = 0.0; uniform float much = 1.0; uniform float desert = 0.0; uniform float sere = 0.35;
 uniform vec3 high : source_color = vec3(1.0); uniform vec3 straw : source_color = vec3(0.86, 0.72, 0.46);
 #include "lib.gdshaderinc"
 #include "noise.gdshaderinc"
@@ -26,13 +26,15 @@ void vertex() {
 		float y = high_at(at + q.xz); float bend = VERTEX.y * VERTEX.y; float gust = tnoise(vec3(at.x * 0.09 - TIME * 0.42, TIME * 0.10, at.y * 0.09)); q.xz += (vec2(0.10, 0.045) * (gust * 2.4 - 0.5) + vec2(0.018, 0.012) * sin(TIME * 4.0 + h1.x * 40.0 + at.x)) * bend * (0.6 + hh);
 		q.y *= mix(0.35, 1.0, smoothstep(0.4, 1.9, d)); vec3 w = vec3(at.x + q.x, y + q.y - 0.03, at.y + q.z);
 		VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz; NORMAL = normalize(mat3(VIEW_MATRIX) * (nn + vec3(q.x, 0.0, q.z) * 0.25)); UV = (vec2(float(kind % 4), float(kind / 4)) + 0.004 + UV * 0.992) * 0.25;
-		up_ = UV2.y; tone = mix(0.70, 1.16, m) * mix(0.90, 1.08, h1.x); tint = mix(high, straw * dot(high, vec3(0.45)), clamp(smoothstep(0.55, 0.85, n) * 0.35 * dry * 8.0 + dry * h2.x, 0.0, 0.9));
+		up_ = UV2.y; tone = mix(0.62, 1.26, m) * mix(0.90, 1.08, h1.x); tint = mix(high, straw * dot(high, vec3(0.45)), clamp(smoothstep(0.55, 0.85, n) * 0.35 * dry * 8.0 + dry * h2.x, 0.0, 0.9));
 	}
 }
 void fragment() {
 	vec4 t = texture(tex, UV); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.34), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42;
-	t.rgb = mix(t.rgb, vec3(0.175, 0.215, 0.085), 0.20); // photographed blades differ too much from one another in full sun
+	float blade = fract(sin(floor(UV.x * 190.0) * 12.9898) * 43758.5453); ALPHA *= step(blade * 0.30, up_ + 0.015); // no straight hem where a tuft stands on bare ground
+	t.rgb = mix(t.rgb, vec3(0.170, 0.185, 0.085), 0.30); // photographed blades differ too much from one another in full sun
 	if (desert > 0.5) t.rgb = mix(vec3(dot(t.rgb, vec3(0.4, 0.45, 0.15))) * vec3(1.12, 1.0, 0.80), t.rgb, 0.30);
-	vec3 c = t.rgb * tint * tone * mix(0.80, 1.45, up_); if (!FRONT_FACING) NORMAL = -NORMAL; // both faces catch the light of the ground they stand on
+	// (the tips dry first)
+	vec3 c = t.rgb * tint * tone * mix(0.62, 1.40, up_); if (desert < 0.5) c = mix(c, vec3(dot(c, vec3(0.5))) * vec3(1.30, 1.10, 0.62), up_ * up_ * sere * (0.35 + 0.65 * blade)); if (!FRONT_FACING) NORMAL = -NORMAL; // both faces catch the light of the ground they stand on
 	ALBEDO = c; ROUGHNESS = 0.85; BACKLIGHT = c * 0.45; AO = mix(0.62, 1.0, up_); AO_LIGHT_AFFECT = 0.25;
 }

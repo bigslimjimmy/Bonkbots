@@ -201,11 +201,11 @@ static func palm(k: float, twist := false) -> Array: # trunk, crown
 		for q in 9: var t := q / 8.0; var o := Vector3(cos(t * 9.0 + s * TAU / 3), 0, sin(t * 9.0 + s * TAU / 3)) * 0.34 * (1.0 - t * 0.6) if twist else Vector3.ZERO; P.append(Vector3(t * t * 1.9, t * (H + 0.8) - 0.8, t * 0.5) + o); R.append(lerpf(0.36, 0.17, pow(t, 0.6)) * (0.72 if twist else 1.0) * (1.0 + 0.08 * (q % 2)))
 		w.sweep(P, R, bark, Kit.BARK, Transform3D.IDENTITY, 9, 3)
 	var top := Vector3(1.9, H, 0.5); for q in 5: Models.ball(w, top + Vector3(cos(q * 1.3) * 0.26, -0.22, sin(q * 1.3) * 0.26), 0.16, Parts.solid("9a6a34"), Kit.ROCK, 8)
-	for q in 17: var a := q * 2.4; var y := q / 16.0; _frond(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.55 - y * 1.1), top), 3.9, 0.62, 0.75 + (1.0 - y) * 0.25, 7, 0.62 + 0.38 * y, 5 + q % 2)
+	for q in 17: var a := q * 2.4; var y := q / 16.0; _frond(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.55 - y * 1.1), top), 3.9, 0.62, 0.75 + (1.0 - y) * 0.25, 7, 0.62 + 0.38 * y, 5)
 	return [w.done(), l.done()]
 
 static func fern() -> ArrayMesh:
-	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5 + q % 2)
+	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5)
 	return l.done()
 
 static func flower() -> ArrayMesh:

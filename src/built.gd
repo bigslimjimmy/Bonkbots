@@ -187,10 +187,10 @@ static func masonry(k: Kit, t: Transform3D, x0: float, x1: float, y0: float, y1:
 		var h := minf(r.randf_range(0.13, 0.34) * big, y1 - y); var x := x0
 		if y1 - y - h < 0.12: h = y1 - y
 		while x < x1 - 0.02:
-			var w := minf(r.randf_range(0.20, 0.44 + h) * big, x1 - x)
+			var w := minf(r.randf_range(0.16, 0.40 + h * 1.1) * big, x1 - x)
 			if x1 - x - w < 0.14: w = x1 - x
-			var c := k.vary(sand.lerp(grey, r.randf() * 0.40), 0.20); var split := h > 0.22 * big and r.randf() < 0.34 # two thin ones in place of a thick one
-			for q in (2 if split else 1): var hh := h * (0.5 if split else 1.0); k.base.plate(0, 0, w - r.randf_range(0.0, 0.04), hh - r.randf_range(-0.01, 0.045), r.randf_range(0.02, 0.12), r.randf_range(0.02, 0.07), k.vary(c, 0.10), SLAB, t * Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.10, 0.10), r.randf_range(-0.10, 0.10), r.randf_range(-0.07, 0.07))), Vector3(x + w * 0.5, y + hh * (0.5 + q), 0)))
+			var c := k.vary(sand.lerp(grey, r.randf() * 0.45).lerp(Color(0.40, 0.29, 0.19, sand.a), r.randf() * r.randf() * 0.6), 0.24); var split := h > 0.22 * big and r.randf() < 0.34 # two thin ones in place of a thick one
+			for q in (2 if split else 1): var hh := h * (0.5 if split else 1.0); k.base.plate(0, 0, w - r.randf_range(0.005, 0.05), hh - r.randf_range(0.0, 0.05), r.randf_range(0.03, 0.15), r.randf_range(0.03, 0.085), k.vary(c, 0.10), SLAB, t * Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.10, 0.10), r.randf_range(-0.10, 0.10), r.randf_range(-0.07, 0.07))), Vector3(x + w * 0.5, y + hh * (0.5 + q), 0)))
 			x += w
 		y += h
 

@@ -236,7 +236,7 @@ func _ground_mat() -> ShaderMaterial:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/ground.gdshader"); textured(mat)
 	mat.set_shader_parameter("vein", Color(cfg.vein)); mat.set_shader_parameter("vein_power", float(cfg.get("veinp", 0.0)))
 	mat.set_shader_parameter("mode", {"belt": 1, "cyl": 2}.get(kind, 0)); mat.set_shader_parameter("wet", float(cfg.get("wet", 0.0))); mat.set_shader_parameter("hue", float(cfg.get("hue", 0.2))); mat.set_shader_parameter("patchy", float(cfg.get("patchy", 0.5)))
-	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0)))
+	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0))); mat.set_shader_parameter("sere", float(cfg.get("sere", 0.0)))
 	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
 	for i in 3: mat.set_shader_parameter(["l_top", "l_mix", "l_cliff"][i], float(cfg.soil[i])); mat.set_shader_parameter(["t_top", "t_mix", "t_cliff"][i], Color(cfg.ground[i]))
 	_mats.ground = mat; return mat
@@ -253,7 +253,7 @@ func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.mer
 func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float) -> ShaderMaterial:
 	var key := "%s%s%s%s%s" % [cards, low, high, reach, sway]
 	if not _mats.has(key):
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", float(cfg.get("dye", 0.0)))
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0)))
 		m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", sway); m.set_shader_parameter("reach", reach); _mats[key] = m
 	return _mats[key]
 
@@ -460,7 +460,7 @@ func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false)
 func _place_at(s: Dictionary, k0: float, k1: float) -> Transform3D:
 	var f := frame(s.pos, s.up, rng.randf() * TAU); return Transform3D(f.basis.scaled(Vector3.ONE * rng.randf_range(k0, k1)), f.origin)
 
-const CARD := {bough = 0, feather = 1, grass = 2, vine = 3, ivy = 4, fern = 5, fern2 = 6, shrub = 7, hay = 8, frond = 9, bloom = 10, willow = 11, meadow = 12, seeds = 13, clover = 14, thorn = 15}
+const CARD := {bough = 0, feather = 1, grass = 2, vine = 3, ivy = 4, fern = 5, spray = 6, shrub = 7, hay = 8, frond = 9, bloom = 10, willow = 11, meadow = 12, seeds = 13, clover = 14, thorn = 15}
 static func _cards(b: Parts.Builder, xf: Transform3D, w: float, h: float, tone: float, shrink: float, bend := 1.0, cell := 0, normal := Vector3.ZERO) -> void:
 	var o := Vector2(cell % 4, cell / 4) * 0.25; var flip := (b.v.size() / 6) % 2 == 1
 	for i: int in [0, 1, 2, 0, 2, 3]:
@@ -481,7 +481,10 @@ func _scatter(spots: Array) -> void:
 					for q in 9: var a := q * TAU / 9; var rr := sin(clampf(0.16 + v * 0.82, 0, 1) * PI) * (0.62 + 0.5 * noise.get_noise_3d(cos(a) * 60.0 + k * 90.0, v * 70.0, sin(a) * 60.0)); row.append(Vector3(cos(a) * rr, (v - 0.35) * 1.1, sin(a) * rr))
 					rows.append(row)
 				var tall := 1.0 if cfg.scatter == "rock" else 1.9
-				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2)), Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k))
+				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2))))
+				if kind == "terrain": # each stone finds its own footing
+					_multi(b.done(), _build_mat(""), spots.map(func(s): var x := _place_at(s, 0.45, 1.7); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); return x), 130.0); b = Parts.Builder.new()
+			if kind == "terrain": return
 	_multi(b.done(), _build_mat(""), spots.map(func(s): return _place_at(s, 0.45, 1.7)), 130.0)
 
 func _grass(spots: Array) -> void:
@@ -506,12 +509,14 @@ func _meadow() -> void:
 		if r < 2.2: continue
 		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
 		for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
-	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array())); var side: int = 84 if Game.data.set.get("detail", 1) == 0 else int(g.get("side", 124))
+	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
+	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): _mats[k].set_shader_parameter("land", tx); _mats[k].set_shader_parameter("land_size", size); _mats[k].set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
+	var side: int = 84 if Game.data.set.get("detail", 1) == 0 else int(g.get("side", 124))
 	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 2:
 		for q: Vector2 in [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 0)]: st2.set_uv(Vector2(q.x + 0.5, 1.0 - q.y)); st2.set_uv2(Vector2(0, q.y)); st2.set_normal(Vector3.UP); st2.add_vertex(Vector3(q.x if k == 0 else 0.0, q.y, q.x if k == 1 else 0.12))
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/meadow.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("ground", tx); m.set_shader_parameter("half_size", size * 0.5); m.set_shader_parameter("side", side); m.set_shader_parameter("cell", float(g.get("cell", 0.40)))
-	for k: String in ["tall", "dry", "bloom", "lay", "much", "desert"]: if g.has(k): m.set_shader_parameter(k, float(g[k]))
+	for k: String in ["tall", "dry", "bloom", "lay", "much", "desert", "sere"]: if g.has(k): m.set_shader_parameter(k, float(g[k]))
 	for k: String in ["high", "straw"]: if g.has(k): m.set_shader_parameter(k, Color(g[k]))
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st2.commit(); mm.instance_count = side * side; var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.custom_aabb = AABB(Vector3(-size, -60, -size), Vector3(size * 2, 160, size * 2)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi)
@@ -530,10 +535,10 @@ func _trees(spots: Array) -> void:
 			var bend := root + Vector3(cos(a) * L * 0.5, up * [0.28, 0.62][v], sin(a) * L * 0.5); w.sweep([root, bend, e], [0.15, 0.09, 0.03], bark, Kit.BARK, Transform3D.IDENTITY, 7, 4); ends.append(e)
 			var e2 := bend + Vector3(cos(a + 0.9) * L * 0.45, up * 0.5, sin(a + 0.9) * L * 0.45); w.sweep([bend, bend.lerp(e2, 0.5) + Vector3.UP * 0.1, e2], [0.07, 0.05, 0.02], bark, Kit.BARK, Transform3D.IDENTITY, 5, 2); ends.append(e2)
 		for e: Vector3 in ends:
-			for k in 4:
-				var o := Vector3(r.randfn(), r.randfn() * [0.55, 0.22][v], r.randfn()) * 0.52; var s := r.randf_range(1.7, 2.6); var at := e + o; var n := ((at - mid) * Vector3(1, 1.3, 1)).normalized()
+			for k in [6, 4][v]:
+				var o: Vector3 = Vector3(r.randfn(), r.randfn() * [0.55, 0.22][v], r.randfn()) * [0.62, 0.52][v]; var s: float = r.randf_range(1.15, 1.9) if v == 0 else r.randf_range(1.7, 2.6); var at := e + o; var n := ((at - mid) * Vector3(1, 1.3, 1)).normalized()
 				var bs := Basis.from_euler(Vector3(r.randf_range(-1.3, 0.3), r.randf() * TAU, r.randf() * TAU)) if v == 0 else Basis.from_euler(Vector3(r.randf_range(-1.5, -0.9), r.randf() * TAU, 0))
-				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, CARD.bough if v == 0 else CARD.feather, (n + Vector3.UP * 0.35).normalized())
+				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, (CARD.bough if k % 4 == 2 else CARD.spray) if v == 0 else (CARD.feather if k % 2 else CARD.spray), (n + Vector3.UP * 0.35).normalized())
 		if v == 0 and t.get("vines", 0.0) > 0.0:
 			for k in 14: var e: Vector3 = ends[k % ends.size()]; var s := r.randf_range(1.0, 1.9); _cards(l, Transform3D(Basis(Vector3.UP, r.randf() * TAU), e * Vector3(0.85, 1, 0.85) + Vector3(0, 0.1 - s * 1.35, 0)), s * 0.8, s * 1.35, 0.75, 0.0, 0.0, CARD.vine, Vector3.UP)
 			for k in 7: var y := 0.6 + k * 0.55; var a := k * 2.2; _cards(l, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 0.42, y - 0.5, cos(a) * 0.42)), 0.95, 1.0, 0.8, 0.0, 0.0, CARD.ivy, Vector3(sin(a), 0.4, cos(a)).normalized())
@@ -548,13 +553,16 @@ func _plant(e: Array, spots: Array) -> void:
 			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.32 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.08, 1.4, 0.04)))
 		"fern": _multi(Wild.fern(), mat, xs, 62.0)
 		"shrub":
-			# a rounded bush: small sprays all over a dome, darker inside and underneath, a few twigs sticking out
-			var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 11
-			for k in 24: # leaf clusters lie on the dome like shingles, the lowest hang to the ground
-				var yaw := k * 2.39996; var el := asin(clampf(-0.05 + 1.0 * (k + 0.5) / 24.0, 0.0, 1.0)); var n := Vector3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el)); var s := r.randf_range(0.62, 0.86); var at := n * Vector3(0.52, 0.62, 0.52) * r.randf_range(0.78, 1.08) + Vector3.UP * 0.20
-				var bs := frame(Vector3.ZERO, n).basis * Basis(Vector3.RIGHT, PI * 0.5 + r.randf_range(-0.45, 0.45)) * Basis(Vector3.UP, r.randf_range(-0.45, 0.45)) * Basis(Vector3.BACK, r.randf() * TAU); _cards(b, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.34 + n.y * 0.50 + r.randf_range(-0.06, 0.16), 0.2, 1.0), 0.0, 0.3, CARD.bough, (n + Vector3.UP * 0.4).normalized())
-			for k in 5: var yaw := k * TAU / 5 + 0.4; _cards(b, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.35), Vector3(sin(yaw), 0.1, cos(yaw)) * 0.12), 1.05, 1.12 + 0.12 * (k % 2), 0.62, 0.0, 0.6, CARD.shrub)
-			_multi(b.done(), mat, xs, 85.0)
+			# small sprays over uneven heads, darker inside and underneath, a few twigs sticking out
+			for v in 2: # one broad-leaved, one with fine leaves on bare twigs
+				var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 11 + v; var cell: int = CARD.spray
+				for c: Array in [[Vector3(0, 0.24, 0), 0.46, 0.62, 12], [Vector3(0.44, 0.12, 0.16), 0.32, 0.40, 7], [Vector3(-0.28, 0.10, -0.36), 0.36, 0.46, 8]]: # three heads of different height make an uneven outline
+					for k in int(c[3]):
+						var yaw := k * 2.39996 + v; var el := asin(clampf(-0.10 + 1.08 * (k + 0.5) / float(c[3]), -0.2, 1.0)); var n := Vector3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el)); var s: float = r.randf_range(0.50, 0.80) * [1.0, 0.72][v]
+						var at: Vector3 = c[0] + n * Vector3(c[1], c[2], c[1]) * r.randf_range(0.72, 1.12); var bs := frame(Vector3.ZERO, n).basis * Basis(Vector3.RIGHT, PI * 0.5 + r.randf_range(-0.75, 0.75)) * Basis(Vector3.UP, r.randf_range(-0.75, 0.75)) * Basis(Vector3.BACK, r.randf() * TAU)
+						_cards(b, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.40 + (at.y - 0.1) * 0.62 + r.randf_range(-0.08, 0.16), 0.30, 1.0), 0.0, 0.3, cell, (n + Vector3.UP * 0.5).normalized())
+				for k in 4: var yaw := k * TAU / 4 + 0.4; _cards(b, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.30 - 0.1 * (k % 2)), Vector3(sin(yaw), -0.05, cos(yaw)) * 0.14), 1.15, 1.10 + 0.22 * (k % 2), 0.55, 0.0, 0.6, CARD.thorn if v else CARD.shrub)
+				_multi(b.done(), mat, xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 2 == v), 85.0)
 		"thorn": # bare branching scrub
 			var b := Parts.Builder.new(); for k in 4: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 4) * Basis(Vector3.RIGHT, 0.12 * (k % 2)), Vector3(0, -0.06, 0)), 1.5, 1.05 + 0.12 * (k % 3), 0.85 + 0.05 * k, 0.0, 0.25, CARD.thorn)
 			_multi(b.done(), mat, xs, 75.0)

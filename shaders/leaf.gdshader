@@ -3,7 +3,7 @@ render_mode cull_disabled, specular_disabled;
 // Leaves, grass and creepers: photographed cards (tex/leaves.res, UV straight into the atlas) or flat-coloured blades.
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform float cards = 1.0;
 uniform vec3 low : source_color; uniform vec3 high : source_color; uniform float dye = 0.0; // dye 0: the photograph's own colours, tinted by high. 1: painted from low to high
-uniform float sway = 0.1; uniform float reach = 60.0;
+uniform float sway = 0.1; uniform float reach = 60.0; uniform float calm = 0.0;
 #include "lib.gdshaderinc"
 #include "noise.gdshaderinc"
 varying float shade; varying vec2 patch_;
@@ -14,9 +14,10 @@ void vertex() { // wind, plus shrinking away with distance instead of popping
 void fragment() {
 	vec3 c = mix(low, high, clamp(shade, 0.0, 1.0));
 	if (cards > 0.5) {
-		vec4 t = texture(tex, UV); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.28), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.45; // small versions keep their leaf cover
+		vec4 t = texture(tex, UV); t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(0.42, 0.42, 0.16))) * vec3(1.02, 1.12, 0.52), calm); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.28), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.45; // small versions keep their leaf cover
 		c = mix(t.rgb * high * (0.55 + 0.95 * shade), mix(low, high, clamp(dot(t.rgb, vec3(1.4)) * 2.0 * shade, 0.0, 1.0)), dye);
 	}
+	if (cards > 0.5) ALPHA *= smoothstep(0.12, 0.34, abs(dot(normalize(cross(dFdx(VERTEX), dFdy(VERTEX))), VIEW))); // a card seen on edge is only a streak
 	if (!FRONT_FACING) NORMAL = -NORMAL;
-	c = mix(c, c * vec3(1.12, 1.00, 0.80), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.9; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
+	c = mix(c, c * vec3(1.10, 1.00, 0.84), patch_.x); c *= patch_.y; ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.62; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
 }

@@ -4,6 +4,7 @@ shader_type spatial;
 // Buildings. UV.x = material layer (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
 uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
 uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0;
+uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size = 0.0; uniform vec3 soil : source_color = vec3(0.36, 0.27, 0.18); // height of the ground, where there is one: what stands in it gets dirty feet
 varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_;
 void vertex() { mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; }
 void fragment() {
@@ -13,14 +14,17 @@ void fragment() {
 	if (K == 9) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), COLOR.rgb * 0.95); c = vec4(0.92, 0.92, 0.92, 0.7); n = vec4(0.5, 0.5, 0.20 + 0.10 * tnoise(sh * 3.0), 0.55); nn = vec2(0.0); }
 	if (K == 11) { col = COLOR.rgb * (0.94 + 0.06 * c.a); c.a = 0.8; r = 0.24 + 0.12 * tnoise(sh * 2.0); met = 0.0; nn *= 0.05; }
 	if (K == 10) { // single dressed stone: grain without courses
-		vec4 g = texture(tex_c, vec3(uv * 3.0, 4.0)), g2 = texture(tex_n, vec3(uv * 3.0, 4.0)); col = COLOR.rgb * (0.22 + 1.25 * dot(g.rgb, vec3(0.34))); c.a = 0.45 + g.a * 0.5; r = 0.72 + 0.2 * g2.b; met = 0.0; nn = (g2.xy * 2.0 - 1.0) * 0.45; }
+		vec4 g = texture(tex_c, vec3(uv * 3.0, 4.0)), g2 = texture(tex_n, vec3(uv * 3.0, 4.0)); col = COLOR.rgb * (0.22 + 1.25 * dot(g.rgb, vec3(0.34))); c.a = 0.45 + g.a * 0.5; r = 0.72 + 0.2 * g2.b; met = 0.0; nn = (g2.xy * 2.0 - 1.0) * 0.72;
+		float w1 = tnoise(sh * 1.9 + 5.0), w2 = tnoise(sh * 7.0), w3 = tnoise(sh * vec3(3.1, 0.7, 3.1)); col *= mix(vec3(1.10, 0.98, 0.82), vec3(0.90, 0.96, 1.0), w1) * (0.72 + 0.50 * w2) * mix(1.0, 0.66, smoothstep(0.52, 0.80, w3) * step(abs(mn.y), 0.7)); // sun-bleached here, stained by rain there
+		float lichen = moss * smoothstep(0.60, 0.70, w2 * 0.62 + tnoise(sh * 23.0) * 0.38) * smoothstep(0.42, 0.62, w1); col = mix(col, vec3(0.36, 0.36, 0.24), lichen * 0.55); }
 	if (K == 22) { col = COLOR.rgb * clamp(0.30 + 2.6 * dot(c.rgb, vec3(0.34)), 0.0, 1.12); r = 0.78; met = 0.0; nn *= 0.35; } // limewash over concrete, stained where the rain runs
 	float big = tnoise(sh * (big_ > 3.0 ? 0.05 : 0.45)), up = mn.y;
 	if (K == 3) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), col); r *= 0.8; }
 	float grime = smoothstep(2.4, -0.4, mp.y + big * 2.2) * step(abs(up), 0.8) * step(big_, 3.0);
 	col *= mix(1.0, 0.52, grime); r = mix(r, 0.85, grime * 0.6);
+	if (land_size > 0.0) { float up_from = sh.y - textureLod(land, sh.xz / land_size + 0.5, 0.0).r; float foot = smoothstep(0.62, 0.0, up_from + (big - 0.40) * 0.75 + (c.a - 0.5) * 0.2) * smoothstep(0.92, 0.70, up) * step(-1.5, up_from); col = mix(col, soil * (0.35 + 0.75 * c.a), foot * 0.55); r = mix(r, 0.95, foot); met *= 1.0 - foot; grime = max(grime, foot * 0.9); }
 	float cell = K == 11 && COLOR.b > COLOR.r * 2.5 && COLOR.b > COLOR.g * 1.5 ? 1.0 : 0.0; // solar cells: rain keeps the glass clean
-	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35);
+	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35) * (K == 10 && up > 0.8 ? 0.4 : 1.0); // feet keep a floor clean
 	col = mix(col, moss_col * (0.55 + 0.9 * c.a) * (0.7 + 0.6 * tnoise(sh * 6.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
 	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);
 	float sn = snow * smoothstep(0.45, 0.7, up + (big - 0.5) * 0.5); col = mix(col, vec3(0.82, 0.87, 0.93), sn); r = mix(r, 0.7, sn); met *= 1.0 - sn;

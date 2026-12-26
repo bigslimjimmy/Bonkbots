@@ -5,7 +5,7 @@ shader_type spatial;
 uniform int mode = 0; // 0 flat world, 1 planetoid, 2 inside of a cylinder
 uniform float l_top = 5.0; uniform float l_mix = 6.0; uniform float l_cliff = 4.0; uniform float l_path = 10.0;
 uniform vec3 t_top : source_color = vec3(1.0); uniform vec3 t_mix : source_color = vec3(1.0); uniform vec3 t_cliff : source_color = vec3(1.0); uniform vec3 t_path : source_color = vec3(1.0);
-uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float vivid = 1.0; // 0 grey, 1 as photographed
+uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float vivid = 1.0; uniform float sere = 0.0; // 0 grey, 1 as photographed
 uniform vec3 vein : source_color = vec3(1.0, 0.4, 0.1); uniform float vein_power = 0.0;
 instance uniform vec3 core = vec3(0.0);
 varying vec3 wp; varying vec3 wn; varying vec3 wu;
@@ -23,15 +23,16 @@ vec3 paint(vec4 q, vec3 t) { return mix(vec3(dot(q.rgb, vec3(0.34))) * 1.05, q.r
 void fragment() {
 	vec3 N = normalize(wn); vec3 w = pow(abs(N), vec3(5.0)); w /= w.x + w.y + w.z; w = max(w - 0.03, 0.0); w /= w.x + w.y + w.z;
 	float n1 = tnoise(wp * 0.11), n2 = tnoise(wp * 0.55), steep = 1.0 - dot(N, normalize(wu));
-	float cliff = max(1.0 - COLOR.a, smoothstep(0.10, 0.24, steep + (n2 - 0.5) * 0.10)), mx = smoothstep(0.36, 0.64, n1 * 0.7 + n2 * 0.3 + patchy - 0.5) * (1.0 - cliff), path = smoothstep(0.30, 0.62, COLOR.g + (n2 - 0.5) * 0.35) * (1.0 - cliff * 0.8);
+	float cliff = max(1.0 - COLOR.a, smoothstep(0.10, 0.24, steep + (n2 - 0.5) * 0.10)), mx = smoothstep(0.36, 0.64, n1 * 0.7 + n2 * 0.3 + patchy - 0.5) * (1.0 - cliff), n3 = tnoise(wp * 2.4), path = smoothstep(0.30, 0.58, COLOR.g + (n2 - 0.5) * 0.42 + (n3 - 0.5) * 0.34 * (1.0 - abs(COLOR.g * 2.0 - 1.0))) * (1.0 - cliff * 0.8);
 	if (wet_y > -90.0) path = max(path, smoothstep(0.55, 0.05, wp.y - wet_y + (n2 - 0.5) * 0.5) * (1.0 - cliff)); // shingle at the water's edge
 	mx *= 1.0 - path; cliff *= 1.0 - path; float top = max(0.0, 1.0 - cliff - mx - path);
 	vec4 c = vec4(0.0), k = vec4(0.0), q; vec3 dn = vec3(0.0), col = vec3(0.0); float sum = 0.0, hi = 0.0, far = smoothstep(14.0, 70.0, -VERTEX.z);
+	vec3 sere_ = mix(vec3(1.0), vec3(1.42, 1.08, 0.70), sere * smoothstep(0.48, 0.80, tnoise(vec3(wp.x, 0.0, wp.z) * 0.13))); // drier meadow, in the same places as the grass (meadow.gdshader)
 	// Each layer is weighed by its own height, so stones stick out of soil and turf fills the cracks.
-	if (top > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_top, w, q, kk, dd, 1.0); float a = top * (0.25 + q.a); a *= a; col += paint(q, t_top) * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
+	if (top > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_top, w, q, kk, dd, 1.0); float a = top * (0.25 + q.a); a *= a; col += paint(q, t_top) * sere_ * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
 	if (mx > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_mix, w, q, kk, dd, 1.0); float a = mx * (0.25 + q.a); a *= a; col += paint(q, t_mix) * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
-	if (path > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_path, w, q, kk, dd, 1.0); float a = path * (0.25 + q.a); a *= a; col += q.rgb * t_path * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
-	if (cliff > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_cliff, w, q, kk, dd, 1.0); vec2 fu = (w.x > w.z ? vec2(wp.z, -wp.y) : vec2(wp.x, -wp.y)) / 27.0; if (w.y > 0.6) fu = wp.xz / 27.0; vec4 f = texture(tex_c, vec3(fu, l_cliff)); vec2 fn = texture(tex_n, vec3(fu, l_cliff)).xy * 2.0 - 1.0; dd += (w.x > w.z ? vec3(0.0, -fn.y, fn.x) : vec3(fn.x, -fn.y, 0.0)) * 0.9;
+	if (path > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); tri(l_path, w, q, kk, dd, 1.0); float a = path * (0.25 + q.a); a *= a; col += q.rgb * t_path * mix(0.74, 1.10, n2) * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
+	if (cliff > 0.02) { vec4 kk = vec4(0.0); vec3 dd = vec3(0.0); if (mode == 0) { w.y *= smoothstep(0.82, 0.97, abs(N.y)); w /= w.x + w.y + w.z; } tri(l_cliff, w, q, kk, dd, 1.0); vec2 fu = (w.x > w.z ? vec2(wp.z, -wp.y) : vec2(wp.x, -wp.y)) / 27.0; if (w.y > 0.6) fu = wp.xz / 27.0; vec4 f = texture(tex_c, vec3(fu, l_cliff)); vec2 fn = texture(tex_n, vec3(fu, l_cliff)).xy * 2.0 - 1.0; dd += (w.x > w.z ? vec3(0.0, -fn.y, fn.x) : vec3(fn.x, -fn.y, 0.0)) * 0.9;
 		q.rgb = mix(q.rgb * (0.40 + 0.85 * dot(f.rgb, vec3(0.7))), f.rgb, far * 0.7); q.a = mix(q.a, f.a, 0.4); float a = cliff * (0.25 + q.a); a *= a; col += paint(q, t_cliff) * a; k += kk * a; dn += dd * a; c += q * a; sum += a; }
 	sum = max(sum, 1e-4); col /= sum; k /= sum; dn /= sum; c /= sum;
 	if (cliff > 0.02 && strata + ledge > 0.0) { // beds of harder and softer rock, with growth wherever a shelf catches rain
