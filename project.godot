@@ -31,6 +31,7 @@ common/physics_interpolation=true
 common/physics_ticks_per_second=60
 
 [rendering]
+environment/glow/upscale_mode=0
 environment/ssao/half_size=true
 environment/ssao/quality=1
 environment/volumetric_fog/volume_size=48

@@ -3,7 +3,7 @@ shader_type spatial;
 #include "noise.gdshaderinc"
 // Buildings. UV.x = material layer (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
 uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
-uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0;
+uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0; uniform float aged = 0.0;
 uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size = 0.0; uniform vec3 soil : source_color = vec3(0.36, 0.27, 0.18); // height of the ground, where there is one: what stands in it gets dirty feet
 varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_; varying vec3 wn;
 void vertex() { wn = mat3(MODEL_MATRIX) * NORMAL; mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; }
@@ -19,6 +19,10 @@ void fragment() {
 	vec3 col = c.rgb * COLOR.rgb * (K > 11 ? 1.0 : 1.35); float r = n.b * (1.0 - UV.y); float met = n.a; vec2 nn = n.xy * 2.0 - 1.0;
 	if (K == 9) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), COLOR.rgb * 0.95); c = vec4(0.92, 0.92, 0.92, 0.7); n = vec4(0.5, 0.5, 0.20 + 0.10 * tnoise(sh * 3.0), 0.55); nn = vec2(0.0); }
 	if (K == 11) { col = COLOR.rgb * (0.94 + 0.06 * c.a); c.a = 0.8; r = 0.24 + 0.12 * tnoise(sh * 2.0); met = 0.0; nn *= 0.05; }
+	if (K == 11 && aged > 0.0) { // years without a cleaner: rain marks from the roof, yellowed paint, chips down to the primer
+		float run = tnoise(sh * vec3(5.5, 0.32, 5.5)), blot = tnoise(sh * 0.9 + 3.0), fine = tnoise(sh * 13.0); float wall = step(abs(mn.y), 0.7);
+		col *= mix(vec3(1.0), mix(vec3(0.52, 0.47, 0.38), vec3(1.05, 1.03, 0.98), smoothstep(0.18, 0.72, mix(blot * 0.7 + fine * 0.3, run * 0.62 + blot * 0.38, wall))), aged);
+		float chip = smoothstep(0.68, 0.71, fine * 0.18 + tnoise(sh * 34.0) * 0.30 + tnoise(sh * 83.0) * 0.20 + tnoise(sh * 0.55 + 7.0) * 0.32 + 0.08 * smoothstep(1.6, 0.0, mp.y) * wall) * aged; col = mix(col, vec3(0.20, 0.15, 0.11), chip * 0.85); c.a = 0.8 - 0.4 * chip; r = mix(0.42 + 0.30 * blot + 0.12 * (1.0 - wall), 0.85, chip); }
 	if (K == 10) { // single dressed stone: grain without courses
 		vec4 g = texture(tex_c, vec3(uv * 3.0, 4.0)), g2 = texture(tex_n, vec3(uv * 3.0, 4.0)); col = COLOR.rgb * (0.22 + 1.25 * dot(g.rgb, vec3(0.34))); c.a = 0.45 + g.a * 0.5; r = 0.72 + 0.2 * g2.b; met = 0.0; nn = (g2.xy * 2.0 - 1.0) * 0.72;
 		float w1 = tnoise(sh * 1.9 + 5.0), w2 = tnoise(sh * 7.0), w3 = tnoise(sh * vec3(3.1, 0.7, 3.1)); col *= mix(vec3(1.10, 0.98, 0.82), vec3(0.90, 0.96, 1.0), w1) * (0.72 + 0.50 * w2) * mix(1.0, 0.66, smoothstep(0.52, 0.80, w3) * step(abs(mn.y), 0.7)); // sun-bleached here, stained by rain there
@@ -34,7 +38,7 @@ void fragment() {
 		vec2 g = UV2 / 0.156, f = abs(fract(g) - 0.5); float px = max(fwidth(g.x), fwidth(g.y)), near = 1.0 - smoothstep(0.25, 0.7, px); float gapw = max(0.022, px * 0.7); float line = max(smoothstep(0.5 - gapw, 0.5, max(f.x, f.y)), smoothstep(0.90, 0.93, f.x + f.y));
 		float bus = smoothstep(0.012 + px * 0.6, 0.0, abs(abs(fract(g.x) - 0.5) - 0.17)); float one = fract(sin(dot(floor(g), vec2(12.98, 78.23))) * 43758.5);
 		vec3 si = mix(vec3(0.010, 0.016, 0.040), vec3(0.018, 0.034, 0.085), one * near + 0.5 * (1.0 - near)); col = mix(si, vec3(0.34, 0.37, 0.40), (line * 0.75 + bus * 0.35) * near + 0.07 * (1.0 - near)); float dust = smoothstep(0.35, 0.85, tnoise(sh * vec3(1.3, 0.8, 1.3)) * 0.8 + tnoise(sh * 9.0) * 0.3) * 0.22; col = mix(col, vec3(0.30, 0.27, 0.21), dust); r = mix(0.10, 0.55, dust * 2.0); met = 0.0; }
-	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35) * (K == 10 && up > 0.8 ? 0.4 : 1.0); // feet keep a floor clean
+	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35) * (K == 10 && up > 0.8 ? 0.4 : 1.0); if (K == 11 && up > 0.8) m *= mix(1.0, smoothstep(0.58, 0.78, big), aged); // feet keep a floor clean
 	col = mix(col, moss_col * mix(vec3(0.72, 0.86, 0.80), vec3(1.30, 1.12, 0.80), tnoise(sh * 5.0)) * (0.35 + 0.8 * c.a) * (0.45 + 1.1 * tnoise(sh * 21.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
 	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);
 	float sn = snow * smoothstep(0.45, 0.7, up + (big - 0.5) * 0.5); col = mix(col, vec3(0.82, 0.87, 0.93), sn); r = mix(r, 0.7, sn); met *= 1.0 - sn;

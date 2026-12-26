@@ -246,7 +246,7 @@ func _ground_mat() -> ShaderMaterial:
 func _build_mat(theme: String) -> ShaderMaterial:
 	if _mats.has(theme): return _mats[theme]
 	var c := _theme(theme); var m := ShaderMaterial.new(); m.shader = load("res://shaders/build.gdshader"); textured(m)
-	for k in ["moss", "soot", "wet", "snow"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
+	for k in ["moss", "soot", "wet", "snow", "aged"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
 	m.set_shader_parameter("moss_col", Color(c.get("moss_col", "44521f"))); _mats[theme] = m; return m
 
 func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.merged(cfg.themes[theme], true)
@@ -353,7 +353,7 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	for l: Array in d.lamps: _lamp(f * l[0], Color(_theme(theme).build[2]), l[1], 11.0)
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
-	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2
+	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35
 	l.distance_fade_enabled = true; l.distance_fade_begin = 38.0; l.distance_fade_length = 14.0; add_child(l)
 
 func _blocks(what: String, f: Transform3D) -> void:
@@ -951,6 +951,21 @@ const TALL := {"a": 4.8, "b": 9.0, "c": 4.8, "d": 10.8, "o": 10.8}
 func _cell(x: int, y: int) -> String:
 	var L: Array = cfg.layout; return L[y][x] if y >= 0 and y < L.size() and x >= 0 and x < L[y].length() else "#"
 
+## The laboratories' plants have had the place to themselves: along the foot of the walls, and palms where the roof is high.
+func _overgrow(open: Array, at: Callable) -> void:
+	var r := RandomNumberGenerator.new(); r.seed = 77; var got := {fern = [], broad = [], rosette = [], shrub = [], palm = []}
+	for c: Vector2i in open:
+		var k := _cell(c.x, c.y); if not k in "ab": continue
+		var p: Vector3 = at.call(c.x, c.y); var walls := []
+		for o: Vector2i in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]: if _cell(c.x + o.x, c.y + o.y) == "#": walls.append(Vector3(o.x, 0, o.y))
+		for w: Vector3 in walls:
+			var side := Vector3.UP.cross(w); var mid := r.randf_range(-1.8, 1.8)
+			for q in r.randi_range(1, 6): # they grow in company, not in rows
+				var s := {pos = p + w * r.randf_range(1.9, 2.55) + side * clampf(mid + r.randfn() * 0.7, -2.6, 2.6), up = Vector3.UP}; if _free(s.pos, -0.2): got[["fern", "fern", "broad", "shrub", "rosette", "fern"][r.randi() % 6]].append(s)
+		if k == "b" and walls.size() == 2 and walls[0].dot(walls[1]) == 0.0 and r.randf() < 0.6: var s := {pos = p + (walls[0] + walls[1]) * 1.5, up = Vector3.UP}; if _free(s.pos, 1.0): got.palm.append(s); _taken.append([s.pos, 0.8])
+	for e: Array in [["fern", 1, 0.8, 1.7, "1d3014", "dce2c0"], ["broad", 1, 0.45, 0.95, "16280f", "6c7c40"], ["rosette", 1, 0.5, 1.0, "1c3018", "7c8c58"], ["shrub", 1, 0.45, 0.95, "1d3014", "d8dcb8"], ["palm", 1, 0.75, 1.15, "24401a", "eaf4cc"]]:
+		if got[e[0]].size(): _plant(e, got[e[0]])
+
 func _make_halls() -> void:
 	var L: Array = cfg.layout; var W: int = L[0].length(); var H: int = L.size(); limit = maxf(W, H) * CELL; half = Vector2(W, H) * CELL * 0.5; roof = 10.3 # below the top of the walls, so the open yard isn't a way out
 	var at := func(x: float, y: float) -> Vector3: return Vector3((x - W * 0.5 + 0.5) * CELL, 0, (y - H * 0.5 + 0.5) * CELL)
@@ -961,7 +976,8 @@ func _make_halls() -> void:
 		_structure("lid_floor", Transform3D(Basis(Vector3.UP, (rng.randi() % 4) * PI / 2), p), th, 3)
 		if k != "o":
 			_structure("lid_roof", Transform3D(Basis(Vector3.UP, PI / 2 if _cell(c.x - 1, c.y) == "#" else 0.0), p + Vector3.UP * h), th, 3)
-			if (c.x + c.y) % 2 == 0: _lamp(p + Vector3.UP * (h - 0.9), Color(_theme(th).lamp), 1.5 if h < 6.0 else 2.4, 10.0 if h < 6.0 else 15.0)
+			if h < 6.0 and (c.x + c.y) % 2 == 0: _lamp(p + Vector3.UP * (h - 0.9), Color(_theme(th).lamp), 0.9 if th == "lab" else 1.5, 8.5)
+			elif h > 6.0 and c.x % 2 == 0 and c.y % 2 == 0: _lamp(p + Vector3.UP * (h - 2.2), Color(_theme(th).lamp), 1.8 if th == "lab" else 3.2, 13.5)
 		for o: Array in [[Vector2i(0, 1), PI], [Vector2i(0, -1), 0.0], [Vector2i(1, 0), -PI / 2], [Vector2i(-1, 0), PI / 2]]:
 			var q := _cell(c.x + o[0].x, c.y + o[0].y); var f := Transform3D(Basis(Vector3.UP, o[1]), p + Vector3(o[0].x, 0, o[0].y) * CELL * 0.5)
 			if q == "#":
@@ -971,6 +987,7 @@ func _make_halls() -> void:
 			elif TALL[q] < h: _structure("wall_top_%d" % int((h - TALL[q]) * 10), Transform3D(f.basis, f.origin + Vector3.UP * TALL[q]), th, 2)
 	var oc := ArrayOccluder3D.new(); oc.set_arrays(occ_v, occ_i); var oi := OccluderInstance3D.new(); oi.occluder = oc; add_child(oi); get_viewport().use_occlusion_culling = true
 	for e: Array in cfg.furnish: var p: Vector3 = at.call(e[1], e[2]); _taken.append([p, 3.4 if e[0] in ["podium", "catwalk", "bunker"] else 1.7]); _structure(e[0], Transform3D(Basis(Vector3.UP, e[3]), p), "lab" if _cell(roundi(e[1]), roundi(e[2])) in "ab" else "soot")
+	_overgrow(open, at)
 	for c: Vector2i in open:
 		var k := _cell(c.x, c.y); var p: Vector3 = at.call(c.x, c.y) + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6)); var r := rng.randf()
 		if r < 0.16 and _free(p, 2.2): var side := _cell(c.x + 1, c.y) == "#"; p = at.call(c.x, c.y) + Vector3(1.9 if side else -1.9, 0, 0); _taken.append([p, 1.6]); _structure("crates", Transform3D(Basis(Vector3.UP, r * 30.0), p), "lab" if k in "ab" else "soot")

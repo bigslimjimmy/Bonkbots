@@ -40,6 +40,8 @@ func decal(cell: int, cx: float, cy: float, w: float, h: float, xf: Transform3D,
 	var U := [u, u + Vector2(0.25, 0), u + Vector2(0.25, 0.25), u + Vector2(0, 0.25)]
 	for i: int in [0, 1, 2, 0, 2, 3]: dec.v.append(xf * P[i]); dec.n.append(xf.basis.z.normalized()); dec.c.append(c); dec.uv.append(U[i]); dec.uv2.append(Vector2.ZERO)
 func leaf(at: Vector3, size: float, b: Basis, tone := 1.0) -> void: _card(at, size * 1.5, size * 1.5, b, tone, Vector2(0.0, 0.25)) # a patch of ivy
+## Any cell of the leaf sheet, standing or hanging where it is put.
+func grow(cell: int, at: Vector3, w: float, h: float, b := Basis(), tone := 0.8) -> void: _card(at, w, h, b, tone, Vector2(cell % 4, cell / 4) * 0.25)
 func strand(at: Vector3, w: float, h: float, b: Basis, tone := 0.9) -> void: _card(at - Vector3.UP * h * 0.5, w, h, b, tone, Vector2(0.75, 0.0)) # creepers hanging from `at`
 func _card(at: Vector3, w: float, h: float, b: Basis, tone: float, o: Vector2) -> void:
 	for i: int in [0, 1, 2, 0, 2, 3]:
@@ -343,20 +345,34 @@ func _vault(at: Vector3, r: float, d: float, stones: int) -> void: # ring of wed
 # ---------------------------------------------------------------- interiors
 
 func _tank() -> void: # something was kept in here
-	var I := Transform3D.IDENTITY; var goo := Color(lit.r, lit.g, lit.b, 0.10)
+	var I := Transform3D.IDENTITY; var low := Parts.solid("6fb48a"); var high := Parts.solid("12221a")
 	base.lathe([[0.7, 1.25], [0.95, 1.25], [0.95, 1.05]], 24, trim, STEEL); base.lathe([[3.75, 1.05], [3.75, 1.25], [4.05, 1.25]], 24, trim, STEEL)
-	base.lathe([[0.95, 1.0], [3.75, 1.0]], 24, goo, LIT); base.lathe([[0.94, 0.02], [0.94, 1.02], [1.0, 1.02], [1.0, 0.02]], 20, lit, LIT)
+	var n0 := base.v.size(); base.lathe([[0.95, 1.0], [1.35, 1.0], [1.85, 1.0], [2.4, 1.0], [3.0, 1.0], [3.75, 1.0]], 24, low, Vector2(0, 0.85)) # cloudy water, lit from the foot
+	for i in range(n0, base.v.size()): var t := clampf((base.v[i].y - 0.95) / 2.8, 0.0, 1.0); var c := low.lerp(high, pow(t, 0.6)); c.a = lerpf(0.42, 0.03, pow(t, 0.55)); base.c[i] = c
+	for k in 15: var a := k * TAU / 15 + rng.randf() * 0.4; var o := Vector3(cos(a), 0, sin(a)); var s := rng.randf_range(0.6, 1.5); grow([7, 5, 15, 7, 6][k % 5], o * 1.03 + Vector3.UP * (0.92 + s * 0.70), minf(0.85, s * 0.9), s * 1.4, Basis.looking_at(-o, Vector3.UP), rng.randf_range(0.18, 0.4)) # whatever was in there has had time
 	for k in 6: var a := k * TAU / 6; bx(base, I, Vector3(cos(a) * 1.08, 2.35, sin(a) * 1.08), Vector3(0.1, 2.9, 0.1), extra, STEEL, 0.02)
-	for k in 14: var a := rng.randf() * TAU; var q := rng.randf() * 0.7; base.lathe([[-0.06, 0.01], [0, 0.06], [0.06, 0.01]], 7, lit, LIT, Transform3D(Basis(), Vector3(cos(a) * 1.01, 1.1 + rng.randf() * 2.5, sin(a) * 1.01)))
+	for k in 9: var a := rng.randf() * TAU; var q := rng.randf_range(0.012, 0.030); det.lathe([[-q, 0.003], [-q * 0.6, q * 0.8], [0, q], [q * 0.6, q * 0.8], [q, 0.003]], 8, Color(lit.r, lit.g, lit.b, 0.12), LIT, Transform3D(Basis(), Vector3(cos(a), 1.3 + rng.randf() * 2.2, sin(a))))
 	for k in 3: base.sweep([Vector3(0.3 * k - 0.3, 4.5, 0.2), Vector3(0.5 * k - 0.5, 5.2, 0.5), Vector3(0.9 * k - 0.9, 5.0, 1.2), Vector3(1.0 * k - 1.0, 0.3, 1.5)], 0.055, Parts.solid("1b1d20"), STEEL, I, 7, 5)
-	decal(6, 0, 0, 0.7, 0.7, Transform3D(Basis(), Vector3(0, 0.3, 1.36))); lamps.append([Vector3(0, 2.4, 0), 1.4])
+	decal(6, 0, 0, 0.7, 0.7, Transform3D(Basis(), Vector3(0, 0.3, 1.36))); lamps.append([Vector3(0, 1.5, 0), 0.7])
+
+## Six metres of greenhouse roof: beams, glazing bars, some panes still in, some frosted with dirt, the rest gone.
+func _skylight(t: Transform3D, v: int) -> void:
+	var I := Transform3D.IDENTITY
+	for k in 3: bx(base, I, Vector3(0, -0.16, k * 2.0 - 2.0), Vector3(6.0, 0.32, 0.16), trim, STEEL, 0.03)
+	for k in 5: bx(base, I, Vector3(k * 1.2 - 2.4, -0.05, 0), Vector3(0.07, 0.10, 6.0), shade(trim, 1.2), STEEL, 0.015)
+	for i in 5: for j in 3:
+		var r := rng.randf(); var x := i * 1.2 - 1.8 if i < 4 else 2.7; var z := j * 2.0 - 1.0 if j < 2 else 2.5 - 5.0 * float(i % 2); var w := 1.13 if i < 4 else 0.52; var d := 1.8 if j < 2 else 0.86
+		if r < 0.34: base.plate(x, z, w, d, 0.0, 0.0, Color(0.42, 0.44, 0.36, rng.randf_range(0.16, 0.30)), LIT, t) # daylight behind dirty glass
+		elif r < 0.46: base.plate(x, z, w, d, 0.0, 0.0, vary(Parts.solid("4a5638"), 0.2), CLEAN, t); base.plate(x, -z, w, d, 0.0, 0.0, trim, STEEL, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3.UP * 0.02))
+	for q in 2 + v * 2: strand(Vector3(rng.randf_range(-2.8, 2.8), -0.1, float(rng.randi() % 3) * 2.0 - 2.0), rng.randf_range(0.7, 1.4), rng.randf_range(0.8, 1.9), Basis(Vector3.UP, rng.randf() * TAU), 0.75)
+	if v == 1: for k in 2: base.sweep([Vector3(k * 0.42 + 1.4, -0.46, -3), Vector3(k * 0.42 + 1.4, -0.46, 3)], 0.13 - 0.04 * k, vary([extra, trim][k]), STEEL, I, 10, 1)
 
 ## Wall, floor and ceiling pieces 6 m wide. Origin at floor level on the wall line, facing +z.
 func panel(what: String, v: int) -> void:
 	var I := Transform3D.IDENTITY; var dark := shade(trim, 0.6)
 	if what == "lid_floor":
 		var t := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -0.03, 0)); base.plate(0, 0, 6, 6, 0.0, 0.0, dark, DECK, t)
-		if clean: for i in 2: for j in 2: base.plate(i * 3 - 1.5, j * 3 - 1.5, 2.94, 2.94, 0.03, 0.015, vary(main, 0.05), CLEAN, t)
+		if clean: for i in 2: for j in 2: base.plate(i * 3 - 1.5, j * 3 - 1.5, 2.95, 2.95, 0.03, 0.012, vary(shade(main, 0.62), 0.10), CLEAN, t)
 		else:
 			for i in 3: for j in 3: base.plate(i * 2 - 2, j * 2 - 2, 1.95, 1.95, 0.03, 0.02, vary(trim, 0.2), DECK, t)
 		if v == 1: # drain grate
@@ -364,16 +380,19 @@ func panel(what: String, v: int) -> void:
 		if v == 2: decal(8 if not clean else 10, 0, 1.6, 1.6, 1.0, t, Color.WHITE, 0.034); decal(8 if not clean else 10, 1.6, 1.6, 1.6, 1.0, t, Color.WHITE, 0.034)
 		return
 	if what == "lid_roof":
-		var t := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO); base.plate(0, 0, 6, 6, 0.0, 0.0, dark, STEEL, t)
+		var t := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO); var up := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3.UP * 0.05)
+		if clean and v > 0: _skylight(t, v); return
+		base.plate(0, 0, 6, 6, 0.0, 0.0, dark, STEEL, t); if v < 2: base.plate(0, 0, 6, 6, 0.0, 0.0, dark, STEEL, up) # this side keeps the sun out
 		for k in 3: bx(base, I, Vector3(0, -0.16, k * 2.0 - 2.0), Vector3(6.0, 0.32, 0.26), trim, STEEL, 0.03)
 		for k in 3: base.sweep([Vector3(k * 0.42 + 1.4, -0.42, -3), Vector3(k * 0.42 + 1.4, -0.42, 3)], 0.13 if k != 1 else 0.17, vary([main, extra, trim][k]), STEEL if clean or k != 1 else RUST, I, 10, 1)
 		if clean:
-			bx(base, I, Vector3(-0.4, -0.12, 0), Vector3(1.5, 0.2, 5.0), trim, STEEL, 0.04); bx(base, I, Vector3(-0.4, -0.23, 0), Vector3(1.2, 0.04, 4.6), Parts.glow("eaf6ff", 0.75), LIT, 0.0)
+			bx(base, I, Vector3(-0.4, -0.12, 0), Vector3(1.5, 0.2, 5.0), trim, STEEL, 0.04); bx(base, I, Vector3(-0.4, -0.23, 0), Vector3(1.2, 0.04, 4.6), Parts.glow("fff2dc", 0.42), LIT, 0.0)
 		else:
 			for q in 2: bx(base, I, Vector3(-1.0, -0.4, q * 3.0 - 1.5), Vector3(0.34, 0.22, 1.2), extra, STEEL, 0.03); bx(base, I, Vector3(-1.0, -0.52, q * 3.0 - 1.5), Vector3(0.24, 0.05, 1.05), Color(lit.r, lit.g, lit.b, 1.0 if v != 1 or q else 0.1), LIT, 0.0)
 			if v: base.sweep([Vector3(-2.4, -0.1, -3), Vector3(-2.0, -0.9, -0.6), Vector3(-2.5, -0.1, 1.4), Vector3(-2.2, -0.6, 3)], 0.035, Parts.solid("121314"), STEEL, I, 6, 5)
 		return
 	var h := float(what.get_slice("_", what.get_slice_count("_") - 1)) / 10.0
+	if clean and v % 2 == 1: for q in 3 + v: Wild.creeper(self, Vector3(rng.randf_range(-2.7, 2.7), h - rng.randf_range(0.0, 0.3), 0.10), minf(h * 0.8, rng.randf_range(0.7, 1.4 + v * 0.9)), Vector3.BACK, rng.randf_range(0.35, 0.6))
 	base.plate(0, h / 2, 6, h, 0.0, 0.0, dark, STEEL, I)
 	for sg in [-1, 1]: # ribs at the joints
 		bx(base, I, Vector3(sg * 2.86, h / 2, 0.14), Vector3(0.28, h, 0.3), trim, STEEL, 0.05)
@@ -383,13 +402,15 @@ func panel(what: String, v: int) -> void:
 		for k in 5: decal(8, k * 1.1 - 2.2, 0.25, 1.1, 0.9, I, Color.WHITE, 0.08)
 		return
 	if clean:
-		base.plate(0, 0.32, 5.4, 0.64, 0.14, 0.05, trim, STEEL, I); bx(base, I, Vector3(0, 0.72, 0.1), Vector3(5.4, 0.05, 0.05), lit, LIT, 0.0)
+		base.plate(0, 0.32, 5.4, 0.64, 0.14, 0.05, trim, STEEL, I); for q in 3: bx(base, I, Vector3(q * 1.8 - 1.8, 0.72, 0.1), Vector3(1.7, 0.035, 0.04), Color(lit.r, lit.g, lit.b, 0.30 if rng.randf() < 0.55 else 0.015), LIT, 0.0) # half the strips have given up
 		for y in int((h - 0.8) / 1.95):
 			for i in 3:
 				var cx := i * 1.8 - 1.8; var cy := 1.78 + y * 1.95
 				if y == 0 and v == 1 and i == 1: # specimen window
-					base.plate(cx, cy, 1.74, 1.86, 0.06, 0.03, trim, STEEL, I); base.plate(cx, cy, 1.35, 1.3, 0.07, 0.0, Color(lit.r, lit.g, lit.b, 0.22), LIT, I)
-					for k in 5: base.sweep([Vector3(cx - 0.5 + k * 0.25, cy - 0.65, 0.08), Vector3(cx - 0.42 + k * 0.2 + sin(k * 9.0) * 0.12, cy, 0.09), Vector3(cx - 0.5 + k * 0.25, cy + 0.2 + 0.1 * k, 0.08)], [0.05, 0.035, 0.01], Color(0.01, 0.03, 0.02, 0), STEEL, I, 5, 4)
+					base.plate(cx, cy, 1.74, 1.86, 0.02, 0.0, Parts.solid("2c3a30"), CLEAN, I); base.plate(cx, cy - 0.62, 1.5, 0.34, 0.10, 0.04, Parts.solid("3a2c1e"), Kit.EARTH, I) # a planting box behind a frame, the glass long gone
+					for s in [-1, 1]: bx(base, I, Vector3(cx + s * 0.81, cy, 0.13), Vector3(0.12, 1.86, 0.26), trim, STEEL, 0.03); bx(base, I, Vector3(cx, cy + s * 0.87, 0.13), Vector3(1.74, 0.12, 0.26), trim, STEEL, 0.03)
+					bx(base, I, Vector3(cx, cy + 0.76, 0.16), Vector3(1.2, 0.04, 0.08), Parts.glow("ffe8c8", 0.55), LIT, 0.0)
+					for k in 11: var s := rng.randf_range(0.55, 1.0); grow([5, 6, 7, 5, 11][k % 5], Vector3(cx + rng.randf_range(-0.55, 0.55), cy - 0.50 + s * 0.45, 0.10 + k * 0.022), s, s, Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)) * Basis(Vector3.RIGHT, k * 0.045), 0.45 + k * 0.05)
 				elif y == 0 and v == 2 and i != 1: # equipment bay
 					base.plate(cx, cy, 1.74, 1.86, 0.03, 0.02, trim, STEEL, I)
 					for k in 5: base.plate(cx, cy - 0.7 + k * 0.35, 1.5, 0.29, 0.10, 0.02, vary(trim, 0.2), STEEL, I); det.box(Vector3(cx - 0.55 + rng.randf() * 0.3, cy - 0.7 + k * 0.35, 0.105), Vector3(0.22, 0.04, 0.02), lit, LIT, 0.0)

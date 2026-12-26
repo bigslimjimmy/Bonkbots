@@ -35,7 +35,7 @@ func _init() -> void:
 func _ready() -> void:
 	var bm := BoxMesh.new(); bm.size = Vector3(1, 1, 1)
 	for i in 56: _beams.append({n = _mi(bm, 0), t = 0.0, d = 0.1, w = 0.02, c = Color.WHITE})
-	var sm := SphereMesh.new(); sm.radius = 1; sm.height = 2; sm.radial_segments = 24; sm.rings = 12
+	var sm := SphereMesh.new(); sm.radius = 1; sm.height = 2; sm.radial_segments = 40; sm.rings = 20
 	for i in 12: _shells.append({n = _mi(sm, 1), t = 0.0, d = 0.4, r = 5.0, c = Color.WHITE})
 	for i in 8:
 		var l := OmniLight3D.new(); l.visible = false; l.shadow_enabled = false; add_child(l); _lights.append({n = l, t = 0.0, d = 0.1, e = 1.0})
