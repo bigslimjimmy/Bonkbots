@@ -33,6 +33,7 @@ main() {
 		# This version can't start its launcher or its game. Take the one before it, once; its launcher tells the player.
 		[ -z "$fell" ] && [ -n "$prev" ] || sorry "Version $v doesn't start (code $code). The details are in $root/state/launcher.log."
 		fell=yes; note "Version $v doesn't start here (code $code). Going back to $prev."; echo "$v" 2>/dev/null > "$root/state/broken" || true; point "$prev" "$v"
+		rm -f "$root/state/launcher-tries" "$root/state/last-run" # the other version starts with a clean sheet
 	done
 }
 

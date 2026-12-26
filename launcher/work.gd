@@ -210,10 +210,11 @@ func _install() -> String:
 
 func _download(o: Dictionary, part: String, zip: String) -> String:
 	var size: int = o.m.size; var bad := ""
-	for go in 4: # Wi-Fi hiccups: carry on where it stopped
+	for go in 5: # Wi-Fi hiccups: carry on where it stopped. The fifth turn is only there to pick up what the fourth finished
 		var have := FileAccess.get_size(part) if FileAccess.file_exists(part) else 0
 		if have > size: DirAccess.remove_absolute(part); have = 0
 		if have == size: return "" if DirAccess.rename_absolute(part, zip) == OK else "The download couldn't be saved."
+		if go == 4: break
 		var f := FileAccess.open(part, FileAccess.READ_WRITE if have > 0 else FileAccess.WRITE); if f == null: return "The download couldn't be saved. Is the disk full, or the folder locked?"
 		var sink := {file = f, have = have, size = size}; var t0 := Time.get_ticks_msec(); var from := have; _step(0, "Asking GitHub for it.", float(have) / size); _hold("download")
 		var r := hub.fetch(o.zip, PackedStringArray(["Accept: application/octet-stream"]), sink, func(got: int) -> void:
@@ -227,7 +228,8 @@ func _download(o: Dictionary, part: String, zip: String) -> String:
 		if r.why == "big": DirAccess.remove_absolute(part); return "More arrived than the release says, so it was thrown away. Tell whoever makes the game."
 		if r.why == "" and int(sink.have) == size: continue
 		bad = plain(r) + " What's already here is kept, so trying again carries on from there." if r.why != "" else "The download ended too early. Try again."
-		if go < 3: _put({line = plain(r) + " Trying again."})
+		if go == 3: continue
+		_put({line = plain(r) + " Trying again."})
 		for i in 20 * (go + 1): if not hub.stop: OS.delay_msec(100)
 	return bad
 static func _time(s: float) -> String: return "%d s" % maxi(1, int(s)) if s < 90 else "%d min" % roundi(s / 60.0)

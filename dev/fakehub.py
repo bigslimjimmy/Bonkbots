@@ -6,7 +6,7 @@
 DIR/releases/VERSION/  holds the files of one release (what dev/package.sh made), optionally notes.md and a file called `test` for a test version.
 DIR/mode.json          says how to misbehave; read again for every request. Keys, all optional:
   latest   version that is "the latest release" (else the highest finished one)
-  api      ok | limit | limit429 | error | garbage | huge | nowhere | empty | elsewhere (links to another host) | plain (links to http) | badtag | nolist
+  api      ok | limit | limit429 | error | garbage | huge | nowhere | empty | elsewhere (links to another host) | plain (links to http) | badtag | nolist | silent
   assets   ok | limit (the direct address fails too)
   dl       ok | norange | flip | long | error | silent
   cut      [bytes, times]  hangs up after so many bytes, that many times
@@ -66,6 +66,7 @@ class Hub(http.server.BaseHTTPRequestHandler):
             self.repo = m[1]; limit = [('x-ratelimit-limit', '60')]
             if not m[2]: return self.answer(200, {'full_name': self.repo, 'private': False})
             if api in ('limit', 'limit429'): return self.answer(403 if api == 'limit' else 429, {'message': "API rate limit exceeded for 203.0.113.7."}, limit + [('x-ratelimit-remaining', '0'), ('x-ratelimit-reset', str(int(time.time()) + 1500))])
+            if api == 'silent': time.sleep(60); return
             if api == 'error': return self.answer(502, b'<html>Unicorn!</html>', kind='text/html')
             if api == 'garbage': return self.answer(200, b'{"tag_name": "v9.9.9", "assets": [{]')
             if api == 'huge': return self.answer(200, b'[' + b'0,' * 4000000 + b'0]')

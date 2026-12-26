@@ -19,6 +19,7 @@ var damaged := false
 var bar: Art.Bar
 var card: Art.Card
 var _tip := ""
+var _said := ""
 var _was := {}
 var _frames := 0
 var _gone := false
@@ -90,7 +91,8 @@ func _button(t: String, value: String, f: Callable, h: float, px := 23) -> Art.R
 func _about(t: String) -> void: var b: Art.Row = list.get_child(-1); b.about = t; if b.has_focus(): _tip = t
 func _say() -> void:
 	if note == null: return
-	var tip := _tip != "" and page != "home"; note.text = _tip if tip else status; note.add_theme_color_override("font_color", Look.HOT if hot and not tip else (Look.DIM if tip else Color("e2d9bd")))
+	if status != _said and OS.get_environment("BONK_LAUNCHER_TEST") != "": print("SCREEN ", status)
+	_said = status; var tip := _tip != "" and page != "home"; note.text = _tip if tip else status; note.add_theme_color_override("font_color", Look.HOT if hot and not tip else (Look.DIM if tip else Color("e2d9bd")))
 
 ## Everything that depends on what the worker found out.
 func _paint() -> void:
@@ -158,7 +160,7 @@ func _process(dt: float) -> void:
 func _finished(job: String, s: Dictionary) -> void:
 	work.finish()
 	if job == "install" and s.good: leave(42); return
-	if job == "check" and status != "" and (s.good or hot) and s.news != "new": _paint(); return # what _greet() said matters more than "no news"
+	if job == "check" and status != "" and (s.good or hot) and (s.news != "new" or s.offer.version == store.set_.skip): _paint(); return # what _greet() said matters more than "no news"
 	status = s.done; hot = not s.good
 	if job == "verify": damaged = not s.good; if damaged and store.source() != "" and not store.busy: status += " \"Look for updates\" can download it again."
 	if page in ["work", "home"]: open("home")
