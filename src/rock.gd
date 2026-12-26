@@ -129,7 +129,8 @@ static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, hea
 static func hang(a: Arena, L: Array) -> void:
 	var b := Parts.Builder.new()
 	for e: Array in L:
-		var w: float = 0.7 + float(e[1]) * 0.26; var out: Vector3 = e[2]
+		var free: float = (e[0] as Vector3).y - a.height(e[0].x, e[0].z) - 0.5; if free < 1.4: continue # nothing hangs into the ground
+		e[1] = minf(e[1], free); var w: float = 0.7 + float(e[1]) * 0.26; var out: Vector3 = e[2]
 		for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, atan2(out.x, out.z) + (0.35 if k else -0.35)), (e[0] as Vector3) + out * (0.15 + 0.2 * k) - Vector3.UP * (float(e[1]) - 0.4)), w, e[1], 0.62 + 0.2 * k, 0.0, 0.0, Arena.CARD.vine, (out + Vector3.UP * 0.4).normalized())
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = a._leaf_mat(true, "20300f", a.cfg.get("ivy", "e8f0d8"), 0.03, 400.0); mi.visibility_range_end = 170.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 

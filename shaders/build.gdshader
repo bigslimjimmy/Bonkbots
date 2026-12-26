@@ -24,6 +24,10 @@ void fragment() {
 	col *= mix(1.0, 0.52, grime); r = mix(r, 0.85, grime * 0.6);
 	if (land_size > 0.0) { float up_from = sh.y - textureLod(land, sh.xz / land_size + 0.5, 0.0).r; float foot = smoothstep(0.62, 0.0, up_from + (big - 0.40) * 0.75 + (c.a - 0.5) * 0.2) * smoothstep(0.92, 0.70, up) * step(-1.5, up_from); col = mix(col, soil * (0.35 + 0.75 * c.a), foot * 0.55); r = mix(r, 0.95, foot); met *= 1.0 - foot; grime = max(grime, foot * 0.9); }
 	float cell = K == 11 && COLOR.b > COLOR.r * 2.5 && COLOR.b > COLOR.g * 1.5 ? 1.0 : 0.0; // solar cells: rain keeps the glass clean
+	if (cell > 0.5) { // dark silicon behind glass: wafers with cut corners, thin silver between them, dust along the lower edge
+		vec2 g = UV2 / 0.156, f = abs(fract(g) - 0.5); float px = max(fwidth(g.x), fwidth(g.y)), near = 1.0 - smoothstep(0.25, 0.7, px); float gapw = max(0.022, px * 0.7); float line = max(smoothstep(0.5 - gapw, 0.5, max(f.x, f.y)), smoothstep(0.90, 0.93, f.x + f.y));
+		float bus = smoothstep(0.012 + px * 0.6, 0.0, abs(abs(fract(g.x) - 0.5) - 0.17)); float one = fract(sin(dot(floor(g), vec2(12.98, 78.23))) * 43758.5);
+		vec3 si = mix(vec3(0.010, 0.016, 0.040), vec3(0.018, 0.034, 0.085), one * near + 0.5 * (1.0 - near)); col = mix(si, vec3(0.34, 0.37, 0.40), (line * 0.75 + bus * 0.35) * near + 0.07 * (1.0 - near)); float dust = smoothstep(0.35, 0.85, tnoise(sh * vec3(1.3, 0.8, 1.3)) * 0.8 + tnoise(sh * 9.0) * 0.3) * 0.22; col = mix(col, vec3(0.30, 0.27, 0.21), dust); r = mix(0.10, 0.55, dust * 2.0); met = 0.0; }
 	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35) * (K == 10 && up > 0.8 ? 0.4 : 1.0); // feet keep a floor clean
 	col = mix(col, moss_col * mix(vec3(0.72, 0.86, 0.80), vec3(1.30, 1.12, 0.80), tnoise(sh * 5.0)) * (0.35 + 0.8 * c.a) * (0.45 + 1.1 * tnoise(sh * 21.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
 	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);

@@ -300,7 +300,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		var top := _nrm[i].lerp(Vector3.UP, clampf(lift * 7.0 + _air + _slid, 0.0, 1.0)).normalized()
 		a = Vector3(a.x, _gnd[i] + lift, a.z) + top * A; var pole := KNEE + Vector3(s * lerpf(0.16, 0.05, amp) - sin(turn) * 0.7, 0, 0)
 		if _air > 0.0: # one knee up, the other trailing; reaching for the ground on the way down
-			var f := Vector3(s * (w + 0.02), H.y - (0.83 + 0.02 * q if i == 0 else 0.735 - 0.08 * minf(q, 0.0)) * size, (0.10 + 0.14 * q if i == 0 else -0.18 - 0.10 * maxf(q, 0.0)) * size); a = a.lerp(f, _air); tip = lerpf(tip, -0.55 if i == 0 else -0.25, _air); turn *= 1.0 - _air
+			var up := smoothstep(-0.45, 0.35, q); var fwd := clampf(-vel.z / 7.0, -0.6, 1.0); var f := Vector3(s * (w + 0.02), H.y - (lerpf(0.80, 0.80, up) if i == 0 else lerpf(0.76, 0.60, up)) * size, (lerpf(0.10, 0.34, up) * (0.45 + 0.55 * fwd) if i == 0 else lerpf(-0.22, -0.16, up) * (0.6 + 0.4 * fwd)) * size); a = a.lerp(f, _air); tip = lerpf(tip, lerpf(-0.30, -0.95, up) if i == 0 else lerpf(-0.12, -0.42, up), _air); turn *= 1.0 - _air
 		if _slid > 0.0: a = a.lerp(Vector3(s * w, A + 0.02, (-0.34 if i == 0 else -0.82) * size), _slid); tip = lerpf(tip, 0.0 if i == 0 else 0.75, _slid); turn *= 1.0 - _slid
 		if crawl > 0.0: # trailing behind; the good leg pushes
 			var push := sin(beat * TAU) * 0.5 + 0.5; var good := i != lost; var f := Vector3(s * (w + (0.13 if good else 0.05)), 0.10 + _gnd[1], H.z + (lerpf(0.80, 0.56, push * _drag) if good else 0.84) * size); a = a.lerp(f, crawl); pole = pole.lerp(Vector3(s, 0.15, -0.25) if good else Vector3(s * 0.3, -1, 0), crawl)

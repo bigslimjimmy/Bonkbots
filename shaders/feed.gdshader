@@ -9,10 +9,11 @@ void fragment() {
 	float t = floor(TIME * 24.0);
 	float row = floor(uv.y * 40.0);
 	uv.x += (h(vec2(row, t)) - 0.5) * 0.09 * glitch * step(0.7, h(vec2(row + 3.0, t)));
-	float ca = 0.0008 + 0.012 * glitch;
+	float ca = 0.0004 + 0.012 * glitch;
 	vec3 c = vec3(textureLod(screen, uv + vec2(ca, 0.0), 0.0).r, textureLod(screen, uv, 0.0).g, textureLod(screen, uv - vec2(ca, 0.0), 0.0).b);
 	vec2 v = SCREEN_UV - 0.5;
-	c *= 1.0 - dot(v, v) * 0.55;
+	c *= 1.0 - dot(v, v) * 0.42;
+	c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.94); c = c * (1.0 - 0.050 * vec3(0.80, 0.86, 1.0)) + 0.050 * vec3(0.80, 0.86, 1.0) * (1.0 - c) * (1.0 - c); // a lens in sunlight never shows true black
 	float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
 	if (zoom > 0.01) { float rr = length(v * vec2(asp, 1.0)); c = mix(c, c * mix(1.0, 0.42, smoothstep(0.42, 0.80, rr)), zoom); } // optic: a clear middle, a dim edge
 	c = mix(c, c * vec3(1.0, 0.35, 0.3), hurt * smoothstep(0.12, 0.5, dot(v, v)) * (0.6 + 0.25 * sin(TIME * 6.0)));

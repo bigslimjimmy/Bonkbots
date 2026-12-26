@@ -70,7 +70,9 @@ func _ready() -> void:
 		if not ffa:
 			var tc: Color = Defs.TEAM_COL[r.team]
 			r.look_def.glow = tc.to_html(false)
-			if r != player: r.look_def.a = Color(r.look_def.a).lerp(tc, 0.62).to_html(false)
+			if r != player:
+				var own := Color(r.look_def.a); var lum := own.get_luminance(); var alt := Color(r.look_def.b); var lb := alt.get_luminance()
+				r.look_def.a = own.lerp(Color(lum, lum, lum * 0.94), 0.45).lerp(Defs.TEAM_PAINT[r.team], 0.68).to_html(false); r.look_def.b = alt.lerp(Color(lb, lb, lb), 0.5).lerp(Color("2a2c2c"), 0.45).to_html(false)
 		robots.append(r)
 
 func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)

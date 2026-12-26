@@ -255,20 +255,30 @@ static func water_mat(mode: int, cfg: Dictionary) -> ShaderMaterial:
 
 ## Ribbon of falling water following the ground from the top of the cliff at `from`, heading `into` the valley.
 static func fall(a: Arena, from: Vector3, into: Vector3, w: float, mat: Material) -> void:
-	var side := Vector3.UP.cross(into).normalized(); var pts := []; var p := from; var step := 1.0
+	var side := Vector3.UP.cross(into).normalized(); var pts := []; var p := from; var step := 1.0; var flat_ := 0; var steep := []
 	for k in 60:
 		p += into * step; p.y = a.height(p.x, p.z); pts.append(p)
-		if k > 8 and pts[k - 4].y - p.y < 0.8: break
+		if k > 4 and from.y - p.y > 5.0 and pts[k - 3].y - p.y < 2.2: flat_ += 1
+		if flat_ > 9 or (k > 8 and pts[k - 4].y - p.y < 0.5): break # below the drop it runs on as a rill and is gone after a few steps
+	var vy := 0.0
+	for i in range(1, pts.size()): # it shoots over the ledges instead of clinging to them
+		vy += 1.1; var y := maxf(pts[i].y, pts[i - 1].y - vy); if y <= pts[i].y + 0.01: vy = minf(vy, maxf(0.0, pts[i - 1].y - pts[i].y)) * 0.55
+		pts[i].y = y
 	Sfx.spot(a, "stream", p + Vector3.UP * 1.5, 1.0 + minf(w * 0.4, 5.0), 95.0)
-	var st := Parts.Builder.new(); var n := 8; var run := 0.0; var rows := []; var uy := []
+	var st := Parts.Builder.new(); var n := 12; var run := 0.0; var rows := []; var uy := []; var ys := PackedFloat32Array(); var vs := PackedFloat32Array(); var fade := []; ys.resize(n + 1); vs.resize(n + 1) # every strand falls over the ledges under it
 	for i in pts.size():
 		if i: run += pts[i].distance_to(pts[i - 1])
-		var row := []; var t := i / float(pts.size() - 1); var ww := w * lerpf(0.8, 1.15, t)
-		for q in n + 1: var x := (q / float(n) - 0.5) * ww; var g: Vector3 = pts[i] + side * x; g.y = a.height(g.x, g.z); g.y = lerpf(pts[i].y, g.y, 0.55); row.append(g + (into * 0.9 + Vector3.UP * 0.55) * (1.0 - pow(absf(q / float(n) - 0.5) * 2.0, 3.0) * 0.8))
+		var row := []; var t := i / float(pts.size() - 1); var drop_: float = (pts[maxi(i - 1, 0)].y - pts[mini(i + 1, pts.size() - 1)].y) / float(mini(i + 1, pts.size() - 1) - maxi(i - 1, 0)); steep.append(clampf((drop_ - 0.35) / 0.9, 0.0, 1.0) if i == 0 else lerpf(steep[-1], clampf((drop_ - 0.35) / 0.9, 0.0, 1.0), 0.5)); var ww := w * lerpf(0.8, 1.15, t) * lerpf(0.30, 1.0, steep[-1])
+		for q in n + 1:
+			var x := (q / float(n) - 0.5) * ww; var g: Vector3 = pts[i] + side * x; var gr := a.height(g.x, g.z) + 0.10; vs[q] += 1.1; var was: float = ys[q] if i else gr; ys[q] = maxf(gr, was - vs[q]) if i else gr
+			if ys[q] <= gr + 0.01: vs[q] = minf(vs[q], maxf(0.0, was - gr)) * 0.55
+			row.append(1.0 - smoothstep(0.7, 2.6, ys[q] - pts[i].y))
+		fade.append(row); row = []
+		for q in n + 1: var x := (q / float(n) - 0.5) * ww; var g: Vector3 = pts[i] + side * x; g.y = lerpf(ys[q], (ys[maxi(q - 1, 0)] + ys[mini(q + 1, n)]) * 0.5, 0.35); row.append(g + (into * 0.9 + Vector3.UP * 0.55) * (1.0 - pow(absf(q / float(n) - 0.5) * 2.0, 3.0) * 0.8) * lerpf(0.16, 1.0, steep[-1]))
 		rows.append(row); uy.append(run)
 	for i in rows.size() - 1:
 		for q in n:
-			for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: st.v.append(rows[e[0]][e[1]]); st.n.append((into + Vector3.UP * 0.4).normalized()); st.uv.append(Vector2(e[1] / float(n), uy[e[0]])); st.uv2.append(Vector2.ZERO); st.c.append(Color(1, 1, 1, smoothstep(0.0, 3.0, uy[e[0]]) * smoothstep(run, run - 3.0, uy[e[0]])))
+			for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: st.v.append(rows[e[0]][e[1]]); st.n.append((into + Vector3.UP * 0.4).normalized()); st.uv.append(Vector2(e[1] / float(n), uy[e[0]])); st.uv2.append(Vector2(steep[e[0]], 0.0)); st.c.append(Color(1, 1, 1, smoothstep(0.0, 3.0, uy[e[0]]) * smoothstep(run, run - 3.0, uy[e[0]]) * float(fade[e[0]][e[1]])))
 	var m := MeshInstance3D.new(); m.mesh = st.done(); m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(m); mist(a, pts[-1] + Vector3.UP * 1.5, w * 0.55, 9, 7.0)
 
 static func mist(a: Node3D, at: Vector3, spread: float, n: int, size_: float) -> void: # soft spray

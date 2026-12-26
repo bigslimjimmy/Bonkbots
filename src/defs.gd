@@ -248,6 +248,7 @@ const TIERS := [
 	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14},
 ]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]
+const TEAM_PAINT := [Color("8c3a28"), Color("3a5c7c")] # what the machines themselves are sprayed with: red primer and slate blue, not toy colours. Lamps and chips keep the bright ones
 const TEAM_NAME := ["RED", "BLUE"]
 
 static func lin(hex: String) -> Color: return Color(hex).srgb_to_linear()

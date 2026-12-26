@@ -17,7 +17,7 @@ void fragment() {
 		float froth = tnoise(vec3(wp.xz * 3.4, t)) * 0.6 + tnoise(vec3(wp.xz * 9.0 + 3.0, t * 1.4)) * 0.4; float foam = smoothstep(0.16, 0.02, w + (froth - 0.35) * 0.34) * smoothstep(0.30, 0.62, froth + 0.12); ALBEDO = mix(mix(shallow * 0.55, deep, smoothstep(0.05, 1.1, w)), vec3(0.74, 0.77, 0.72), foam * 0.7);
 		ALPHA = clamp(smoothstep(0.0, 0.10, w) * (0.30 + w * 0.42 + foam * 0.4), 0.0, 0.93); ROUGHNESS = 0.20 + 0.10 * (1.0 - far) + foam * 0.5; SPECULAR = 0.16;
 	} else {
-		float y = UV.y - TIME * 7.0; float s = tnoise(vec3(UV.x * 26.0, y * 0.22, 1.0)) * 0.55 + tnoise(vec3(UV.x * 60.0, y * 0.55, 5.0)) * 0.45; float ed = smoothstep(0.0, 0.16, min(UV.x, 1.0 - UV.x) + (tnoise(vec3(y * 0.12, UV.x * 4.0, 2.0)) - 0.5) * 0.14);
-		ALBEDO = mix(shallow * 0.55, vec3(0.62, 0.68, 0.70), smoothstep(0.32, 0.80, s)); ALPHA = ed * clamp(0.45 + s * 0.8, 0.0, 0.96) * COLOR.a; ROUGHNESS = 0.6; NORMAL = normalize(NORMAL + vec3((s - 0.5) * 0.7, 0.0, 0.0)); BACKLIGHT = vec3(0.12);
+		float drop = UV2.x; float y = UV.y - TIME * mix(2.2, 7.0, drop); float s = tnoise(vec3(UV.x * 26.0, y * 0.22, 1.0)) * 0.55 + tnoise(vec3(UV.x * 60.0, y * 0.55, 5.0)) * 0.45; float ed = smoothstep(0.02, 0.34, min(UV.x, 1.0 - UV.x) + (tnoise(vec3(y * 0.12, UV.x * 4.0, 2.0)) - 0.5) * 0.14);
+		ALBEDO = mix(shallow * 0.55, vec3(0.46, 0.52, 0.54) * (0.72 + 0.5 * s), smoothstep(mix(0.62, 0.30, drop), mix(0.95, 0.85, drop), s)); float veil = tnoise(vec3(UV.x * 9.0, y * 0.05, 9.0)); ALPHA = ed * clamp(mix(0.22, 0.10 + 0.55 * smoothstep(0.25, 0.60, veil), drop) + s * mix(0.5, 0.75, drop), 0.0, 0.92) * COLOR.a; ROUGHNESS = mix(0.25, 0.6, drop); NORMAL = normalize(NORMAL + vec3((s - 0.5) * 0.7, 0.0, 0.0)); BACKLIGHT = vec3(0.12);
 	}
 }

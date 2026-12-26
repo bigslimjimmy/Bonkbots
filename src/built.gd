@@ -461,6 +461,7 @@ static func _poles(a: Arena) -> void:
 	_mesh(a, b, 130.0, false)
 
 static func _mesh(a: Arena, b: Parts.Builder, reach: float, shadow := true) -> void:
+	if b.v.is_empty(): return
 	var m := MeshInstance3D.new(); m.mesh = b.done(); m.material_override = a._build_mat(""); m.visibility_range_end = reach; if not shadow: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	a._solid.add_child(m)
 
