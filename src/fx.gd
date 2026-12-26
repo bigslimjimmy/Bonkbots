@@ -7,7 +7,17 @@ static func mat(mode: int) -> ShaderMaterial:
 		var s := ShaderMaterial.new(); s.shader = load("res://shaders/fx.gdshader"); s.set_shader_parameter("mode", mode); _m[mode] = s
 	return _m[mode]
 
+static func zap(mode: int) -> ShaderMaterial: # what the energy weapons are drawn with
+	if not _m.has(100 + mode):
+		var s := ShaderMaterial.new(); s.shader = load("res://shaders/zap.gdshader"); s.set_shader_parameter("mode", mode); _m[100 + mode] = s
+	return _m[100 + mode]
+
 var arena: Arena
+var _ribbons: Array = []    # lightning, beams and helices, see zap.gdshader
+var _ri := 0
+var _burns: MultiMesh       # scorch marks, all in one draw
+var _burn: Array = []
+var _bui := 0
 var _beams: Array = []
 var _bi := 0
 var _shells: Array = []
@@ -50,6 +60,31 @@ func _ready() -> void:
 	var tm := TorusMesh.new(); tm.inner_radius = 0.90; tm.outer_radius = 1.0; tm.rings = 36; tm.ring_segments = 5
 	for i in 8: _discs.append({n = _mi(tm, 0), t = 0.0, d = 0.4, r = 1.0, c = Color.WHITE})
 	wrecks.arena = arena; add_child(wrecks)
+
+	_energy()
+
+func _energy() -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP); st.set_normal(Vector3.UP); for i in 81: for x: float in [0.0, 1.0]: st.set_uv(Vector2(x, i / 80.0)); st.add_vertex(Vector3(x * 2.0 - 1.0, 0, i / 80.0))
+	var strip := st.commit(); strip.custom_aabb = AABB(Vector3(-1, -1, 0), Vector3(2, 2, 1))
+	for i in 40: var n := _mi(strip, 0); n.material_override = zap(0); _ribbons.append({n = n, t = 0.0, d = 0.1, w = 0.05, c = Color.WHITE, wild = 0.0, key = 0})
+	var q := QuadMesh.new(); q.size = Vector2(2, 2); _burns = MultiMesh.new(); _burns.transform_format = MultiMesh.TRANSFORM_3D; _burns.use_custom_data = true; _burns.mesh = q; _burns.instance_count = 72; _burns.custom_aabb = AABB(Vector3.ONE * -900.0, Vector3.ONE * 1800.0)
+	var mm := MultiMeshInstance3D.new(); mm.multimesh = _burns; mm.material_override = zap(2); mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mm)
+	for i in 72: _burn.append([0.0, randf()]); _burns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
+
+## A lit band from a to b. wild over 0 makes it lightning, under 0 a helix of that radius. The same key moves the band instead of adding one.
+func ribbon(a: Vector3, b: Vector3, c: Color, w := 0.05, d := 0.1, wild := 0.0, key := 0) -> void:
+	if not a.is_finite() or not b.is_finite() or a.distance_squared_to(b) < 0.01: return
+	var e: Dictionary = {}; if key: for q: Dictionary in _ribbons: if q.key == key and q.t > 0.0: e = q; break
+	if e.is_empty(): _ri = (_ri + 1) % _ribbons.size(); e = _ribbons[_ri]; e.n.set_instance_shader_parameter("shape", Vector4(w, wild, randf() * 9.0, 0.0))
+	elif e.w != w or e.wild != wild: e.n.set_instance_shader_parameter("shape", Vector4(w, wild, float(key % 97), 0.0))
+	e.t = d; e.d = d; e.w = w; e.c = c; e.wild = wild; e.key = key; var z := b - a; var x := z.cross(Vector3.UP if absf(z.normalized().y) < 0.95 else Vector3.RIGHT).normalized()
+	e.n.transform = Transform3D(Basis(x, z.cross(x).normalized(), z), a); e.n.visible = true; e.n.set_instance_shader_parameter("tint", c)
+
+## A glowing burn that cools to soot and fades.
+func scorch(p: Vector3, n: Vector3, size: float) -> void:
+	if not p.is_finite() or n.length_squared() < 0.5: return
+	_bui = (_bui + 1) % _burn.size(); _burn[_bui][0] = 5.0; var y := Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT; var x := y.cross(n).normalized()
+	_burns.set_instance_transform(_bui, Transform3D(Basis(x, n.cross(x), n).rotated(n, randf() * TAU).scaled_local(Vector3(size, size, 1.0)), p + n * 0.012)); _burns.set_instance_custom_data(_bui, Color(0.0, _burn[_bui][1], 0, 0))
 
 ## A flat ring racing outwards, square to `up`.
 func disc(p: Vector3, up: Vector3, r: float, c: Color, d := 0.4) -> void:
@@ -116,6 +151,13 @@ func _process(dt: float) -> void:
 			e.t -= dt; var k: float = maxf(0.0, e.t / e.d)
 			if e.t <= 0.0: e.n.visible = false
 			else: e.n.basis = e.basis * Basis.from_scale(Vector3(e.w * k + 0.001, e.w * k + 0.001, e.len))
+	for e: Dictionary in _ribbons:
+		if e.t > 0.0:
+			e.t -= dt
+			if e.t <= 0.0: e.n.visible = false; e.key = 0
+			elif e.key == 0: var c: Color = e.c; c.a *= e.t / e.d; e.n.set_instance_shader_parameter("tint", c)
+	for i in _burn.size():
+		if _burn[i][0] > 0.0: _burn[i][0] -= dt; _burns.set_instance_custom_data(i, Color(1.0 - maxf(0.0, _burn[i][0]) / 5.0, _burn[i][1], 0, 0)); if _burn[i][0] <= 0.0: _burns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 	for e: Dictionary in _shells:
 		if e.t > 0.0:
 			e.t -= dt; var k: float = 1.0 - maxf(0.0, e.t / e.d)

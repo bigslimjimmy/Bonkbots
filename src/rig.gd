@@ -45,7 +45,8 @@ func hold(id: String, skin := {}) -> void:
 	holding = id
 	gun.mesh = Models.gun(id); Models.skin(gun, skin if skin else Defs.SKINS.factory); Models.skin(sling, Defs.SKINS.factory); var sl: Array = Models.GUNS[id].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
-	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold # stock in the shoulder
+	Energy.fit(gun, id, skin if skin else Defs.SKINS.factory, false, get_parent() as Robot)
+	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold # stock in the shoulder
 
 func emf(on: bool) -> void:
 	for m: MeshInstance3D in meshes: m.material_overlay = Parts.material("emf") if on else null

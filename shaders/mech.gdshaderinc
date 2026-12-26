@@ -1,5 +1,5 @@
 // Robots and weapons baked by dev/forge.gd. UV = (metal + 2 * code, roughness); code: 1 first paint, 2 second paint, 3 glow, +4 worn edge,
-// +8 stencil; 7 is an eye or visor and 11 an armour chip, both in the team's colour. COLOR.rgb is a square-rooted tint and COLOR.a baked
+// +8 stencil; 7 is an eye or visor and 11 an armour chip, both in the team's colour, 15 lit glass. COLOR.rgb is a square-rooted tint and COLOR.a baked
 // occlusion. UV2 is metres across the surface, or stencil atlas coordinates.
 instance uniform vec4 paint_a : source_color = vec4(0.36, 0.40, 0.31, 1.0);
 instance uniform vec4 paint_b : source_color = vec4(0.16, 0.17, 0.16, 1.0);
@@ -28,9 +28,14 @@ void mech_vertex(float x, vec3 c, out int code_, out vec3 tone_, out float lamp_
 	float bad = max(0.0, state.y - 0.25) * 0.75; // loose contacts
 	beat *= mix(1.0, 0.12, step(1.0 - bad, hash2(vec2(floor(TIME * 17.0), w + (code_ == 3 ? 5.0 : 0.0))))); lamp_ = beat + state.z * 2.2;
 }
-
+// Lit glass, code 15: hot in the middle, dark at the rim, with plasma drifting along it.
+void mech_glass(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, out vec3 lit) {
+	float f = clamp(dot(N, V), 0.0, 1.0), w = vnoise(vec3(u2 * vec2(70.0, 38.0) + vec2(0.0, -TIME * 0.9), TIME * 0.7)), q = vnoise(vec3(u2 * 150.0 + vec2(TIME * 0.6, TIME * 0.8), 4.0));
+	lit = tone_ * (0.10 + f * f * (0.35 + 0.95 * w)) + (tone_ * 0.45 + 0.55) * pow(f, 5.0) * smoothstep(0.45, 0.95, w * 0.7 + q * 0.4) * 0.75; col = tone_ * 0.05; r = 0.08;
+}
 void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
 	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = uv.x - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
+	if (code_ == 15) { mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3 && !painted) { lit = tone_ * lamp; col = tone_ * 0.04; r = 0.10; met = 0.0; return; } // a lamp behind clear glass
 	if (met > 0.4 && r < 0.2 && !painted) return; // lenses, piston rods and solar cells are wiped clean
 	vec2 s = (sten ? u2 * vec2(0.6, 0.15) : u2) + state.w * 3.7; vec2 t = s / 0.42 + 0.137;

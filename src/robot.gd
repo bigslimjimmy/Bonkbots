@@ -109,6 +109,9 @@ var beat := 0.0              # how far into the current pull of the arms, 0 to 1
 var swept_by: Robot          # who gets the credit if it runs dry
 var _legwait := 0.0          # online: how long the "leg" message outranks reports that are older
 var _tactic_was := -1
+var energy := Energy.new(self) # its use of the five energy weapons
+var slow_t := 0.0            # seconds left of a plasma hit's time lag, and how much of the run speed it leaves
+var slow_k := 1.0
 
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 3
@@ -142,6 +145,7 @@ func spawn(spot: Dictionary) -> void:
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
 	_flung = false; home = -1; _whole()
+	slow_t = 0.0; energy = Energy.new(self)
 	sd_fuse = -1.0; protect_t = 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
 	rig.visible = pilot == null; rig.hold(weapon_id(), skin); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
@@ -200,6 +204,7 @@ func _physics_process(dt: float) -> void:
 	if not _sound(): return
 	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
 	hurt_t += dt; fired_t += dt; _legs(dt)
+	slow_t = maxf(0.0, slow_t - dt)
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
 	elif brain: brain.think(dt)
 	if brain: align(dt)
@@ -229,6 +234,7 @@ func _process(dt: float) -> void:
 	var f := 0.0 if up_ else clampf(1.0 - hurt_t * 7.0, 0.0, 1.0)
 	if sd_fuse > 0.0: f = 1.0 if fmod(sd_fuse, 0.2) > 0.1 else 0.0
 	if absf(f - _flash) > 0.02: _flash = f; rig.flash(f)
+	if slow_t > 0.0: Energy.chill(self, dt)
 
 # ---------------------------------------------------------------- movement
 
@@ -247,6 +253,7 @@ func _move(dt: float) -> void:
 	sprinting = sprint and mv.y > 0.45 and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and reload_t <= 0.0 and sd_fuse <= 0.0
 	if sprinting: speed *= float(M.sprint)
 	if stun_t > 0.0: speed *= 0.35
+	if slow_t > 0.0: speed *= slow_k
 	if _heavy > 0.0: speed *= 1.0 - 0.3 * minf(1.0, _heavy / 0.2)
 	if on_floor and mv.y < -0.1: speed *= 0.9 # backing up is slower
 	if down(): speed = _haul(dt); sprinting = false; slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
@@ -378,6 +385,8 @@ func _combat(dt: float) -> void:
 		reload_t -= dt * (1.0 + lvl("agility") * 0.09) * (1.5 if over_t > 0.0 else 1.0)
 		if reload_t <= 0.0: var n: int = mini(int(w.mag) - s.mag, s.res); s.mag += n; s.res -= n
 		return
+	if w.has("energy"): energy.tick(w, s, dt, edge); return
+	wind = 0.0
 	if w.has("spin"): spin = move_toward(spin, 1.0 if fire and s.mag > 0 else 0.0, dt / float(w.spin))
 	if swap_t > 0.0 or cool > 0.0 or not fire: return
 	if s.mag <= 0:
@@ -554,6 +563,12 @@ func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left aft
 	band *= keep
 	stun_t = maxf(stun_t, t); reload_t = 0.0
 
+## A plasma hit: the robot's clock runs slow for a moment.
+func slow(t: float, k: float) -> void:
+	if protect_t > 0.0 or not alive: return
+	if not mine: game.link.ask(self, "slow", [idx, t, k]); return
+	slow_t = maxf(slow_t, t); slow_k = k
+
 func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> void:
 	if not alive or protect_t > 0.0 or game.state != "live" or not is_finite(amt): return
 	if not mine: # its own Deck settles it; show the hit straight away
@@ -561,6 +576,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])
 		if who and who.pilot: who.pilot.confirm(zone, false, amt)
 		return
+	if with == "pulse": amt = Energy.bite(self, amt)
 	var was := shield; var soak := minf(shield, amt * (4.0 if with == "stun" else 1.0)); shield -= soak; hull -= maxf(0.0, amt - soak); hurt_t = 0.0
 	if was > 0.0 and shield <= 0.0: # pop goes the shield
 		Sfx.play("shield_down", null if pilot else chest(), -2.0); game.tell("snd", ["shield_down", chest(), -2.0, 1.0], false); _ring(chest(), 1.7, rig.tint, 0.28); game.fx.sparks(chest(), up, rig.tint, true)

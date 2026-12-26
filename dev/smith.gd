@@ -1,11 +1,12 @@
 extends Parts.Builder
 ## Dev only: solid-modelling kit used by dev/forge.gd. Everything is a bevelled solid, so edges catch the light.
 ## A material is [tint, Vector2(metal + 2 * code, roughness)]. code: 1 first paint, 2 second paint, 3 glow, +4 worn edge, +8 stencil.
-## Two codes are special: 7 is a light that shows the team (eyes, visors), 11 a chip of armour in the team's colour.
+## Two codes are special: 7 is a light that shows the team (eyes, visors), 11 a chip of armour in the team's colour, 15 lit glass.
 ## Tints are stored as square roots; the vertex alpha is baked ambient occlusion.
 
 const TEXT := ["M-09 COMBAT", "CAUTION: ACTUATOR", "T4-COMBAT", "SOLARIS AR-6", "C-14 BREACHER", "LR-9", "H-24 HEAVY", "SMG-4", "P-8", "M-12", "NO STEP", "HYD. PRESSURE 210 BAR", "SERVICE HATCH 04", "WARNING: MOVING PARTS", "LIFT HERE", "SN 0934-771-B",
-	"UNIT 07", "SAFE  SEMI  AUTO", "5.56 SOLAR CELL", "DO NOT PAINT", "BATT. 48V", "EXHAUST - HOT", "SECTOR 4", "MADE UNDER THE SUN", "H-90 INDUSTRIAL", "COMET", "TEMPEST", "||| |||| | ||| ||", "/////////////", "CELL A", "CELL B", "OPTICS - CLEAN DAILY"]
+	"UNIT 07", "SAFE  SEMI  AUTO", "5.56 SOLAR CELL", "DO NOT PAINT", "BATT. 48V", "EXHAUST - HOT", "SECTOR 4", "MADE UNDER THE SUN", "H-90 INDUSTRIAL", "COMET", "TEMPEST", "||| |||| | ||| ||", "/////////////", "CELL A", "CELL B", "OPTICS - CLEAN DAILY",
+	"SCL-8", "PAR-4", "TBR-12", "CPB-6", "GAP-1", "SOLARIS COIL-LANCE", "PULSE-ARC", "THERMAL RUPTURER", "CHRONO-PLASMA", "GRAVITY-ARC", "KEEP RINGS CLEAR", "PLASMA: DO NOT DRINK", "CORE 4200 K", "THIS PART SPINS", "CRYSTAL - KEEP DRY", "CHARGE BEFORE USE"]
 
 static func mt(hex: Variant, metal: float, rough: float, code := 0) -> Array: var c: Color = Color(hex).srgb_to_linear(); return [Color(sqrt(c.r), sqrt(c.g), sqrt(c.b), 1.0), Vector2(metal * 0.98 + 2.0 * code, rough)]
 static var A := mt("ffffff", 0.0, 0.60, 1)

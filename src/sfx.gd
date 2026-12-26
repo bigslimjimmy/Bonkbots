@@ -77,6 +77,23 @@ func play(id: String, pos: Variant = null, db := 0.0, pitch := 1.0) -> void:
 	else: _i3 = (_i3 + 1) % _p3.size(); p = _p3[_i3]; var way := hears(pos); p.bus = way[0]; db += way[2]; p.global_position = way[1]; p.reset_physics_interpolation()
 	p.stream = bank[id]; p.volume_db = db; p.pitch_scale = pitch * randf_range(0.96, 1.04); p.play()
 
+## A sound that lasts as long as somebody keeps asking for it: charging, beams. key says whose it is.
+var _hums: Array = []       # [player, key, seconds left]
+func hum(key: int, id: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
+	if not bank.has(id) or not pos.is_finite(): return
+	var h: Array = []
+	for e: Array in _hums: if e[2] > 0.0 and e[1] == key: h = e; break
+	if h.is_empty():
+		for e: Array in _hums: if e[2] <= 0.0: h = e; break
+		if h.is_empty():
+			if _hums.size() >= 6: return
+			var p := AudioStreamPlayer3D.new(); p.bus = "Effects"; p.unit_size = 14.0; p.max_distance = 200.0; p.attenuation_filter_cutoff_hz = 9000; p.panning_strength = 1.4; add_child(p); h = [p, key, 0.0]; _hums.append(h)
+		h[1] = key; h[0].stream = bank[id]; h[0].global_position = pos; h[0].reset_physics_interpolation(); h[0].play()
+	elif h[0].stream != bank[id]: h[0].stream = bank[id]; h[0].play()
+	h[2] = 0.12; h[0].global_position = pos; h[0].volume_db = db; h[0].pitch_scale = clampf(pitch, 0.1, 4.0)
+func _process(dt: float) -> void:
+	for h: Array in _hums: if h[2] > 0.0: h[2] -= dt; if h[2] <= 0.0: h[0].stop()
+
 func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 	var b := PackedByteArray(); b.resize(s.size() * 2)
 	for i in s.size(): b.encode_s16(i * 2, int(clampf(s[i], -1, 1) * 32000))
@@ -142,6 +159,7 @@ func _synth() -> void:
 	_hit("bonk", 0.45, 520, 130, 1.0, 0.25, 0.7, 6.0)
 	_hit("swing", 0.25, 180, 320, 0.15, 0.6, 0.75, 3.0)
 	_boing("boing", 0.6, 170, 9.0); _boing("pop", 0.7, 420, 14.0)
+	_energies()
 	_notes("reload", [900, 0.0, 700, 1200], 0.05, 60.0, 0.25)
 	_notes("kill", [880, 1320, 1760], 0.055, 16.0)
 	_notes("pickup", [660, 990], 0.07, 14.0)
@@ -154,6 +172,27 @@ func _synth() -> void:
 	_notes("win", [523, 659, 784, 1046, 784, 1046], 0.12, 7.0)
 	_notes("lose", [392, 330, 262, 196], 0.17, 6.0)
 	_song()
+
+## The energy weapons. Layers of detuned sines, a bit of ring modulation and noise.
+func _energies() -> void:
+	_mix("coil", 0.95, func(t: float, u: float, z: float) -> float: return (sin(TAU * (1500.0 * exp(-t * 16.0) + 62.0) * t) * 0.9 + sin(TAU * 2380.0 * t + 3.0 * sin(TAU * 91.0 * t)) * 0.22 * exp(-t * 7.0) + z * 0.9 * exp(-t * 22.0) + sin(TAU * 118.0 * t) * 0.35) * exp(-t * 4.2) * (1.0 - u))
+	_mix("coil_tap", 0.22, func(t: float, u: float, z: float) -> float: return (sin(TAU * (900.0 - 1900.0 * t) * t) * 0.5 + z * 0.25 * exp(-t * 40.0)) * exp(-t * 16.0) * (1.0 - u))
+	_mix("coil_up", 1.0, func(t: float, _u: float, _z: float) -> float: return sin(TAU * 220.0 * t) * 0.35 + sin(TAU * 330.0 * t + 1.4 * sin(TAU * 11.0 * t)) * 0.25 + signf(sin(TAU * 110.0 * t)) * 0.06 + sin(TAU * 880.0 * t) * 0.10 * (0.5 + 0.5 * sin(TAU * 22.0 * t)), true)
+	_mix("pulse", 0.17, func(t: float, u: float, z: float) -> float: return (z * 0.55 * signf(sin(TAU * 63.0 * t + 4.0 * sin(TAU * 17.0 * t))) + sin(TAU * 520.0 * t + 6.0 * sin(TAU * 210.0 * t)) * 0.5) * exp(-t * 13.0) * (1.0 - u))
+	_mix("pulse_idle", 0.14, func(t: float, u: float, z: float) -> float: return z * 0.35 * maxf(0.0, signf(sin(TAU * 47.0 * t + 5.0 * sin(TAU * 13.0 * t)))) * exp(-t * 14.0) * (1.0 - u))
+	_mix("thermal", 1.0, func(t: float, _u: float, z: float) -> float: return signf(sin(TAU * 88.0 * t)) * 0.13 + sin(TAU * 176.0 * t + 2.0 * sin(TAU * 7.0 * t)) * 0.34 + sin(TAU * 1056.0 * t + 3.0 * sin(TAU * 44.0 * t)) * 0.13 + z * 0.10, true)
+	_mix("vent", 1.3, func(t: float, u: float, z: float) -> float: return z * 0.75 * exp(-t * 2.1) * (0.7 + 0.3 * sin(TAU * (13.0 - 6.0 * t) * t)) * (1.0 - u) + sin(TAU * (420.0 - 230.0 * u) * t) * 0.18 * exp(-t * 3.0))
+	_mix("chrono", 0.26, func(t: float, u: float, z: float) -> float: return (sin(TAU * (310.0 + 520.0 * exp(-t * 26.0)) * t) * 0.65 + sin(TAU * 77.0 * t) * 0.5 + z * 0.22 * exp(-t * 34.0)) * exp(-t * 10.0) * (1.0 - u))
+	_mix("chrono_up", 1.0, func(t: float, _u: float, _z: float) -> float: return sin(TAU * 96.0 * t) * 0.4 * (0.6 + 0.4 * sin(TAU * 24.0 * t)) + sin(TAU * 288.0 * t) * 0.14 + sin(TAU * 1152.0 * t) * 0.05, true)
+	_mix("chrono_hit", 0.5, func(t: float, u: float, z: float) -> float: return (sin(TAU * (260.0 - 170.0 * u) * t + 5.0 * sin(TAU * (30.0 - 22.0 * u) * t)) * 0.6 + z * 0.35 * exp(-t * 30.0)) * exp(-t * 6.0) * (1.0 - u))
+	_mix("gravity", 0.6, func(t: float, u: float, z: float) -> float: return (sin(TAU * (55.0 + 210.0 * exp(-t * 9.0)) * t) * 0.95 + z * 0.3 * exp(-t * 18.0)) * exp(-t * 4.5) * (1.0 - u))
+	_mix("well", 1.5, func(t: float, u: float, z: float) -> float: return (sin(TAU * (44.0 + 30.0 * u * u) * t) * 0.6 + sin(TAU * (92.0 + 260.0 * u * u * u) * t + 2.0 * sin(TAU * 6.0 * t)) * 0.4 + z * 0.16 * u) * minf(1.0, t * 14.0) * (0.55 + 0.45 * u) * minf(1.0, (1.0 - u) * 30.0))
+	_mix("implode", 1.1, func(t: float, u: float, z: float) -> float: return (sin(TAU * (38.0 + 190.0 * exp(-t * 14.0)) * t) * 1.0 + z * 0.9 * exp(-t * 15.0) + sin(TAU * 700.0 * t + 8.0 * sin(TAU * 55.0 * t)) * 0.16 * exp(-t * 6.0)) * exp(-t * 3.6) * (1.0 - u))
+## f(seconds, share of the length, soft noise) -> loudness. Loops must fit whole waves into their length.
+func _mix(id: String, dur: float, f: Callable, loop := false) -> void:
+	var n := int(dur * RATE); var s := PackedFloat32Array(); s.resize(n); var l := 0.0
+	for i in n: l = lerpf(randf() * 2.0 - 1.0, l, 0.45); var x: float = f.call(i / float(RATE), i / float(n), l * 1.6); s[i] = x if loop else x * minf(1.0, i / 24.0)
+	bank[id] = _wav(s, loop)
 
 func _song() -> void:
 	var bpm := 132.0; var st := 60.0 / bpm / 4.0; var steps := 128

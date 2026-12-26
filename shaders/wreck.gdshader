@@ -9,7 +9,7 @@ instance uniform float heat = 0.0;       // of the wound: 3 white hot, 0.3 ember
 instance uniform float soot : hint_range(0, 1) = 0.0;
 instance uniform float gone : hint_range(0, 1) = 0.0;
 varying vec3 at;
-void vertex() { code = mech_code(UV.x); tone = mech_tone(code, COLOR.rgb); low = VERTEX.y; at = VERTEX; }
+void vertex() { int c_; vec3 t_; float l_; mech_vertex(UV.x, COLOR.rgb, c_, t_, l_); code = c_; tone = t_; lamp = l_; low = vec2(VERTEX.y, NORMAL.y); at = VERTEX; }
 void fragment() {
 	float d = 9.0, torn = 0.0;
 	if (dot(cut.xyz, cut.xyz) + abs(hole.w) > 0.001) torn = (vnoise(at * 24.0) - 0.5) * 0.075 + (vnoise(at * 71.0) - 0.5) * 0.022;
@@ -17,7 +17,7 @@ void fragment() {
 	if (abs(hole.w) > 0.001) { float h = (distance(at, hole.xyz) - abs(hole.w) + torn) * sign(hole.w); if (h < 0.0) discard; d = min(d, h); }
 	float ash = vnoise(at * 9.0) * 0.55 + vnoise(at * 37.0) * 0.45;
 	if (gone > 0.0 && ash * 0.8 + 0.1 < gone) discard;
-	vec3 col, nn, lit; float met, r; mech(code, tone, low, UV, COLOR.a, UV2, NORMAL, VIEW, VERTEX, 1.0, col, met, r, nn, lit);
+	vec3 col, nn, lit; float met, r; mech(code, tone, low, UV, COLOR.a, UV2, NORMAL, VIEW, VERTEX, col, met, r, nn, lit);
 	float burnt = clamp(soot * 1.7 - ash * 0.7, 0.0, 1.0); float edge = exp(-d * 16.0); burnt = max(burnt, clamp(edge * 1.3, 0.0, 1.0) * step(0.001, heat));
 	if (!FRONT_FACING) { burnt = 1.0; nn = NORMAL; }
 	col = mix(col, vec3(0.012, 0.011, 0.010) + 0.03 * ash * ash, burnt * 0.94); r = mix(r, 0.92, burnt); met *= 1.0 - burnt * 0.8;

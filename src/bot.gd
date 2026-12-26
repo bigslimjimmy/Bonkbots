@@ -78,6 +78,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 	else: _rest -= dt; if _rest <= 0.0: _burst = _pick("burst")
 	if not held and _burst > 0.0 and off < maxf(deg_to_rad(T.slack) * float(STEADY.get(r.weapon_id(), 1.0)), (0.9 if not STEADY.has(r.weapon_id()) else 0.5) / dist):
 		firing = true; r.fire = r.weapon().auto or Engine.get_physics_frames() % 2 == 0
+	if Energy.is_one(r.weapon_id()): Energy.bot(self, dt, off, held)
 	r.ads = dist > (12.0 if STEADY.has(r.weapon_id()) else 26.0) and (firing or _tell > 0.0)
 	var near: float = WANT.get(r.weapon_id(), 20.0); var dodge: float = T.dodge
 	if _strafet <= 0.0:
@@ -106,6 +107,7 @@ func _aim(dt: float, to: Vector3, dist: float, out: Dictionary) -> float:
 	if skill >= 3 and id in ["sniper", "magnum", "rifle"] and seen_t > 0.5: at += target.up * 0.45 # the good ones go for the head
 	if speed > 0.0: at += (target.velocity * dist / speed - target.up * 0.8) * T.lead
 	else: at += (target.velocity - r.velocity) * 0.045 * T.lead
+	at += Energy.lead(r, target, dist, T.lead)
 	var face := at - r.eye(); var side := face.cross(r.up); if side.length() < 0.01: side = r.aim_basis.x
 	out.face = face.rotated(r.up, _off.x).rotated(side.normalized(), clampf(_off.y, -0.5, 0.5))
 	return r.view_dir().angle_to(out.face)

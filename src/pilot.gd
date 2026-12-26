@@ -53,7 +53,8 @@ func on_spawn() -> void:
 
 func show_gun() -> void:
 	var id := r.weapon_id(); gun.mesh = Models.gun(id); Models.skin(gun, r.skin, true); _window(id); _dip = 1.0
-	var long_: bool = id in ["rifle", "shotgun", "sniper", "lmg", "minigun", "missile", "smg"]
+	Energy.fit(gun, id, r.skin, true, r)
+	var long_: bool = id in ["rifle", "shotgun", "sniper", "lmg", "minigun", "missile", "smg"] or Energy.is_one(id)
 	_arms[0].visible = long_ or id == "mallet"
 	var H: Dictionary = Models.GUNS[id]
 	_grip(_arms[1], H.grip + Vector3(0.01, 0, 0.02) if id != "mallet" else Vector3(0, -0.02, 0.1), Vector3(0.28, -0.32, 0.6))
@@ -213,6 +214,6 @@ func _place(dt: float) -> void:
 	hand.position = pos + Vector3(0, -_dip * 0.28 - rel * 0.1, _punch * 0.045 if r.cur == "mallet" or _punch < 1.0 else -_punch * 0.1); hand.rotation = rot; hand.scale = Vector3.ONE * (0.62 if r.cur == "mallet" else 0.85)
 
 ## How far the sight is held from the eye.
-func _eye(id: String) -> float: return {"rifle": -0.27, "lmg": -0.30, "smg": -0.32, "shotgun": -0.33, "sniper": -0.30}.get(id, -0.46)
+func _eye(id: String) -> float: return {"rifle": -0.27, "lmg": -0.30, "smg": -0.32, "shotgun": -0.33, "sniper": -0.30, "coil": -0.31, "pulse": -0.33, "thermal": -0.33, "chrono": -0.33, "gravity": -0.36}.get(id, -0.46)
 
 func stepped(rise: float) -> void: _eyeh -= rise # the eye glides up a step instead of jumping
