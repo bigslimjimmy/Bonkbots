@@ -56,7 +56,7 @@ static func strap(b, P: Array, hw: float, t: float, m: Array, ax: Vector3, bev :
 		var d: Vector3 = (P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]).normalized(); var n := d.cross(ax).normalized(); R.append([P[i] - ax * hw, P[i] - ax * hw + n * t, P[i] + ax * hw + n * t, P[i] + ax * hw])
 	b.form(R, m, bev)
 ## Cloth pouch with a flap and a buckle, facing +z of the frame.
-static func pouch(b, f: Transform3D, w: float, h: float, d: float, m := W) -> void:
+static func pouch(b, f: Transform3D, w: float, h: float, d: float, m: Array = W) -> void:
 	b.ext(b.rect(0, 0, w, h, w * 0.12), 0.0, d, m, 0.005, f, 0.93); b.ext([u(-w * 0.51, h * 0.51), u(w * 0.51, h * 0.51), u(w * 0.51, h * 0.10), u(w * 0.36, h * 0.0), u(-w * 0.36, h * 0.0), u(-w * 0.51, h * 0.10)], d * 0.30, d + 0.005, Smith.mt("c6b892", 0.0, 0.95, 1), 0.004, f, 0.95)
 	b.ext(b.rect(0, h * 0.12, w * 0.26, h * 0.92), d * 0.6, d + 0.0065, U, 0.001, f); b.ext(b.rect(0, h * 0.04, w * 0.34, h * 0.13, 0.002), d, d + 0.010, K, 0.0015, f)
 static func aerial(b, a: Vector3, h: float, lean := Vector3.ZERO) -> void: b.cyl(a, a + Y * 0.030, 0.0085, AE, 12, 0.002); b.cyl(a + Y * 0.03, a + Y * 0.055, 0.0055, AE, 10); b.cyl(a + Y * 0.05, a + Y * h + lean, 0.0036, AE, 7, 0.0, 0.0018)
@@ -222,7 +222,7 @@ static func _torso_infantry(b, q: Dictionary) -> void:
 	var w2: Array = Smith.mt("c6b892", 0.0, 0.95, 1)
 	for g: float in GG: b.shell(pc, [[0.168, 0.165 * g, 0.335 * g], [0.176, 0.165 * g, 0.335 * g], [0.280, 0.170 * g, 0.330 * g], [0.288, 0.170 * g, 0.330 * g]], 10, 0.009, w2, 0.010, Transform3D.IDENTITY, 0.003)
 	for i in 4: # webbing, stitched every few centimetres
-		var y := 0.262 + i * 0.034; var e := [0.168, 0.165, 0.150, 0.118][i]; b.shell(pc, [[y, -e, e], [y + 0.003, -e, e], [y + 0.017, -e, e], [y + 0.020, -e, e]], 16, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012); b.shell(pc, [[y, 0.5 - e * 0.9, 0.5 + e * 0.9], [y + 0.020, 0.5 - e * 0.9, 0.5 + e * 0.9]], 14, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012)
+		var y := 0.262 + i * 0.034; var e: float = [0.168, 0.165, 0.150, 0.118][i]; b.shell(pc, [[y, -e, e], [y + 0.003, -e, e], [y + 0.017, -e, e], [y + 0.020, -e, e]], 16, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012); b.shell(pc, [[y, 0.5 - e * 0.9, 0.5 + e * 0.9], [y + 0.020, 0.5 - e * 0.9, 0.5 + e * 0.9]], 14, 0.0155, w2, 0.004, Transform3D.IDENTITY, 0.0012)
 		for k in 7: var uu := lerpf(-e, e, (k + 0.5) / 7.0); var o: Vector3 = pc.out(uu, y); b.seam(pc.at(uu, y) + o * 0.0157, pc.at(uu, y + 0.020) + o * 0.0157, o, 0.0024)
 	for i in 3: var uu: float = [-0.088, 0.0, 0.088][i]; pouch(b, b.face(pc.at(uu, 0.196) + pc.out(uu, 0.196) * 0.011, pc.out(uu, 0.196) * v(1, 0, 1)), 0.066, 0.112, 0.030)
 	pouch(b, b.face(pc.at(-0.125, 0.330) + pc.out(-0.125, 0.330) * 0.014, pc.out(-0.125, 0.330)), 0.044, 0.084, 0.024, w2)
