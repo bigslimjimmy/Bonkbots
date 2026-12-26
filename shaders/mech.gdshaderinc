@@ -14,8 +14,14 @@ vec3 mech_tone(int k, vec3 c) {
 	int pal = k & 3; vec3 t = c * c;
 	return pal == 1 ? t * paint_a.rgb : (pal == 2 ? t * paint_b.rgb : (pal == 3 ? t * glow_c.rgb : t));
 }
+// Lit glass, code 11: hot in the middle, dark at the rim, with plasma drifting along it.
+void mech_glass(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, out vec3 lit) {
+	float f = clamp(dot(N, V), 0.0, 1.0), w = vnoise(vec3(u2 * vec2(70.0, 38.0) + vec2(0.0, -TIME * 0.9), TIME * 0.7)), q = vnoise(vec3(u2 * 150.0 + vec2(TIME * 0.6, TIME * 0.8), 4.0));
+	lit = tone_ * (0.10 + f * f * (0.35 + 0.95 * w)) + (tone_ * 0.45 + 0.55) * pow(f, 5.0) * smoothstep(0.45, 0.95, w * 0.7 + q * 0.4) * 0.75; col = tone_ * 0.05; r = 0.08;
+}
 void mech(int code_, vec3 tone_, float low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, float gloss, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
 	int pal = code_ & 3; bool sten = code_ >= 8; bool painted = pal == 1 || pal == 2; met = uv.x - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
+	if (pal == 3 && sten) { mech_glass(tone_, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3) { lit = tone_; col = tone_ * 0.2; met = 0.0; return; }
 	if (met > 0.4 && r < 0.2 && !painted) return; // glass, chrome and solar cells stay clean
 	vec2 s = sten ? u2 * vec2(0.6, 0.15) : u2; vec4 c = texture(tex_c, vec3(s / 0.42 + 0.137, 0.0)), n = texture(tex_n, vec3(s / 0.42 + 0.137, 0.0));
@@ -25,7 +31,7 @@ void mech(int code_, vec3 tone_, float low_, vec2 uv, float ao, vec2 u2, vec3 N,
 		col *= mix(0.62, 0.98, c.g) * (0.86 + 0.24 * a); if (abs(finish - 3.0) < 0.5) { col = pearl(clamp(dot(N, V), 0.0, 1.0), col); r = 0.30; }
 		float scratch = smoothstep(0.030, 0.0, abs(vnoise(vec3((s.x + s.y * 0.5) * 42.0, (s.y - s.x * 0.5) * 5.0, 8.0)) - 0.5)) * smoothstep(0.50, 0.75, vnoise(q * 1.3 + 21.0));
 		float use = vnoise(q * 1.7 + 40.0), bare = max(edge * smoothstep(0.50, 0.66, rough_ * 0.55 + use * 0.45), smoothstep(0.66, 0.82, n.a * 0.55 + rough_ * 0.45)); float primer = max(edge * smoothstep(0.34, 0.60, rough_ * 0.4 + use * 0.6) * 0.7, max(bare, scratch * 0.8));
-		if (sten) { float ink = texture(stencil, u2).r * smoothstep(0.20, 0.42, rough_ + 0.12); col = mix(col, vec3(0.50, 0.37, 0.10), ink * 0.85); bare = 0.0; primer = 0.0; }
+		if (sten) { float ink = texture(stencil, u2 * vec2(0.5, 1.0)).r * smoothstep(0.20, 0.42, rough_ + 0.12); col = mix(col, vec3(0.50, 0.37, 0.10), ink * 0.85); bare = 0.0; primer = 0.0; }
 		col = mix(col, col * 0.45 + vec3(0.050, 0.046, 0.038), primer * 0.75); col = mix(col, vec3(0.22, 0.21, 0.195), bare * 0.85); met = bare * 0.85; r = mix(r + (a - 0.5) * 0.16 + (n.b - 0.5) * 0.25, 0.42, bare);
 		nn = bump(N, P, s / 0.42, (n.xy * 2.0 - 1.0) * 0.45);
 	} else {

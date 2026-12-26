@@ -85,6 +85,7 @@ func _draw() -> void:
 			draw_arc(c, 150, a - 0.28, a + 0.28, 14, Color(1, 0.30, 0.2, minf(1.0, h.t)), 8, true); draw_arc(c, 162, a - 0.20, a + 0.20, 12, Color(1, 0.30, 0.2, minf(1.0, h.t) * 0.5), 2, true)
 		if r.sd_hold > 0.0 or r.sd_fuse > 0.0: text(c + Vector2(0, 130), "SELF-DESTRUCT", 30, P.hot, 1, wide); bar(c + Vector2(-130, 145), Vector2(260, 8), r.sd_hold / 0.7 if r.sd_fuse < 0.0 else 1.0, P.hot)
 		if r.stun_t > 0.0: text(c + Vector2(0, -90), "LINK JAMMED", 28, Color("d8b0ff"), 1, wide)
+		elif r.slow_t > 0.0: text(c + Vector2(0, -90), "CLOCK SLOWED", 22, Color("d8b0ff"), 1, wide)
 	elif game.state == "live":
 		text(Vector2(c.x, 230), "SIGNAL LOST", 46, P.hot, 1, wide)
 		if r.nemesis and r.nemesis != r: text(Vector2(c.x, 264), "Scrapped by %s" % r.nemesis.callsign, 22, INK, 1)
@@ -186,6 +187,7 @@ func _mark(c: Vector2, id: String, g: float, col: Color) -> void:
 		"shotgun": for q in 4: var a := q * PI / 2; draw_arc(c, g, a + 0.35, a + PI / 2 - 0.35, 14, sh, 3.4, true); draw_arc(c, g, a + 0.35, a + PI / 2 - 0.35, 14, col, 1.7, true)
 		"sniper": ln.call(Vector2(-7, 9), Vector2.ZERO); ln.call(Vector2(7, 9), Vector2.ZERO); ln.call(Vector2(0, 14), Vector2(0, 22))
 		"smg", "machpistol": for a: float in [PI * 0.5, PI * 1.17, PI * 1.83]: var d := Vector2.from_angle(a); ln.call(d * g, d * (g + 10))
+		"coil", "pulse", "thermal", "chrono", "gravity": Energy.mark(self, c, id, g, col); return
 		"pistol", "magnum": for s: float in [-1.0, 1.0]: ln.call(Vector2(s * g, 0), Vector2(s * (g + 9), 0)); ln.call(Vector2(0, g), Vector2(0, g + 9)) if s > 0.0 else null
 		_: for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]: ln.call(d * g, d * (g + 15)); ln.call(d * (g + 15) - d.orthogonal() * 3.0, d * (g + 15) + d.orthogonal() * 3.0, 1.2)
 	if id != "shotgun": draw_circle(c, 2.2, sh, true, -1, true); draw_circle(c, 1.3, col, true, -1, true)
@@ -212,6 +214,7 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		else:
 			_mark(c, id, maxf(g, 9.0), ret); if far: text(c + Vector2(0, maxf(g, 9.0) + 36), "%dm" % _range, 14, Style.soft(INK, 0.8), 1)
 		if r.reload_t > 0.0: draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * (1.0 - r.reload_t / w.reload), 40, P.pop, 3, true)
+	if Energy.is_one(id): Energy.hud(self, c, r, p)
 	if p.marker.t > 0.0:
 		var m: Color = P.hot if p.marker.dead else (P.pop if p.marker.zone == "head" else INK); var k := 22.0 if p.marker.dead else 16.0
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 10, c + d * k, m, 4 if p.marker.dead else 3, true)

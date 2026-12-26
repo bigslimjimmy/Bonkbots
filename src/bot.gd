@@ -42,6 +42,7 @@ func think(dt: float) -> void:
 		var aim := target.chest() + _err * clampf(1.6 - seen_t * 0.8, 0.35, 1.6) + (target.velocity - r.velocity) * 0.045
 		if skill >= 2 and r.weapon_id() in ["sniper", "magnum", "rifle"]: aim += target.up * 0.45
 		if r.weapon_id() == "missile": aim += target.velocity * dist / 46.0 - target.up * 0.8
+		aim += Energy.lead(r, target, dist)
 		face = aim - r.eye()
 		var off: float = r.view_dir().angle_to(face); var ready_: bool = seen_t > [0.65, 0.42, 0.26, 0.14][skill]
 		if r.cur == "mallet":
@@ -54,6 +55,7 @@ func think(dt: float) -> void:
 			if ready_ and off < maxf(0.05, 1.5 / dist) and (_burst > 0.0 or dist < 15.0): r.fire = Engine.get_physics_frames() % 2 == 0 if not r.weapon().auto else true
 			r.ads = dist > 28.0 and ready_
 			var want: float = {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0}.get(r.weapon_id(), 20.0)
+			want = Energy.want(r.weapon_id(), want)
 			if _strafet <= 0.0: _strafet = randf_range(0.5, 1.4); _strafe = -_strafe if randf() < 0.75 else _strafe; if randf() < 0.18 + skill * 0.08: r.jump = true
 			var flat := (to - up * to.dot(up)).normalized()
 			dir = up.cross(flat) * _strafe
@@ -79,6 +81,7 @@ func think(dt: float) -> void:
 	if face.length() > 0.05:
 		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = [3.6, 5.5, 8.0, 12.0][skill] * dt
 		r.look(clampf(atan2(-l.x, -l.z) * 0.5, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * 0.5, -rate, rate))
+	Energy.bot(self, dt)
 	_markt += dt
 	if visible_ or pos.distance_to(_mark) > 9.0: _mark = pos; _markt = 0.0
 	elif _markt > 4.0: # going nowhere: route around it, and give up on this goal for a while

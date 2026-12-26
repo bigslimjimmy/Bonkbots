@@ -30,11 +30,11 @@ const GUNS := {
 	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), sight = 0.0500, muz = -0.19, bore = 0.030},
 	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
 	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
-	"coil": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
-	"pulse": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
-	"thermal": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
-	"chrono": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
-	"gravity": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
+	"coil": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.050, -0.240), sight = 0.1275, muz = -0.648, bore = 0.030, glass = [0.1275, -0.020, 0.0188, 0.0188]},
+	"pulse": {grip = Vector3(0, -0.058, 0.090), fore = Vector3(0, -0.056, -0.240), sight = 0.1400, muz = -0.430, bore = 0.030, glass = [0.1400, -0.013, 0.0165, 0.0120]},
+	"thermal": {grip = Vector3(0, -0.050, 0.094), fore = Vector3(0, -0.052, -0.165), sight = 0.1250, muz = -0.500, bore = 0.030, glass = [0.1250, 0.0, 0.0260, 0.0180]},
+	"chrono": {grip = Vector3(0, -0.060, 0.075), fore = Vector3(0, -0.060, -0.200), sight = 0.1440, muz = -0.427, bore = 0.062, glass = [0.1440, -0.020, 0.0180, 0.0150]},
+	"gravity": {grip = Vector3(0, -0.062, 0.093), fore = Vector3(0, -0.110, -0.005), sight = 0.1225, muz = -0.270, bore = 0.030},
 	"mallet": {grip = Vector3(0, 0.0, 0.10), fore = Vector3(0, 0.0, -0.17), sight = 0.1, muz = -0.9, bore = 0.0},
 }
 

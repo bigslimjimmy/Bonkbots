@@ -20,6 +20,7 @@ func go() -> void:
 		var e: Array = Bots.head(h); put(bot("Head_" + h.capitalize()), func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%s_glass.res" % bot("Head_" + h.capitalize()), ResourceSaver.FLAG_COMPRESS)
 	for g in 2: put("SK_Bot_Sleeve_" + ["l", "r"][g], func(): return Bots.sleeve(g == 0))
 	for g: String in Guns.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
+	load("res://dev/forge_energy.gd").bake(put)
 	quit()
 func bot(body: String) -> String: return "SK_Bot_" + (body if body.contains("_") else body.capitalize())
 func want(n: String) -> bool: return only == "" or n.contains(only)
@@ -44,6 +45,6 @@ class Sheet extends Control:
 			else:
 				var fs := mini(46, int(46.0 * 486.0 / maxf(486.0, f.get_string_size(s, 0, -1, 46).x))); draw_string(f, o + Vector2(256 - f.get_string_size(s, 0, -1, fs).x / 2, 32 + fs * 0.36), s, 0, -1, fs)
 func atlas() -> void:
-	var sv := SubViewport.new(); sv.size = Vector2i(1024, 1024); sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; root.add_child(sv); var bg := ColorRect.new(); bg.color = Color.BLACK; bg.size = Vector2(1024, 1024); sv.add_child(bg); var sh := Sheet.new(); sh.T = Smith.TEXT; sv.add_child(sh)
+	var sv := SubViewport.new(); sv.size = Vector2i(2048, 1024); sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; root.add_child(sv); var bg := ColorRect.new(); bg.color = Color.BLACK; bg.size = Vector2(2048, 1024); sv.add_child(bg); var sh := Sheet.new(); sh.T = Smith.TEXT; sv.add_child(sh)
 	for i in 4: await process_frame
 	await RenderingServer.frame_post_draw; var im := sv.get_texture().get_image(); im.convert(Image.FORMAT_R8); im.generate_mipmaps(); ResourceSaver.save(ImageTexture.create_from_image(im), "res://tex/stencil.res", ResourceSaver.FLAG_COMPRESS); im.save_png(OS.get_environment("SHEET") + "/stencil.png"); quit()

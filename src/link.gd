@@ -14,10 +14,11 @@ static var guns: Array = ["mallet"] + Defs.WEAPONS.keys()
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
-	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s"}
+	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
+	"zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
-const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop"]
+const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop", "zap"]
 
 func _ready() -> void:
 	process_physics_priority = 50
@@ -72,6 +73,7 @@ func _pack(to: int) -> PackedByteArray:
 	for r: Robot in l:
 		b[o] = r.idx; b[o + 1] = r.life; var f := 0; var k := 0
 		for on: bool in [r.on_floor, r.sliding > 0.0, r.sprinting, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
+		if r.slow_t > 0.0: f |= 4096
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
@@ -107,6 +109,8 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 64: r.protect_t = 0.1
 	else: r.protect_t = 0.0
 	if f & 128: r.stun_t = 0.1
+	if f & 4096: r.slow_t = 0.1
+	else: r.slow_t = 0.0
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
@@ -154,15 +158,18 @@ func _heard(kind: String, a: Array, from: int) -> void:
 			for i in mini(a[2].size(), g.robots.size()): var e: Variant = a[2][i]; if e is Array and e.size() == 4: var o: Robot = g.robots[i]; o.kills = int(e[0]); o.deaths = int(e[1]); o.total = int(e[2]); o.wins = int(e[3])
 		"spawn": r.life = a[4]; r.spawn({pos = a[1], up = a[2].normalized(), yaw = a[3]})
 		"shot": if r.alive and a[1] in guns: _shot(r, a[1], a[2])
-		"launch": if a[1] in ["missile", "explosive", "stun"]: _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true)
+		"launch": if a[1] in ["missile", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true)
 		"burst":
 			var s: Variant = _ghosts.get([a[0], a[3]]); _ghosts.erase([a[0], a[3]]); if is_instance_valid(s): s.queue_free()
-			Shell.show_burst(g, a[1], a[2])
+			if Energy.SHELLS.has(a[1]): Energy.land(g, r, a[1], a[2])
+			else: Shell.show_burst(g, a[1], a[2])
 		"snd": Sfx.play(a[0], a[1], clampf(a[2], -40, 8), clampf(a[3], 0.2, 4.0))
 		"ring": g.fx.shell(a[0], clampf(a[1], 0.1, 30), a[2], clampf(a[3], 0.05, 2))
 		"wall": g.firewall(a[0], true)
 		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
 		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
+		"zap": if r.alive and Energy.is_one(a[1]) and a[2].size() <= 6 and a[2].all(func(q: Variant) -> bool: return q is Vector3 and q.is_finite()): r.energy.seen(a[1], a[2], clampf(a[3], 0.0, 1.0))
+		"slow": if r and r.mine: r.slow(clampf(a[1], 0.0, 2.0), clampf(a[2], 0.3, 1.0))
 		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
 		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
 		"die": r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
