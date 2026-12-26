@@ -15,6 +15,10 @@ func _ready() -> void:
 	for b: String in ["Effects", "Music"]:
 		AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+	for b: Array in [["Edge", 2600.0, -3.0], ["Behind", 750.0, -9.0]]: # around a corner, and through a wall
+		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, b[0]); AudioServer.set_bus_send(i, "Effects"); AudioServer.set_bus_volume_db(i, b[2])
+		var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = b[1]; lp.db = AudioEffectFilter.FILTER_12DB; AudioServer.add_bus_effect(i, lp)
+	_room = AudioEffectReverb.new(); _room.wet = 0.0; _room.dry = 1.0; _room.room_size = 0.3; _room.damping = 0.6; _room.hipass = 0.15; AudioServer.add_bus_effect(1, _room)
 	for i in 28:
 		var p := AudioStreamPlayer3D.new(); p.bus = "Effects"; p.unit_size = 14.0; p.max_distance = 260.0; p.attenuation_filter_cutoff_hz = 9000; p.panning_strength = 1.4
 		add_child(p); _p3.append(p)
@@ -31,11 +35,46 @@ func volumes() -> void:
 	AudioServer.set_bus_volume_db(1, linear_to_db(maxf(0.0001, Game.data.set.sfx)))
 	AudioServer.set_bus_volume_db(2, linear_to_db(maxf(0.0001, Game.data.set.music * 0.5)))
 
+# ---------------------------------------------------------------- walls between you and the noise
+
+var _room: AudioEffectReverb
+var _probe := 0
+var _walls := 0.0            # 0 out in the open, 1 shut in a small room
+const PROBES := [Vector3(1, 0.1, 0), Vector3(-1, 0.1, 0), Vector3(0, 0.1, 1), Vector3(0, 0.1, -1), Vector3(0.2, 1, 0.1), Vector3(-0.3, 0.8, -0.3)]
+
+func _blocked(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> bool: return not space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()
+
+## How a sound gets from there to the ear: [bus, where it seems to come from, extra dB]. In the open it's simply there. Behind a
+## wall it comes, duller, from the nearest opening: over the top or round either side. With no way round, only the thud is left.
+func hears(from: Vector3) -> Array:
+	var vp := get_viewport(); var cam := vp.get_camera_3d() if vp else null
+	if cam == null or not cam.is_inside_tree(): return ["Effects", from, 0.0]
+	var ear := cam.global_position; var to := from - ear; var d := to.length()
+	if d < 1.5 or d > 200.0: return ["Effects", from, 0.0]
+	var space := cam.get_world_3d().direct_space_state; var n := to / d; var aim := from - n * minf(0.4, d * 0.2) # not into the wall it hit
+	if not _blocked(space, ear, aim): return ["Effects", from, 0.0]
+	var side := n.cross(cam.global_basis.y); side = side.normalized() if side.length() > 0.1 else cam.global_basis.x; var over := side.cross(n)
+	for reach: float in [1.6, 4.0, 8.0]:
+		for way: Vector3 in [side, -side, over]:
+			var gap: Vector3 = ear + n * minf(d * 0.5, reach * 1.5) + way * reach
+			if not _blocked(space, ear, gap) and not _blocked(space, gap, aim):
+				var far := ear.distance_to(gap) + gap.distance_to(aim)
+				return ["Edge", ear + (gap - ear).normalized() * far, -reach * 0.35]
+	return ["Behind", from, 0.0]
+
+## Feels out the size of the room around the camera, one ray a tick, for the echo.
+func _physics_process(_dt: float) -> void:
+	if Engine.get_physics_frames() % 6 != 0: return
+	var cam := get_viewport().get_camera_3d(); if cam == null or Game.menu_open: _walls = lerpf(_walls, 0.0, 0.1); _room.wet = _walls * 0.22; return
+	_probe = (_probe + 1) % PROBES.size(); var v: Vector3 = PROBES[_probe].normalized() * 26.0; var h := cam.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + v, 1))
+	var near := 1.0 - cam.global_position.distance_to(h.position) / 26.0 if h else 0.0
+	_walls = lerpf(_walls, near, 0.10); _room.wet = clampf(_walls - 0.25, 0.0, 0.6) * 0.45; _room.room_size = lerpf(0.75, 0.25, _walls)
+
 func play(id: String, pos: Variant = null, db := 0.0, pitch := 1.0) -> void:
 	if not bank.has(id) or (pos != null and not (pos as Vector3).is_finite()): return
 	var p: Node
 	if pos == null: _i2 = (_i2 + 1) % _p2.size(); p = _p2[_i2]
-	else: _i3 = (_i3 + 1) % _p3.size(); p = _p3[_i3]; p.global_position = pos; p.reset_physics_interpolation()
+	else: _i3 = (_i3 + 1) % _p3.size(); p = _p3[_i3]; var way := hears(pos); p.bus = way[0]; db += way[2]; p.global_position = way[1]; p.reset_physics_interpolation()
 	p.stream = bank[id]; p.volume_db = db; p.pitch_scale = pitch * randf_range(0.96, 1.04); p.play()
 
 ## A sound that lasts as long as somebody keeps asking for it: charging, beams. key says whose it is.
@@ -125,6 +164,7 @@ func _synth() -> void:
 	_notes("kill", [880, 1320, 1760], 0.055, 16.0)
 	_notes("pickup", [660, 990], 0.07, 14.0)
 	_notes("beep", [1400], 0.06, 30.0)
+	_notes("tell", [620, 0.0, 930], 0.055, 26.0, 0.3)
 	_notes("ui", [760], 0.03, 45.0, 0.2)
 	_notes("buy", [523, 659, 784, 1046], 0.06, 12.0)
 	_notes("deny", [220, 180], 0.09, 16.0)

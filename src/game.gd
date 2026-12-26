@@ -3,6 +3,7 @@ extends Node
 
 const SAVE := "user://pilot.json"
 var data := {
+	v = 0, # which round of changes the save has been through
 	callsign = "PILOT", xp = 0, tokens = 6, traits = {speed = 0, perception = 0, agility = 0, strength = 0, software = 0},
 	owned = {}, done = {}, stats = {}, look = {body = "infantry", head = "", paint = "bone", glow = "cyan"}, skin = "factory",
 	loadout = {main = "rifle", side = "pistol", mun = "explosive"},
@@ -28,17 +29,19 @@ var _nav_t := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; add_child(box)
 	from_steam = OS.get_environment("SteamGameId") != "" or OS.get_environment("SteamClientLaunch") != ""
-	_load(); if not data.look.head in Models.HEADS: data.look.head = Models.HEAD_FOR.get(data.look.body, "sensor")
+	_load(); _modernise(); if not data.look.head in Models.HEADS: data.look.head = Models.HEAD_FOR.get(data.look.body, "sensor")
 	_find_pad(); Input.joy_connection_changed.connect(func(_d, _c): _find_pad())
 
 func _load() -> void:
 	if not FileAccess.file_exists(SAVE): return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if d is Dictionary: _merge(data, d); _modernise()
+	if d is Dictionary: _merge(data, d)
 	else: DirAccess.copy_absolute(SAVE, SAVE + ".broken")
 
-## Saves from before the five archetypes.
+## Saves from before the five archetypes and the five bot tiers.
 func _modernise() -> void:
+	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
+	data.v = 6
 	data.look.body = Defs.OLD_BODIES.get(data.look.body, data.look.body); if not Defs.BODIES.has(data.look.body): data.look.body = "infantry"
 	for old: String in Defs.OLD_BODIES: if data.owned.has("body:" + old): data.owned.erase("body:" + old); data.owned["body:" + Defs.OLD_BODIES[old]] = true
 

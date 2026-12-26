@@ -19,6 +19,7 @@ var _tell := 0.0
 var _burn := Vector3.ZERO
 var _rest := false      # bot: letting it cool
 var _nerve := 0.0
+var go := false         # bot: this release is meant
 
 func _init(robot: Robot) -> void: r = robot
 static func is_one(id: String) -> bool: return GLOW.has(id)
@@ -35,15 +36,17 @@ func tick(w: Dictionary, s: Dictionary, dt: float, edge: bool) -> void:
 	match String(s.id):
 		"coil":
 			if r.fire and s.mag > 0 and r.cool <= 0.0: r.wind = minf(1.0, r.wind + dt * _over() / float(w.charge))
-			elif r.wind > 0.0: var k := r.wind; r.wind = 0.0; if not r.fire: _lance(w, s, k)
+			elif r.wind > 0.0:
+				var k := r.wind; r.wind = 0.0; if not r.fire and (go or r.brain == null): _lance(w, s, k) # a bot that lost sight of everybody lets it fade
+				go = false
 		"pulse":
 			r.wind = move_toward(r.wind, 1.0 if r.fire else 0.0, dt * 5.0); _tick -= dt
 			if _tick <= 0.0: _tick = 0.08; foe = _in_cone(w)
 			if r.fire and r.cool <= 0.0: _arc(w, s)
 		"thermal": _beam(w, s, dt)
 		"chrono":
-			var go: bool = r.fire and s.mag > 0; r.wind = move_toward(r.wind, 1.0 if go or _left > 0 else 0.0, dt / float(w.wind_t) * (_over() if go else 0.6))
-			if go and _left == 0 and r.wind >= 1.0 and r.cool <= 0.0: _left = mini(int(w.burst), s.mag)
+			var on: bool = r.fire and s.mag > 0; r.wind = move_toward(r.wind, 1.0 if on or _left > 0 else 0.0, dt / float(w.wind_t) * (_over() if on else 0.6))
+			if on and _left == 0 and r.wind >= 1.0 and r.cool <= 0.0: _left = mini(int(w.burst), s.mag)
 			if _left > 0 and r.cool <= 0.0: _bolt(w, s)
 		"gravity":
 			r.wind = clampf(1.0 - r.cool * float(w.rpm) / 60.0, 0.0, 1.0); if r.fire and r.cool <= 0.0: _lob(w, s)
@@ -361,28 +364,29 @@ static func _path(h: Hud, o: Robot, p: Pilot, col: Color) -> void:
 
 # ---------------------------------------------------------------- bots
 
-## How far away a bot likes to stand with it.
-static func want(id: String, other: float) -> float: return {"coil": 32.0, "pulse": 9.0, "thermal": 15.0, "chrono": 18.0, "gravity": 17.0}.get(id, other)
-## Aim ahead of a runner, and above him for the lob.
-static func lead(o: Robot, t: Robot, dist: float) -> Vector3:
+## Aim ahead of a runner, as far as this bot thinks of that, and above him for the lob.
+static func lead(o: Robot, t: Robot, dist: float, wit: float) -> Vector3:
 	var id := o.weapon_id(); if id != "chrono" and id != "gravity": return Vector3.ZERO
-	var w: Dictionary = Defs.WEAPONS[id]; var s: float = dist / float(w.speed); if id == "chrono": return t.velocity * s * 0.8
-	return t.velocity * s * 0.6 + o.up * (0.5 * o.game.arena.grav * s * s - float(w.lob) * s - 0.8)
-## Works the trigger the way each one wants it. Called at the end of Bot.think, and has the last word on r.fire.
-static func bot(b: Bot, dt: float) -> void:
-	var o := b.r; var id := o.weapon_id(); if not is_one(id): return
-	var e := o.energy; var t := b.target; var see: bool = b.visible_ and t != null and t.alive; var ready_: bool = see and b.seen_t > [0.65, 0.42, 0.26, 0.14][b.skill]; var d := o.eye().distance_to(t.chest()) if see else 99.0; var off := o.view_dir().angle_to(t.chest() - o.eye()) if see else 9.0; var w := o.weapon()
-	match id:
-		"coil": # charges on sight, lets go when lined up, and lets it die down again if nobody comes back
-			if see: e._nerve = 1.4
-			else: e._nerve -= dt
-			if o.wind > 0.0 and e._nerve <= 0.0: o.wind = 0.0; o.fire = false
-			elif o.wind >= 1.0 and see and off < maxf(0.02, [1.6, 1.1, 0.75, 0.55][b.skill] / d): o.fire = false
-			else: o.fire = o.wind > 0.0 or ready_
-		"pulse": o.fire = ready_ and d < float(w.reach) and off < 0.30
-		"thermal":
+	var w: Dictionary = Defs.WEAPONS[id]; var s: float = dist / float(w.speed); if id == "chrono": return t.velocity * s * wit
+	return t.velocity * s * wit * 0.7 + o.up * (0.5 * o.game.arena.grav * s * s - float(w.lob) * s - 0.6)
+
+## Works the trigger the way each one wants it. Bot._fight has already decided whether it would like to shoot now (b.firing):
+## off is how far the gun points from where the bot means to aim, held that it isn't allowed to shoot yet.
+static func bot(b: Bot, dt: float, off: float, held: bool) -> void:
+	var o := b.r; var e := o.energy; var w := o.weapon(); var d := o.eye().distance_to(b.target.chest())
+	match o.weapon_id():
+		"coil": # charges first, lets go once it is lined up, and then takes its pause
+			if o.wind <= 0.0: b.firing = b._burst > 0.0 and not held and off < 0.45
+			elif o.wind < 1.0: b.firing = true; e._nerve = randf_range(0.0, 0.25)
+			else:
+				e._nerve -= dt; b.firing = e._nerve > 0.0 or off > maxf(deg_to_rad(b.T.slack) * 0.5, 0.35 / d)
+				if not b.firing: e.go = true; b._burst = 0.0; b._rest = b._pick("rest")
+		"pulse": b.firing = b.firing and d < float(w.reach)
+		"thermal": # lets it cool before it has to
 			if o.wind > 0.88: e._rest = true
 			elif o.wind < 0.25: e._rest = false
-			o.fire = ready_ and not e._rest and d < float(w.reach) and off < maxf(0.05, 1.3 / d)
-		"chrono": o.fire = see and (o.wind < 1.0 or (ready_ and off < maxf(0.12, 2.0 / d)))
-		"gravity": o.fire = ready_ and d > 4.0 and d < 34.0 and off < 0.45
+			b.firing = b.firing and not e._rest and d < float(w.reach)
+		"chrono": # the drum has to come up first, that isn't counted as shooting
+			if o.wind < 1.0 and b._burst > 0.0: b._burst += dt; b.firing = not held and off < 0.6
+		"gravity": b.firing = b.firing and d > 3.0 and d < 36.0
+	o.fire = b.firing
