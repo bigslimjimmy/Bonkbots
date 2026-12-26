@@ -37,6 +37,25 @@ const MOVE := {
 	fall = 1.2,         # extra pull on the way down
 	climb = 2.3,        # highest ledge a robot can haul itself onto
 }
+## Legs come off below the knee. A robot that loses one drops to its belly and crawls until somebody finishes it, it runs dry,
+## or a Repair Cell or Hot Patch puts the leg back.
+const LEG := {
+	pool = 22.0,        # hull damage below the knees before one can give way
+	share = 0.5,        # and it has to be at least this much of all the hull damage taken
+	at = 0.40,          # hull left when it happens, as a share of a full one
+	over = 45.0,        # a hit that would leave less than minus this simply scraps the robot
+	hull = 26.0,        # what is left to crawl with
+	bleed = 1.25,       # hull lost every second from then on
+	speed = 1.6,        # metres a second, in short lunges
+	beat = 0.80,        # seconds from one lunge to the next
+	eye = 0.55,         # height of the eye
+	fall = 0.6,         # seconds of falling, no shooting
+	rise = 0.7,         # seconds of getting up again
+	reload = 1.7,       # reloading with one hand takes this much longer
+	lies = 14.0,        # seconds the lost leg stays where it fell
+}
+## How heavy each gun feels in the hands: 1 is a rifle. Only moves the picture, never the shot.
+const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6}
 const MAINS := ["rifle", "shotgun", "sniper", "lmg", "smg"]
 const SIDES := ["pistol", "magnum", "machpistol"]
 const MUNITIONS := {"explosive": "Explosive", "stun": "Stun"}

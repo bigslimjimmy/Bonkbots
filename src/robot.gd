@@ -100,6 +100,14 @@ var life := 0
 var snaps: Array = []        # reported positions of a robot simulated elsewhere
 var gun_left := {}           # what falls from its hands
 var build := {}              # its archetype's proportions, see Models.RIG
+var lost := -1               # which lower leg is gone, 0 left, 1 right. Down on its belly until it is back
+var leg_dmg := 0.0           # hull damage taken below the knees
+var low_k := 0.0             # 0 standing, 1 flat out
+var fall_t := 0.0            # falling over or getting up: no shooting
+var beat := 0.0              # how far into the current pull of the arms, 0 to 1
+var swept_by: Robot          # who gets the credit if it runs dry
+var _legwait := 0.0          # online: how long the "leg" message outranks reports that are older
+var _tactic_was := -1
 
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 3
@@ -112,8 +120,8 @@ func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(i
 func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
 
 func lvl(k: String) -> int: return int(traits.get(k, 0))
-func eye() -> Vector3: return global_position + up * (EYE - (0.6 if sliding > 0.0 else 0.0))
-func chest() -> Vector3: return global_position + up * 1.15
+func eye() -> Vector3: return global_position + up * eye_h()
+func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
 func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
 func weapon() -> Dictionary: return Defs.MALLET if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
@@ -132,7 +140,7 @@ func spawn(spot: Dictionary) -> void:
 	mun = 0 if game.mallet else Defs.MUN_START
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
-	_flung = false; home = -1
+	_flung = false; home = -1; _whole()
 	sd_fuse = -1.0; protect_t = 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
 	rig.visible = pilot == null; rig.hold(weapon_id(), skin); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
@@ -190,7 +198,7 @@ func _physics_process(dt: float) -> void:
 	if not mine: game.link.follow(self, dt); return
 	if not _sound(): return
 	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
-	hurt_t += dt; fired_t += dt
+	hurt_t += dt; fired_t += dt; _legs(dt)
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
 	elif brain: brain.think(dt)
 	if brain: align(dt)
@@ -199,6 +207,8 @@ func _physics_process(dt: float) -> void:
 	_hold_in(dt)
 	if not alive: return
 	_combat(dt)
+	if lost >= 0: _leak(dt)
+	if not alive: return
 	band = minf(band_max, band + (6.0 + lvl("software")) * dt)
 	if hurt_t > Defs.SHIELD_WAIT and shield < shield_max:
 		if hurt_t - dt <= Defs.SHIELD_WAIT: Sfx.play("shield_up", null if pilot else chest(), -6.0)
@@ -208,7 +218,9 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not alive: return
+	if lost >= 0 or low_k > 0.0: _trail(dt)
 	if rig.visible:
+		rig.crawl = flat(); rig.beat = beat
 		rig.swing = lerpf(rig.swing, -1.0 if swing_t > 0.12 else wind, minf(1.0, dt * 22.0))
 		rig.animate(dt, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side)
 	var up_ := shield > 0.0 # a hit lights up the shield, or the bare metal once it's gone
@@ -236,6 +248,7 @@ func _move(dt: float) -> void:
 	if stun_t > 0.0: speed *= 0.35
 	if _heavy > 0.0: speed *= 1.0 - 0.3 * minf(1.0, _heavy / 0.2)
 	if on_floor and mv.y < -0.1: speed *= 0.9 # backing up is slower
+	if down(): speed = _haul(dt); sprinting = false; slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
 	var wish := (aim_basis.x * mv.x - aim_basis.z * mv.y).limit_length(1.0)
 	var vup := velocity.dot(up); var hv := velocity - up * vup
 	if jump: _jbuf = 0.13
@@ -302,6 +315,7 @@ func _move(dt: float) -> void:
 	if on_floor: _flung = false
 	if on_floor and not was and _padcool > 0.6: _padcool = 0.6
 	if on_floor and not was and _vdown < -5.0:
+		_mark_landing()
 		_say("land", global_position, clampf(-_vdown * 0.9 - 14.0, -12.0, 3.0), clampf(1.1 + _vdown * 0.03, 0.55, 1.0))
 		var k := clampf((-_vdown - 6.0) / 14.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
 		if pilot: pilot.landed(-_vdown)
@@ -350,6 +364,7 @@ func _combat(dt: float) -> void:
 		if sd_hold > 0.7: sd_used = true; sd_fuse = 1.1; sd_hold = 0.0
 	else: sd_hold = 0.0
 	bloom = maxf(0.0, bloom - dt * 7.0)
+	if fall_t > 0.0: fire = false; reload_t = maxf(reload_t, 0.0)
 	var edge := fire and not _fire_was; var letgo := _fire_was and not fire; _fire_was = fire
 	if stun_t > 0.0: wind = 0.0; return
 	if cur == "mallet":
@@ -358,6 +373,7 @@ func _combat(dt: float) -> void:
 		return
 	var w := weapon(); var s: Dictionary = slots[cur]
 	if reload_t > 0.0:
+		if lost >= 0: reload_t += dt * (1.0 - 1.0 / float(Defs.LEG.reload)) # with one hand
 		reload_t -= dt * (1.0 + lvl("agility") * 0.09) * (1.5 if over_t > 0.0 else 1.0)
 		if reload_t <= 0.0: var n: int = mini(int(w.mag) - s.mag, s.res); s.mag += n; s.res -= n
 		return
@@ -413,15 +429,18 @@ func _tracer(id: String) -> Color:
 
 ## Which part a shot travelling along dir would pass through.
 func zone_at(hit: Vector3, dir: Vector3) -> String:
+	if flat() > 0.6: return _zone_flat(hit, dir)
 	var inv := global_basis.inverse(); var p := inv * (hit - global_position); var d := inv * dir
 	var h := Vector2(d.x, d.z); var t := clampf(-Vector2(p.x, p.z).dot(h) / maxf(h.length_squared(), 0.001), 0.0, 0.6)
 	var q := p + d * t; var low := 0.55 if sliding > 0.0 else 0.0
 	if q.y > float(build.chin) - low: return "head"
 	if q.y > float(build.belt) - low and Vector2(q.x, q.z).length() < float(build.core): return "core"
+	if low == 0.0 and q.y < float(build.hips) - float(build.thigh) + 0.07: return "leg"
 	return "limb"
 
 func melee() -> void:
 	if swing_t > 0.0 or stun_t > 0.0 or cur == "mallet": return
+	if fall_t > 0.0: return
 	swing_t = 0.62; cool = maxf(cool, 0.45); reload_t = 0.0; ads = false; _punch()
 	if pilot: pilot.punch()
 
@@ -437,11 +456,12 @@ func _punch() -> void:
 		if score > bs: bs = score; best = r
 	if best == null: return
 	if best.chest().distance_to(chest()) < 2.1: _strike(best)
+	elif down(): return # nobody lunges from the floor
 	else: lunge_at = best; lunge_t = 0.32; on_floor = false; _coyote = 0.0
 
 func _strike(r: Robot) -> void:
 	var dir := (r.chest() - chest()).normalized(); var flat := (dir - r.up * dir.dot(r.up)).normalized(); var behind := flat.dot(-r.aim_basis.z) > 0.55
-	var y := (eye() + view_dir() * 1.6 - r.global_position).dot(r.up); var z := "head" if y > 1.55 else ("core" if y > 0.95 else "limb")
+	var y := (eye() + view_dir() * 1.6 - r.global_position).dot(r.up); var z := r.zone_tall(y, 1.55)
 	r.shove(dir * 7.0 + r.up * 2.0); _ring(r.chest(), 1.4, Color("ffe08a"), 0.22); _say("bonk", r.chest(), 4.0, 0.9 if behind else 1.3)
 	r.hurt(999.0 if behind else Defs.FIST * (1.0 + lvl("strength") * 0.08) * dmg_mul, self, "fist", z, dir)
 	if pilot: pilot.shake(0.45)
@@ -455,7 +475,7 @@ func _bonk(power: float, mallet: bool) -> void:
 		var to := r.chest() - from
 		if to.length() > reach or (to.length() > 1.0 and to.normalized().dot(dir) < 0.62) or _ray(from, r.chest(), 1): continue
 		var t := clampf(to.dot(dir), 0.0, reach); var y := (from + dir * t - r.global_position).dot(r.up)
-		var z := "head" if y > 1.5 else ("core" if y > 0.95 else "limb")
+		var z := r.zone_tall(y, 1.5)
 		var amt := (lerpf(48.0, 175.0, power) if mallet else 55.0) * (1.0 + lvl("strength") * 0.08) * (1.3 if z == "head" else 1.0) * dmg_mul
 		hit = true
 		r.shove(dir * (lerpf(9.0, 26.0, power) if mallet else 6.0) + r.up * (lerpf(4.0, 9.0, power) if mallet else 2.5))
@@ -478,19 +498,20 @@ func reload() -> void:
 	reload_t = w.reload; _say("reload", global_position, -4.0)
 
 func swap(to := "") -> void:
-	if cur == "mallet": return
+	if cur == "mallet" or lost >= 0: return
 	if to == "": to = "side" if cur == "main" else "main"
 	last_slot = cur; cur = to; reload_t = 0.0; spin = 0.0; swap_t = 0.32 / (1.0 + lvl("agility") * 0.12)
 	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
 
 ## Puts a found weapon in your hands and returns the one it replaces. Two weapons is the limit.
 func trade(gun: Dictionary) -> Dictionary:
+	if cur == "side" and slots.main.mag + slots.main.res == 0 and not gun.id in Defs.SIDES: cur = "main"; last_slot = "side" # that hand is empty since the leg
 	var old: Dictionary = slots[cur]; slots[cur] = gun.duplicate(); reload_t = 0.0; spin = 0.0; bloom = 0.0; ads = false; swap_t = 0.35
 	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun()
 	return old
 
 func throw_munition() -> void:
-	if mun <= 0 or stun_t > 0.0 or game.mallet or swing_t > 0.35: return
+	if mun <= 0 or stun_t > 0.0 or game.mallet or swing_t > 0.35 or fall_t > 0.0: return
 	mun -= 1; throw_t = 0.3; cool = maxf(cool, 0.3); ads = false; reload_t = 0.0; protect_t = 0.0
 	game.launch(loadout.mun, eye() + view_dir() * 0.6, view_dir() * (21.0 + lvl("strength") * 1.5) + up * 3.0 + velocity * 0.6, self)
 	_say("swing", global_position)
@@ -501,6 +522,9 @@ func use_tactic() -> void:
 	if lvl("software") < t.need or band < t.cost:
 		if pilot: Sfx.play("deny")
 		return
+	if id == "dash" and down(): # no legs to do it with
+		if pilot: Sfx.play("deny")
+		return
 	band -= t.cost; tactic_wait = 0.35
 	match id:
 		"dash":
@@ -509,7 +533,7 @@ func use_tactic() -> void:
 			var vu := velocity.dot(up)
 			velocity = d.normalized() * maxf(15.0, minf(velocity.length() + 4.0, 24.0)) + up * maxf(1.8, vu * 0.5); on_floor = false; _coyote = 0.0
 			_say("dash", global_position); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
-		"patch": hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
+		"patch": regrow(); hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
 		"firewall": game.firewall(Transform3D(aim_basis, global_position - aim_basis.z * 2.6)); _say("stun", global_position, -8.0, 1.6)
 		"overclock": over_t = 6.0; _say("pad", global_position, -2.0, 1.4)
 		"shock":
@@ -520,8 +544,8 @@ func use_tactic() -> void:
 func next_tactic(d: int) -> void:
 	for i in Defs.TACTIC_ORDER.size():
 		tactic = posmod(tactic + d, Defs.TACTIC_ORDER.size())
-		if Defs.TACTICS[tactic_id()].need <= lvl("software"): break
-	Sfx.play("ui")
+		if Defs.TACTICS[tactic_id()].need <= lvl("software") and not (lost >= 0 and tactic_id() == "dash"): break
+	_tactic_was = -1; Sfx.play("ui")
 
 func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left afterwards
 	if protect_t > 0.0: return
@@ -532,6 +556,7 @@ func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left aft
 func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> void:
 	if not alive or protect_t > 0.0 or game.state != "live" or not is_finite(amt): return
 	if not mine: # its own Deck settles it; show the hit straight away
+		rig.jolt(dir, amt / 60.0)
 		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])
 		if who and who.pilot: who.pilot.confirm(zone, false, amt)
 		return
@@ -542,6 +567,11 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 	elif was > 0.0: Sfx.play("shield_hit", null if pilot else chest(), -10.0)
 	if pilot: pilot.hurt(amt, dir)
 	if brain: brain.hit_by(who)
+	if amt > 9.0 and with != "stun": rig.jolt(dir, amt / 60.0)
+	if zone == "leg": leg_dmg += maxf(0.0, amt - soak)
+	if _gives(zone):
+		if who and who.pilot: who.pilot.confirm(zone, false, amt)
+		lose_leg(who, with, dir); return
 	var dead := hull <= 0.0
 	if who and who.pilot: who.pilot.confirm(zone, dead, amt)
 	if dead: die(who, with, zone, dir)
@@ -555,15 +585,121 @@ func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -
 		if who and who.pilot and who != self: who.pilot.confirm(zone, true, 0.0)
 		if with == "self-destruct": game.fx.blast(chest(), 12.0, Color("ff5a14")); Sfx.play("boom", chest(), 6.0, 0.8); quiet = true
 	alive = false; deaths += 1; streak = 0; _col.set_deferred("disabled", true); respawn_t = 3.0; nemesis = who
-	rig.visible = true; rig.emf(false)
+	rig.visible = true; rig.emf(false); rig.crawl = flat()
+	if pilot: for i in 3: rig.animate(0.04, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side) # nobody has posed it while its pilot looked out of it
 	rig.force_update_transform()
-	game.fx.wreck(rig, velocity, zone, dir)
+	game.fx.wreck(rig, velocity, _how(zone, with, quiet), dir)
 	rig.visible = false
 	var at := chest()
-	if zone == "head": Sfx.play("pop", at, 5.0)
-	else: Sfx.play("clang", at, 2.0, 0.6)
+	if zone != "head": Sfx.play("clang", at, 2.0, 0.6)
 	game.killed(self, who, with, zone)
-	if zone == "core" and not quiet: # the reactor goes, and takes the neighbours with it
-		game.fx.blast(at, 5.5, Color("ffb020")); Sfx.play("boom", at, 2.0, 1.25)
-		if mine: game.explode.call_deferred(at, 5.5, 60.0, who, "core blast", 0.3 if game.mallet else 0.6)
+	if zone == "core" and not quiet: # the reactor goes, and takes the neighbours with it. There is just time to see it coming
+		Sfx.play("shield_down", at, -4.0, 1.9); game.fx.later(Wreck.FUSE, _core_blast.bind(at, who))
 	if pilot: pilot.on_death()
+
+func _core_blast(at: Vector3, who: Robot) -> void:
+	game.fx.blast(at, 5.5, Color("ffb020")); Sfx.play("boom", at, 2.0, 1.25)
+	if mine: game.explode(at, 5.5, 60.0, who, "core blast", 0.3 if game.mallet else 0.6)
+
+## Which of the wrecks in wreck.gd this death gets. Something that blew up throws the robot instead of sweeping it.
+func _how(zone: String, with: String, quiet: bool) -> String:
+	if zone == "core": return "burst" if quiet else "core"
+	if zone == "leg" and with in ["explosive", "missile", "self-destruct", "core blast"]: return "limb"
+	return zone if zone in ["head", "leg"] else ("leg" if lost >= 0 else "limb")
+
+# ---------------------------------------------------------------- on one leg
+
+func down() -> bool: return lost >= 0 or low_k > 0.25
+## How far down it is, 0 to 1: falls faster and faster, gets up gently.
+func flat() -> float: return low_k * low_k if lost >= 0 else smoothstep(0.0, 1.0, low_k)
+func eye_h() -> float: return lerpf(EYE - (0.6 if sliding > 0.0 else 0.0), Defs.LEG.eye, flat())
+func zone_tall(y: float, chin: float) -> String: return "core" if flat() > 0.6 else ("head" if y > chin else ("core" if y > 0.95 else "limb"))
+
+## The same question for one that lies down: it is long instead of tall.
+func _zone_flat(hit: Vector3, dir: Vector3) -> String:
+	var inv := global_basis.inverse(); var p := inv * (hit - global_position) - Vector3(0, 0.30, 0); var d := inv * dir
+	var h := Vector2(d.x, d.y); var t := clampf(-Vector2(p.x, p.y).dot(h) / maxf(h.length_squared(), 0.001), 0.0, 0.6); var q := p + d * t
+	if q.z < -0.18 and absf(q.x) < 0.20 and q.y > -0.08: return "head"
+	return "core" if q.z < 0.30 and absf(q.x) < float(build.core) else "limb"
+
+## A blast this close to the ground beside it goes for the legs.
+func at_feet(p: Vector3) -> bool: var d := p - global_position; var y := d.dot(up); return flat() < 0.5 and y > -0.8 and y < 0.7 and (d - up * y).length() < 2.6
+
+func _gives(zone: String) -> bool:
+	var L := Defs.LEG
+	return zone == "leg" and lost < 0 and shield <= 0.0 and not game.mallet and sd_fuse <= 0.0 and hull <= hull_max * L.at and hull > -L.over and leg_dmg >= maxf(L.pool, (hull_max - maxf(hull, 0.0)) * L.share)
+
+## A knee gives. Runs on every Deck; only the one that owns the robot decides it.
+func lose_leg(who: Robot, with: String, dir: Vector3, side := -1) -> void:
+	if not alive or lost >= 0: return
+	lost = side if side in [0, 1] else Wreck._side(self, dir); swept_by = who if who != self else null; fall_t = Defs.LEG.fall; beat = 0.0; _legwait = 0.6; sliding = 0.0; _lie(true)
+	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, 3.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7)
+	if mine:
+		game.tell("leg", [idx, lost, who.idx if who else -1, with, dir]); shield = 0.0; hull = Defs.LEG.hull; hurt_t = 0.0; reload_t = 0.0; ads = false; swing_t = 0.0; lunge_t = 0.0; lunge_at = null
+		var s: Dictionary = slots.side; s.mag = Defs.WEAPONS[s.id].mag; s.res = maxi(s.res, Defs.WEAPONS[s.id].mag); game.drop_main(self); cur = "side"; last_slot = "main"; swap_t = 0.0; rig.hold(weapon_id(), skin)
+		if tactic_id() == "dash": _tactic_was = tactic; tactic = Defs.TACTIC_ORDER.find("patch")
+	game.swept(self, who, with)
+	if pilot: pilot.tumble()
+
+## The leg is back.
+func regrow() -> void:
+	if lost < 0: return
+	lost = -1; leg_dmg = 0.0; low_k = 1.0; fall_t = Defs.LEG.rise; swept_by = null; _legwait = 0.6; rig.sever(-1); Sfx.play("reload", global_position, 0.0, 0.7); _ringed()
+	if mine: game.tell("leg", [idx, -1, -1, "", Vector3.ZERO]); if _tactic_was >= 0: tactic = _tactic_was; _tactic_was = -1
+	if pilot: game.toast("BACK ON BOTH FEET", "", 1.6, Color("5dff9b")); pilot.show_gun()
+func _ringed() -> void: game.fx.shell(global_position + up * 0.4, 1.3, Color("5dff9b"), 0.4)
+
+func _whole() -> void: lost = -1; leg_dmg = 0.0; low_k = 0.0; fall_t = 0.0; swept_by = null; _legwait = 0.0; _tactic_was = -1; rig.sever(-1); rig.crawl = 0.0; rig.live = true; _lie(false)
+
+## Every tick, on every Deck: falling, getting up, and the shape shots are tested against.
+func _legs(dt: float) -> void:
+	fall_t = maxf(0.0, fall_t - dt); _legwait -= dt
+	if lost < 0 and low_k <= 0.0:
+		if hull >= hull_max: leg_dmg = 0.0
+		return
+	var was := low_k
+	if lost >= 0:
+		low_k = minf(1.0, low_k + dt / 0.42)
+		if was < 1.0 and low_k >= 1.0: _thump()
+	elif low_k < 0.75 or _headroom(): low_k = maxf(0.0, low_k - dt / float(Defs.LEG.rise))
+	if lost < 0 and was >= 0.5 and low_k < 0.5: _lie(false)
+	if not mine and velocity.length() > 0.4: beat = fposmod(beat + dt / float(Defs.LEG.beat), 1.0)
+
+func _headroom() -> bool: return _ray(global_position + up * 0.3, global_position + up * (float(build.height) + 0.05)).is_empty()
+
+func _lie(flat_: bool) -> void:
+	var c: CapsuleShape3D = _col.shape
+	if flat_: c.radius = 0.30; c.height = 1.30; _col.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.30, 0.15))
+	else: c.radius = 0.42; c.height = build.height; _col.transform = Transform3D(Basis(), Vector3(0, float(build.height) * 0.5, 0))
+
+func _thump() -> void:
+	game.fx.wrecks.thud(global_position - aim_basis.z * 0.3, up, 1.0)
+	if pilot: pilot.thumped()
+
+## One arm forward, dig in, pull. Returns the speed right now; it averages out at the one in the table.
+func _haul(dt: float) -> float:
+	if fall_t > 0.0: return 0.3
+	if mv.length() > 0.1:
+		var was := beat; beat = fposmod(beat + dt / float(Defs.LEG.beat), 1.0)
+		if was < 0.42 and beat >= 0.42 and on_floor: _say("land", global_position, -13.0, 1.5)
+	return float(Defs.LEG.speed) * (1.0 - 0.75 * sin((beat - 0.02) * TAU)) * (0.35 if stun_t > 0.0 else 1.0)
+
+func _leak(dt: float) -> void: # bleeding out. Nothing mends by itself on the way
+	hurt_t = minf(hurt_t, 3.0); hull -= float(Defs.LEG.bleed) * dt
+	if hull <= 0.0: die(swept_by, "bled dry", "leg", Vector3.ZERO)
+
+func _trail(dt: float) -> void:
+	if lost >= 0 and low_k > 0.6: game.fx.wrecks.limp(self, dt)
+
+func _mark_landing() -> void: if _vdown < -9.0: game.fx.wrecks.thud(global_position, up, clampf((-_vdown - 9.0) / 14.0, 0.15, 0.8))
+
+## Online: what the others report. A late joiner learns here that somebody is on the floor.
+func report_leg(side: int) -> void:
+	if side == lost or _legwait > 0.0: return
+	if side < 0: regrow()
+	else: lost = side; rig.sever(side); low_k = 1.0; _lie(true)
+
+## Its pilot left and this Deck flies it from here. What it carried is not known, so it gets what it started with.
+func taken_over() -> void:
+	if lost < 0 or not alive or not slots.has("side"): return
+	var id: String = loadout.side; slots.side = {id = id, mag = Defs.WEAPONS[id].mag, res = Defs.WEAPONS[id].reserve}; slots.main = {id = loadout.main, mag = 0, res = 0}; cur = "side"; rig.hold(id, skin)

@@ -1,5 +1,5 @@
 class_name Fx extends Node3D
-## Pooled visual effects: tracers, sparks, blasts, flashes and robot wreckage.
+## Pooled visual effects: tracers, sparks, blasts and flashes. Robot wreckage lives in wreck.gd.
 
 static var _m := {}
 static func mat(mode: int) -> ShaderMaterial:
@@ -16,7 +16,6 @@ var _lights: Array = []
 var _li := 0
 var _sparks: Array = []
 var _pi := 0
-var _wreck: Array = []
 var _smoke: Array = []
 var _mi_ := 0
 var _discs: Array = []
@@ -50,6 +49,7 @@ func _ready() -> void:
 		var cv := Curve.new(); cv.add_point(Vector2(0, 0.35)); cv.add_point(Vector2(0.25, 0.9)); cv.add_point(Vector2(1, 1.0)); p.scale_amount_curve = cv; p.scale_amount_min = 0.9 if i % 2 else 0.55; p.scale_amount_max = 1.9 if i % 2 else 1.0; add_child(p); _smoke.append(p)
 	var tm := TorusMesh.new(); tm.inner_radius = 0.90; tm.outer_radius = 1.0; tm.rings = 36; tm.ring_segments = 5
 	for i in 8: _discs.append({n = _mi(tm, 0), t = 0.0, d = 0.4, r = 1.0, c = Color.WHITE})
+	wrecks.arena = arena; add_child(wrecks)
 
 ## A flat ring racing outwards, square to `up`.
 func disc(p: Vector3, up: Vector3, r: float, c: Color, d := 0.4) -> void:
@@ -100,39 +100,9 @@ func blast(p: Vector3, r: float, c: Color) -> void:
 	shell(p, r, c, 0.45); shell(p, r * 0.45, Color.WHITE, 0.2); light(p, c, 9.0, r * 2.5, 0.35); sparks(p, Vector3.UP, c, true)
 	if r > 3.0: var g := arena.gravity_at(p); smoke(p, -g.normalized() if g.length() > 0.1 else Vector3.UP, Color(0.40, 0.36, 0.33, 0.9), clampf(r / 5.5, 0.6, 1.3), false)
 
-## How a robot goes, after the storyboard. "head": the head tips off its neck in a ring of sparks and the body stands
-## there a moment before it notices. "core": the chest bursts, arms leave sideways, smoke climbs off the hips, and the legs
-## stay standing. "limb": it folds up.
-func wreck(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
-	if not rig.global_transform.is_finite() or not vel.is_finite(): return
-	var up := rig.global_basis.y; var chest := rig.torso.global_transform * Vector3(0, 0.36, 0); var neck := rig.head.global_position; var ash := Color(0.42, 0.38, 0.35, 0.95)
-	var legs_ := []; for l: Array in rig.legs: legs_.append_array(l)
-	for m: MeshInstance3D in rig.meshes:
-		var c := MeshInstance3D.new(); c.mesh = m.mesh; c.material_override = Parts.material("mech"); Models.copy_paint(m, c)
-		add_child(c); c.global_transform = m.global_transform.orthonormalized()
-		var w := {n = c, a = Vector3(randfn(0, 1), randfn(0, 1), 0.1).normalized(), s = randf_range(2, 6), t = randf_range(2.8, 3.8), hold = 0.0}; var out := (c.global_position - rig.global_position); out = (out - up * out.dot(up)).normalized()
-		w.v = vel * 0.5 + Vector3(randfn(0, 1.4), randfn(0, 1.4), randfn(0, 1.4)) + up * 1.5 + dir * 2.0
-		match how:
-			"core":
-				if m in legs_: w.hold = randf_range(0.75, 0.85); w.v = out * 0.7 + dir * 0.8; w.s = 1.6; w.a = up.cross(out + dir * 0.6).normalized(); w.t += 1.0
-				elif m == rig.torso: w.v = vel * 0.3 + up * 4.5 - rig.global_basis.z * -3.0 + dir * 2.0; w.s = 7.0; w.a = rig.global_basis.x
-				elif m == rig.head: w.v = vel * 0.3 + up * 12.0 + dir * 1.5; w.s = 11.0; w.pop = true
-				else: w.v = vel * 0.3 + out * randf_range(7, 11) + up * randf_range(5, 8); w.s = randf_range(9, 15); w.trail = true
-			"head":
-				if m == rig.head: w.v = vel * 0.4 + up * 10.5 + dir * 5.0 + rig.global_basis.z * 1.5; w.s = 12.0; w.a = rig.global_basis.x; w.t = 4.5; w.pop = true
-				else: w.hold = 0.62 + (0.0 if m in legs_ else 0.05); w.v = dir * 1.6 + out * 0.8; w.s = randf_range(1.5, 3.5); w.t += 0.8
-		_wreck.append(w)
-	match how:
-		"head":
-			sparks(neck, up, Color("ffd166"), true); light(neck, Color("ffd166"), 5.0, 8.0, 0.25); disc(neck, up, 1.25, Color("fff0c0"), 0.32); disc(neck + up * 0.22, (up + dir * 0.25).normalized(), 0.8, Color("63e6d0"), 0.45); smoke(neck + up * 0.1, (up - dir * 0.5).normalized(), ash, 0.42, false)
-			for k in 3: later(0.16 + k * 0.17, func(): sparks(neck, up, Color("9fe8ff")); light(neck, Color("9fe8ff"), 2.0, 4.0, 0.06))
-		"core":
-			smoke(chest, up, ash, 1.0); disc(chest, (up + dir * 0.3).normalized(), 3.4, Color("ffb050"), 0.4); var f := Arena.frame(chest, up)
-			for k in 9: var a := k * TAU / 9.0 + randf() * 0.4; var d := (f.basis.x * cos(a) + f.basis.z * sin(a) + up * randf_range(0.1, 1.1)).normalized(); beam(chest + d * 0.7, chest + d * randf_range(2.4, 4.6), Color("ffe0a0"), 0.035, 0.22)
-			later(0.4, func(): sparks(rig_hip(chest, up), up, Color("ffb060")))
-		_: smoke(chest, up, ash, 0.45, false)
-
-static func rig_hip(chest: Vector3, up: Vector3) -> Vector3: return chest - up * 0.45
+## How a robot goes: see wreck.gd. "head", "core", "leg" or "limb", or "burst" for a core that has done its waiting.
+var wrecks := Wreck.new(self)
+func wreck(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void: wrecks.add(rig, vel, how, dir)
 
 func _process(dt: float) -> void:
 	for i in range(_later.size() - 1, -1, -1):
@@ -156,16 +126,3 @@ func _process(dt: float) -> void:
 		if e.t > 0.0:
 			e.t -= dt; e.n.light_energy = e.e * maxf(0.0, e.t / e.d)
 			if e.t <= 0.0: e.n.visible = false
-	for i in range(_wreck.size() - 1, -1, -1):
-		var w: Dictionary = _wreck[i]; w.t -= dt
-		if w.hold > 0.0: w.hold -= dt; w.n.rotate(w.a, sin(w.hold * 31.0) * 0.12 * dt); continue
-		if w.has("trail") and randf() < dt * 14.0: sparks(w.n.position, -w.v.normalized(), Color("ffb060"))
-		if w.t <= 0.0: w.n.queue_free(); _wreck.remove_at(i); continue
-		if w.s > 0.0:
-			var g := arena.gravity_at(w.n.position); var nv: Vector3 = w.v + g * dt
-			var q := PhysicsRayQueryParameters3D.create(w.n.position, w.n.position + nv * dt + g.normalized() * 0.12, 1)
-			var h := get_world_3d().direct_space_state.intersect_ray(q) if Engine.get_process_frames() % 2 == 0 else {}
-			if h: nv = nv.bounce(h.normal) * (0.7 if w.has("pop") else 0.4); if w.has("pop") and nv.length() > 3.0: Sfx.play("boing", w.n.position, -8.0, 1.5)
-			if h: w.s *= 0.5; if nv.length() < 1.0: w.s = 0.0
-			w.v = nv; w.n.position += nv * dt; w.n.rotate(w.a, w.s * dt)
-		if w.t < 0.4: w.n.scale = Vector3.ONE * maxf(0.01, w.t / 0.4)

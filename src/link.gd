@@ -14,10 +14,12 @@ static var guns: Array = ["mallet"] + Defs.WEAPONS.keys()
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
-	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s"}
+	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
+	"leg": "iiisv"}
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
-const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop"]
+const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop",
+	"leg"]
 
 func _ready() -> void:
 	process_physics_priority = 50
@@ -48,7 +50,7 @@ func _catch_up(id: int) -> void: # someone who finished building after the start
 
 func _left(id: int) -> void:
 	waiting.erase(id); _maybe_go()
-	for r: Robot in g.robots: if r.pid == id: r.pid = 0; r.mine = true; r.snaps.clear(); r.brain = Bot.new(r, g.rules.diff); r.brain.reset(); var s := "%s left. A bot has the controls" % r.callsign; g.toast(s, "", 3.0); tell("says", [s])
+	for r: Robot in g.robots: if r.pid == id: r.pid = 0; r.mine = true; r.snaps.clear(); r.brain = Bot.new(r, g.rules.diff); r.brain.reset(); r.taken_over(); var s := "%s left. A bot has the controls" % r.callsign; g.toast(s, "", 3.0); tell("says", [s])
 
 # ---------------------------------------------------------------- where everyone is
 
@@ -66,12 +68,15 @@ func _physics_process(dt: float) -> void:
 		if _score <= 0.0: _score = 0.5; tell("score", [g.clock, g.team_kills, g.robots.map(func(r: Robot) -> Array: return [r.kills, r.deaths, r.total, r.wins])])
 
 const SIZE := 38
+const CRAWLS := 1 << 12      # bits of the flags field: on its belly, and which leg is missing
+const LOST_RIGHT := 1 << 13
 func _pack(to: int) -> PackedByteArray:
 	var l: Array = g.robots.filter(func(r: Robot) -> bool: return r.alive and (r.pid != to if g.host else r.mine))
 	var b := PackedByteArray(); b.resize(6 + l.size() * SIZE); b[0] = 83; b.encode_u32(1, Time.get_ticks_msec()); b[5] = l.size(); var o := 6
 	for r: Robot in l:
 		b[o] = r.idx; b[o + 1] = r.life; var f := 0; var k := 0
 		for on: bool in [r.on_floor, r.sliding > 0.0, r.sprinting, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
+		if r.lost >= 0: f |= CRAWLS | (LOST_RIGHT if r.lost == 1 else 0)
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
@@ -103,6 +108,7 @@ func follow(r: Robot, dt: float) -> void:
 	var old := r.global_position; r.aim_basis = Basis((a.q as Quaternion).slerp(b.q, k)).orthonormalized(); r.up = r.aim_basis.y; r.pitch = lerpf(a.pitch, b.pitch, k); r.velocity = a.v.lerp(b.v, k) if late < 0.4 else Vector3.ZERO
 	r.global_transform = Transform3D(r.aim_basis, pos); if old.distance_to(pos) > 6.0: r.reset_physics_interpolation()
 	var s: Dictionary = b if k > 0.5 else a; var f: int = s.f; r.on_floor = f & 1; r.sliding = 0.2 if f & 2 else 0.0; r.sprinting = f & 4; r.fire = f & 8; r.ads = f & 16
+	r._legs(dt); r.report_leg(-1 if f & CRAWLS == 0 else (1 if f & LOST_RIGHT else 0))
 	if f & 32: r.light_t = 0.2
 	if f & 64: r.protect_t = 0.1
 	else: r.protect_t = 0.0
@@ -166,6 +172,9 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
 		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
 		"die": r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
+		"leg":
+			if a[1] < 0: r.regrow()
+			elif a[1] < 2: r.lose_leg(bot(a[2]), a[3], a[4].limit_length(1.0), a[1])
 		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break
 		"drop": if g.host and _gun_ok(a[3]): g._add_pickup("gun", a[1], a[2], a[3], a[0])
 		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])

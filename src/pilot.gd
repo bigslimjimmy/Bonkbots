@@ -33,6 +33,7 @@ var _help_k := 0.0
 var _snap := 0.0
 var _slideb := 0.0
 var _runp := 0.0
+var _roll := 0.0            # head over shoulder while falling
 var on_target := false      # crosshair is over an enemy
 
 func _init(robot: Robot) -> void: r = robot
@@ -76,6 +77,8 @@ func muzzle() -> Vector3:
 
 func kick(a: float) -> void: _kick_v += a * 0.55; _punch = maxf(_punch, 0.35 + a * 0.12); r.look(randf_range(-0.0028, 0.0028) * a, 0.0052 * a)
 func punch() -> void: _punch = 2.2
+func tumble() -> void: _zoom = false; _run = false; shake(0.9); glitch = 0.9; _roll = 0.34 if r.lost == 0 else -0.34; show_gun(); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.8, 0.9, 0.3)
+func thumped() -> void: _dip = 0.9; shake(0.75); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.3, 1.0, 0.18)
 func shake(a: float) -> void: _shake = minf(1.6, _shake + a)
 func landed(v: float) -> void: _dip = maxf(_dip, clampf(v * 0.028, 0.06, 0.55)); shake(clampf((v - 9.0) * 0.035, 0.0, 0.5)); if v > 9.0: Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.2, clampf(v * 0.03, 0.0, 0.8), 0.12)
 func hurt(amt: float, dir: Vector3) -> void:

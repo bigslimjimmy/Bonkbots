@@ -191,7 +191,7 @@ func _physics_process(dt: float) -> void:
 	for r: Robot in robots: r.near = {}
 	if host and link: _patrol()
 	if not host: # only what you could pick up; the host hands things out
-		if player.alive and player.cur != "mallet":
+		if player.alive and player.cur != "mallet" and player.lost < 0:
 			for p: Dictionary in pickups:
 				if p.on and (p.kind == "gun" or p.kind in Defs.HEAVIES) and player.global_position.distance_squared_to(p.pos) <= 5.5 and (player.near.is_empty() or player.global_position.distance_squared_to(p.pos) < player.global_position.distance_squared_to(player.near.pos)): player.near = p
 			if player.brain and player.near and _bot_wants(player, player.near): grab(player, player.near)
@@ -206,6 +206,7 @@ func _physics_process(dt: float) -> void:
 		if p.kind in ["scrap", "gun"]: p.t -= 0.06; if p.t < -18.0: p.on = false; continue
 		if (p.kind == "gun" or p.kind in Defs.HEAVIES): # weapons are picked up by hand
 			for r: Robot in robots:
+				if r.lost >= 0: continue # both hands are busy
 				if not r.alive or r.cur == "mallet" or r.global_position.distance_squared_to(p.pos) > 5.5: continue
 				if r.brain:
 					if _bot_wants(r, p): grab(r, p); break
@@ -224,7 +225,7 @@ func _patrol() -> void:
 
 func _wants(r: Robot, kind: String) -> bool:
 	match kind:
-		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max
+		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max or r.lost >= 0
 		"munition": return r.mun < Defs.MUN_MAX
 	return true
 
@@ -239,7 +240,7 @@ func give(r: Robot, p: Dictionary) -> void:
 
 func _take(r: Robot, kind: String) -> void:
 	match kind:
-		"repair": r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
+		"repair": r.regrow(); r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
 		"ammo", "scrap":
 			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
 			if kind == "scrap": r.hull = minf(r.hull_max, r.hull + 20.0)
@@ -250,6 +251,7 @@ func _take(r: Robot, kind: String) -> void:
 
 func _bot_wants(r: Robot, p: Dictionary) -> bool:
 	var s: Dictionary = r.slots[r.cur]
+	if r.cur == "side" and r.slots.main.mag + r.slots.main.res == 0 and not p.gun.get("id", p.kind) in Defs.SIDES: return true # dropped the big one along with the leg
 	return s.mag + s.res == 0 if p.kind == "gun" else Defs.WEAPONS[s.id].slot != "heavy"
 
 ## Swap the weapon in your hands for the one on the ground.
@@ -284,7 +286,7 @@ func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, se
 		var k := 1.0 - (d / radius) * 0.75; var dir := to.normalized() if d > 0.05 else r.up
 		r.shove(dir * 8.5 * k + r.up * 4.0 * k)
 		var amt := dmg * k * (self_mul if r == who else 1.0) * (who.dmg_mul if who and r != who else 1.0)
-		if amt > 0.5: r.hurt(amt, who, with, "limb", dir)
+		if amt > 0.5: r.hurt(amt, who, with, "leg" if r.at_feet(p) else "limb", dir)
 
 func firewall(xf: Transform3D, echo := false) -> void:
 	if not echo: tell("wall", [xf])
@@ -302,12 +304,31 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
 	elif with == "core blast": verb = "caught in the blast of"
-	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else "scrapped themself")), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
+	elif with == "bled dry": verb = "left to leak:"
+	elif v.lost >= 0: verb = "finished off"
+	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
 	if not mallet and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
 		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
 	if who == player and not own and state == "live": _reward(v, with, zone)
+
+## Somebody lost a leg. No kill yet, but whoever did it gets the first line.
+func swept(v: Robot, who: Robot, with: String) -> void:
+	var own := who == null or who == v
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = "stepped on something" if own else ("blew a leg off" if with in ["explosive", "missile", "self-destruct", "core blast"] else "swept"), b = v.callsign, bt = v.team, t = 5.0, own = own, mine = who == player or v == player})
+	if feed.size() > 5: feed.pop_back()
+	if v == player: toast("LEG LOST", "Repair Cell or Hot Patch puts it back. Until then: crawl", 3.4, Color("ff9a4a"))
+	elif who == player and state == "live": _xp(40); watching += 6000.0; toast("+40 XP", ["LEGLESS", "TIMBER", "THAT'S A FLOOR ROBOT NOW"][v.idx % 3], 1.8, Color("ffd166"))
+
+## What a robot can't hold with one hand stays where it falls.
+func drop_main(r: Robot) -> void:
+	var s: Dictionary = r.slots.main; if s.mag + s.res <= 0: return
+	var gun := {id = s.id, mag = int(s.mag), res = int(s.res)}; var at := r.global_position + r.up * 0.05 - r.aim_basis.z * 0.7; s.mag = 0; s.res = 0
+	if Defs.WEAPONS[s.id].slot == "heavy": s.id = r.loadout.main
+	if host: _add_pickup("gun", at, r.up, gun, r.idx)
+	elif link: Net.send("drop", [r.idx, at, r.up, gun], 1)
 
 func _reward(v: Robot, with: String, zone: String) -> void:
 	var p := player; var xp := 100; var tags := []; var dist := p.global_position.distance_to(v.global_position)
@@ -317,7 +338,10 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	if zone == "core": add.call("CORE BREACH", 25)
 	if with == "core blast": add.call("CHAIN REACTION", 75)
 	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
-	if with == "fist": add.call("FISTICUFFS", 60)
+	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
+	if with == "bled dry": add.call("PATIENCE", 25)
+	elif v.lost >= 0: add.call("KICKED WHILE DOWN", 10)
+	if p.lost >= 0 and p.alive: add.call("NOT A LEG TO STAND ON", 75)
 	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); Game.bump("air_kills")
 	if p.pilot.walljump_t > 0.0: add.call("WALL JUMP", 40)
 	if dist > 80.0: add.call("%d METRES" % dist, 60)
