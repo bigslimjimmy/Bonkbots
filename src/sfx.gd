@@ -208,7 +208,7 @@ func step(on: String, p: Vector3, own: bool, speed: float) -> void:
 var _bed: AudioStreamPlayer
 var _place := ""
 var rush := false            # the last half minute: the music comes back up
-const PLACES := {"verdant": "valley", "spindle": "valley", "overgrowth": "valley", "redline": "desert", "whiteout": "blizzard", "cinder": "fire", "shatterbelt": "space", "quarantine": "ward"}
+const PLACES := {"verdant": "valley", "spindle": "valley", "overgrowth": "valley", "redline": "desert", "whiteout": "blizzard", "cinder": "fire", "shatterbelt": "valley", "quarantine": "ward"}
 ## What the arena sounds like when nobody is shooting. "" for silence.
 func place(id: String) -> void: _place = ("amb_" + str(PLACES.get(id, "valley"))) if id != "" else ""
 ## Something in the arena that makes a noise of its own, such as falling water.

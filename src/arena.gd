@@ -616,6 +616,7 @@ func _water(half: float) -> void:
 func _backdrop() -> void:
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
+		if e[0] == "islet" and kind == "belt": Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
 		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
 		if kind == "terrain" and e[0] == "spire":
 			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)
@@ -701,6 +702,33 @@ func _make_belt() -> void:
 	_scatter(scatter); _flora(func():
 		var i := rng.randi() % n; if rng.randf() > pow(float(bodies[i].r) / float(bodies[0].r), 2.0): return {}
 		var d := _rand_dir(); return {pos = _surf(i, d), up = d})
+	if cfg.has("turf"): _turf()
+
+## Short grass all over the planetoids, evenly strewn. Drawn in patches, so only what is near costs anything.
+func _turf() -> void:
+	var g: Dictionary = cfg.turf; var per: float = float(g.per) * (0.55 if Game.data.set.get("detail", 1) == 0 else 1.0); var r := RandomNumberGenerator.new(); r.seed = 9
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/turf.gdshader"); mat.set_shader_parameter("tex", _tex("leaves"))
+	for k: String in ["tall", "dry", "bloom", "sere", "reach"]: if g.has(k): mat.set_shader_parameter(k, float(g[k]))
+	for k: String in ["high", "straw"]: if g.has(k): mat.set_shader_parameter(k, Color(g[k]))
+	var tuft := _tuft(); var cell := 11.0
+	for i in bodies.size():
+		var c: Vector3 = bodies[i].c; var R: float = bodies[i].r; var n := int(12.566 * R * R * per); var near := _taken.filter(func(t): return float(t[1]) > 2.0 and (t[0] as Vector3).distance_to(c) < R * 1.4); var cells := {}; var loose := 0.8 / (R * sqrt(per))
+		for k in n:
+			var y := 1.0 - 2.0 * (k + 0.5) / n; var q := sqrt(1.0 - y * y); var th := k * 2.39996323; var d := (Vector3(cos(th) * q, y, sin(th) * q) + Vector3(r.randf() - 0.5, r.randf() - 0.5, r.randf() - 0.5) * loose).normalized(); var p := _surf(i, d); var grow := 1.0 - path_at(p) * 1.5
+			if grow < 0.3 or noise.get_noise_3dv(p * 1.7) + r.randf() * 0.5 < 0.02: continue
+			var ok := true
+			for t: Array in near: if p.distance_squared_to(t[0]) < float(t[1]) * float(t[1]) * 0.42: ok = false; break
+			if ok: cells.get_or_add(Vector3i(((p - c) / cell).floor()), []).append([p, d, r.randf() * TAU])
+		for w: Vector3i in cells:
+			var l: Array = cells[w]; var mid := c + (Vector3(w) + Vector3.ONE * 0.5) * cell; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tuft; mm.instance_count = l.size()
+			for k in l.size(): var f := frame(l[k][0] - mid, l[k][1], l[k][2]); mm.set_instance_transform(k, f)
+			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
+func _tuft() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		for q: Vector2 in [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 0)]: st.set_uv(Vector2(q.x + 0.5, 1.0 - q.y)); st.set_uv2(Vector2(0, q.y)); st.set_normal(Vector3.UP); st.add_vertex(Vector3(q.x if k == 0 else 0.0, q.y, q.x if k == 1 else 0.12))
+	return st.commit()
 
 ## pick returns a random point on the ground, or nothing.
 var _pick: Callable

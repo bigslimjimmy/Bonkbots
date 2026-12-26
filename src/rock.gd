@@ -164,3 +164,55 @@ static func water(a: Arena) -> void:
 		for i in P.size(): low = minf(low, a.height(P[i].x, P[i].z)); P[i].y = low # water never climbs
 		var end := P.size(); for i in P.size(): if P[i].y < float(a.cfg.get("water", -0.6)) - 0.3: end = i + 1; break
 		stream(a, P.slice(0, end), 3.4, mat)
+
+## A piece of broken moon adrift far out, for the view only: garden on top, torn rock below, now and then a river running off the edge.
+static func shard(a: Arena, at: Vector3, R: float, seed_: float, turn: Basis) -> void:
+	var nz := a.noise; var o := Vector3(seed_ * 61.0, seed_ * 23.0, seed_ * 47.0); var C := 72; var U := 26; var T := 14; var f := Transform3D(turn, at)
+	var edge := func(an: float) -> float: var q := Vector3(cos(an), 0, sin(an)); return R * (0.86 + 0.85 * nz.get_noise_3dv(q * 26.0 + o) + 0.30 * nz.get_noise_3dv(q * 90.0 + o))
+	var top := func(an: float, t: float) -> Vector3: var e: float = edge.call(an) * t; var q := Vector3(cos(an) * e, 0, sin(an) * e); var k := 60.0 / R; q.y = R * ((0.30 * nz.get_noise_3dv(q * k + o) + 0.22 * maxf(0.0, nz.get_noise_3dv(q * k * 0.7 - o))) * (1.0 - t * t * 0.8) + 0.03 * nz.get_noise_3dv(q * k * 5.0)); return q
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0)
+	for i in U + T + 1:
+		for q in C:
+			var an := q * TAU / C; var p: Vector3
+			if i >= U: p = top.call(an, 1.0 - (i - U) / float(T)); st.set_color(Color(1.0 + 0.2 * nz.get_noise_3dv(p * 3.0 + o), 0.0, 0.95, 1.0))
+			else:
+				var t := 1.0 - i / float(U); var e: float = edge.call(an); var d := Vector3(cos(an), 0, sin(an)); var deep := R * (0.95 + 0.7 * nz.get_noise_3dv(o * 1.7)); var y := -deep * pow(t, 0.85); var rough := nz.get_noise_3dv(Vector3(d.x * 70.0, y * 90.0 / R, d.z * 70.0) + o); var ridge := absf(nz.get_noise_3dv(Vector3(d.x * 120.0, y * 24.0 / R, d.z * 120.0) - o))
+				p = d * e * (1.0 - pow(t, 1.35)) * (1.0 + 0.05 * smoothstep(0.0, 0.08, t) + rough * 0.75 * smoothstep(0.0, 0.2, t) - ridge * 0.9 * smoothstep(0.05, 0.4, t)); p.y = y * (1.0 + 0.5 * rough) + top.call(an, 1.0).y * (1.0 - t) - R * 0.05 * smoothstep(0.0, 0.05, t); p += Vector3(nz.get_noise_1d(seed_ * 80.0), 0, nz.get_noise_1d(seed_ * 130.0)) * R * 0.8 * t * t
+				st.set_color(Color(1.0 + 0.5 * rough, 0.0, clampf(0.80 - ridge * 1.2, 0.2, 1.0), smoothstep(0.06, 0.0, t)))
+			st.add_vertex(f * p)
+	for i in U + T:
+		for q in C:
+			var w := i * C + q; var x := i * C + (q + 1) % C
+			for v: int in [w, w + C, x, x, w + C, x + C]: st.add_index(v)
+	st.generate_normals(); var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = a._ground_mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi); mi.set_instance_shader_parameter("core", at - turn.y * 4000.0)
+	var r := RandomNumberGenerator.new(); r.seed = int(seed_ * 1000.0); var trees := []; var t0: Dictionary = a.cfg.trees; var vines := Parts.Builder.new()
+	for k in int(R * 3.4):
+		var an := r.randf() * TAU; var t := sqrt(r.randf()) * 0.96; var p: Vector3 = top.call(an, t); if nz.get_noise_3dv(p * 90.0 / R + o) < -0.03: continue # groves and glades
+		trees.append(Transform3D((turn * Basis(Vector3.UP, r.randf() * TAU)).scaled(Vector3.ONE * r.randf_range(0.8, 1.5) * (0.7 + R * 0.011)), f * p))
+	for k in int(R * 2.6): # creepers over the edge
+		var an := r.randf() * TAU; var p: Vector3 = top.call(an, 0.99); var L := r.randf_range(0.10, 0.34) * R; var out := Vector3(cos(an), 0, sin(an)); Arena._cards(vines, f * Transform3D(Basis(Vector3.UP, PI / 2 - an + r.randf_range(-0.4, 0.4)), p + out * R * 0.035 - Vector3.UP * L * 0.94), L * 0.55, L, 0.62 + 0.2 * r.randf(), 0.0, 0.0, Arena.CARD.vine, (turn * (out + Vector3.UP * 0.6)).normalized())
+	var vm := MeshInstance3D.new(); vm.mesh = vines.done(); vm.material_override = a._leaf_mat(true, t0.low, t0.high, 0.0, 2000.0); vm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(vm)
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _crown(); mm.instance_count = trees.size(); for i in trees.size(): mm.set_instance_transform(i, trees[i])
+	var tm := MultiMeshInstance3D.new(); tm.multimesh = mm; tm.material_override = a._leaf_mat(true, t0.low, t0.high, 0.0, 2000.0); tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(tm)
+	for k in 2: # what somebody built there
+		var an := r.randf() * TAU; var p: Vector3 = top.call(an, r.randf_range(0.2, 0.6)); var d := a._design(["tower", "ruin", "arch", "obelisk"][int(seed_ * 7.0 + k) % 4], 0, ""); a._show(d.kit, f * Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * (0.7 + R * 0.016)), p), "", d, true)
+	if int(seed_ * 10.0) % 3 != 2: # the river
+		var an := seed_ * 2.0; var wide := R * 0.13; var b := Parts.Builder.new(); var rows := []; var side := Vector3(-sin(an), 0, cos(an)); var lip: Vector3 = top.call(an, 1.0); var out := Vector3(cos(an), 0, sin(an))
+		for i in 22:
+			var y := pow(i / 21.0, 1.4) * R * 2.3; var row := []
+			for q in 5: var u := q / 4.0 - 0.5; row.append(lip + out * (R * 0.03 + sqrt(y) * 0.42 - absf(u) * 0.6) + side * u * wide * (1.0 + y / R * 0.35) + Vector3.UP * (R * 0.015 - y))
+			rows.append([row, y])
+		for i in 21:
+			for q in 4:
+				for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: b.v.append(f * (rows[e[0]][0][e[1]] as Vector3)); b.n.append(turn * (out + Vector3.UP * 0.5).normalized()); b.uv.append(Vector2(e[1] / 4.0, float(rows[e[0]][1]) * 0.6)); b.uv2.append(Vector2(1, 0)); b.c.append(Color(1, 1, 1, smoothstep(1.0, 0.25, e[0] / 21.0)))
+		var fm := MeshInstance3D.new(); fm.mesh = b.done(); fm.material_override = Wild.water_mat(1, a.cfg); fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(fm)
+
+static var _crown_mesh: ArrayMesh
+## A tree seen from very far away: a heap of sprays and the hint of a trunk.
+static func _crown() -> ArrayMesh:
+	if _crown_mesh: return _crown_mesh
+	var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 4
+	for k in 26:
+		var y := 1.0 - 1.7 * (k + 0.5) / 26.0; var q := sqrt(maxf(0.0, 1.0 - y * y)); var n := Vector3(cos(k * 2.4) * q, y, sin(k * 2.4) * q); var s := r.randf_range(2.4, 3.6)
+		var bs := Basis.from_euler(Vector3(r.randf_range(-0.9, 0.4), r.randf() * TAU, r.randf() * TAU)); Arena._cards(b, Transform3D(bs, Vector3(0, 5.4, 0) + n * Vector3(2.7, 1.8, 2.7) * r.randf_range(0.6, 1.0) - bs.y * s * 0.5), s, s, clampf(0.66 + y * 0.32, 0.3, 1.0), 0.0, 0.0, Arena.CARD.spray if k % 3 else Arena.CARD.bough, (n + Vector3.UP * 0.4).normalized())
+	_crown_mesh = b.done(); return _crown_mesh
