@@ -118,7 +118,7 @@ func forearm(body: String, left: bool) -> RefCounted:
 # ---------------------------------------------------------------- how they hold things
 ## Axis of the grip, trigger, and the forend, per weapon. post: held like a pistol grip. fore: from below. top: a carrying handle.
 const TRIG := {"rifle": 0.022, "shotgun": 0.026, "sniper": 0.040, "lmg": 0.026, "smg": -0.002, "pistol": -0.010, "machpistol": -0.010, "magnum": -0.006, "missile": 0.006, "minigun": 0.060, "coil": 0.030, "pulse": 0.032, "thermal": 0.028, "chrono": 0.040, "gravity": 0.030}
-const LEFT := {"missile": "post", "machpistol": "post", "minigun": "top", "gravity": "fore", "pistol": "cup", "magnum": "cup"}
+const LEFT := {"missile": "post", "machpistol": "post", "gravity": "fore", "pistol": "cup", "magnum": "cup"}
 const MAG := {"rifle": [Vector3(0, -0.128, -0.086), 0.20], "shotgun": [Vector3(0, -0.092, -0.066), 0.08], "sniper": [Vector3(0, -0.090, -0.051), 0.0], "lmg": [Vector3(0, -0.200, 0.020), 0.0], "smg": [Vector3(0, -0.128, -0.100), 0.24], "pistol": [Vector3(0, -0.150, 0.080), 0.22], "machpistol": [Vector3(0, -0.170, 0.076), 0.24], "magnum": [Vector3(0, 0.010, -0.030), 0.0]}
 var tri: TriangleMesh
 func hit(a: Vector3, d: Vector3) -> bool: var h := tri.intersect_segment(a, a + d); return not h.is_empty()
@@ -193,7 +193,7 @@ func holds() -> void:
 		trigger(r[0], r[1], v(0.001, -0.026, TRIG.get(id, g.grip.z - 0.07))); out += "\t%s = %s,\n" % [id, txt(r[0], r[1])]
 		var how: String = LEFT.get(id, "fore"); var l := []
 		match how:
-			"fore": l = seize(frame(v(0.16, -0.98, 0.0), v(0.52, -0.16, 0.84), true), g.fore + v(0, 0, 0.0), true, [v(-0.10, 0.50, -0.86), v(-0.96, 0.10, 0.10)])
+			"fore": l = seize(frame(v(0.16, -0.98, 0.0), v(0.52, -0.16, 0.84), true), v(-0.02, -0.095, -0.165) if id == "minigun" else g.fore, true, [v(-0.10, 0.50, -0.86), v(-0.96, 0.10, 0.10)])
 			"post": l = seize(frame(v(-0.90, 0, 0.42), v(0, -1, 0.06), true), g.fore, true, [v(0.80, 0.05, -0.55), v(0.35, 0.50, 0.80)])
 			"top": l = seize(frame(v(-0.96, 0.28, 0), v(0, 0, 1), true), v(0, 0.146, -0.02), true, [v(0.55, -0.55, -0.6), v(-0.2, 0.8, -0.5)])
 			"cup":

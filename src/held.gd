@@ -7,7 +7,7 @@ const LENS := 50.0
 ## Where the weapon sits from the hip: place and angle. The rest use the first.
 const HIP := {"": [Vector3(0.126, -0.128, -0.430), Vector3(0.010, 0.085, 0.0)], "sniper": [Vector3(0.128, -0.132, -0.400), Vector3(0.012, 0.075, 0.0)], "lmg": [Vector3(0.132, -0.132, -0.420), Vector3(0.010, 0.080, 0.0)], "smg": [Vector3(0.118, -0.122, -0.400), Vector3(0.012, 0.100, 0.0)],
 	"pistol": [Vector3(0.088, -0.104, -0.440), Vector3(0.020, 0.090, 0.0)], "machpistol": [Vector3(0.090, -0.100, -0.430), Vector3(0.020, 0.095, 0.0)], "magnum": [Vector3(0.095, -0.108, -0.420), Vector3(0.020, 0.090, 0.0)],
-	"missile": [Vector3(0.200, -0.190, -0.420), Vector3(0.0, 0.050, 0.0)], "minigun": [Vector3(0.205, -0.235, -0.470), Vector3(0.015, 0.110, 0.0)], "gravity": [Vector3(0.135, -0.140, -0.440), Vector3(0.010, 0.080, 0.0)]}
+	"missile": [Vector3(0.200, -0.190, -0.420), Vector3(0.0, 0.050, 0.0)], "minigun": [Vector3(0.285, -0.265, -0.700), Vector3(0.070, 0.270, 0.04)], "gravity": [Vector3(0.135, -0.140, -0.440), Vector3(0.010, 0.080, 0.0)]}
 ## How far in front of the eye the weapon's middle is held when aiming.
 const AIM := {"rifle": -0.325, "lmg": -0.350, "smg": -0.350, "shotgun": -0.370, "sniper": -0.340, "coil": -0.360, "pulse": -0.380, "thermal": -0.380, "chrono": -0.390, "gravity": -0.410}
 const HEFT := {"pistol": 0.45, "machpistol": 0.45, "magnum": 0.65, "smg": 0.7, "rifle": 1.0, "shotgun": 1.1, "sniper": 1.35, "lmg": 1.5, "missile": 1.8, "minigun": 2.2, "mallet": 1.4, "coil": 1.4, "thermal": 1.4, "chrono": 1.3, "gravity": 1.2}
@@ -64,7 +64,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	for i in n: _pv += ((pt - _p) * om * om - _pv * 1.25 * om) * h; _p += _pv * h; _qv += ((qt - _q) * om * om - _qv * 1.05 * om) * h; _q += _qv * h
 	# where it is held
 	var hip: Array = HIP.get(id, HIP[""]); var pos: Vector3 = hip[0]; var rot: Vector3 = hip[1]
-	if aim > 0.0: var a := smoothstep(0.0, 1.0, aim); var to := Vector3(0, -float(Models.GUNS[id].sight), AIM.get(id, -0.50)) if not id in ["missile", "minigun"] else Vector3(0.17, -0.25, -0.50); pos = pos.lerp(to, a) + Vector3(0.0, -0.012, 0.0) * sin(a * PI); rot = rot.lerp(Vector3.ZERO, a) + Vector3(0, 0, -0.10) * sin(a * PI)
+	if aim > 0.0: var a := smoothstep(0.0, 1.0, aim); var to := Vector3(0, -float(Models.GUNS[id].sight), AIM.get(id, -0.50)) if not id in ["missile", "minigun"] else (Vector3(0.17, -0.25, -0.50) if id == "missile" else Vector3(0.250, -0.255, -0.700)); pos = pos.lerp(to, a) + Vector3(0.0, -0.012, 0.0) * sin(a * PI); rot = rot.lerp(Vector3.ZERO, a if id != "minigun" else a * 0.4) + Vector3(0, 0, -0.10) * sin(a * PI)
 	pos += Vector3(sin(bob) * 0.0075, -absf(cos(bob)) * 0.0050, 0.0) * go * lerpf(1.0, 0.12, aim) + Vector3(sin(_t * 0.9) * 0.0010, sin(_t * 1.7) * 0.0014, 0.0) * lerpf(1.0, 0.15, aim)
 	rot += Vector3(sin(bob * 2.0) * 0.006, sin(bob) * 0.010, sin(bob) * 0.010) * go * free
 	if run > 0.0: var k := smoothstep(0.0, 1.0, run); pos += (Vector3(-0.050, -0.030, 0.050) + Vector3(sin(bob) * 0.026, absf(cos(bob)) * 0.018, 0.0)) * k; rot += (Vector3(-0.22, 0.62, 0.30) + Vector3(0.0, sin(bob) * 0.06, sin(bob) * 0.05)) * k
@@ -114,4 +114,4 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	if r.throw_t > 0.0: # the left arm lobs it
 		var k := 1.0 - clampf(r.throw_t / 0.3, 0.0, 1.0); var a := Transform3D(Basis.from_euler(Vector3(-1.1, 0.4, 0.9)), Vector3(-0.22, -0.16, -0.22)); var z := Transform3D(Basis.from_euler(Vector3(-2.2, 0.1, 0.6)), Vector3(-0.07, -0.01, -0.50)); LH = _mix(_mix(LH, a, _s(0.0, 0.25, k)), z, _s(0.20, 0.55, k)) if k < 0.6 else _mix(z, LH, _s(0.6, 1.0, k)); left_want = Arm.open_hand() if k > 0.3 and k < 0.9 else Arm.fist()
 	if r.lost >= 0 and r.reload_t <= 0.0 and r.throw_t <= 0.0: LH = Transform3D(Basis.from_euler(Vector3(-0.6, 0.5, 0.3)), Vector3(-0.24, -0.34, -0.30)); left_want = Arm.open_hand() # it is dragging the rest along
-	arms[0].want = left_want; arms[0].place(LH.orthonormalized(), Vector3(-0.160, -0.450, -0.150) if id != "minigun" else Vector3(-0.380, -0.260, -0.330), Vector3(-0.55, -1.0, 0.0), dt, 26.0); arms[1].place(RH.orthonormalized(), Vector3(0.250, -0.480, 0.020), Vector3(0.9, -1.0, 0.1), dt, 40.0)
+	arms[0].want = left_want; arms[0].place(LH.orthonormalized(), Vector3(-0.160, -0.450, -0.150) if id != "minigun" else Vector3(-0.260, -0.560, -0.300), Vector3(-0.55, -1.0, 0.0), dt, 26.0); arms[1].place(RH.orthonormalized(), Vector3(0.250, -0.480, 0.020), Vector3(0.9, -1.0, 0.1), dt, 40.0)
