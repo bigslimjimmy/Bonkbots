@@ -155,7 +155,7 @@ func _join(b: Body) -> void:
 func _wound(m: MeshInstance3D, at: Vector3, r: float, b: Body = null) -> void:
 	m.set_instance_shader_parameter("hole", Vector4(at.x, at.y, at.z, r)); if b and not m in b.torn: b.torn.append(m)
 
-func _drop(b: Body) -> void: b.holder.queue_free(); _hush(b)
+func _drop(b: Body) -> void: b.holder.queue_free()
 
 # ---------------------------------------------------------------- parts that come off
 
@@ -202,10 +202,10 @@ func _breach(b: Body) -> void: # the reactor lets go
 	var lower := MeshInstance3D.new(); lower.mesh = b.torso.mesh; lower.material_override = mat(); Models.copy_paint(b.torso, lower); b.holder.add_child(lower); lower.global_transform = X; b.lower = lower; b.skin.append(lower)
 	lower.set_instance_shader_parameter("cut", Vector4(0, 1, 0, WAIST)); _wound(lower, _heart(b), 0.150, b); b.torso.set_instance_shader_parameter("cut", Vector4(0, -1, 0, -WAIST))
 	# the flare is blue in the middle and orange around it; one ring lies flat, one stands square to the chest
-	flare(at + F * 0.12, F); fx.shell(at, 1.1, Color("a04614"), 0.20); fx.light(at + F * 0.7 + b.up * 0.2, Color("ff9a50"), 3.4, 9.0, 0.38); fx.light(at + F * 0.7, Color("7fb8ff"), 1.8, 6.0, 0.14)
+	flare(at + F * 0.12, F); fx.light(at + F * 0.7 + b.up * 0.2, Color("ff9a50"), 3.4, 9.0, 0.38); fx.light(at + F * 0.7, Color("7fb8ff"), 1.8, 6.0, 0.14)
 	fx.disc(at, b.up, 2.3, Color("ff9a40"), 0.36); fx.disc(at + F * 0.2, F, 1.15, Color("7fbcff"), 0.26); burst(at, F, Color("ffcf8a"), 45.0); burst(at, b.up, Color("ff9238"), 90.0); burst(at - F * 0.1, away, HOT, 60.0); shards(at + F * 0.1, F * 3.6 + b.up * 2.0, 30, 1.0, 4.0)
-	for k in 9: var d := (F * 0.7 + _wild(0.6) + b.up * 0.3).normalized(); fx.beam(at + d * 0.30, at + d * rng.randf_range(1.0, 2.2), Color("ffa850"), 0.014, 0.16)
-	fx.smoke(at, b.up, Color(0.42, 0.38, 0.35, 0.95), 0.85); _pop(b, b.up * 9.5 + away * 2.5 + _wild(0.8))
+	for k in 3: fx.cloud.puff(at + F * 0.12 + _soft(0.12), F * 1.6 + _soft(0.7) + b.up * 0.6, 0.0, randf_range(1.4, 2.0) if k == 0 else randf_range(0.8, 1.3), randf_range(0.8, 1.25), Color(0.26, 0.235, 0.22, 0.95), Cloud.FIRE, b.up * 1.0, 2.4, k * 0.03)
+	fx.smoke(at, b.up, Color(0.27, 0.25, 0.24, 0.9), 0.85); _pop(b, b.up * 9.5 + away * 2.5 + _wild(0.8))
 	for i in N: var k := 1.0 if i in [SL, SR, NK, UP, EL, ER, WL, WR] else 0.55; b.o[i] = b.p[i] - ((b.p[i] - b.o[i]) / TICK * 0.4 + (away * 2.7 + b.up * (2.7 if not b.low else 3.4)) * k + _wild(0.9)) * TICK
 	b.limp = true
 	if rng.randf() < 0.55: _arm(b, rng.randi() % 2, Vector3.ZERO, (away + _wild(0.5)).normalized())
@@ -412,13 +412,6 @@ var _spi := 0
 const SHARDS := 96
 var _arcs: Array = []
 var _ai := 0
-var _spits: Array = []
-var _spiti := 0
-var _smokers: Array = []     # {n, who, t}
-var _dust: Array = []
-var _di := 0
-var _bursts: Array = []
-var _bui := 0
 var _flare: MeshInstance3D
 var _flaret := 0.0
 var _flareb := Basis()
@@ -430,21 +423,6 @@ func _pools() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 5; var kinds := []
 	for k in 4: kinds.append(_bolt(r))
 	for i in 18: _arcs.append({n = _mi(kinds[i % 4], Fx.mat(0)), t = 0.0})
-	var q := BoxMesh.new(); q.size = Vector3(0.012, 0.075, 0.012)
-	for i in 14:
-		var p := CPUParticles3D.new(); p.mesh = q; p.material_override = Fx.mat(0); p.emitting = false; p.one_shot = true; p.explosiveness = 0.85; p.amount = 9; p.lifetime = 0.55; p.spread = 34.0; p.initial_velocity_min = 1.2; p.initial_velocity_max = 4.4; p.particle_flag_align_y = true; p.scale_amount_min = 0.6; p.scale_amount_max = 1.5
-		var cv := Curve.new(); cv.add_point(Vector2(0, 1)); cv.add_point(Vector2(1, 0)); p.scale_amount_curve = cv; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.local_coords = false; add_child(p); _spits.append(p)
-	var thin := BoxMesh.new(); thin.size = Vector3(0.011, 0.13, 0.011)
-	for i in 6: # a shower of them, for the moment something lets go
-		var p := CPUParticles3D.new(); p.mesh = thin; p.material_override = Fx.mat(0); p.emitting = false; p.one_shot = true; p.explosiveness = 1.0; p.amount = 34; p.lifetime = 0.62; p.initial_velocity_min = 2.0; p.initial_velocity_max = 11.0; p.damping_min = 3.0; p.damping_max = 8.0; p.particle_flag_align_y = true; p.scale_amount_min = 0.35; p.scale_amount_max = 1.5
-		var cv := Curve.new(); cv.add_point(Vector2(0, 1)); cv.add_point(Vector2(1, 0)); p.scale_amount_curve = cv; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.local_coords = false; add_child(p); _bursts.append(p)
-	var fire := ShaderMaterial.new(); fire.shader = load("res://shaders/puff.gdshader"); var ash := fire.duplicate() as ShaderMaterial; ash.set_shader_parameter("fire", Color(0.10, 0.095, 0.09)); _mats.fire = fire; _mats.ash = ash; var quad := QuadMesh.new(); quad.size = Vector2.ONE
-	for i in 9: # smoke that keeps coming
-		var p := CPUParticles3D.new(); p.mesh = quad; p.material_override = ash; p.emitting = false; p.amount = 9; p.lifetime = 1.7; p.local_coords = false; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 0.05; p.gravity = Vector3.ZERO; p.spread = 11.0; p.initial_velocity_min = 0.55; p.initial_velocity_max = 1.05; p.damping_min = 0.1; p.damping_max = 0.3; p.color = Color(0.36, 0.34, 0.33, 0.62)
-		var cv := Curve.new(); cv.add_point(Vector2(0, 0.16)); cv.add_point(Vector2(0.35, 0.55)); cv.add_point(Vector2(1, 1.0)); p.scale_amount_curve = cv; p.scale_amount_min = 0.42; p.scale_amount_max = 0.75; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(p); _smokers.append({n = p, who = null, t = 0.0})
-	for i in 6: # dust kicked up by whatever lands, and small bursts of flame
-		var p := CPUParticles3D.new(); p.mesh = quad; p.material_override = ash; p.emitting = false; p.one_shot = true; p.explosiveness = 0.95; p.amount = 11; p.lifetime = 0.95; p.local_coords = false; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; p.emission_sphere_radius = 0.30; p.gravity = Vector3.ZERO; p.spread = 80.0; p.initial_velocity_min = 0.5; p.initial_velocity_max = 2.0; p.damping_min = 1.6; p.damping_max = 2.6
-		var cv := Curve.new(); cv.add_point(Vector2(0, 0.3)); cv.add_point(Vector2(0.3, 0.8)); cv.add_point(Vector2(1, 1.0)); p.scale_amount_curve = cv; p.scale_amount_min = 0.35; p.scale_amount_max = 0.8; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(p); _dust.append(p)
 	var fm := QuadMesh.new(); fm.size = Vector2(2, 2); var m := ShaderMaterial.new(); m.shader = load("res://shaders/flare.gdshader"); _flare = _mi(fm, m)
 
 func _mi(m: Mesh, k: Material) -> MeshInstance3D: var n := MeshInstance3D.new(); n.mesh = m; n.material_override = k; n.visible = false; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); return n
@@ -467,45 +445,44 @@ func arc(p: Vector3, d: Vector3, len_: float, c: Color) -> void:
 ## A few sparks that fall. Small, for a short in a cable.
 func spit(p: Vector3, d: Vector3, c: Color) -> void:
 	if not p.is_finite() or not d.is_finite(): return
-	_spiti = (_spiti + 1) % _spits.size(); var s: CPUParticles3D = _spits[_spiti]; s.position = p; s.direction = d; s.gravity = arena.gravity_at(p) * 0.45; s.set_instance_shader_parameter("tint", c); s.restart()
+	fx.cloud.shower(p, d, 8, 6.5, 0.55, 0.65, c, arena.gravity_at(p) * 0.5, 0.9, 0.005)
 
 func burst(p: Vector3, d: Vector3, c: Color, spread := 55.0) -> void:
 	if not p.is_finite() or not d.is_finite(): return
-	_bui = (_bui + 1) % _bursts.size(); var s: CPUParticles3D = _bursts[_bui]; s.position = p; s.direction = d; s.spread = spread; s.gravity = arena.gravity_at(p) * 0.4; s.set_instance_shader_parameter("tint", c); s.restart()
+	fx.cloud.shower(p, d, 34, 14.0, clampf(spread / 90.0, 0.2, 1.0), 0.8, c, arena.gravity_at(p) * 0.5, 1.2, 0.007)
 
-## One round of small puffs, in fire or in dust. The size goes into the puffs: the scale of the emitter would only slow them down.
+## One round of puffs, in fire or in dust.
 func puff(p: Vector3, up: Vector3, c: Color, size: float, burning: bool) -> void:
 	if not p.is_finite(): return
-	_di = (_di + 1) % _dust.size(); var s: CPUParticles3D = _dust[_di]; s.position = p; s.direction = up; s.color = c; s.material_override = _mats.fire if burning else _mats.ash
-	s.scale_amount_min = 0.35 * size; s.scale_amount_max = 0.8 * size; s.scale = Vector3.ONE * (0.4 + 0.6 * size); s.restart()
+	if burning: fx.cloud.puff(p, up * 0.8, 0.0, size * 1.9, 0.75, Color(0.30, 0.27, 0.25, 0.9), Cloud.FIRE, up * 0.6, 2.0)
+	for i in 5: fx.cloud.puff(p + _soft(0.12 * size), up * randf_range(0.4, 1.2) + _soft(0.9), 0.25 * size, randf_range(1.0, 1.7) * size, randf_range(0.8, 1.5), c, Cloud.SMOKE, up * 0.2, 2.6)
 
 func thud(p: Vector3, up: Vector3, k: float) -> void:
 	if not p.is_finite(): return
 	puff(p, up, Color(0.52, 0.47, 0.40, 0.40 * k) if arena.kind != "halls" else Color(0.45, 0.46, 0.46, 0.25 * k), 0.45 + 0.45 * k, false); Sfx.play("land", p, -9.0 + 6.0 * k, 0.8); Sfx.play("clang", p, -15.0 + 6.0 * k, 0.55)
 
-## Smoke that stays with `who` for as long as somebody asks for it.
+## Smoke that keeps rising from `who` for as long as somebody asks for it.
+var _plumes := {}
 func plume(who: Object, p: Vector3, up: Vector3, k: float, burning: bool) -> void:
 	if not p.is_finite(): return
-	var e := {}
-	for q: Dictionary in _smokers: if q.who == who: e = q; break
-	if e.is_empty(): for q: Dictionary in _smokers: if q.t <= 0.0: e = q; e.who = who; break
-	if e.is_empty(): return
-	e.t = 0.15; var n: CPUParticles3D = e.n; n.position = p; n.direction = up; n.scale = Vector3.ONE * (0.5 + 0.5 * k); n.scale_amount_min = 0.42 * k; n.scale_amount_max = 0.80 * k; var m: ShaderMaterial = _mats.fire if burning else _mats.ash; if n.material_override != m: n.material_override = m
-	if not n.emitting: n.emitting = true
-func _hush(b: Object) -> void: for q: Dictionary in _smokers: if q.who == b: q.t = 0.0
+	var id := who.get_instance_id(); if float(_plumes.get(id, 0.0)) > _clock: return
+	_plumes[id] = _clock + 0.13; if _plumes.size() > 40: _plumes.clear()
+	var v := up * randf_range(0.8, 1.3) + _soft(0.12); fx.cloud.puff(p + _soft(0.05), v, 0.16 * k, randf_range(0.9, 1.5) * k, randf_range(1.6, 2.6), Color(0.24, 0.23, 0.225, 0.50), Cloud.EMBER if burning else Cloud.SMOKE, up * 0.35 + arena.wind(p) * 0.4, 0.7)
+	if burning: fx.cloud.puff(p + _soft(0.06), up * randf_range(0.5, 1.1), 0.0, randf_range(0.34, 0.62) * k, randf_range(0.35, 0.6), Color(0.2, 0.18, 0.17, 0.75), Cloud.FIRE, up * 1.4, 1.0)
 
-func shards(p: Vector3, v: Vector3, n: int, heat: float, wild: float) -> void:
+func shards(p: Vector3, v: Vector3, n: int, heat: float, wild: float, big := 1.0) -> void:
 	if not p.is_finite() or not v.is_finite(): return
 	var g := arena.gravity_at(p); var up := -g.normalized() if g.length() > 0.1 else Vector3.UP; var h := _ray(p, p - up * 5.0)
 	for i in n:
-		_spi = (_spi + 1) % SHARDS; var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized(); var e: Dictionary = _sp[_spi]
-		e.p = p + d * 0.08; e.v = v + d * wild * rng.randf_range(0.4, 1.0) + up * rng.randf() * 1.5; e.b = Basis(d, rng.randf() * TAU); e.a = d; e.s = rng.randf_range(8, 24); e.t = rng.randf_range(5.0, 7.0); e.h = heat * rng.randf_range(0.5, 1.0); e.z = rng.randf_range(0.022, 0.075); e.d = rng.randf(); e.g = h.position if h else p - up * 50.0; e.n = h.normal if h else up; e.still = false; e.k = g
+		_spi = (_spi + 1) % SHARDS; var d := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized(); var e: Dictionary = _sp[_spi]
+		e.p = p + d * 0.08; e.v = v + d * wild * randf_range(0.4, 1.0) + up * randf() * 1.5; e.b = Basis(d, randf() * TAU); e.a = d; e.s = randf_range(8, 24); e.t = randf_range(5.0, 7.0); e.h = heat * randf_range(0.5, 1.0); e.z = randf_range(0.012, 0.046) * big; e.d = randf(); e.g = h.position if h else p - up * 50.0; e.n = h.normal if h else up; e.still = false; e.k = g
 
 ## The plasma flash itself: a blue-white star with an orange fringe, always facing you.
 func flare(p: Vector3, _n: Vector3) -> void: _flare.position = p; _flaret = 0.26; _flare.visible = true
 
+var _clock := 0.0
 func _process(dt: float) -> void:
-	_acc = minf(_acc + dt, TICK * 4.0)
+	_clock += dt; _acc = minf(_acc + dt, TICK * 4.0)
 	while _acc >= TICK:
 		_acc -= TICK; _tick += 1
 		for b in bodies: _step(b)
@@ -528,7 +505,6 @@ func _process(dt: float) -> void:
 				else: e.still = true; e.p -= e.n * ((e.p - e.g).dot(e.n) - 0.006); e.b = Arena.frame(Vector3.ZERO, e.n, e.s).basis.orthonormalized() * Basis(Vector3.RIGHT, PI / 2)
 		e.h = maxf(0.0, e.h - dt * 0.55); _shard.set_instance_transform(i, Transform3D((e.b as Basis).scaled_local(Vector3.ONE * e.z * minf(1.0, e.t * 2.0)), e.p)); _shard.set_instance_custom_data(i, Color(e.h * e.h, e.d, 0, 0))
 	for e: Dictionary in _arcs: if e.t > 0.0: e.t -= dt; if e.t <= 0.0: e.n.visible = false
-	for e: Dictionary in _smokers: if e.t > 0.0: e.t -= dt; if e.t <= 0.0: e.n.emitting = false; e.who = null
 	if _flaret > 0.0: _flaret -= dt; _flare.set_instance_shader_parameter("age", 1.0 - maxf(0.0, _flaret) / 0.26); if _flaret <= 0.0: _flare.visible = false
 var _acc := 0.0
 

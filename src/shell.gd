@@ -27,7 +27,7 @@ func _physics_process(dt: float) -> void:
 	if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): life = -9.0; queue_free(); return
 	if kind != "missile": vel += game.arena.gravity_at(global_position) * dt
 	else:
-		if _trail <= 0.0: _trail = 0.03; game.fx.shell(global_position, 0.35, Color("ff9a4a"), 0.35)
+		if _trail <= 0.0: _trail = 0.03; game.fx.cloud.puff(global_position, vel * -0.04, 0.16, randf_range(0.7, 1.2), randf_range(0.9, 1.6), Color(0.62, 0.60, 0.58, 0.5), Cloud.EMBER, Vector3.ZERO, 2.0)
 		var best: Robot = null; var ba := 0.32 # gentle homing
 		for r: Robot in game.robots:
 			if r.alive and is_instance_valid(who) and who.enemy_of(r):

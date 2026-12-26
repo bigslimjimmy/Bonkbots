@@ -270,6 +270,26 @@ func path_at(p: Vector3) -> float:
 func _shade(p: Vector3, _n: Vector3) -> Color:
 	return Color(1.0 + 0.16 * noise.get_noise_3dv(p * 9.0), path_at(p), 1.0)
 
+## What a point on a surface is made of, for dust, marks and sounds: "earth", "snow", "stone" or "metal", and the colour of its dust.
+func surface(p: Vector3, n: Vector3) -> Array:
+	var ground := false; var dust := Color(cfg.get("path_col", cfg.get("fog_col", "a09a90")))
+	match kind:
+		"terrain": ground = p.y - height(p.x, p.z) < 0.16
+		"belt": if bodies.size(): var b: Dictionary = bodies[body_at(p)]; ground = p.distance_to(b.c) < float(b.r) + 0.6 and n.dot((p - (b.c as Vector3)).normalized()) > 0.6
+		"cyl": ground = Vector2(p.x, p.y).length() > float(cfg.get("radius", 56.0)) - 0.4
+	if ground: return ["snow", Color("e8eef4")] if cfg.id == "whiteout" else ["earth", dust.lerp(Color("7a6048"), 0.35)]
+	if kind == "halls": return ["metal" if hash(Vector3i((p * 0.5).round())) % 5 < 2 else "stone", Color("b8b6b0")]
+	if cfg.get("style", "human") == "stone": return ["stone", dust.lerp(Color("cfc4ae"), 0.5)]
+	return ["metal" if hash(Vector3i((p * 0.4).round())) % 5 < 3 else "stone", Color("b4aea4")]
+
+## A breath of wind, where there is air to blow.
+func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if kind == "terrain" else Vector3.ZERO
+
+## The way to the sun, its light, and the light of the shade, for whatever is drawn without the engine's own lamps.
+func daylight() -> Array:
+	var s := Color(cfg.get("sun", "ffffff")).srgb_to_linear(); var a := Color(cfg.get("amb", "909090")).srgb_to_linear(); var e: float = (sun.light_energy if sun else 1.0) * (0.22 if kind == "halls" else 0.85)
+	return [sun.global_basis.z if sun else Vector3.UP, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1)]
+
 static func frame(pos: Vector3, up: Vector3, yaw := 0.0) -> Transform3D:
 	var r := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
 	return Transform3D(Basis(r, up, r.cross(up)) * Basis(Vector3.UP, yaw), pos)

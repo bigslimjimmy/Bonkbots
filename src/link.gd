@@ -195,5 +195,9 @@ func _gun_ok(d: Dictionary) -> bool: return d.get("id") is String and Defs.WEAPO
 func _add(e: Array) -> void: if Defs.PICKUPS.has(e[1]) and (e[1] != "gun" or _gun_ok(e[4])): g._add_pickup(e[1], e[2], e[3], e[4], e[5], e[0])
 
 func _shot(r: Robot, id: String, ends: Array) -> void:
-	r.fired_t = 0.0; var m: Vector3 = r.rig.gun.global_position + r.view_dir() * 0.45; Sfx.play(id, m, 1.0); g.fx.light(m, Color("ffc070"), 2.2, 7.0, 0.06)
-	for i in mini(ends.size(), 5): if ends[i] is Vector3: g.fx.beam(m, ends[i], r._tracer(id), 0.05 if id == "sniper" else 0.022, 0.35 if id == "sniper" else 0.07); g.fx.sparks(ends[i], (m - ends[i]).normalized(), Color("ffd9a0"))
+	r.fired_t = 0.0; var tip := Vector3(0, Models.GUNS[id].bore, Models.GUNS[id].muz); var m: Vector3 = r.rig.gun.global_transform * tip; Sfx.play(id, m, 1.0); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id); g.fx.case_out(r.rig.gun, id, r.velocity)
+	for i in mini(ends.size(), 5):
+		if not ends[i] is Vector3 or not (ends[i] as Vector3).is_finite(): continue
+		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
+		if h and h.collider is Robot: g.fx.strike(ends[i], h.normal, d, i > 2)
+		elif h: g.fx.hit(ends[i], h.normal, d, id, i > 2)

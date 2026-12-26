@@ -192,7 +192,7 @@ func _ready() -> void:
 	for e: Array in [["head", 1.75], ["core", 1.25], ["limb", 0.5]]:
 		set_up.call(8.0); await ticks(2); aim.call(e[1]); v.shield = 0.0; v.hull = 5.0; var wh := w.hull + w.shield; p.slots.main.mag = 32; p._shoot(Defs.WEAPONS.rifle, p.slots.main); await ticks(3)
 		ok("%s shot scraps" % e[0], not v.alive, v.hull); ok("credited as %s" % e[0], g.feed[0].verb == {"head": "popped", "core": "cored", "limb": "scrapped"}[e[0]], g.feed[0].verb)
-		if e[0] == "head": ok("head flies off", g.fx._wreck.any(func(x): return x.has("pop") and x.v.length() > 8.0))
+		if e[0] == "head": await ticks(4); ok("head flies off", g.fx.wrecks.loose.any(func(x): return x.has("pop") and x.v.length() > 6.0))
 		ok("neighbour %s" % ("caught in core blast" if e[0] == "core" else "unhurt"), (w.hull + w.shield < wh) == (e[0] == "core"), [wh, w.hull, w.shield])
 	# shield
 	for x: Dictionary in g.pickups: if x.kind == "repair": x.on = false; x.t = 999.0

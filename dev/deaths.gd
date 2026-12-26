@@ -21,7 +21,7 @@ func go() -> void:
 	e.background_mode = Environment.BG_COLOR; e.background_color = Color(env("BACK", "8d9297")); e.sky = sk; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.ambient_light_energy = 0.8; e.tonemap_mode = Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.05; e.ssao_enabled = true; e.ssao_radius = 0.3
 	var we := WorldEnvironment.new(); we.environment = e; w.add_child(we); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-46, 60, 0); s.light_energy = 1.8; s.light_color = Color("fff2e2"); s.shadow_enabled = true; s.directional_shadow_max_distance = 14.0; w.add_child(s); var r := DirectionalLight3D.new(); r.rotation_degrees = Vector3(-20, 150, 0); r.light_color = Color("cfe0ff"); r.light_energy = 0.4; w.add_child(r)
 	solid(Vector3(60, 1, 60), Transform3D(Basis(), Vector3(0, -0.5, 0)), "6d6a65"); c = Camera3D.new(); c.fov = 30; w.add_child(c); root.msaa_3d = Viewport.MSAA_4X
-	arena = load("res://src/arena.gd").new(); arena.grav = 21.0; arena.kind = "terrain"; fx = load("res://src/fx.gd").new(); fx.arena = arena; w.add_child(fx)
+	arena = load("res://src/arena.gd").new(); arena.grav = 21.0; arena.kind = "halls"; arena.cfg = {id = "studio", sun = "fff2e2", amb = "9aa0a6", amb_e = 0.9, style = "human"}; fx = load("res://src/fx.gd").new(); fx.arena = arena; w.add_child(fx)
 	for i in 20: await physics_frame
 	for what: String in env("WHAT", "core,head,leg,crawl").split(","):
 		if what in ["run", "stairs", "slope"]: await gait(what)
