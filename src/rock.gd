@@ -103,19 +103,35 @@ static func arch(a: Arena, q: Array, solid := true) -> void:
 	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY)
 	for e: float in [-1.0, 1.0]: a._taken.append([f * Vector3(e * 9.6 * s, 0, 0), 4.6 * s])
 	a._taken.append([f.origin, 3.0])
+	if float(a.cfg.get("leafy", 0.0)) < 0.5: return
+	var l := []
+	for k in 22: var i := 6 + (k * 7) % 19; var row: PackedVector3Array = rows[i]; var side := 1.0 if k % 2 else -1.0; var u: Vector3 = f * row[(int(C * 0.25) if side > 0.0 else int(C * 0.75))]; l.append([u, 1.8 + 4.4 * fmod(k * 0.41, 1.0), f.basis.z.normalized() * side])
+	hang(a, l); for k in 3: a.perches.append(f * (rows[11 + k * 4] as PackedVector3Array)[0] - Vector3.UP * 0.5)
 
 ## A tall stack of rock left standing far out in the valley, for the view only: foot, height, thickness.
-static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float) -> void:
+static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, head := 0.0) -> void: # head > 0: near enough to touch, and top-heavy
 	var rows := []; var n := 46; var C := 30; var nz := a.noise; var lean := Vector3(nz.get_noise_1d(seed_ * 90.0), 0, nz.get_noise_1d(seed_ * 90.0 + 50.0)) * R
 	for i in n + 1:
-		var t := i / float(n); var r := R * lerpf(1.25, 0.46, pow(t, 0.6)) * (1.0 + 0.22 * nz.get_noise_2d(t * 160.0, seed_ * 70.0)) * sqrt(maxf(0.0, 1.0 - pow(t, 14.0))); var row := PackedVector3Array()
+		var t := i / float(n); var r := R * (lerpf(1.25, 0.46, pow(t, 0.6)) if head <= 0.0 else 1.30 - 0.62 * smoothstep(0.0, 0.34, t) + head * smoothstep(0.34, 0.74, t)) * (1.0 + 0.22 * nz.get_noise_2d(t * 160.0, seed_ * 70.0)) * sqrt(maxf(0.0, 1.0 - pow(t, 14.0))); var row := PackedVector3Array()
 		for k in C:
 			var an := k * TAU / C; var d := Vector3(cos(an), 0, sin(an)); var e := pow(pow(absf(d.x), 3.0) + pow(absf(d.z), 3.0), -0.33); var w := foot + d * R + Vector3.UP * t * H; var bed := t * H * 0.16 + nz.get_noise_2d(w.x, w.z) * 0.8
 			row.append(d * (r * e * (1.0 + 0.10 * sin(floorf(bed) * 5.1) - 0.10 * smoothstep(0.34, 0.5, absf(bed - floorf(bed) - 0.5)) + nz.get_noise_3dv(w * 3.0 + Vector3(seed_ * 40.0, 0, 0)) * 0.55 + nz.get_noise_3dv(w * 9.0) * 0.20)) + lean * t * t + Vector3.UP * t * H)
 		rows.append(row)
 	var b := Parts.Builder.new(); b.skin(rows, Color(1, 0, 1, 0), Vector2.ZERO, Transform3D(Basis(), foot), false)
 	for i in b.v.size(): b.c[i] = Color(1.0 + 0.2 * nz.get_noise_3dv(b.v[i] * 3.0), 0.0, clampf(0.75 + 0.35 * b.n[i].y, 0.35, 1.0), 0.0)
-	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); a._solid.add_child(mi)
+	if head <= 0.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return
+	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY); a._taken.append([Vector3(foot.x, a.height(foot.x, foot.z), foot.z), R * 1.35]); var l := []
+	for k in 16: var an := k * 2.4; var t := 0.62 + 0.30 * fmod(k * 0.37, 1.0); var c: PackedVector3Array = rows[int(t * n)]; var q := foot + c[int(an / TAU * C) % C]; l.append([q, 2.0 + 5.0 * fmod(k * 0.61, 1.0), Vector3(cos(an), 0, sin(an))])
+	hang(a, l); for k in 5: var an := k * 1.9; a.perches.append(foot + lean + Vector3(cos(an) * R * 0.34, H * 0.985 - 0.6, sin(an) * R * 0.34))
+
+## Creepers hanging free: [where from, how long, which way out].
+static func hang(a: Arena, L: Array) -> void:
+	var b := Parts.Builder.new()
+	for e: Array in L:
+		var w: float = 0.7 + float(e[1]) * 0.26; var out: Vector3 = e[2]
+		for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, atan2(out.x, out.z) + (0.35 if k else -0.35)), (e[0] as Vector3) + out * (0.15 + 0.2 * k) - Vector3.UP * (float(e[1]) - 0.4)), w, e[1], 0.62 + 0.2 * k, 0.0, 0.0, Arena.CARD.vine, (out + Vector3.UP * 0.4).normalized())
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = a._leaf_mat(true, "20300f", a.cfg.get("ivy", "e8f0d8"), 0.03, 400.0); mi.visibility_range_end = 170.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 
 ## Water running over the ground along P: calm where it is level, white where it drops. COLOR.r is how steep.
 static func stream(a: Arena, P: PackedVector3Array, wide: float, mat: Material) -> void:

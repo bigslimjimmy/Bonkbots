@@ -11,6 +11,7 @@ func go() -> void:
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("=", true, 1); a[p[0]] = p[1] if p.size() > 1 else "1"
 	var D: GDScript = load("res://src/defs.gd"); var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); var m := int(a.map); var t0 := Time.get_ticks_msec(); A.setup(D.MAPS[m - 1])
 	print("VIEW built %s in %d ms, print %d" % [A.cfg.id, Time.get_ticks_msec() - t0, A.fingerprint()]); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
+	if a.has("noao"): for n in A.get_children(): if n is WorldEnvironment: n.environment.ssao_enabled = false
 	var c := Camera3D.new(); c.far = 1600.0; root.add_child(c); c.make_current(); var vp := root.get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true); var i := 0; var files := []; var sum := 0.0
 	for s: String in str(a.get("cams", SHOTS.get(m, "0,2,0,0,0"))).split(";"):
 		var q := s.split_floats(","); var at := Vector3(q[0], q[1], q[2]); var up := Vector3.UP

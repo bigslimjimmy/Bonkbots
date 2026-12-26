@@ -244,7 +244,7 @@ func _ready() -> void:
 	bx.size = Vector3(90, 90, 0.4); await ticks(3); ok("with no way round only the thud is left", Sfx.hears(src)[0] == "Behind", Sfx.hears(src)); wall.queue_free(); probe.queue_free(); cam.make_current(); await ticks(2)
 	g.clock = 0.01; await ticks(60); ok("mallet round: mallets, no munitions, no heavies", p.cur == "mallet" and p.mun == 0 and not g.pickups.any(func(x): return x.kind in ["missile", "minigun", "munition", "ammo"]))
 	ok("teams are even", g.robots.filter(func(r): return r.team == 0).size() == 4)
-	for mp: int in [2, 4, 6, 7]: # can robots walk or launch between spawn points on the open maps?
+	for mp: int in [2, 4, 6, 7, 8]: # can robots walk or launch between spawn points on the open maps?
 		var A := Arena.new(); add_child(A); A.setup(Defs.MAPS[mp - 1]); var good := 0; var all := 0
 		for i in A.spawns.size():
 			for j in range(0, A.spawns.size(), 7):

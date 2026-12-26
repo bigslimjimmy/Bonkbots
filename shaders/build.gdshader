@@ -25,7 +25,7 @@ void fragment() {
 	if (land_size > 0.0) { float up_from = sh.y - textureLod(land, sh.xz / land_size + 0.5, 0.0).r; float foot = smoothstep(0.62, 0.0, up_from + (big - 0.40) * 0.75 + (c.a - 0.5) * 0.2) * smoothstep(0.92, 0.70, up) * step(-1.5, up_from); col = mix(col, soil * (0.35 + 0.75 * c.a), foot * 0.55); r = mix(r, 0.95, foot); met *= 1.0 - foot; grime = max(grime, foot * 0.9); }
 	float cell = K == 11 && COLOR.b > COLOR.r * 2.5 && COLOR.b > COLOR.g * 1.5 ? 1.0 : 0.0; // solar cells: rain keeps the glass clean
 	float m = moss * (1.0 - 0.9 * cell) * smoothstep(0.35, 0.75, (up * 0.5 + 0.35) * 0.9 + (0.5 - c.a) * 0.5 + (big - 0.5) * 1.1 + grime * 0.35) * (K == 10 && up > 0.8 ? 0.4 : 1.0); // feet keep a floor clean
-	col = mix(col, moss_col * (0.55 + 0.9 * c.a) * (0.7 + 0.6 * tnoise(sh * 6.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
+	col = mix(col, moss_col * mix(vec3(0.72, 0.86, 0.80), vec3(1.30, 1.12, 0.80), tnoise(sh * 5.0)) * (0.35 + 0.8 * c.a) * (0.45 + 1.1 * tnoise(sh * 21.0)), m); r = mix(r, 0.92, m); met *= 1.0 - m;
 	float s = soot * smoothstep(0.30, 0.78, big + (0.5 - abs(up)) * 0.2); col *= mix(1.0, 0.22, s); r = mix(r, 0.9, s * 0.7);
 	float sn = snow * smoothstep(0.45, 0.7, up + (big - 0.5) * 0.5); col = mix(col, vec3(0.82, 0.87, 0.93), sn); r = mix(r, 0.7, sn); met *= 1.0 - sn;
 	float pud = wet * smoothstep(0.42, 0.60, tnoise(sh * vec3(0.8, 0.3, 0.8)) + (up > 0.7 ? 0.12 : -0.08)); r = mix(r, 0.07, pud); col *= mix(1.0, 0.6, pud); nn *= 1.0 - pud * 0.75;

@@ -27,6 +27,7 @@ var _loose: Kit             # one-off blocks that aren't part of a structure
 var _cache: Dictionary = {} # structure design -> {boxes, spots, heavy, base, det, dec, vine, lamps}
 var _rec: Variant = null    # design being recorded
 var _mats: Dictionary = {}
+var perches: Array = [] # high places where something could take root
 var _open: Dictionary = {}  # halls: open cells
 var _taken: Array = []      # [position, radius]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
@@ -165,7 +166,7 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
@@ -182,7 +183,8 @@ func _environment() -> void:
 	e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.05
 	var gr: Array = cfg.get("grade", [1.0, 1.06, 1.08])
 	e.adjustment_enabled = true; e.adjustment_brightness = gr[0]; e.adjustment_contrast = gr[1]; e.adjustment_saturation = gr[2]
-	e.ssao_enabled = Game.data.set.get("detail", 1) > 0; e.ssao_radius = 1.6; e.ssao_intensity = 2.4; e.ssao_power = 1.4; e.ssao_light_affect = 0.15
+	e.ssao_enabled = Game.data.set.get("detail", 1) > 0 and bool(cfg.get("ssao", kind != "terrain")); # outdoors it costs 3 ms and hardly shows: grass and dirt ground things there
+	e.ssao_radius = 1.6; e.ssao_intensity = 2.4; e.ssao_power = 1.4; e.ssao_light_affect = 0.15
 	if cfg.fog > 0.0:
 		e.fog_enabled = true; e.fog_density = cfg.fog; e.fog_aerial_perspective = cfg.get("aerial", 0.35); e.fog_sun_scatter = cfg.get("scatter_sun", 0.10)
 		e.fog_light_color = Color(cfg.get("fog_col", s[1])); e.fog_sky_affect = 0.0; e.fog_light_energy = 0.8
@@ -250,10 +252,10 @@ func _build_mat(theme: String) -> ShaderMaterial:
 func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.merged(cfg.themes[theme], true)
 
 ## Foliage. Photographed cards keep their own colour, tinted by `high`, unless this world dyes its leaves.
-func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float) -> ShaderMaterial:
-	var key := "%s%s%s%s%s" % [cards, low, high, reach, sway]
+func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float, dye := -1.0) -> ShaderMaterial:
+	var key := "%s%s%s%s%s%s" % [cards, low, high, reach, sway, dye]
 	if not _mats.has(key):
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0)))
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", dye if dye >= 0.0 else float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0)))
 		m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", sway); m.set_shader_parameter("reach", reach); _mats[key] = m
 	return _mats[key]
 
@@ -524,7 +526,7 @@ func _meadow() -> void:
 ## Two kinds of tree: a round broadleaf hung with creepers, and a flat-topped feathery one.
 func _trees(spots: Array) -> void:
 	var t: Dictionary = cfg.trees; var r := RandomNumberGenerator.new(); r.seed = 5; var bark := Parts.solid(t.bark); var piles := [[], []]
-	for s: Dictionary in spots: piles[rng.randi() % 2].append(_place_at(s, 0.75, 1.5))
+	for s: Dictionary in spots: piles[1 if s.has("bush") else rng.randi() % 2].append(_place_at(s, 0.34, 0.6) if s.has("bush") else _place_at(s, 0.75, float(t.get("big", 1.5))))
 	for v in 2:
 		var w := Parts.Builder.new(); var l := Parts.Builder.new(); var ends := []; var H: float = [6.2, 7.4][v]; var mid := Vector3(0.2, [5.6, 7.6][v], 0.1)
 		var P := []; var R := []; for q in 7: var f := q / 6.0; P.append(Vector3(sin(f * 4.0 + v) * 0.28 * f, f * (H + 0.8) - 0.8, cos(f * 3.0) * 0.22 * f)); R.append(lerpf([0.42, 0.34][v], 0.09, pow(f, 0.7)) + (0.24 if q == 0 else 0.0))
@@ -541,16 +543,23 @@ func _trees(spots: Array) -> void:
 				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, (CARD.bough if k % 4 == 2 else CARD.spray) if v == 0 else (CARD.feather if k % 2 else CARD.spray), (n + Vector3.UP * 0.35).normalized())
 		if v == 0 and t.get("vines", 0.0) > 0.0:
 			for k in 14: var e: Vector3 = ends[k % ends.size()]; var s := r.randf_range(1.0, 1.9); _cards(l, Transform3D(Basis(Vector3.UP, r.randf() * TAU), e * Vector3(0.85, 1, 0.85) + Vector3(0, 0.1 - s * 1.35, 0)), s * 0.8, s * 1.35, 0.75, 0.0, 0.0, CARD.vine, Vector3.UP)
-			for k in 7: var y := 0.6 + k * 0.55; var a := k * 2.2; _cards(l, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 0.42, y - 0.5, cos(a) * 0.42)), 0.95, 1.0, 0.8, 0.0, 0.0, CARD.ivy, Vector3(sin(a), 0.4, cos(a)).normalized())
+			for k in 13: var y := 0.35 + k * 0.30; var a := k * 2.2; var s := r.randf_range(0.42, 0.72); _cards(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.BACK, k * 1.7), Vector3(sin(a) * 0.40, y, cos(a) * 0.40)), s, s, 0.42 + 0.05 * (k % 4), 0.0, 0.0, CARD.spray if k % 3 else CARD.ivy, Vector3(sin(a), 0.4, cos(a)).normalized())
 		_multi(w.done(), _build_mat(""), piles[v], 220.0, true); _multi(l.done(), _leaf_mat(true, t.low, t.high, 0.08, 400.0), piles[v], 260.0, true)
 		for x: Transform3D in piles[v]: var c := CapsuleShape3D.new(); c.radius = 0.4 * x.basis.x.length(); c.height = 5.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.05, 1.8, 0.1)))
 
 func _plant(e: Array, spots: Array) -> void:
-	var xs := spots.map(func(s): return _place_at(s, e[2], e[3])); var mat := _leaf_mat(true, e[4], e[5], 0.16 if e[0] in ["palm", "twist"] else 0.05, 70.0)
+	var xs := spots.map(func(s): return _place_at(s, e[2], e[3])); var mat := _leaf_mat(not e[0] in ["broad", "rosette"], e[4], e[5], 0.16 if e[0] in ["palm", "twist"] else 0.05, 70.0, float(e[6]) if e.size() > 6 else -1.0)
 	match e[0]:
 		"palm", "twist":
 			var m := Wild.palm(1.0, e[0] == "twist"); _multi(m[0], _build_mat(""), xs, 220.0, true); _multi(m[1], mat, xs, 260.0, true)
 			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.32 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.08, 1.4, 0.04)))
+		"shroom":
+			for v in 3:
+				var ys := xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 3 == v); _multi(Wild.shroom(v), _build_mat(""), ys, 200.0, true)
+				for x: Transform3D in ys:
+					var k := x.basis.x.length(); var f := x.basis.orthonormalized(); var c := CapsuleShape3D.new(); c.radius = 0.40 * k; c.height = 3.4 * k; _hit(c, Transform3D(f, x * Vector3(0.12, 1.5, 0))); var cap := CylinderShape3D.new(); cap.radius = 1.45 * k; cap.height = 0.62 * k; _hit(cap, Transform3D(f, x * Vector3(0.45, 3.52, 0)))
+		"broad": _multi(Wild.blades(false), mat, xs, 70.0)
+		"rosette": _multi(Wild.blades(true), mat, xs, 70.0)
 		"fern": _multi(Wild.fern(), mat, xs, 62.0)
 		"shrub":
 			# small sprays over uneven heads, darker inside and underneath, a few twigs sticking out
@@ -676,6 +685,7 @@ func _flora(pick: Callable) -> void:
 			if l.size() >= int(cfg.trees.n): break
 			var s: Dictionary = pick.call()
 			if s.size() and _free(s.pos, 3.4) and spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): l.append(s); _taken.append([s.pos, 1.0])
+		for q in perches: l.append({pos = q, up = Vector3.UP, bush = true})
 		_trees(l)
 	for e: Array in cfg.get("plants", []): # [kind, how many, smallest, largest, low colour, high colour]
 		var l := []
@@ -683,8 +693,8 @@ func _flora(pick: Callable) -> void:
 			if l.size() >= int(e[1]): break
 			var s: Dictionary = pick.call()
 			if s.is_empty(): continue
-			if e[0] in ["palm", "twist"]:
-				if not _free(s.pos, 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
+			if e[0] in ["palm", "twist", "shroom"]:
+				if not _free(s.pos, 2.6 if e[0] == "shroom" else 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
 				_taken.append([s.pos, 0.6])
 			l.append(s)
 		_plant(e, l)
@@ -731,6 +741,7 @@ func _make_terrain() -> void:
 		return true
 	if land.p.size():
 		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
 		Built.lay_out(self); Rock.water(self); Rock.strew(self, float(cfg.get("rocks", 1.0)))
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground

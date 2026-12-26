@@ -208,6 +208,42 @@ static func fern() -> ArrayMesh:
 	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5)
 	return l.done()
 
+## Painted leaves with a fold down the middle, no picture needed. broad: a clump of big ones on stalks. spiky: a rosette of swords.
+static func blades(spiky: bool) -> ArrayMesh:
+	var b := Parts.Builder.new(); var n := 26 if spiky else 10
+	for q in n:
+		var u := q / float(n); var a := q * 2.39996; var L := lerpf(1.0, 0.55, u) if spiky else 0.95 + 0.35 * fmod(q * 0.37, 1.0); var w := 0.055 if spiky else 0.26 * L; var lift := lerpf(0.25, 1.35, u) if spiky else 0.75 + 0.35 * fmod(q * 0.61, 1.0); var fw := Vector3(cos(a), 0, sin(a)); var sd := Vector3.UP.cross(fw); var P := []; var W := []; var m := 5; var stalk := 0.0 if spiky else 0.55
+		for k in m + 1:
+			var t := k / float(m); var r := (stalk + t) * L * cos(lift) * (1.0 if spiky else 0.9); P.append(fw * (0.05 + r) + Vector3.UP * ((stalk + t) * L * sin(lift) - (0.10 if spiky else 0.62) * L * t * t - 0.04)); W.append(w * (pow(1.0 - t, 0.7) + (0.1 if k == 0 else 0.0) if spiky else sin(PI * pow(clampf(t * 0.94 + 0.05, 0.0, 1.0), 0.72))))
+		if not spiky:
+			var s0 := Vector3(fw.x * 0.05, -0.05, fw.z * 0.05); var top: Vector3 = P[0]
+			for e: Array in [[s0 - sd * 0.02, s0 + sd * 0.02, top + sd * 0.012], [s0 - sd * 0.02, top + sd * 0.012, top - sd * 0.012]]: for v: Vector3 in e: b.v.append(v); b.n.append((fw + Vector3.UP).normalized()); b.c.append(Color(0.35, 0.3, 0.0)); b.uv.append(Vector2.ZERO); b.uv2.append(Vector2.ZERO)
+		for k in m:
+			for s: float in [-1.0, 1.0]:
+				var rise := func(i: int) -> Vector3: var q2: Vector3 = (P[mini(i + 1, m)] - P[maxi(i - 1, 0)]).cross(sd).normalized(); return -q2 if q2.y < 0.0 else q2
+				var g := func(i: int, o: float) -> Vector3: return P[i] + sd * s * W[i] * o + (rise.call(i) as Vector3) * absf(W[i]) * o * 0.28
+				for e: Array in [[k, 0.0], [k, 1.0], [k + 1, 1.0], [k, 0.0], [k + 1, 1.0], [k + 1, 0.0]]: b.v.append(g.call(e[0], e[1])); b.n.append(((rise.call(e[0]) as Vector3) + sd * s * -0.35).normalized()); b.c.append(Color(clampf((0.34 + 0.5 * e[0] / float(m)) * (1.12 if s > 0.0 else 0.88) + (0.16 if float(e[1]) < 0.5 else 0.0), 0.0, 1.0), 0.3 + 0.7 * e[0] / float(m), 0.0)); b.uv.append(Vector2(s * float(e[1]), e[0] / float(m))); b.uv2.append(Vector2.ZERO)
+	return b.done()
+
+## A mushroom as tall as a house: ribbed stem, gills under a sagging cap, smaller ones at its foot.
+static func shroom(v: int) -> ArrayMesh:
+	var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 40 + v; var stem := Parts.solid("a08a66"); var cap := Parts.solid(["7c7a4e", "8a7450", "6e7a56"][v % 3]); var gill := Parts.solid("9a7c54"); var dim := Parts.solid("7c6240")
+	for e: Array in [[Vector3.ZERO, 1.0, 0.9], [Vector3(1.25, 0, 0.55), 0.44, -0.5], [Vector3(-0.75, 0, 1.15), 0.30, 0.6]]:
+		var s: float = e[1]; var at: Vector3 = e[0]; var H := 3.3 * s; var lean: float = float(e[2]) * 0.5 * s; var P := []; var R := []
+		for q in 7: var t := q / 6.0; P.append(at + Vector3(lean * t * t, t * (H + 0.4) - 0.4, 0.12 * sin(t * 5.0) * s)); R.append(s * (0.30 + 0.20 * pow(1.0 - t, 2.0) + 0.16 * pow(t, 6.0)) * (1.0 + 0.05 * (q % 2)))
+		b.sweep(P, R, stem, Kit.BARK, Transform3D.IDENTITY, 12, 3); var top: Vector3 = P[-1]; var W := 1.72 * s; var tilt := Basis(Vector3.BACK, -0.10 * signf(e[2])) * Basis(Vector3.RIGHT, 0.06)
+		var rows := []; var C := 26
+		var lip := func(an: float, x: float, y: float) -> Vector3: var wob := 1.0 + 0.07 * sin(an * 3.0 + v) * x + 0.035 * sin(an * 7.0 + v * 2.0) * x; return top + tilt * (Vector3(cos(an) * x * wob, y * 0.72 + 0.05 * sin(an * 5.0 + v) * x * x, sin(an) * x * wob) * W)
+		for i in 7: # the cap, from the lip up to the middle
+			var row := PackedVector3Array(); var pr: Vector2 = [Vector2(0.95, -0.10), Vector2(1.0, -0.05), Vector2(0.97, 0.06), Vector2(0.82, 0.27), Vector2(0.58, 0.46), Vector2(0.30, 0.58), Vector2(0.02, 0.62)][i]
+			for k in C: row.append(lip.call(k * TAU / C, pr.x, pr.y))
+			rows.append(row)
+		b.skin(rows, cap, Kit.EARTH, Transform3D.IDENTITY, false); var over := top + Vector3.UP * W * 4.0
+		for k in C * 3: # gills
+			var a0 := k * TAU / (C * 3.0); var a1 := (k + 1) * TAU / (C * 3.0); var c := gill if k % 2 else dim; var P0: Vector3 = lip.call(a0, 0.95, -0.10); var P1: Vector3 = lip.call(a1, 0.95, -0.10); var Q0: Vector3 = lip.call(a0, 0.16, 0.03 + 0.03 * (k % 2)); var Q1: Vector3 = lip.call(a1, 0.16, 0.03 + 0.03 * ((k + 1) % 2))
+			b.tri(P0, P1, Q1, over, Transform3D.IDENTITY, c, Kit.BARK); b.tri(P0, Q1, Q0, over, Transform3D.IDENTITY, c, Kit.BARK)
+	return b.done_lod()
+
 static func flower() -> ArrayMesh:
 	var b := Parts.Builder.new(); for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, k * PI / 2 + 0.3), Vector3(0, -0.04, 0)), 0.62, 0.62, 1.0, 1.0, 0.6, Arena.CARD.bloom)
 	return b.done()

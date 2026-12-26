@@ -163,7 +163,7 @@ const ACHIEVEMENTS := {
 }
 
 ## The story the default playlist tells: open air, laboratories, industry, the alien liturgy, and the end of it all.
-const JOURNEY := [5, 6, 1, 0, 4]
+const JOURNEY := [5, 7, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
 	{id = "shatterbelt", name = "SHATTERBELT", kind = "belt", style = "alien", note = "An alien liturgy, still being sung on a broken moon.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
@@ -219,6 +219,13 @@ const MAPS := [
 			"#bbbbaaaa####ccdddddccc#",
 			"#bbbb##a######cddddd####",
 			"########################"]},
+	{id = "overgrowth", name = "OVERGROWTH", kind = "terrain", style = "stone", note = "Creepers, mist and rock that leans the wrong way, under a moon too close to be polite.", grav = 21.0, seed = 31, size = 300.0, mesa = 8.0, plan = "overgrowth", sun_az = -62.0,
+		hue = 0.9, soil = [5, 17, 4, 10], strata = 0.35, ledge = 0.95, vivid = 0.74, ledge_col = "3c4a26", ground = ["86946a", "7c6c50", "b8ac98"], patchy = 0.42, sere = 0.25, calm = 0.42, path_col = "8f7e62", dirt = "56432e", water_col = ["86a898", "174a46"], amb_sky = 0.45, bounce = "4a5240", vein = "6fe8c8", build = ["c0b498", "8f8670", "6ff0d0"], third = "8a7c64", sun = "ffd2a2", sun_e = 2.5, agx = 1.3, sun_up = 27.0, amb = "93acaa", amb_e = 1.75,
+		sky = ["2a6680", "f0c8a0", "1a5a66", "1a3c54"], rise = 0.20, stars = 1.0, hud = "tech", moon = [-26.0, 17.0, 0.20, "f0eee6", "MOON-A"], giant = [8.0, 27.0, 0.040, "e8e2d6", "LUNAR-1"], moonlet = [16.0, 15.0, 0.020, "eef0ee", "MOON-B"], body = 1.0, veil_amt = 0.2, tilt = 0.35, clouds = 0.20, cloud_col = "d8b8a4", fog = 0.0034, fog_col = "a2bab8", aerial = 0.35, scatter_sun = 0.12, mist = [3.4, 0.055], water = -0.6,
+		kinds = ["ruin", "cover", "vat", "ruin", "cover", "fins"], scatter = "rock", moss_b = 1.0, leafy = 1.6, grade = [1.0, 1.10, 1.08], ivy = "b4c290",
+		plants = [["palm", 64, 0.7, 1.45, "1c3414", "dcecc0"], ["twist", 20, 0.5, 0.8, "2a1830", "a878b0", 0.75], ["shroom", 30, 0.55, 1.75, "ffffff", "ffffff"], ["fern", 2600, 1.0, 2.6, "16300f", "e0eec8"], ["shrub", 1100, 0.7, 1.9, "18300f", "d8e4bc"], ["broad", 900, 0.5, 1.15, "0e200a", "4e6830"], ["rosette", 260, 0.7, 1.7, "0c2428", "4c747a"], ["rosette", 130, 0.5, 1.0, "24102a", "7c4a74"], ["broad", 150, 0.5, 0.9, "341010", "a04a2c"], ["flower", 260, 0.8, 1.4, "8a2a50", "ffffff"]],
+		meadow = {high = "92a472", straw = "c8b080", tall = 0.27, dry = 0.05, bloom = 0.12, sere = 0.15}, grass = {n = 9000, low = "1a300f", high = "c8d4a8", dry = 0.05}, trees = {n = 130, low = "142a0c", high = "dce8c0", bark = "a8987c", vines = 1.0, big = 1.7}, motes = {col = "fff0c0", size = 0.035, n = 90, drift = 0.5, fall = 0.03},
+		backs = [["rockarch", 5.9, 235.0, 30.0, 5.5, 0.0, 0.0], ["spire", 0.35, 225.0, 24.0, 6.5, 0.0, 0.0], ["spire", 5.4, 260.0, 24.0, 7.5, 0.0, 0.0], ["spire", 3.4, 215.0, 24.0, 6.0, 0.0, 0.0], ["rockarch", 2.5, 230.0, 30.0, 6.0, 0.0, 0.0], ["spire", 1.7, 220.0, 24.0, 6.5, 0.0, 0.0]]},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]
