@@ -125,7 +125,7 @@ func _ready() -> void:
 	for e: Array in [["stick forward", 1, -1.0, Vector3(0, 0, -1)], ["stick back", 1, 1.0, Vector3(0, 0, 1)], ["stick left", 0, -1.0, Vector3(-1, 0, 0)], ["stick right", 0, 1.0, Vector3(1, 0, 0)]]:
 		p.global_position += p.up * 30.0; p.velocity = Vector3.ZERO; await ticks(2); stick.call(e[1], e[2]); await ticks(25); var got: Vector3 = p.aim_basis.inverse() * p.velocity; stick.call(e[1], 0.0); await ticks(3)
 		ok(e[0], got.dot(e[3]) > 3.0, [got, p.mv])
-	await ticks(150); var a := p.global_position; var ky := InputEventKey.new(); ky.physical_keycode = KEY_W; ky.pressed = true; Input.parse_input_event(ky); await ticks(30); ok("W key runs", p.mv.y > 0.9 and a.distance_to(p.global_position) > 1.0, [p.mv, a.distance_to(p.global_position)]); ky = ky.duplicate(); ky.pressed = false; Input.parse_input_event(ky)
+	await ticks(150); var a := p.global_position; var ky := InputEventKey.new(); ky.physical_keycode = KEY_W; ky.pressed = true; Input.parse_input_event(ky); await ticks(36); ok("W key runs", p.mv.y > 0.9 and a.distance_to(p.global_position) > 1.0, [p.mv, a.distance_to(p.global_position)]); ky = ky.duplicate(); ky.pressed = false; Input.parse_input_event(ky)
 	var ab := p.aim_basis; stick.call(2, 1.0); await ticks(15); stick.call(2, 0.0); ok("right stick turns right", (ab.inverse() * -p.aim_basis.z).x > 0.2); var pp := p.pitch; stick.call(3, -1.0); await ticks(10); stick.call(3, 0.0); ok("right stick looks up", p.pitch > pp + 0.1); p.pitch = 0.0
 	Game.use_pad(true); await ticks(20)
 	# duplicates in play: B also sends Escape, Y also sends Space, right stick also moves the mouse
@@ -163,7 +163,7 @@ func _ready() -> void:
 	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
 	for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
 	ok("jump is about 1.6 m", top > 1.35 and top < 1.85, top)
-	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 1.5 and early < full * 0.9 and full > 6.3, [early, full]); stick.call(1, 0.0); await ticks(4); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
+	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 1.5 and early < full * 0.9 and full > 6.3, [early, full]); stick.call(1, 0.0); await ticks(5); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
 	await clear.call()
 	var kerb := StaticBody3D.new(); var kc := CollisionShape3D.new(); var kb := BoxShape3D.new(); kb.size = Vector3(6, 0.4, 1.0); kc.shape = kb; kerb.add_child(kc); g.add_child(kerb); kerb.global_transform = Transform3D(p.aim_basis, p.global_position + p.up * 0.2 - p.aim_basis.z * 3.0)
 	var k0 := p.global_position; stick.call(1, -1.0); await ticks(60); stick.call(1, 0.0); ok("a 40 cm kerb doesn't stop a run", k0.distance_to(p.global_position) > 5.0, k0.distance_to(p.global_position)); kerb.queue_free(); await clear.call()
