@@ -54,7 +54,7 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 		var c: Dictionary = Defs.PAINTS.values().pick_random(); var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = Defs.SKINS.keys().pick_random(), traits = {}}; count[e.team] += 1
 		e.look = {body = Defs.BODIES.keys().pick_random(), head = Models.HEADS.pick_random(), a = c.a, b = c.b, glow = Defs.GLOWS.values().pick_random()}
 		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
-		for k in int([0, 4, 9, 16][r.diff]): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
+		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
 		out.roster.append(e)
 	return out
 

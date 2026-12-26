@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/lamp.gdshader" id="1_0ifly"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_0ifly")
+shader_parameter/colour = Color(0.8745098, 0.91764706, 1, 1)
+shader_parameter/power = 5.0

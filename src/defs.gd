@@ -193,7 +193,24 @@ const MAPS := [
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]
-const DIFFS := ["Rookie", "Regular", "Veteran", "Nightmare"]
+const DIFFS := ["Rookie", "Standard", "Veteran", "Hardened", "Ace"]
+## How the pilots behind the bots play. Nobody hits harder or takes more: they only see, think and aim differently.
+## Pairs are ranges, picked anew each time. Times in seconds, angles in degrees.
+## see: how far, and how wide a view (cosine). notice: from an enemy coming into view to acting on it. again: the same for one
+## that had just slipped out of sight. tell: stands and aims, eyes lit, before the first shot. cone: how far the aim wanders
+## once settled. first: how much worse it starts. settle: how long that takes. track: how much moving targets throw it off.
+## lead: how well it aims ahead. turn: fastest turn, in radians a second. slack: shoots when the aim is this near (degrees).
+## burst, rest: shooting and pausing. dodge: how much it moves in a fight. hop: jumps while at it. grit: keeps its distance to
+## suit the weapon, and backs off when the shield is down. flank: comes from another side than its mates. nade: throws when it
+## could. push: follows a mate's grenade in. tricks: uses tactics when it could. reload: tops up in a lull. fist: how near it
+## starts punching. crowd: how many may gang up on one enemy. points: trait points it has saved up.
+const TIERS := [
+	{see = [55.0, 0.60], notice = [0.70, 1.30], again = [0.85, 1.60], tell = [0.45, 0.80], cone = 5.0, first = 2.6, settle = 1.8, track = 1.7, lead = 0.0, turn = 2.7, slack = 7.0, burst = [0.22, 0.60], rest = [0.75, 1.60], dodge = 0.35, hop = 0.05, grit = 0.0, flank = 0.0, nade = 0.10, push = 0.0, tricks = 0.15, reload = 0.35, fist = 1.7, crowd = 1, points = 0},
+	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3},
+	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 6},
+	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 10},
+	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14},
+]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]
 const TEAM_NAME := ["RED", "BLUE"]
 
