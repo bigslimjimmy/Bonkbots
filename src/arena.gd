@@ -563,7 +563,10 @@ func _trees(spots: Array) -> void:
 				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, (CARD.bough if k % 4 == 2 else CARD.spray) if v == 0 else (CARD.feather if k % 2 else CARD.spray), (n + Vector3.UP * 0.35).normalized())
 		if v == 0 and t.get("vines", 0.0) > 0.0:
 			for k in 14: var e: Vector3 = ends[k % ends.size()]; var s := r.randf_range(1.0, 1.9); _cards(l, Transform3D(Basis(Vector3.UP, r.randf() * TAU), e * Vector3(0.85, 1, 0.85) + Vector3(0, 0.1 - s * 1.35, 0)), s * 0.8, s * 1.35, 0.75, 0.0, 0.0, CARD.vine, Vector3.UP)
-			for k in 13: var y := 0.35 + k * 0.30; var a := k * 2.2; var s := r.randf_range(0.42, 0.72); _cards(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.BACK, k * 1.7), Vector3(sin(a) * 0.40, y, cos(a) * 0.40)), s, s, 0.42 + 0.05 * (k % 4), 0.0, 0.0, CARD.spray if k % 3 else CARD.ivy, Vector3(sin(a), 0.4, cos(a)).normalized())
+			for k in 15: # creepers that lie against the trunk, and tufts where they take hold
+				var y := 0.30 + k * 0.29; var a := k * 2.2; var out := Vector3(sin(a), 0, cos(a)); var f := clampf((y + 0.8) / (H + 0.8) * 6.0, 0.0, 5.99); var c := (P[int(f)] as Vector3).lerp(P[int(f) + 1], fmod(f, 1.0)); var rr := lerpf(R[int(f)], R[int(f) + 1], fmod(f, 1.0)); var n := (out + Vector3.UP * 0.4).normalized()
+				if k % 2: var s := r.randf_range(0.9, 1.4); _cards(l, Transform3D(Basis(Vector3.UP, a), c + out * (rr + 0.03) - Vector3.UP * s * 0.5), 0.40, s, 0.50, 0.0, 0.0, CARD.vine, n)
+				var s2 := r.randf_range(0.34, 0.60); _cards(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.BACK, k * 1.7), c + out * (rr + 0.05)), s2, s2, 0.42 + 0.05 * (k % 4), 0.0, 0.0, CARD.spray, n)
 		_multi(w.done(), _build_mat(""), piles[v], 220.0, true); _multi(l.done(), _leaf_mat(true, t.low, t.high, 0.08, 400.0), piles[v], 260.0, true)
 		for x: Transform3D in piles[v]: var c := CapsuleShape3D.new(); c.radius = 0.4 * x.basis.x.length(); c.height = 5.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.05, 1.8, 0.1)))
 

@@ -12,7 +12,7 @@ void fragment() {
 	if (mode == 0) {
 		float w = gap(SCREEN_UV, INV_PROJECTION_MATRIX, VERTEX.z) * clamp(abs(dot(VIEW, NORMAL)) * 1.6, 0.25, 1.0);
 		float t = TIME * 0.5; vec2 a = wp.xz * 0.55 + vec2(t * 0.6, t * 0.2), b = wp.xz * 1.7 - vec2(t * 0.5, -t * 0.8); vec2 n = vec2(tnoise(vec3(a, t)) - tnoise(vec3(a + vec2(0.25, 0.0), t)), tnoise(vec3(a, t)) - tnoise(vec3(a + vec2(0.0, 0.25), t))) + 0.6 * vec2(tnoise(vec3(b, t)) - tnoise(vec3(b + vec2(0.2, 0.0), t)), tnoise(vec3(b, t)) - tnoise(vec3(b + vec2(0.0, 0.2), t)));
-		vec2 e = wp.xz * 6.5 + vec2(-t * 1.7, t * 1.1); float e0 = tnoise(vec3(e, t * 1.6)); n = n * 0.72 + (0.95 / (1.0 + length(VERTEX) * 0.06)) * vec2(e0 - tnoise(vec3(e + vec2(0.35, 0.0), t * 1.6)), e0 - tnoise(vec3(e + vec2(0.0, 0.35), t * 1.6))); // fine ripples break the sun into sparks
+		vec2 e = mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * wp.xz * 10.5 + vec2(-t * 2.4, t * 1.6); float e0 = tnoise(vec3(e, t * 1.6)); n = n * 0.72 + (0.95 / (1.0 + length(VERTEX) * 0.06)) * vec2(e0 - tnoise(vec3(e + vec2(0.35, 0.0), t * 1.6)), e0 - tnoise(vec3(e + vec2(0.0, 0.35), t * 1.6))); // fine ripples break the sun into sparks
 		float far = 1.0 / (1.0 + length(VERTEX) * 0.03); NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(n.x * 0.9 * far, 1.0, n.y * 0.9 * far)), 0.0)).xyz);
 		float froth = tnoise(vec3(wp.xz * 3.4, t)) * 0.6 + tnoise(vec3(wp.xz * 9.0 + 3.0, t * 1.4)) * 0.4; float foam = smoothstep(0.16, 0.02, w + (froth - 0.35) * 0.34) * smoothstep(0.30, 0.62, froth + 0.12); ALBEDO = mix(mix(shallow * 0.55, deep, smoothstep(0.05, 1.1, w)), vec3(0.74, 0.77, 0.72), foam * 0.7);
 		ALPHA = clamp(smoothstep(0.0, 0.10, w) * (0.30 + w * 0.42 + foam * 0.4), 0.0, 0.93); ROUGHNESS = 0.20 + 0.10 * (1.0 - far) + foam * 0.5; SPECULAR = 0.16;
