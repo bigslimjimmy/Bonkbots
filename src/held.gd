@@ -95,7 +95,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 			var a := sin(k * PI); L = _mix(L, Transform3D(L.basis, L.origin + Vector3(-0.04, -0.12, 0.10)), a)
 	gun.set_instance_shader_parameter("mag", m)
 	if mallet:
-		var sw := clampf(r.swing_t / 0.3, 0.0, 1.0); var hit := sin(sw * PI); pos = Vector3(0.20, -0.215 + r.wind * 0.050, -0.36 - hit * 0.16) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go; rot = Vector3(0.62 + r.wind * 0.70 - hit * 1.30, 0.16 + hit * 0.35, -0.35 - r.wind * 0.30 + hit * 0.30)
+		var sw := clampf(r.swing_t / 0.3, 0.0, 1.0); var hit := sin(sw * PI); pos = Vector3(0.20, -0.215 + r.wind * 0.050, -0.36 - hit * 0.24) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go; rot = Vector3(0.62 + r.wind * 0.70 - hit * 1.00, 0.16 + hit * 0.30, -0.35 - r.wind * 0.30 + hit * 0.30)
 		if r.wind >= 1.0: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2
 	hand.position = pos + _p; hand.rotation = rot + _q

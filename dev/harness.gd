@@ -86,11 +86,18 @@ func _process(dt: float) -> void:
 	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
 		var ids := Array(String(a.get("guns", "rifle,shotgun,sniper,lmg,smg,pistol,magnum,machpistol,missile,minigun")).split(",")); var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
 		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
-		if pl.slots[pl.cur].id != id: pl.slots[pl.cur].id = id; pl.slots[pl.cur].mag = Defs.WEAPONS[id].mag; pl.pilot.show_gun()
+		if pl.slots.has(pl.cur) and pl.slots[pl.cur].id != id: pl.slots[pl.cur].id = id; pl.slots[pl.cur].mag = Defs.WEAPONS[id].mag; pl.pilot.show_gun()
 		pl.protect_t = 5.0; pl.pitch = 0.0; pl.pilot._zoom = not a.has("hip"); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
 		foe.global_position = pl.global_position + pl.view_dir() * float(a.get("foe", "13")) + pl.up * 0.1; foe.velocity = Vector3.ZERO
 		if a.has("rel"): var ks := str(a.rel).split_floats(","); pl.slots[pl.cur].mag = 0 if a.has("dry") else 3; pl.reload_t = pl.weapon().reload * (1.0 - (ks[mini(shot, ks.size() - 1)] if t > float(a.get("first", "5")) - 0.5 else 0.0)); pl.slots[pl.cur].id = ids[0] # stages of a reload, one a photograph
 		if a.has("run"): pl.pilot._runp = 1.0; pl.pilot._bob += dt * 9.0
+		if a.has("act") and t > float(a.get("first", "5")) - 0.5: # stages of a throw, a blow or a mallet swing, one a photograph: --act=throw --at=0.1,0.3,0.6
+			var ks := str(a.at).split_floats(","); var k: float = ks[mini(shot, ks.size() - 1)]
+			match str(a.act):
+				"throw": pl.throw_t = 0.3 * (1.0 - k)
+				"blow": pl.pilot.held._strike = 1.0 - k
+				"wind": pl.cur = "mallet"; pl.wind = k
+				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.swing_t = 0.3 * (1.0 - k)
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
 	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
