@@ -14,9 +14,52 @@ func ready_(m: Node) -> void:
 	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
 	await ticks(8)
 
+func _only_energy(m: Node) -> void: # --test --energy
+	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ready_(m); var g: Match = m.game; for r: Robot in g.robots: if r != g.player: r.brain = null
+	g.clock = 0.01; await ticks(4); var p := g.player; var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var pad: Dictionary = g.arena.spawns[0]
+	await _energy(g, func(gap: float) -> void:
+		for o: Robot in [p, v, w]: o.spawn(pad); o.aim_basis = Basis(); o.up = Vector3.UP; o.protect_t = 0.0; o.set_physics_process(false)
+		p.global_position = pad.pos + Vector3.UP * 60.0; v.global_position = p.global_position + Vector3(0, 0, -gap); w.global_position = v.global_position + Vector3(2, 0, 0); for o: Robot in [p, v, w]: o.global_basis = Basis(); o.force_update_transform()
+		p.ads = true)
+
+## The energy weapons, one rule after the other, with three robots hung in the air.
+func _energy(g: Match, set_up: Callable) -> void:
+	var p := g.player; var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var e := p.energy; var D: Dictionary = Defs.WEAPONS
+	var arm := func(id: String, gap: float) -> void:
+		set_up.call(gap); p.slots.main = {id = id, mag = int(D[id].mag), res = 0}; p.cur = "main"; p.swap_t = 0.0; p.wind = 0.0; p.fire = false; p._fire_was = false; p.energy = Energy.new(p); p.rig.hold(id, p.skin); p.pilot.show_gun(); p.pitch = asin((v.chest() - p.eye()).normalized().y)
+	var hold := func(on: bool, k: int) -> void: for i in k: p.fire = on; p.cool = maxf(0.0, p.cool - 1.0 / 60.0); p._combat(1.0 / 60.0)
+	var lost := func(o: Robot) -> float: return o.shield_max + o.hull_max - o.shield - o.hull if o.alive else 999.0
+	var tough := func(o: Robot) -> void: o.shield = 0.0; o.hull = 5000.0
+	# coil: charge, pierce
+	arm.call("coil", 8.0); w.global_position = v.global_position + p.view_dir() * 6.0; w.force_update_transform(); await ticks(2); hold.call(true, 8); hold.call(false, 1); ok("coil: a tap barely stings, and stops at the first", lost.call(v) > 1.0 and lost.call(v) < 30.0 and lost.call(w) == 0.0, [lost.call(v), lost.call(w)])
+	arm.call("coil", 8.0); w.global_position = v.global_position + p.view_dir() * 6.0; w.force_update_transform(); await ticks(2); hold.call(true, 48); ok("coil: nothing leaves before you let go", lost.call(v) == 0.0 and p.wind >= 1.0, [lost.call(v), p.wind]); hold.call(false, 1)
+	ok("coil: a charged lance goes through both, a little weaker behind", lost.call(v) >= 90.0 and lost.call(w) >= 70.0 and lost.call(w) < lost.call(v) and p.slots.main.mag == 7, [lost.call(v), lost.call(w), p.slots.main.mag])
+	arm.call("coil", 8.0); var wall := StaticBody3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(4, 4, 0.3); var wc := CollisionShape3D.new(); wc.shape = bx; wall.add_child(wc); g.add_child(wall); wall.global_position = p.global_position + Vector3(0, 1, -5); await ticks(3); hold.call(true, 48); hold.call(false, 1); ok("coil: walls stop it", lost.call(v) == 0.0, lost.call(v))
+	# pulse: jumps, eats shields, short
+	arm.call("pulse", 8.0); hold.call(true, 1); ok("pulse: doesn't reach through a wall", lost.call(v) == 0.0, lost.call(v)); wall.global_position.y -= 40.0; await ticks(3)
+	arm.call("pulse", 8.0); await ticks(2); hold.call(true, 1); var a1: float = lost.call(v); var a2: float = lost.call(w); ok("pulse: jumps from one to the next", a1 > 0.0 and a2 > 0.0 and a2 < a1, [a1, a2]); v.shield = 0.0; var h0 := v.hull; hold.call(true, 7); ok("pulse: eats shields, tickles bare metal", h0 - v.hull > 0.0 and a1 > (h0 - v.hull) * 3.0, [a1, h0 - v.hull])
+	arm.call("pulse", 22.0); await ticks(2); hold.call(true, 12); ok("pulse: too short for this", lost.call(v) == 0.0 and p.slots.main.mag < int(D.pulse.mag), lost.call(v))
+	# thermal: climbs, overheats, cools
+	arm.call("thermal", 8.0); await ticks(2); tough.call(v); hold.call(true, 24); var c1 := 5000.0 - v.hull; hold.call(true, 96); var h1 := v.hull; hold.call(true, 24); var c2 := h1 - v.hull; ok("thermal: hurts more the longer it stays on you", c1 > 0.0 and c2 > c1 * 2.0, [c1, c2])
+	hold.call(true, 60); var h2 := v.hull; ok("thermal: overheats", p.slots.main.get("over", false), p.wind); hold.call(true, 30); ok("thermal: and then does nothing", v.hull == h2); hold.call(false, 95); hold.call(true, 20); ok("thermal: works again once it has cooled", v.hull < h2 and h2 - v.hull < c2, [h2 - v.hull, c2])
+	wall.global_position = p.global_position + Vector3(0, 1, -5); await ticks(3); g.fx._bui = 0; hold.call(true, 10); await ticks(2); ok("thermal: scorches the wall", g.fx._bui > 0, g.fx._bui); wall.queue_free()
+	# chrono: spins up, three at a time, slows
+	arm.call("chrono", 8.0); await ticks(2); hold.call(true, 20); ok("chrono: the drum has to spin up", p.slots.main.mag == int(D.chrono.mag), p.slots.main.mag); hold.call(true, 9); hold.call(false, 30); ok("chrono: three bolts, even if you let go", p.slots.main.mag == int(D.chrono.mag) - 3, p.slots.main.mag)
+	ok("chrono: they take their time", lost.call(v) == 0.0); await ticks(24); ok("chrono: a hit hurts and slows", lost.call(v) > 20.0 and v.slow_t > 0.0 and v.slow_k < 0.7, [lost.call(v), v.slow_t]); ok("chrono: the bolts are gone", not g.get_children().any(func(q: Node) -> bool: return q is Energy.Orb and not q.is_queued_for_deletion()))
+	v.set_physics_process(true); v.mv = Vector2(0, 1); v.global_position = g.arena.spawns[0].pos; v.velocity = Vector3.ZERO; v.slow(0.7, 0.5); await ticks(32); var s1 := v.velocity.length(); await ticks(45); ok("chrono: legs slow down and recover", s1 < v.velocity.length() * 0.7, [s1, v.velocity.length()]); v.mv = Vector2.ZERO
+	# gravity: pulls everyone, collapse hurts only the others
+	arm.call("gravity", 8.0); await ticks(2); hold.call(true, 1); ok("gravity: lobs a sphere", g.get_children().any(func(q: Node) -> bool: return q is Energy.Orb) and p.slots.main.mag == 5); await ticks(30); ok("gravity: it opens up where it hits", g.get_children().any(func(q: Node) -> bool: return q is Energy.Well)); await ticks(100)
+	var pad: Vector3 = g.arena.spawns[0].pos; var mid := pad + Vector3.UP * 2.0; var ffa := g.ffa; var team := w.team; g.ffa = false; v.team = 1 - p.team; w.team = p.team; var full := {}; var i := 0
+	var spots := range(16).map(func(q: int) -> Vector3: return pad + Vector3.FORWARD.rotated(Vector3.UP, q * TAU / 16.0) * 4.0 + Vector3.UP * 0.4).filter(func(q: Vector3) -> bool: return p._ray(q, q - Vector3.UP * 1.2) and not p._ray(mid, q + Vector3.UP))
+	for o: Robot in [p, v, w]: o.global_position = spots[i * spots.size() / 3]; o.force_update_transform(); o.velocity = Vector3.ZERO; o.hull = o.hull_max; o.shield = o.shield_max; o.protect_t = 0.0; o.set_physics_process(true); full[o] = o.hull + o.shield; i += 1
+	await ticks(20); Energy.land(g, p, "gravity", mid); await ticks(75); var near := [p, v, w].map(func(o: Robot) -> float: return o.chest().distance_to(mid)); ok("gravity: draws everybody in, the thrower too", near.max() < 3.2, near)
+	await ticks(18); ok("gravity: then throws them off", [p, v, w].all(func(o: Robot) -> bool: return not o.alive or (o.chest() - mid).dot(o.velocity) > 0.0)); ok("gravity: only the other side is hurt", v.hull + v.shield < full[v] - 30.0 and p.hull + p.shield == full[p] and w.hull + w.shield == full[w], [v.hull + v.shield, p.hull + p.shield, w.hull + w.shield])
+	g.ffa = ffa; w.team = team; await ticks(60); p.energy = e; p.slots.main = {id = "rifle", mag = 32, res = 128}; p.rig.hold("rifle", p.skin); p.pilot.show_gun(); p.fire = false; p.wind = 0.0; p.ads = false
+
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
+	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
 	m.to_menu(); await ticks(2)
 	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.list.get_child_count() > 0)
@@ -156,6 +199,7 @@ func _ready() -> void:
 	# self-destruct
 	set_up.call(5.0); await ticks(2); v.hull = 60.0; p.protect_t = 0.0; p.sd_fuse = 0.01; p.sd_used = true; p._combat(0.02); await ticks(3); ok("self-destruct takes both", not p.alive and not v.alive)
 	p.set_physics_process(true); await ticks(200); ok("respawns with a fresh loadout", p.alive and p.mun >= 2 and p.slots.main.mag == 32, [p.alive, p.respawn_t, p.mun, p.slots.main.mag]); Input.action_press("selfdestruct"); await ticks(70); Input.action_release("selfdestruct"); ok("only once per round", p.sd_fuse < 0.0 and p.alive)
+	await _energy(g, set_up)
 	# pickups
 	for k: String in ["light", "booster", "jump"]: g._take(p, k)
 	ok("light-sight, booster and jump pack run", p.light_t > 0 and p.boost_t > 0 and p.jump_t > 0); w.alive = true; await ticks(20); ok("light-sight outlines enemies", w.rig.meshes[0].material_overlay != null)

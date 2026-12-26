@@ -153,7 +153,7 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 		var c := CylinderMesh.new(); c.top_radius = 0.75; c.bottom_radius = 0.6; c.height = 0.7; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 14; c.rings = 1
 		var ring := MeshInstance3D.new(); ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
 	m.visibility_range_end = 160.0; n.add_child(m)
-	if Energy.is_one(gun.get("id", kind)): Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" else Defs.SKINS.factory); Energy.fit(m, gun.get("id", kind), Defs.SKINS.factory)
+	if Energy.is_one(gun.get("id", kind)): Energy.dress(m, gun.get("id", kind), robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" and robots.size() else Defs.SKINS.factory)
 	var p := {kind = kind, pos = pos, up = up, on = true, t = 0.0, node = n, gun = gun, by = by, id = id}; pickups.append(p); return p
 
 func _process(dt: float) -> void:

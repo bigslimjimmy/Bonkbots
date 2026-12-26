@@ -370,6 +370,7 @@ func _combat(dt: float) -> void:
 		if reload_t <= 0.0: var n: int = mini(int(w.mag) - s.mag, s.res); s.mag += n; s.res -= n
 		return
 	if w.has("energy"): energy.tick(w, s, dt, edge); return
+	wind = 0.0
 	if w.has("spin"): spin = move_toward(spin, 1.0 if fire and s.mag > 0 else 0.0, dt / float(w.spin))
 	if swap_t > 0.0 or cool > 0.0 or not fire: return
 	if s.mag <= 0:

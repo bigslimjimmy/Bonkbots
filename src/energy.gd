@@ -32,7 +32,8 @@ func tick(w: Dictionary, s: Dictionary, dt: float, edge: bool) -> void:
 	if r.swap_t > 0.0: r.wind = 0.0; foe = null; _left = 0; return
 	if r.fire and s.mag <= 0 and r.cool <= 0.0 and _left == 0: # spent: draw the other weapon
 		r.wind = 0.0; if edge: Sfx.play("empty", r.global_position)
-		r.swap(); return
+		var o: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); if o and o.mag + o.res > 0: r.swap()
+		return
 	match String(s.id):
 		"coil":
 			if r.fire and s.mag > 0 and r.cool <= 0.0: r.wind = minf(1.0, r.wind + dt * _over() / float(w.charge))
@@ -265,6 +266,9 @@ static func fit(gun: MeshInstance3D, id: String, skin: Dictionary, view := false
 	if k == null and is_one(id): k = Trim.new(); k.name = "kit"; gun.add_child(k)
 	if k: k.wear(id, skin, view, o, gun)
 	return k
+
+## A gun lying about or on a stand.
+static func dress(gun: MeshInstance3D, id: String, skin: Dictionary) -> void: Models.skin(gun, skin); fit(gun, id, skin)
 
 class Trim extends Node3D:
 	var id := ""
