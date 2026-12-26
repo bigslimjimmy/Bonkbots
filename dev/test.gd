@@ -189,9 +189,10 @@ func _ready() -> void:
 		for r: Robot in [p, v, w]: r.set_physics_process(false); r.force_update_transform()
 		p.bloom = 0.0; p.cool = 0.0; p.ads = true
 	var aim := func(y: float): p.pitch = asin((y - Robot.EYE) / Vector2(8.0, y - Robot.EYE).length())
-	for e: Array in [["head", 1.75], ["core", 1.25], ["limb", 0.5]]:
+	for e: Array in [["head", 1.75], ["core", 1.25], ["leg", 0.5], ["limb", 0.8]]:
 		set_up.call(8.0); await ticks(2); aim.call(e[1]); v.shield = 0.0; v.hull = 5.0; var wh := w.hull + w.shield; p.slots.main.mag = 32; p._shoot(Defs.WEAPONS.rifle, p.slots.main); await ticks(3)
-		ok("%s shot scraps" % e[0], not v.alive, v.hull); ok("credited as %s" % e[0], g.feed[0].verb == {"head": "popped", "core": "cored", "limb": "scrapped"}[e[0]], g.feed[0].verb)
+		ok("%s shot scraps" % e[0], not v.alive, v.hull); ok("credited as %s" % e[0], g.feed and g.feed[0].verb == {"head": "popped", "core": "cored", "leg": "cut down", "limb": "scrapped"}[e[0]], g.feed)
+		if e[0] == "core": await ticks(14) # the reactor takes a moment
 		if e[0] == "head": await ticks(4); ok("head flies off", g.fx.wrecks.loose.any(func(x): return x.has("pop") and x.v.length() > 6.0))
 		ok("neighbour %s" % ("caught in core blast" if e[0] == "core" else "unhurt"), (w.hull + w.shield < wh) == (e[0] == "core"), [wh, w.hull, w.shield])
 	# shield

@@ -30,7 +30,8 @@ func _over() -> float: return 1.35 if r.over_t > 0.0 else 1.0
 
 ## Runs on the Deck that owns the robot, every tick the weapon is in its hands.
 func tick(w: Dictionary, s: Dictionary, dt: float, edge: bool) -> void:
-	if r.swap_t > 0.0 or _held != s.id: _held = s.id; r.wind = 0.0; foe = null; _left = 0; return
+	if r.swap_t > 0.0 or _held != s.id: _held = s.id; r.wind = 0.0; foe = null; _left = 0
+	if r.swap_t > 0.0: return
 	if r.fire and s.mag <= 0 and r.cool <= 0.0 and _left == 0: # spent: draw the other weapon
 		r.wind = 0.0; if edge: Sfx.play("empty", r.global_position)
 		var o: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); if o and o.mag + o.res > 0: r.swap()
