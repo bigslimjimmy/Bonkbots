@@ -271,7 +271,7 @@ static func flower() -> ArrayMesh:
 # ---------------------------------------------------------------- water
 
 static func water_mat(mode: int, cfg: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader"); m.set_shader_parameter("mode", mode); var c: Array = cfg.get("water_col", ["7fd6c4", "0f4a54"]); m.set_shader_parameter("shallow", Color(c[0])); m.set_shader_parameter("deep", Color(c[1])); m.render_priority = mode; return m
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader"); m.set_shader_parameter("mode", mode); var c: Array = cfg.get("water_col", ["7fd6c4", "0f4a54"]); m.set_shader_parameter("shallow", Color(c[0])); m.set_shader_parameter("deep", Color(c[1])); m.set_shader_parameter("still", float(cfg.get("still", 0.0))); m.render_priority = mode; return m
 
 ## Ribbon of falling water following the ground from the top of the cliff at `from`, heading `into` the valley.
 static func fall(a: Arena, from: Vector3, into: Vector3, w: float, mat: Material) -> void:

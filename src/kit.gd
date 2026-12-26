@@ -19,11 +19,16 @@ var dec := Parts.Builder.new()   # stencils
 var vine := Parts.Builder.new()
 var far := Parts.Builder.new()   # what stands in for `base` a long way off, for small things there are many of
 var leafy := 0.0
+var pool := "3c7d78"      # still water in a channel
+var shell_col := "bfa9c9" # tendrils
+var root_col := "c8a488"  # arches of living rock
+var cast := "b9ab9c"  # colour of old concrete
+var growth := "8c8a3a"  # colour of whatever grows on the ledges
 var lamps: Array = []
 var rng := RandomNumberGenerator.new()
 
 func _init(c: Dictionary, s: int) -> void:
-	style = c.style; clean = c.get("clean", false); leafy = c.get("leafy", 0.0); rng.seed = s
+	style = c.style; clean = c.get("clean", false); leafy = c.get("leafy", 0.0); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
 	main = Parts.solid(c.build[0]); trim = Parts.solid(c.build[1]); lit = Parts.glow(c.build[2]); extra = Parts.solid(c.get("third", {"human": "7a4a2c", "alien": "c9a04a", "stone": "8d8473"}[style]))
 
 static func sides(s: Vector3) -> Array:
@@ -31,6 +36,7 @@ static func sides(s: Vector3) -> Array:
 		[Transform3D(Basis(Vector3.UP, PI / 2), Vector3(s.x / 2, 0, 0)), s.z, s.y], [Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-s.x / 2, 0, 0)), s.z, s.y]]
 static func top(s: Vector3, sgn := 1.0) -> Transform3D: return Transform3D(Basis(Vector3.RIGHT, -sgn * PI / 2), Vector3(0, sgn * s.y / 2, 0))
 
+func moss_tone() -> Color: return vary(Parts.solid(growth), 0.18)
 func shade(c: Color, k: float) -> Color: return Color(c.r * k, c.g * k, c.b * k, c.a)
 func vary(c: Color, k := 0.12) -> Color: return shade(c, 1.0 + rng.randf_range(-k, k))
 func bx(b: Parts.Builder, xf: Transform3D, at: Vector3, s: Vector3, c: Color, m: Vector2, bev := 0.03, rot := Vector3.ZERO) -> void:
@@ -190,6 +196,7 @@ func flood(f: Transform3D, at: Vector3, yaw: float, tilt := 0.5) -> void: # floo
 func dress(what: String) -> void:
 	if what == "tank": _tank(); return
 	if Built.has(what): Built.draw(self, what); return
+	if Relic.has(what): Relic.draw(self, what); return
 	if Wild.KINDS.has(what): Wild.draw(self, what); return
 	match style:
 		"human": _dress_human(what)

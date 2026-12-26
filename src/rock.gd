@@ -86,7 +86,8 @@ static func strew(a: Arena, much := 1.0) -> void:
 
 ## A natural arch: [kind, x, z, bearing, scale, height of the ground].
 static func arch(a: Arena, q: Array, solid := true) -> void:
-	var s: float = q[4]; var f := Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])), Vector3(q[1], q[5], q[2])); var rows := []; var n := 30; var C := 26; var nz := a.noise
+	var s: float = q[4]; var low: float = q[5] if a.land == null else maxf(q[5], a.height(q[1], q[2]) - 1.5 * s) # never swallowed by the slope it stands on
+	var f := Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])), Vector3(q[1], low, q[2])); var rows := []; var n := 30; var C := 26; var nz := a.noise
 	for i in n + 1:
 		var t := i / float(n); var an := PI * (t * 1.16 - 0.08); var top := maxf(0.0, sin(an)); var foot := smoothstep(0.35, 0.0, top)
 		var c := Vector3(-cos(an) * (8.4 + 1.6 * foot), 9.0 * pow(top, 0.72) - 4.0 * foot * (1.0 - top), 0.0); var out := Vector3(-cos(an) * 0.8, maxf(0.15, sin(an)), 0).normalized().lerp(Vector3(-signf(cos(an)), 0.0, 0), foot * 0.8).normalized()

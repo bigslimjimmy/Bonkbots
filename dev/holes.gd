@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev only: looks for open undersides. Paints the back of every solid surface red, looks round from many places a robot can stand, and saves the worst views.
 ## map=6 out=DIR [n=120] [at="x,y,z;..." more places]
-const PAINT := "shader_type spatial; render_mode unshaded, cull_disabled; instance uniform vec3 id = vec3(0.0); uniform float who = 0.0; varying vec3 w; void vertex() { w = mat3(MODEL_MATRIX) * NORMAL; } void fragment() { float s = 0.35 + 0.35 * normalize(w).y + 0.15 * normalize(w).x; vec3 q = id; q = mix(q / 12.92, pow((q + 0.055) / 1.055, vec3(2.4)), step(0.04045, q)); ALBEDO = who > 0.5 ? (FRONT_FACING ? vec3(0.0) : q) : (FRONT_FACING ? vec3(s * 0.5, s * 0.8, s) : vec3(1.0, 0.0, 0.0)); }"
+const PAINT := "shader_type spatial; render_mode unshaded, cull_disabled; instance uniform vec3 id = vec3(0.0); uniform float who = 0.0; varying vec3 w; void vertex() { w = mat3(MODEL_MATRIX) * NORMAL; } void fragment() { if (!FRONT_FACING && (abs(UV.x - 26.0) < 0.5 || COLOR.a > 0.2 && COLOR.a < 0.9 && UV.x < 0.5)) discard; float s = 0.35 + 0.35 * normalize(w).y + 0.15 * normalize(w).x; vec3 q = id; q = mix(q / 12.92, pow((q + 0.055) / 1.055, vec3(2.4)), step(0.04045, q)); ALBEDO = who > 0.5 ? (FRONT_FACING ? vec3(0.0) : q) : (FRONT_FACING ? vec3(s * 0.5, s * 0.8, s) : vec3(1.0, 0.0, 0.0)); }"
 var A: Node3D
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
@@ -39,6 +39,7 @@ func go() -> void:
 			if red > 12: bad += 1; best.append([red, c.global_transform, eye]);
 	best.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
 	print("HOLES %s: %d of %d views show a back face, worst %s pixels of 16000" % [A.cfg.id, bad, views, best[0][0] if best.size() else 0])
+	for i in mini(best.size(), 24): if best[i][0] > 6000: print("HOLES     inside something at ", (best[i][2] as Vector3).snapped(Vector3.ONE * 0.1))
 	var keep := []; for e: Array in best: # different places
 		var near := false; for k: Array in keep: near = near or (k[2] as Vector3).distance_to(e[2]) < 9.0
 		if not near and keep.size() < int(a.top): keep.append(e)

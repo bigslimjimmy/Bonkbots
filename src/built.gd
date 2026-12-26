@@ -101,7 +101,7 @@ static func solid(rec: Dictionary, what: String) -> void:
 			rec.trails = [[Vector3(0, 0, 10.5), Vector3(0, 0.2, 6.0), Vector3(2.0, 0.2, 0), Vector3(0, 0.2, -6.0), Vector3(0, 0, -10.5)], [Vector3(9.3, 0, 8.6), Vector3(9.3, 1.9, 2.6), Vector3(9.0, 4.0, -3.0), Vector3(4.6, 4.2, -4.0), Vector3(-5.6, 4.1, 0)]]
 		"pods":
 			for e: Array in PODS: drum(rec, e[0] + Vector3(0, -1.5, 0), e[1] + 0.35, 1.75); drum(rec, e[0], e[1], e[2]); cone(rec, e[0], [[e[2] - 0.12, e[1]], [e[2] + 0.05, e[1] + 0.75], [e[2] + 0.22, e[1] + 0.75], [e[2] + 0.62, e[1] * 0.45]])
-			rec.spots.append(Vector3(1.6, 0.3, 2.2)); rec.spots.append(Vector3(0, 4.2, 0))
+			rec.spots.append(Vector3(2.4, 0.3, 3.2)); rec.spots.append(Vector3(0, 4.2, 0))
 		"lattice":
 			drum(rec, Vector3(0, -1.6, 0), 5.4, 1.9); drum(rec, Vector3(0, 0.3, 0), 4.3, 3.3); cone(rec, Vector3.ZERO, [[3.5, 5.0], [3.8, 5.05], [4.2, 3.4], [6.2, 2.4]]); drum(rec, Vector3(0, 6.0, 0), 2.1, 25.0); rec.spots.append(Vector3(4.9, 0.5, 0)); rec.spots.append(Vector3(0, 31.6, 0))
 		"pylons":
@@ -237,7 +237,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 			var w: float = e[1] - e[0]; cube(b, I, Vector3((e[0] + e[1]) * 0.5, 0.44, s * 2.8), Vector3(w, 1.0, 0.30), k.vary(sand, 0.06), STONE); masonry(k, Transform3D(Basis(Vector3.UP, 0.0 if s < 0 else PI), Vector3(0, 0, s * 2.65)), e[0] if s < 0 else -e[1], e[1] if s < 0 else -e[0], -0.02, 0.94, sand, 1.15); var cxx: float = e[0]
 			while cxx < e[1] - 0.05: var cw := minf(k.rng.randf_range(0.8, 1.5), e[1] - cxx); k.bx(b, I, Vector3(cxx + cw * 0.5, 1.02, s * 2.8), Vector3(cw - 0.02, 0.19, k.rng.randf_range(0.48, 0.56)), k.vary(pale, 0.12), SLAB, 0.05, Vector3(0, k.rng.randf_range(-0.02, 0.02), k.rng.randf_range(-0.015, 0.015))); cxx += cw
 			if k.leafy > 0.0: for q in int(w / 1.6): if k.rng.randf() < 0.55: Wild.creeper(k, Vector3(k.rng.randf_range(e[0], e[1]), 0.9, s * 2.98), k.rng.randf_range(0.9, 3.2), Vector3(0, 0, s), 0.6)
-	cube(b, I, Vector3(0, -0.36, 0), Vector3(L, 0.12, 1.96), k.shade(worn, 0.5), SLAB); var wet: Color = Parts.solid("3c7d78") if k.leafy > 0.0 else k.shade(worn, 0.62) # the channel; dry where there is no water to bring
+	cube(b, I, Vector3(0, -0.36, 0), Vector3(L, 0.12, 1.96), k.shade(worn, 0.5), SLAB); var wet: Color = Parts.solid(k.pool) if k.leafy > 0.0 else k.shade(worn, 0.62) # the channel; dry where there is no water to bring
 	if k.leafy > 0.0: quad(b, Vector3(-L * 0.5, -0.12, -0.96), Vector3(L * 0.5, -0.12, -0.96), Vector3(L * 0.5, -0.12, 0.96), Vector3(-L * 0.5, -0.12, 0.96), Vector3(0, -5, 0), wet, GLASS)
 
 ## A pale round house: a drum under a wide saucer of a roof, a smaller drum with a band of glass, a dome and a lantern.
@@ -380,15 +380,33 @@ static func lot(a: Arena, what: String, variant: int, xs: Array, reach: float, s
 	for x: Array in xs: for s: Array in d.boxes: a._hit(s[0], x[1] * s[1])
 
 static func trail(a: Arena, f: Transform3D, d: Dictionary) -> void:
+	if a.land == null: return # out in the belt there are no footpaths
 	for t: Array in d.get("trails", []): var w := PackedVector3Array(); for q: Vector3 in t: w.append(f * q); if w.size() == t.size(): a.land.trails.append(w)
+
+## Nobody starts, and nothing grows, inside the foot of something that reaches out beyond its own site.
+static func _feet(a: Arena, what: String, bearing: float, at: Vector3) -> void:
+	var T := []
+	if what.begins_with("tendril"): T = Relic._tendril_tubes(what)
+	elif what.begins_with("root"): T = Relic._root_tubes(what)
+	elif what.begins_with("fin_"): T = Relic._fin_feet(float(Relic.num(what, 1, 40)))
+	for e: Array in T:
+		for i: int in e[0].size():
+			var w: Vector3 = Basis(Vector3.UP, deg_to_rad(bearing)) * (e[0][i] as Vector3) + at; var y := a.height(w.x, w.z)
+			if w.y < y + 2.8 and w.y > y - 4.0: a._taken.append([Vector3(w.x, y, w.z), float(e[1][i]) + 1.4])
 
 static func lay_out(a: Arena) -> void:
 	var L := a.land; var p := L.p; var wet: float = a.cfg.get("water", -0.6); var sun := a.sky_dir(0.0, 0.0)
 	for s: Array in p.sites:
-		var at := Vector3(s[1], s[5], s[2]); a._taken.append([at, float(s[4]) - 0.5]); a._structure(s[0], Transform3D(Basis(Vector3.UP, deg_to_rad(s[3])), at), "", 1)
+		var at := Vector3(s[1], s[5], s[2]); a._taken.append([at, float(s[4]) - 0.5]); a._structure(s[0], Transform3D(Basis(Vector3.UP, deg_to_rad(s[3])), at), "", 1); _feet(a, s[0], s[3], at)
 	for q: Array in p.bridges:
-		var A := Vector3(q[1], q[5], q[2]); var B := Vector3(q[3], q[5], q[4]); var N: int = q[0]; var x := (B - A).normalized(); var what := "aqueduct_%d_%d_%d" % [N, roundi(((B - A).length() - 6.0) / N * 10.0), roundi((float(q[5]) - wet) * 10.0)]
+		var A := Vector3(q[1], q[5], q[2]); var B := Vector3(q[3], q[5], q[4]); var N: int = q[0]; var x := (B - A).normalized(); var what := "%s_%d_%d_%d" % [p.get("bridge", "aqueduct"), N, roundi(((B - A).length() - 6.0) / N * 10.0), roundi((float(q[5]) - wet) * 10.0)]
+		if what.begins_with("slim"): what = "slim_%d" % roundi((A.distance_to(B) + 2.0) * 10.0)
 		a._structure(what, Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), (A + B) * 0.5), "", 1); for k in N + 1: a._taken.append([Vector3(lerpf(A.x, B.x, k / float(N)), wet, lerpf(A.z, B.z, k / float(N))), 2.6])
+	for q: Array in p.get("trusses", []): # footbridges: [x0, z0, x1, z1, height at one end, at the other]
+		var A := Vector3(q[0], q[4], q[1]); var B := Vector3(q[2], q[5], q[3]); var x := (B - A).normalized(); var z := x.cross(Vector3.UP).normalized(); a._structure("%s_%d" % [q[6] if q.size() > 6 else "truss", roundi((B - A).length() * 10.0)], Transform3D(Basis(x, z.cross(x), z), (A + B) * 0.5), "", 1); a._taken.append([A, 2.0]); a._taken.append([B, 2.0])
+	for q: Array in p.get("props", []): # [design, x, z, bearing, height or nothing for the ground there]
+		var at := Vector3(q[1], q[4] if q.size() > 4 else a.height(q[1], q[2]) - 0.3, q[2]); a._structure(q[0], Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])), at), "", 1)
+		_feet(a, q[0], q[3], at)
 	_walls(a); _terraces(a); _slabs(a); _poles(a); _pipes(a, sun)
 	for q: Array in p.get("rows", []): # solar panels in rows across the slope, all leaning the same way, with gaps to run through
 		var A := Vector3(q[0], 0, q[1]); var B := Vector3(q[2], 0, q[3]); var n := int(A.distance_to(B) / 4.1); var xs := []; var yaw := atan2(sun.x, sun.z)

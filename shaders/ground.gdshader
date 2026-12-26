@@ -5,7 +5,7 @@ shader_type spatial;
 uniform int mode = 0; // 0 flat world, 1 planetoid, 2 inside of a cylinder
 uniform float l_top = 5.0; uniform float l_mix = 6.0; uniform float l_cliff = 4.0; uniform float l_path = 10.0;
 uniform vec3 t_top : source_color = vec3(1.0); uniform vec3 t_mix : source_color = vec3(1.0); uniform vec3 t_cliff : source_color = vec3(1.0); uniform vec3 t_path : source_color = vec3(1.0);
-uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float vivid = 1.0; uniform float sere = 0.0; // 0 grey, 1 as photographed
+uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float lava_y = -99.0; uniform float vivid = 1.0; uniform float sere = 0.0; // 0 grey, 1 as photographed
 uniform vec3 vein : source_color = vec3(1.0, 0.4, 0.1); uniform float vein_power = 0.0;
 instance uniform vec3 core = vec3(0.0);
 varying vec3 wp; varying vec3 wn; varying vec3 wu;
@@ -47,9 +47,10 @@ void fragment() {
 	float mac = tnoise(wp * 0.035) * 0.6 + tnoise(wp * 0.23) * 0.4;
 	col = max(mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, vivid), 0.0) * COLOR.r * mix(0.80, 1.20, mac) * 1.3;
 	float r = k.b; float pud = wet * smoothstep(0.50, 0.64, n1 * 0.6 + (1.0 - c.a) * 0.4) * (1.0 - smoothstep(0.02, 0.08, steep)); if (wet_y > -90.0) pud = max(pud, 0.6 * smoothstep(0.30, 0.0, wp.y - wet_y)); r = mix(r, 0.12, pud); col *= mix(1.0, 0.45, pud); dn *= 1.0 - pud * 0.7;
+	if (lava_y > -90.0) { float up_ = wp.y - lava_y, near_ = exp(-max(up_, 0.0) * 1.9); col *= mix(1.0, 0.30, smoothstep(0.9, 0.1, up_ + (n2 - 0.5) * 0.6)); EMISSION = vec3(1.0, 0.20, 0.025) * near_ * (0.10 + 0.55 * near_) * (0.4 + 0.9 * c.a); } // scorched, and lit from below
 	ALBEDO = col; ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.35; AO = (0.42 + 0.58 * smoothstep(0.0, 0.55, c.a)) * mix(0.35, 1.0, COLOR.b); AO_LIGHT_AFFECT = 0.35;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(N + dn * 1.15), 0.0)).xyz);
 	if (vein_power > 0.0) { // cracks: warped so they run jagged, thin at the ends
 		vec3 g = wp + (vec3(tnoise(wp * 0.7), tnoise(wp * 0.7 + 31.0), tnoise(wp * 0.7 + 67.0)) - 0.5) * 2.6; float v = abs(tnoise(g * 0.17) - 0.5), area = smoothstep(0.46, 0.70, tnoise(wp * 0.05 + 7.0)); float wd = 0.022 * area * (0.35 + n2);
-		float cr = 1.0 - smoothstep(wd * 0.35, wd + 0.001, v), halo = 1.0 - smoothstep(0.0, 0.10 * area + 0.001, v); EMISSION = vein * vein_power * (cr * (0.6 + 1.0 * (1.0 - c.a)) + halo * halo * 0.10) * step(0.02, area); }
+		float cr = 1.0 - smoothstep(wd * 0.35, wd + 0.001, v), halo = 1.0 - smoothstep(0.0, 0.10 * area + 0.001, v); EMISSION += vein * vein_power * (cr * (0.6 + 1.0 * (1.0 - c.a)) + halo * halo * 0.10) * step(0.02, area); }
 }

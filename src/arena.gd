@@ -151,7 +151,7 @@ static func _noise3() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
 	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
 	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
-	for n: String in ["ground", "build", "leaf", "water"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+	for n: String in ["ground", "build", "leaf", "water", "lava", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
 
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
 	if _nz.is_empty(): _noise3()
@@ -166,11 +166,13 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["paint", 0.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
 		var q: Array = cfg[k]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter(k, Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter(k + "_col", Color(q[3])); sights.append([d, q[2], q[4]])
+	if cfg.has("arc"): # a planet's ring overhead: [bearing and elevation of its axis, where it starts (cosine), width, colour]
+		var q: Array = cfg.arc; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("arc", Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("arc_w", q[3]); sky_m.set_shader_parameter("arc_col", Color(q[4]))
 	if cfg.has("photo"): # [name, bearing of its sun, brightness, tint]
 		var ph: Array = cfg.photo; sky_m.set_shader_parameter("photo", _tex("sky_" + ph[0])); sky_m.set_shader_parameter("photo_on", 1.0); sky_m.set_shader_parameter("photo_u", ph[1]); sky_m.set_shader_parameter("photo_gain", ph[2]); sky_m.set_shader_parameter("photo_tint", Color(ph[3]))
 	sky_m.set_shader_parameter("floor_col", Color(cfg.get("bounce", "3a3630")))
@@ -239,7 +241,7 @@ func _ground_mat() -> ShaderMaterial:
 	mat.set_shader_parameter("vein", Color(cfg.vein)); mat.set_shader_parameter("vein_power", float(cfg.get("veinp", 0.0)))
 	mat.set_shader_parameter("mode", {"belt": 1, "cyl": 2}.get(kind, 0)); mat.set_shader_parameter("wet", float(cfg.get("wet", 0.0))); mat.set_shader_parameter("hue", float(cfg.get("hue", 0.2))); mat.set_shader_parameter("patchy", float(cfg.get("patchy", 0.5)))
 	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0))); mat.set_shader_parameter("sere", float(cfg.get("sere", 0.0)))
-	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
+	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("lava_y", float(cfg.get("lava", -99.0))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
 	for i in 3: mat.set_shader_parameter(["l_top", "l_mix", "l_cliff"][i], float(cfg.soil[i])); mat.set_shader_parameter(["t_top", "t_mix", "t_cliff"][i], Color(cfg.ground[i]))
 	_mats.ground = mat; return mat
 
@@ -428,10 +430,11 @@ func _blocks(what: String, f: Transform3D) -> void:
 			_spot(f, Vector3(0, 3.8, 0))
 		_:
 			if Built.has(what): Built.solid(_rec, what)
+			elif Relic.has(what): Relic.solid(_rec, what)
 			elif Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
 
 ## Room each kind of structure needs around it.
-const ROOM := {"cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
+const ROOM := {"monolith_38_0": 15.0, "flare_24": 7.0, "flare_26": 7.5, "saucer": 13.0, "ledge": 8.0, "gate": 9.0, "cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
 
 func _free(p: Vector3, r: float) -> bool:
 	for t: Array in _taken:
@@ -441,14 +444,59 @@ func _free(p: Vector3, r: float) -> bool:
 func _pad(pos: Vector3, up: Vector3, vel: Vector3, land := Vector3.INF) -> void:
 	pads.append({pos = pos, up = up, vel = vel, land = land})
 	_taken.append([pos, 5.0])
-	_box(frame(pos, up), Vector3(0, -0.5, 0), Vector3(3.6, 1.2, 3.6), 1)
+	var f := frame(pos, up); var go := vel - up * vel.dot(up); var how: String = cfg.get("pad", "ring")
+	if how == "ramp" and go.length() > 1.0: # a tilted plate, facing where it throws you
+		f = Transform3D(Basis(up.cross(go.normalized()), up, go.normalized()), pos); var P := PackedVector3Array()
+		for x: float in [-1.75, 1.75]: P.append_array([Vector3(x, -1.0, -2.0), Vector3(x, 0.12, -2.0), Vector3(x, 1.16, 1.9), Vector3(x, 0.8, 2.0), Vector3(x, -1.0, 2.0)])
+		var h := ConvexPolygonShape3D.new(); h.points = P; _hit(h, f)
+	else: var c := CylinderShape3D.new(); c.radius = 1.9; c.height = 1.2; _hit(c, f.translated_local(Vector3(0, -0.5, 0)))
+	pads[-1].f = f
 
+static var _pad_mesh := {}
+## Launch pads look the same wherever the sport goes: a dark plate, a lit face, a column of light. What differs is the rim.
 func _pad_visual(p: Dictionary) -> void:
-	var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 1.35; c.height = 2.6; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 20; c.rings = 1
-	var m := MeshInstance3D.new(); m.mesh = c; m.material_override = Fx.mat(2)
-	m.set_instance_shader_parameter("tint", Color(cfg.build[2]))
-	m.transform = frame(p.pos + p.up * 1.35, p.up); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
+	var how: String = cfg.get("pad", "ring"); var hue := Color(cfg.get("pad_col", "35b8ff")); var f: Transform3D = p.f
+	if not _pad_mesh.has(how): _pad_mesh[how] = _pad_shape(how)
+	var body := MeshInstance3D.new(); body.mesh = _pad_mesh[how][0]; body.material_override = _build_mat(""); body.transform = f; body.visibility_range_end = 160.0; add_child(body)
+	var face := MeshInstance3D.new(); face.mesh = _pad_mesh[how][1]; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/pad.gdshader"); sm.set_shader_parameter("mode", {"ramp": 1, "octa": 2}.get(how, 0)); sm.set_shader_parameter("hue", hue); face.material_override = sm; face.transform = f; face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(face)
+	var c := CylinderMesh.new(); c.top_radius = 1.15; c.bottom_radius = 1.0; c.height = 6.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 24; c.rings = 1
+	var m := MeshInstance3D.new(); m.mesh = c; m.material_override = Fx.mat(2); m.set_instance_shader_parameter("tint", hue); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.transform = frame(p.pos + p.up * (3.1 if how != "ramp" else 3.6), p.up); add_child(m); _lamp(p.pos + p.up * 1.2, hue, 0.8, 7.0)
+
+static func _pad_shape(how: String) -> Array: # [frame, lit face with UV -1..1]
+	var b := Parts.Builder.new(); var g := Parts.Builder.new(); var dark := Parts.solid("2b3034"); var mid := Parts.solid("565c5e"); var pale := Parts.solid("8d9290"); var I := Transform3D.IDENTITY; var lit := Parts.glow("35b8ff", 0.9)
+	var fan := func(R: Array) -> void: # the lit face, a flat fan
+		for q in R.size(): for v: Vector3 in [Vector3.ZERO, R[q], R[(q + 1) % R.size()]]: g.v.append(Vector3(v.x, 0.115, v.z)); g.n.append(Vector3.UP); g.c.append(Color.WHITE); g.uv.append(Vector2(v.x, v.z) / R[0].length()); g.uv2.append(Vector2.ZERO)
+	if how == "ramp":
+		var t := Transform3D(Basis(Vector3.RIGHT, -0.26), Vector3(0, 0.62, 0)) # up towards +z
+		Built.cube(b, t, Vector3(0, -0.10, 0), Vector3(3.3, 0.14, 3.9), dark, Kit.STEEL)
+		for s: float in [-1.0, 1.0]:
+			Built.cube(b, t, Vector3(s * 1.62, 0.02, 0), Vector3(0.26, 0.30, 4.1), mid, Kit.PLATED); Built.cube(b, t, Vector3(0, 0.0, s * 1.94), Vector3(3.1, 0.24, 0.22), mid, Kit.PLATED); Built.cube(b, t, Vector3(s * 1.62, 0.18, 0), Vector3(0.08, 0.04, 3.7), lit, Kit.LIT)
+			Built.cube(b, I, Vector3(s * 1.45, 0.05, 1.7), Vector3(0.24, 2.0, 0.24), dark, Kit.STEEL); Built.strut(b, Vector3(s * 1.45, -0.6, 0.0), Vector3(s * 1.45, 0.9, 1.6), 0.12, mid, Kit.STEEL); Built.cube(b, I, Vector3(s * 1.45, -0.02, 1.7), Vector3(0.6, 0.14, 0.7), pale, Kit.STEEL)
+			for q in 4: b.bolt(Vector3.ZERO, 0.05, pale, Kit.STEEL, t * Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(s * 1.62, 0.17, -1.8 + q * 1.2)))
+		var P := [Vector3(-1.46, -0.015, -1.82), Vector3(1.46, -0.015, -1.82), Vector3(1.46, -0.015, 1.82), Vector3(-1.46, -0.015, 1.82)]
+		for i: int in [0, 1, 2, 0, 2, 3]: g.v.append(t * P[i]); g.n.append(t.basis.y); g.c.append(Color.WHITE); g.uv.append(Vector2(P[i].x / 1.46, P[i].z / 1.82)); g.uv2.append(Vector2.ZERO)
+	else:
+		var n := 8 if how == "octa" else 40; var turn := Transform3D(Basis(Vector3.UP, PI / n), Vector3.ZERO); var R := []; var r1 := 1.42 if how == "octa" else 1.12
+		b.lathe([[-1.1, 1.96], [-0.10, 1.96], [0.02, 1.90], [0.02, r1 + 0.02], [0.10, r1 + 0.02], [0.10, r1 - 0.06], [0.02, r1 - 0.08]], n, dark, Kit.STEEL, turn)
+		if how == "octa":
+			for q in 8: var a := q * TAU / 8; Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.05, 1.61), Vector3(1.20, 0.12, 0.28), mid, Kit.PLATED); Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.10, 1.47), Vector3(1.14, 0.05, 0.05), lit, Kit.LIT)
+		else:
+			for q in 16: # plates round the rim
+				var a0 := (q + 0.06) * TAU / 16; var a1 := (q + 0.94) * TAU / 16; var warn := how == "hazard"; var col := (Parts.solid("d9a51c") if q % 2 else Parts.solid("1d1e1e")) if warn else (pale if q % 4 == 0 else mid); var y := 0.09
+				for k in 2:
+					var u0 := lerpf(a0, a1, k / 2.0); var u1 := lerpf(a0, a1, (k + 1) / 2.0); var C := [Vector3(cos(u0), 0, sin(u0)), Vector3(cos(u1), 0, sin(u1))]; var up := Vector3.UP * y
+					Built.quad(b, C[0] * 1.42 + up, C[1] * 1.42 + up, C[1] * 1.88 + up, C[0] * 1.88 + up, Vector3(0, -9, 0), col, Kit.PLATED); Built.quad(b, C[0] * 1.88 + up, C[1] * 1.88 + up, C[1] * 1.97 - Vector3.UP * 0.08, C[0] * 1.97 - Vector3.UP * 0.08, (C[0] + C[1]) * 0.5, col, Kit.PLATED); Built.quad(b, C[0] * 1.42 + up, C[1] * 1.42 + up, C[1] * 1.40, C[0] * 1.40, (C[0] + C[1]) * 1.5, col, Kit.PLATED)
+			b.lathe([[0.03, 1.36], [0.07, 1.34], [0.07, 1.24], [0.03, 1.22]], 40, lit, Kit.LIT)
+			for q in 4: var a := (q + 0.5) * TAU / 4; Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, -0.12, 2.02), Vector3(0.5, 0.30, 0.34), mid, Kit.STEEL); Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.04, 2.04), Vector3(0.28, 0.05, 0.18), lit, Kit.LIT)
+		for q in n: var a := (q + 0.5) * TAU / n; R.append(Vector3(cos(a), 0, sin(a)) * r1)
+		fan.call(R)
+	if (g.v[1] - g.v[0]).cross(g.v[2] - g.v[0]).dot(g.n[0]) > 0.0: # clockwise is the front
+		for i in range(0, g.v.size(), 3): var t := g.v[i + 1]; g.v[i + 1] = g.v[i + 2]; g.v[i + 2] = t; var u := g.uv[i + 1]; g.uv[i + 1] = g.uv[i + 2]; g.uv[i + 2] = u
+	return [b.done(), g.done()]
+
+## Is this knee-deep in lava?
+func hot(p: Vector3) -> bool: return cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
 
 func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void:
 	if xs.is_empty(): return
@@ -615,7 +663,18 @@ func _water(half: float) -> void:
 		var into: Vector3 = [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK][e[0]]; var side := Vector3.UP.cross(into); Wild.fall(self, -into * half * 0.995 + side * float(e[1]) * half, into, e[2], mat)
 
 ## Structures so large and far off that they are landscape.
+## Northern lights: [bearing, distance, foot height, how tall, how wide in degrees, colour below, colour above, strength].
+func _aurora() -> void:
+	for i in cfg.get("aurora", []).size():
+		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 48; var P := []
+		for k in n + 1: var u := k / float(n); var an := deg_to_rad(float(q[0]) + (u - 0.5) * float(q[4])); var r: float = float(q[1]) * (1.0 + 0.16 * sin(u * 8.0 + i * 2.0)); P.append([Vector3(sin(an) * r, q[2], cos(an) * r), u])
+		for k in n:
+			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.10 * e[1]) + Vector3.UP * float(q[3]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2.ZERO)
+		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0
+		var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/aurora.gdshader"); sm.set_shader_parameter("low", Color(q[5])); sm.set_shader_parameter("high", Color(q[6])); sm.set_shader_parameter("power", q[7]); sm.set_shader_parameter("seed", i * 3.7); m.material_override = sm; add_child(m)
+
 func _backdrop() -> void:
+	_aurora()
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
 		if e[0] == "islet" and kind == "belt": Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
@@ -836,14 +895,14 @@ func _make_terrain() -> void:
 	_flora(func():
 		var x := rng.randf_range(-half * 0.92, half * 0.92); var z := rng.randf_range(-half * 0.92, half * 0.92)
 		if maxf(absf(height(x + 1.0, z) - height(x - 1.0, z)), absf(height(x, z + 1.0) - height(x, z - 1.0))) > 1.3: return {}
-		var y := height(x, z); return {} if y < wet_y + 0.05 else {pos = Vector3(x, y, z), up = Vector3.UP})
+		var y := height(x, z); return {} if y < wet_y + 0.05 or (cfg.has("lava") and y < float(cfg.lava) + 0.5) else {pos = Vector3(x, y, z), up = Vector3.UP})
 	_meadow()
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
 	for z in grid_n:
 		for x in grid_n:
 			var wx := (x - grid_n * 0.5) * grid_step; var wz := (z - grid_n * 0.5) * grid_step
 			var p := Vector3(wx, height(wx, wz), wz)
-			grid.add_point(z * grid_n + x, p, 1.0 if _free(p, 0.0) else 4.0)
+			grid.add_point(z * grid_n + x, p, 45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
 	for z in grid_n:
 		for x in grid_n:
 			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:

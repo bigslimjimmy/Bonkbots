@@ -76,7 +76,7 @@ class Builder:
 			var c := Vector3.ZERO
 			for q: Vector3 in rows[r]: c += q / C
 			mids.append(c)
-		var along := 0.0
+		var along := 0.0; var out := 0.0
 		for r in R:
 			if r: along += rows[r][0].distance_to(rows[r - 1][0])
 			var around := 0.0
@@ -86,8 +86,9 @@ class Builder:
 				var a: Vector3 = rows[r][(i + 1) % C] - rows[r][(i + C - 1) % C]; var b: Vector3 = rows[mini(r + 1, R - 1)][i] - rows[maxi(r - 1, 0)][i]
 				var nn := a.cross(b)
 				if nn.length_squared() < 1e-14: nn = p - mids[r]
-				if (nn.dot(p - mids[r]) < 0.0) != inward: nn = -nn
-				P.append(xf * p); N.append((xf.basis * nn).normalized()); T.append(Vector2(around, along))
+				out += nn.dot(p - mids[r]); P.append(xf * p); N.append((xf.basis * nn).normalized()); T.append(Vector2(around, along))
+		if (out < 0.0) != inward: # one answer for the whole surface: a nearly flat top may lean inwards and still be an outside
+			for i in N.size(): N[i] = -N[i]
 		for r in R - 1:
 			for q in C:
 				var i := r * (C + 1) + q; _face(P, N, T, i, i + 1, i + C + 2, col, m); _face(P, N, T, i, i + C + 2, i + C + 1, col, m)

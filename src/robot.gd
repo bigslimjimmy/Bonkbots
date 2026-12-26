@@ -60,6 +60,7 @@ var boost_t := 0.0
 var jump_t := 0.0
 var over_t := 0.0
 var protect_t := 0.0
+var burn_t := 0.0
 var sd_hold := 0.0
 var sd_fuse := -1.0
 var sd_used := false
@@ -341,6 +342,8 @@ func _move(dt: float) -> void:
 		var k := clampf((-_vdown - 6.0) / 14.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
 		if pilot: pilot.landed(-_vdown)
 	if _padcool <= 0.0:
+		if arena.hot(global_position): # wading through lava
+			burn_t += dt; if burn_t > 0.2: burn_t = 0.0; hurt(4.5, null, "the river", "limb", up); game.fx.sparks(global_position + up * 0.3, up, Color("ff7a2a"), true); game.tell("snd", ["shield_hit", global_position, -12.0, 0.7])
 		var p := arena.pad_at(global_position)
 		if p:
 			velocity = p.vel; on_floor = false; _coyote = 0.0; _padcool = 9.0; _flung = true; global_position += p.up * 0.3

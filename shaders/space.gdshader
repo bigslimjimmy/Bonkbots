@@ -1,6 +1,8 @@
 shader_type sky;
 uniform vec3 zenith : source_color; uniform vec3 horizon : source_color; uniform vec3 neb_a : source_color; uniform vec3 neb_b : source_color;
 uniform float stars = 1.0; uniform float flat_world = 0.0; uniform float rise = 0.45; uniform float clouds = 0.0; uniform vec3 cloud_col : source_color = vec3(1.0);
+uniform vec4 arc = vec4(0.0); uniform float arc_w = 0.0; uniform vec3 arc_col : source_color = vec3(1.0); // the ring of the world we stand on: its axis, where it begins, how wide
+uniform float paint = 0.0; // photographed clouds, coloured from this world's own palette
 uniform float ring = 0.0; // 1 = the world's own ring arches overhead, 2 = the same, broken and burning
 // Bodies in the sky: direction, then angular radius (0 = none).
 uniform vec4 moon = vec4(0.0); uniform vec3 moon_col : source_color = vec3(1.0);
@@ -43,22 +45,26 @@ void sky() {
 	c += (neb_a * pow(smoothstep(0.42, 0.85, n), 1.6) + neb_b * pow(smoothstep(0.45, 0.9, m), 1.5)) * amt * (1.0 - clouds * 0.7);
 	vec3 q = d * 170.0; float s = h3(floor(q)); c += vec3(0.85, 0.92, 1.0) * (flat_world > 0.5 ? smoothstep(0.12, 0.6, d.y) : 1.0) * step(0.9965, s) * smoothstep(0.45, 0.0, length(fract(q) - 0.5)) * stars * 2.0;
 	vec3 sd = LIGHT0_DIRECTION; float sun = max(dot(d, sd), 0.0), veil = 0.0;
-	if (photo_on > 0.5) { float el = asin(clamp(d.y, 0.0, 1.0)); vec2 pu = vec2((atan(d.x, -d.z) - atan(sd.x, -sd.z)) / 6.2831853 + photo_u, 1.0 - el / 1.5707963); c = textureLod(photo, vec2(pu.x, clamp(pu.y, 0.002, 0.997)), 0.0).rgb * photo_gain * photo_tint; veil = smoothstep(0.62, 0.98, c.r / max(c.b, 0.001)) * smoothstep(0.02, 0.25, d.y);
+	if (photo_on > 0.5) { float el = asin(clamp(d.y, 0.0, 1.0)); vec2 pu = vec2((atan(d.x, -d.z) - atan(sd.x, -sd.z)) / 6.2831853 + photo_u, 1.0 - el / 1.5707963); vec3 ph = textureLod(photo, vec2(pu.x, clamp(pu.y, 0.002, 0.997)), 0.0).rgb * photo_gain * photo_tint; float thick = smoothstep(0.52, 0.92, ph.r / max(ph.b, 0.001)), lum = dot(ph, vec3(0.30, 0.50, 0.20));
+		c = mix(ph, mix(mix(horizon, zenith, pow(y, rise)) * (0.82 + 0.30 * lum), cloud_col * clamp(0.16 + 1.05 * lum, 0.0, 1.35), thick * 0.88 * smoothstep(0.0, 0.14, d.y)) + LIGHT0_COLOR * pow(sun, 24.0) * 0.16, paint); veil = smoothstep(0.62, 0.98, c.r / max(c.b, 0.001)) * smoothstep(0.02, 0.25, d.y);
 		if (flat_world > 0.5) c = mix(c, horizon * 0.9, exp(-max(d.y, 0.0) * 16.0) * 0.55);
 		else { // nothing below but weather: a sea of cloud, and haze where the two meet
 			if (d.y < 0.0) { vec2 u = d.xz / (0.10 - d.y); u += (vec2(fbm(vec3(u * 0.9, 1.0)), fbm(vec3(u * 0.9, 8.0))) - 0.5) * 0.35; vec3 p = vec3(u * 1.9, 5.0); float f = fbm(p) * 0.66 + fbm(p * 4.3 + 4.0) * 0.34, f2 = fbm(p + vec3(sd.xz * 0.12, 0.0)) * 0.66 + fbm(p * 4.3 + 4.0 + vec3(sd.xz * 0.30, 0.0)) * 0.34;
 				vec3 deck = mix(zenith * 0.42 + horizon * 0.10, cloud_col * mix(vec3(0.50, 0.56, 0.64), vec3(1.04, 1.0, 0.94), clamp(0.52 + (f - f2) * 4.5, 0.0, 1.0)), smoothstep(0.41, 0.53, f)); c = deck; }
 			c = mix(c, horizon * (0.86 + 0.22 * pow(max(dot(normalize(d.xz + 1e-4), normalize(sd.xz + 1e-4)), 0.0), 3.0)), exp(-abs(d.y) * (d.y < 0.0 ? 4.2 : 6.5)) * smoothstep(0.42, 0.10, abs(d.y))); } }
-	float low = flat_world > 0.5 ? smoothstep(-0.02, 0.30, d.y) : 1.0; vec2 o; vec3 bare = c;
-	if (moonlet.w > 0.0 && on_disc(d, moonlet, 1.0, o)) { float rr = dot(o, o); if (rr < 1.0) { vec3 m = cratered(vec3(o, sqrt(1.0 - rr)), light_on(moonlet, sd), moonlet_col, 31.0, 2); c = mix(c, mix(m, bare * mix(0.92, 0.38, body) + m * mix(0.62, 1.0, body), air), smoothstep(1.0, 0.95, rr) * mix(0.35, 1.0, low) * (1.0 - veil * veil_amt)); } }
+	float low = flat_world > 0.5 ? smoothstep(-0.02, 0.30, d.y) : 1.0; vec2 o;
+	if (arc_w > 0.0) { float u = (dot(d, arc.xyz) - arc.w) / arc_w; if (u > 0.0 && u < 1.0) { float b1 = vn(vec3(u * 9.0, 4.0, 1.0)), b2 = vn(vec3(u * 46.0, 7.0, 2.0)); float dense = clamp(0.20 + 1.15 * b1 * (0.55 + 0.75 * b2), 0.0, 1.0) * smoothstep(0.0, 0.03, u) * smoothstep(1.0, 0.94, u) * (1.0 - 0.88 * smoothstep(0.022, 0.012, abs(u - 0.62))) * (1.0 - 0.7 * smoothstep(0.010, 0.004, abs(u - 0.31)));
+		c = mix(c, mix(arc_col * (0.55 + 0.55 * b2), c + arc_col * 0.4, 1.0 - air * 0.6), dense * smoothstep(0.03, 0.34, d.y) * (1.0 - veil * veil_amt) * 0.92); } }
+	vec3 bare = c;
+	if (moonlet.w > 0.0 && on_disc(d, moonlet, 1.0, o)) { float rr = dot(o, o); if (rr < 1.0) { vec3 m = cratered(vec3(o, sqrt(1.0 - rr)), light_on(moonlet, sd), moonlet_col, 31.0, 2); c = mix(c, mix(m, bare * mix(mix(0.92, 0.38, body), 0.66, paint) + m * mix(mix(0.62, 1.0, body), 1.1, paint), air), smoothstep(1.0, 0.95, rr) * mix(0.35, 1.0, low) * (1.0 - veil * veil_amt)); } }
 	if (moon.w > 0.0 && on_disc(d, moon, 1.6, o)) { float rr = dot(o, o);
-		if (rr < 1.0) { vec3 m = cratered(vec3(o, sqrt(1.0 - rr)), light_on(moon, sd), moon_col, 3.0, 3); c = mix(c, mix(m, bare * mix(0.92, 0.38, body) + m * mix(0.62, 1.0, body), air), smoothstep(1.0, 0.985, rr) * mix(0.30, 1.0, low) * (1.0 - veil * veil_amt)); }
+		if (rr < 1.0) { vec3 m = cratered(vec3(o, sqrt(1.0 - rr)), light_on(moon, sd), moon_col, 3.0, 3); c = mix(c, mix(m, bare * mix(mix(0.92, 0.38, body), 0.66, paint) + m * mix(mix(0.62, 1.0, body), 1.1, paint), air), smoothstep(1.0, 0.985, rr) * mix(0.30, 1.0, low) * (1.0 - veil * veil_amt)); }
 		else c += moon_col * 0.10 * exp(-(sqrt(rr) - 1.0) * 7.0); }
 	if (giant.w > 0.0 && on_disc(d, giant, 2.5, o)) {
 		vec2 q2 = mat2(vec2(cos(tilt), -sin(tilt)), vec2(sin(tilt), cos(tilt))) * o; float rr = dot(o, o), e = length(vec2(q2.x, q2.y / 0.26)); vec3 L = light_on(giant, sd);
 		float bands = 0.5 + 0.5 * sin(e * 34.0) * sin(e * 13.0 + 1.0); float ra = smoothstep(1.30, 1.36, e) * smoothstep(2.30, 2.20, e) * (0.35 + 0.65 * bands) * (1.0 - 0.8 * smoothstep(0.03, 0.0, abs(e - 1.86)));
 		vec3 rc = giant_col * (0.62 + 0.35 * bands); if (q2.y > 0.0 && rr < 1.0) ra = 0.0;
-		if (rr < 1.0) { vec3 nr = vec3(o, sqrt(1.0 - rr)); float lat = q2.y + 0.10 * nr.z; float st = fbm(vec3(q2.x * 0.7, lat * 8.0, 4.0)); vec3 g = mix(giant_col, giant_col * giant_col * 0.8, smoothstep(0.35, 0.7, st)) * (0.03 + 1.0 * clamp(dot(nr, L) * 1.1, 0.0, 1.0)); g *= 1.0 - 0.45 * smoothstep(0.12, 0.0, abs(q2.y - 0.24)) * step(0.0, nr.z); c = mix(c, mix(g, bare * mix(0.92, 0.38, body) + g * mix(0.62, 1.0, body), air), smoothstep(1.0, 0.97, rr) * low * (1.0 - veil * veil_amt)); }
+		if (rr < 1.0) { vec3 nr = vec3(o, sqrt(1.0 - rr)); float lat = q2.y + 0.10 * nr.z; float st = fbm(vec3(q2.x * 0.7, lat * 8.0, 4.0)); vec3 g = mix(giant_col, giant_col * giant_col * 0.8, smoothstep(0.35, 0.7, st)) * (0.03 + 1.0 * clamp(dot(nr, L) * 1.1, 0.0, 1.0)); g *= 1.0 - 0.45 * smoothstep(0.12, 0.0, abs(q2.y - 0.24)) * step(0.0, nr.z); c = mix(c, mix(g, bare * mix(mix(0.92, 0.38, body), 0.62, paint) + g * mix(mix(0.62, 1.0, body), 1.2, paint), air), smoothstep(1.0, 0.97, rr) * low * (1.0 - veil * veil_amt)); }
 		c = mix(c, mix(rc, bare + rc * 0.5, air), ra * 0.85 * low * (1.0 - veil * veil_amt)); }
 	if (ring > 0.5 && d.y > 0.004) { // we stand on the inside of a vast band: it climbs both horizons and closes overhead
 		vec3 e = normalize(vec3(d.x * 0.94 - d.z * 0.34, d.y, d.x * 0.34 + d.z * 0.94)); float t = 2.0 * e.y / (e.y * e.y + e.z * e.z); vec2 g = vec2(t * e.x, atan(t * e.z, 1.0 - t * e.y)); float w = 0.115;

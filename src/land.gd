@@ -16,7 +16,7 @@ const PLANS := {
 			"cliff": [[20, 8.4, 8.0, 3, 1.0], [60, 9.0, 9.0, 3, 1.0]], "bench": [[21, 8.4, 7.5, 3, 0.8], [62, 10.0, 9.0, 3, 1.0]], "low": [[24, 4.4, 5.0, 2, 1.0], [54, 7.0, 8.0, 3, 1.0]],
 			"terrace": [[27, 1.7, 1.3, 1, 0.30], [38, 1.7, 1.3, 1, 0.30], [49, 1.7, 1.3, 1, 0.30], [60, 1.7, 1.3, 1, 0.30], [71, 1.7, 1.3, 1, 0.30]], "hill": [[26, 3.6, 16.0, 1, 1.0], [54, 5.0, 8.0, 2, 1.0]]},
 		rim = [122.0, 31.0], head = [-121.0, 34.0], mouth = 133.0,
-		sites = [["dome", -50, -14, 80, 11.5, 9.2], ["dome", 97, 44, -100, 11.5, 9.6], ["pods", -47, 40, 60, 9.0, 9.2], ["pods", 38, -88, -60, 8.5, 1.6], ["pods", 98, -34, -60, 8.5, 9.6], ["lattice", 42, 101, 0, 8.0, 4.6], ["lattice", -44, 103, 0, 8.0, 5.0],
+		sites = [["dome", -50, -14, 80, 11.5, 9.2], ["dome", 97, 44, -100, 11.5, 9.6], ["pods", -47, 40, 60, 9.0, 9.2], ["pods", 38, -88, -60, 8.5, 1.6], ["helix", 98, -34, -60, 8.5, 9.6], ["lattice", 42, 101, 0, 8.0, 4.6], ["lattice", -44, 103, 0, 8.0, 5.0],
 			["podium", 13, 10, 20, 6.5, 0.0], ["podium", -52, 14, 45, 6.0, 9.2], ["podium", 62, -74, 10, 6.0, 9.4], ["podium", 4, 118, 0, 6.0, 1.4], ["ruin", 30, 44, 20, 5.0], ["ruin", -20, 88, 100, 5.0], ["ruin", 22, -60, 200, 5.0], ["vat", 44, 74, 0, 4.5], ["vat", -38, -80, 0, 4.5, 9.2]],
 		bridges = [[5, 25.5, -52, -39.5, -47, 9.2], [3, 17.5, 62, -28.5, 69, 6.2]],
 		roads = [
@@ -31,16 +31,22 @@ const PLANS := {
 		poles = [[18, -108], [17, -86], [11, -70], [19, -50], [29, -32], [38, -12], [47, 10], [44, 30], [27, 52], [27, 76], [26, 100]],
 		rows = [[60, -30, 60, 60, 3], [71, -34, 71, 56, 3], [83, 58, 83, 76, 2]], crops = [[31, -44, 72], [42, -44, 74], [53, -44, 70]],
 		brooks = [[[-122, 16], [-92, 14], [-66, 18], [-44, 21], [-22, 20]]], falls = [[-9, -141, 0, 1, 9.0], [-112, -76, 1, 0, 6.0], [118, -96, -1, 0, 8.0]],
-		arches = [["natural", -31, 19, 96, 0.92, 6.6], ["natural", 48, -106, 20, 1.0, 0.0]], pads = 7, fill = 26,
-		far = [["aqueduct_9_150_160", 3, 153, 0, 13.0, 1.0], ["lattice", 92, 268, 0, 6.0, 2.2], ["lattice", -96, 300, 40, 6.0, 2.2], ["aqueduct_9_150_160", 20, 420, 14, 22.0, 2.2]]},
+		arches = [["natural", 48, -106, 20, 1.0, 0.0]], pads = 7, fill = 24,
+		trusses = [[-48.5, -100, 20, -100, 9.9, 9.3, "rope"], [-35.6, -84, 23.5, -86, 8.9, 8.9, "rope"]],
+		props = [["root_0_115", 8, -24, 4, 0.4], ["root_1_64", -31, 20, 186, 0.8], ["root_0_90", 4, 92, 172, 0.0], ["root_1_80", 60, 30, 20], ["root_0_70", -60, -74, 60], ["root_1_110", -26, -122, 170, 0.0]],
+		far = [["aqueduct_9_150_160", 3, 153, 0, 13.0, 1.0], ["root_0_100", 24, 214, 12, -2.0, 2.6], ["root_1_100", -86, 236, 20, 0.0, 2.8], ["helix", 92, 268, 0, 6.0, 2.8], ["root_0_100", 150, 90, 110, 26.0, 1.8], ["root_1_100", -150, -10, -70, 22.0, 1.7], ["root_0_100", -40, 380, 30, -4.0, 4.4], ["lattice", -96, 300, 40, 6.0, 2.2], ["aqueduct_9_150_160", 20, 420, 14, 22.0, 2.2]]},
+	"vesper": {mirror = "overgrowth", bridge = "slim", pads = 8, fill = 16, stacks = [], arches = [["natural", -13, -103, -4, 1.4, 0.0]],
+		sites = [["podium", -44, -92, 20, 6.0], ["podium", 62, -8, 45, 6.0], ["podium", -70, 40, 10, 6.0], ["podium", -12, 118, 0, 6.0, 1.4], ["podium", 4, 40, 30, 5.5], ["fin_40_0", -74, -20, 80, 10.0], ["saucer", 58, -70, 40, 13.0], ["fin_52_2", 62, 56, -110, 11.0], ["saucer", -88, 70, 120, 13.0], ["cover", -34, 14, 20, 5.0], ["fin_34_1", 20, -88, 170, 9.0], ["fin_30_0", -24, -34, 60, 8.0], ["cover", 24, 14, 60, 5.0], ["fin_36_2", 24, 100, -150, 9.0], ["fins", -40, 84, 200, 5.0], ["fins", 58, 24, 30, 5.0], ["saucer", -60, -54, 200, 12.5]],
+		far = [["fin_52_0", -10, 190, 170, -2.0, 1.9], ["fin_52_2", 60, 232, 200, 0.0, 2.4], ["fin_52_1", -74, 250, 150, 0.0, 2.2], ["saucer", -36, 168, 0, 10.0, 1.8], ["fin_52_0", 150, 90, -90, 28.0, 1.5], ["fin_52_1", -152, 40, 90, 28.0, 1.5], ["fin_52_2", 156, -60, -100, 28.0, 1.7], ["fin_52_0", -150, -80, 70, 28.0, 1.5], ["fin_52_2", 10, 340, 180, 0.0, 3.4], ["saucer", 96, 200, 0, 18.0, 2.2], ["slim_600", 20, 210, 20, 22.0, 1.6], ["fin_52_1", 0, -182, 0, 34.0, 1.6]]},
 	"overgrowth": {
 		river = [[-150, 22, 7], [-118, 20, 10], [-86, 4, 10], [-52, -12, 9], [-18, -8, 13], [16, 12, 15], [50, 18, 11], [84, 4, 10], [118, -10, 12], [150, -6, 14], [260, 14, 22], [420, -24, 30], [700, 40, 44], [1500, -40, 80]],
 		east = [[-150, "cliff"], [-64, "bench"], [30, "cliff"], [62, "ledge"], [98, "low"]], west = [[-150, "bench"], [-40, "cliff"], [48, "ledge"], [100, "low"]],
 		shapes = {
 			"cliff": [[18, 10.5, 6.0, 3, 1.0], [54, 11.0, 8.0, 3, 1.0]], "bench": [[20, 8.4, 6.0, 3, 0.9], [60, 11.0, 8.0, 3, 1.0]], "ledge": [[10, 4.4, 4.0, 2, 0.5], [42, 8.0, 7.0, 3, 1.0]], "low": [[24, 4.4, 5.0, 2, 1.0], [56, 7.0, 8.0, 3, 1.0]]},
 		rim = [118.0, 40.0], head = [-119.0, 42.0], mouth = 133.0,
-		sites = [["podium", 44, -92, 20, 6.0], ["podium", -62, -8, 45, 6.0], ["podium", 70, 40, 10, 6.0], ["podium", 12, 118, 0, 6.0, 1.4], ["podium", -4, 40, 30, 5.5], ["pylons", 74, -20, 100, 8.0], ["keep", -52, -66, 60, 9.0], ["pods", -62, 56, 70, 8.5], ["dome", 86, 72, -110, 11.0], ["vat", 34, 14, 0, 4.5], ["vat", -20, -88, 0, 4.5],
-			["ruin", 27, -84, 20, 5.0], ["ruin", 16, -34, 100, 5.0], ["ruin", 46, 6, 200, 5.0], ["ruin", -24, 14, 60, 5.0], ["ruin", -24, 100, 100, 5.0], ["ruin", 40, 84, 200, 5.0], ["ruin", -58, 24, 30, 5.0], ["ruin", 62, -52, 10, 5.0]],
+		sites = [["podium", 44, -92, 20, 6.0], ["podium", -62, -8, 45, 6.0], ["podium", 70, 40, 10, 6.0], ["podium", 12, 118, 0, 6.0, 1.4], ["podium", -4, 40, 30, 5.5], ["flare_38", 74, -20, 100, 8.0], ["gate", -52, -66, 60, 9.0], ["tendril_3_80", -62, 56, 70, 8.5], ["flare_46", 86, 72, -110, 9.0], ["ledge", 34, 14, 20, 8.0], ["flare_30", -20, -88, 0, 8.0],
+			["ruin", 27, -84, 20, 5.0], ["ruin", 16, -34, 100, 5.0], ["ruin", 46, 6, 200, 5.0], ["ruin", -24, 14, 60, 5.0], ["ledge", -24, 100, 100, 8.0], ["ruin", 40, 84, 200, 5.0], ["ruin", -58, 24, 30, 5.0], ["gate", 62, -52, 10, 9.0]],
+		props = [["tendril_0_110", -2, 12, 10, 0.0], ["tendril_0_90", 6, -78, 100, 0.0], ["tendril_1_120", 58, -10, 200], ["tendril_1_90", -44, -20, 20], ["tendril_2_100", 24, 34, 0, 0.0], ["tendril_2_120", -10, 66, 40, -0.4], ["tendril_0_120", -4, 108, 170, 0.0], ["tendril_1_130", 70, 100, 230], ["tendril_2_90", 2, -50, 70, 0.0]],
 		bridges = [[5, 23.5, -51, -46.5, -46, 9.8], [3, 32.5, 73, -20.5, 78, 6.2]],
 		roads = [
 			[2.3, [38, -112], [37, -98], [25, -76], [10, -58], [8, -38], [14, -16], [28, 4], [38, 22], [38, 44], [31, 62], [24, 74], [20, 86], [17, 104], [12, 120]],
@@ -52,15 +58,16 @@ const PLANS := {
 		pipes = [[0.24, [32, -106], [30, -92], [18, -70], [4, -50]], [0.24, [70, -10], [77, 6], [75, 26]]], poles = [], rows = [],
 		falls = [[22, -141, 0, 1, 10.0], [-112, -90, 1, 0, 7.0], [112, -62, -1, 0, 8.0], [-112, 34, 1, 0, 5.0]],
 		arches = [["natural", 13, -103, 4, 1.5, 0.0], ["natural", -80, 6, 74, 1.5, 11.0], ["natural", 92, 32, 100, 1.3, 11.0], ["natural", 44, 108, 30, 1.0, 3.0]],
-		stacks = [[54, -14, 50.0, 6.5, 0.36], [-46, -20, 36.0, 5.0, 0.26], [-46, 92, 58.0, 8.0, 0.30], [66, 96, 44.0, 6.5, 0.40], [64, -78, 54.0, 8.0, 0.24], [-78, -44, 46.0, 7.0, 0.36]], pads = 9, fill = 14, far = []},
+		stacks = [[-46, 92, 58.0, 8.0, 0.30], [64, -78, 54.0, 8.0, 0.24], [-78, -44, 46.0, 7.0, 0.36]], pads = 9, fill = 14,
+		far = [["tendril_0_100", 10, 178, 10, -2.0, 2.4], ["tendril_1_100", -56, 214, 150, 0.0, 2.6], ["tendril_0_100", 64, 300, 40, -4.0, 3.6], ["tendril_1_100", 120, 190, 210, 8.0, 2.2], ["flare_46", -30, 260, 20, -2.0, 1.8], ["flare_38", 44, 236, 120, -2.0, 1.5], ["flare_46", 150, 96, 60, 26.0, 1.4], ["tendril_1_100", -150, 60, 40, 30.0, 1.7], ["tendril_0_100", 156, -40, 100, 30.0, 1.9], ["flare_46", -158, -60, 100, 32.0, 1.4]]},
 	"redline": {
 		river = [[-150, 20, 7], [-120, 18, 9], [-85, 2, 10], [-45, -8, 9], [-5, -4, 13], [35, 12, 10], [75, 10, 9], [115, -6, 11], [150, -8, 12], [260, 20, 18], [420, -30, 26], [800, 40, 40], [1500, 0, 60]],
 		east = [[-150, "low"], [-78, "bench"], [80, "low"]], west = [[-150, "bench"], [-30, "shelf"], [64, "cliff"]],
 		shapes = {
 			"cliff": [[22, 9.0, 8.0, 3, 1.0], [60, 11.0, 9.0, 3, 1.0]], "bench": [[24, 9.0, 8.0, 3, 0.8], [78, 9.0, 8.0, 3, 1.0]], "shelf": [[18, 4.2, 4.5, 2, 0.8], [44, 5.0, 5.0, 2, 0.8], [84, 9.0, 8.0, 3, 1.0]], "low": [[26, 4.6, 6.0, 2, 1.0], [56, 8.0, 8.0, 3, 1.0]]},
 		rim = [120.0, 36.0], head = [-122.0, 38.0], mouth = 133.0,
-		sites = [["citadel", 62, -6, -90, 24.0, 9.6], ["pylons", -36, 34, 80, 9.0, 5.4], ["dome", -66, -22, 70, 11.5, 10.0], ["pods", 60, 58, -110, 8.5, 9.6], ["pods", -48, -62, 40, 8.5, 9.8], ["vat", 34, 42, 0, 4.5], ["vat", 28, -34, 0, 4.5], ["vat", -30, -8, 0, 4.5],
-			["podium", -4, 4, 20, 6.0], ["podium", 44, 96, 45, 6.0], ["podium", -76, 24, 10, 6.0, 10.4], ["podium", 36, -100, 0, 6.0], ["keep", -46, 98, 60, 9.0], ["twall", 26, 14, 80, 5.0], ["twall", 30, -22, 100, 5.0], ["ruin", -22, -34, 30, 5.0], ["ruin", 30, 74, 200, 5.0], ["tower", 74, -66, 0, 8.0, 9.6], ["tower", -78, 62, 0, 8.0]],
+		bridge = "haunch", sites = [["citadel", 62, -6, -90, 24.0, 9.6], ["monolith_44_0", -36, 34, 80, 14.0, 5.4], ["dome", -66, -22, 70, 11.5, 10.0], ["pods", 60, 58, -110, 8.5, 9.6], ["ledge", -48, -62, 40, 9.0, 9.8], ["ledge", 34, 42, 100, 8.0], ["vat", 28, -34, 0, 4.5], ["gate", -30, -8, 14, 8.0], ["monolith_52_1", 64, 98, -140, 15.0, 9.0], ["monolith_38_2", -80, -88, 62, 14.0, 10.0], ["monolith_60_2", 98, -92, -60, 15.0],
+			["podium", -4, 4, 20, 6.0], ["podium", 44, 96, 45, 6.0], ["podium", -76, 24, 10, 6.0, 10.4], ["podium", 36, -100, 0, 6.0], ["keep", -46, 98, 60, 9.0], ["twall", 26, 14, 80, 5.0], ["twall", 30, -22, 100, 5.0], ["ruin", -22, -34, 30, 5.0], ["ruin", 30, 74, 200, 5.0], ["ledge", 74, -66, 0, 8.5, 9.6], ["gate", -78, 62, 70, 9.0]],
 		bridges = [[5, 25.5, -50, -40.5, -44, 9.6], [3, 34.5, 74, -14.5, 82, 6.6]],
 		roads = [
 			[2.7, [32, -112], [24, -92], [18, -70], [16, -50], [22, -30], [22, -8], [22, 12], [30, 30], [32, 52], [27, 66], [20, 92], [14, 112], [16, 122]],
@@ -69,8 +76,21 @@ const PLANS := {
 		walls = [[1.1, [28, -88], [22, -70]], [1.1, [26, -12], [26, 4]], [1.6, [35, 30], [37, 46]], [1.1, [-18, 4], [-24, 16]], [1.1, [-62, 6], [-68, 14]], [1.1, [40, -44], [41, -28]], [1.1, [38, 14], [46, 34]], [1.1, [-50, -78], [-60, -66]]],
 		pipes = [[0.30, [38, -104], [30, -88], [24, -66], [27, -46], [30, -30]], [0.30, [36, 20], [38, 50], [34, 64]], [0.26, [-60, -44], [-72, -36], [-76, -16]], [0.26, [-30, 50], [-28, 68]], [0.34, [84, 30], [84, 60]]],
 		poles = [[36, -108], [27, -90], [23, -70], [21, -46], [27, -26], [17, -4], [28, 22], [37, 40], [36, 60], [24, 80], [22, 104]],
-		rows = [[96, -44, 96, -76, 2], [70, 72, 88, 72, 2]], falls = [], arches = [["natural", -6, -76, 82, 1.15, 0.0], ["natural", 54, 116, 30, 1.0, 0.0], ["natural", -92, -64, 120, 1.0, 9.6]], pads = 7, fill = 30,
-		far = [["aqueduct_9_150_160", -8, 153, 0, 13.0, 1.0], ["pylons", 96, 232, 40, 20.0, 2.6], ["citadel", -120, 380, 160, 40.0, 3.2], ["pylons", -150, 200, -30, 44.0, 2.0]]}}
+		rows = [[96, -44, 96, -76, 2], [70, 72, 88, 72, 2]], falls = [], arches = [["natural", -6, -76, 82, 1.15, 0.0], ["natural", 54, 116, 30, 1.0, 0.0], ["natural", -92, -64, 120, 1.0, 9.6]], pads = 7, fill = 26,
+		trusses = [[-56, 8, -38, 21, 9.9, 5.9]],
+		far = [["haunch_9_150_160", -8, 153, 0, 13.0, 1.0], ["monolith_60_0", 96, 232, 200, 14.0, 2.0], ["monolith_60_1", -92, 262, 160, 12.0, 2.2], ["citadel", -120, 420, 160, 40.0, 3.2], ["monolith_52_2", -168, 150, 120, 26.0, 1.7], ["monolith_52_0", 176, 60, -90, 30.0, 1.6], ["monolith_60_2", 30, 330, 180, 6.0, 2.6], ["monolith_44_0", 172, -60, -80, 30.0, 1.6], ["monolith_60_1", -172, -30, 95, 30.0, 1.5], ["monolith_60_0", 20, -176, 10, 34.0, 1.5]]}}
+
+## The same valley seen in a mirror, with other things standing in it.
+static func _mirrored(over: Dictionary) -> Dictionary:
+	var s: Dictionary = PLANS[over.mirror].duplicate(true); var o := {}
+	for k: String in ["river", "roads", "bridges", "arches", "stacks", "shapes", "rim", "head", "mouth", "pads", "fill"]: o[k] = s.get(k, [])
+	o.east = s.west; o.west = s.east; o.sites = []; for k: String in ["walls", "pipes", "poles", "rows", "falls", "far"]: o[k] = []
+	for q: Array in o.river: q[1] = -float(q[1])
+	for r: Array in o.roads: for i in range(1, r.size()): r[i][0] = -float(r[i][0])
+	for q: Array in o.bridges: q[1] = -float(q[1]); q[3] = -float(q[3])
+	for q: Array in o.arches: q[1] = -float(q[1]); q[3] = -float(q[3])
+	for q: Array in o.stacks: q[0] = -float(q[0])
+	o.merge(over.duplicate(true), true); return o
 
 var a: Arena
 var p := {}
@@ -84,7 +104,8 @@ var road: PackedVector3Array = []  # one point every few metres of every road
 var W := 0
 
 func _init(arena: Arena) -> void:
-	a = arena; p = PLANS.get(a.cfg.get("plan", ""), {}).duplicate(true); step = 1.5 if p.size() else 2.0; half = float(a.cfg.size) * 0.5; n = int(a.cfg.size / step); W = n + 3
+	a = arena; p = PLANS.get(a.cfg.get("plan", ""), {}).duplicate(true); if p.has("mirror"): p = _mirrored(p)
+	step = 1.5 if p.size() else 2.0; half = float(a.cfg.size) * 0.5; n = int(a.cfg.size / step); W = n + 3
 	g.resize(W * W); track.resize(W * W)
 	for z in range(-1, n + 2):
 		var wz := z * step - half; var c := river(wz) if p.size() else Vector2.ZERO
@@ -113,6 +134,10 @@ func river(z: float) -> Vector2:
 	var u := clampf((z - float(R[i][0])) / (float(R[i + 1][0]) - float(R[i][0])), 0.0, 1.0); var q: Array = R[maxi(0, i - 1)]; var e: Array = R[mini(R.size() - 1, i + 2)]
 	var s0 := (float(R[i + 1][1]) - float(q[1])) / maxf(1.0, float(R[i + 1][0]) - float(q[0])); var s1 := (float(e[1]) - float(R[i][1])) / maxf(1.0, float(e[0]) - float(R[i][0])); var L := float(R[i + 1][0]) - float(R[i][0]) # Hermite, so it bends smoothly
 	var u2 := u * u; var u3 := u2 * u; return Vector2((2.0 * u3 - 3.0 * u2 + 1.0) * float(R[i][1]) + (u3 - 2.0 * u2 + u) * L * s0 + (3.0 * u2 - 2.0 * u3) * float(R[i + 1][1]) + (u3 - u2) * L * s1, lerpf(R[i][2], R[i + 1][2], smoothstep(0.0, 1.0, u)))
+
+const MOLTEN := 2.9 # half the width of a river of lava
+## The middle of the lava, which wanders inside the river bed.
+func molten(z: float) -> float: var c := river(z); return c.x + sin(z * 0.071 + 1.0) * (c.y - 5.0) * 0.45 + a.noise.get_noise_1d(z * 2.2) * 2.4
 
 # ---------------------------------------------------------------- shape
 
@@ -144,6 +169,7 @@ func _valley(x: float, z: float, c: Vector2) -> float:
 	var fl := 0.75 + clampf(t, 0.0, 30.0) * 0.022 + n2 * 1.5 * smoothstep(3.0, 14.0, t) + nz.get_noise_2d(x * 13.0, z * 13.0) * 0.30
 	var y := lerpf(wet - 1.10 + n2 * 0.5 + 0.35 * nz.get_noise_2d(x * 11.0, z * 11.0), fl, smoothstep(-3.0, 4.6, tt))
 	y += _side(p.east if x > c.x else p.west, z, t, n1, n2) * smoothstep(4.0, 12.0, t)
+	if a.cfg.has("lava"): var d := absf(x - molten(z)) - MOLTEN; var ly: float = a.cfg.lava; y = lerpf(ly - 0.55, maxf(y, ly + 0.30 + 0.25 * n2 + 0.4 * smoothstep(0.0, 4.0, d)), smoothstep(-0.7, 1.7, d)) if d < 9.0 else y
 	var top := 1.0 + 0.45 * n1 + 0.18 * n2; var R: Array = p.rim; var u := (absf(x) - float(R[0]) + n1 * 16.0 + n2 * 7.0) / 20.0
 	if z < -100.0: var v := (float(p.head[0]) - z + n1 * 12.0 + n2 * 7.0) / 18.0; u = maxf(u, v)
 	if u > 0.0: y = maxf(y, lerpf(y, float(R[1]) * top, _beds(minf(u, 1.0), 6.0)))
@@ -214,15 +240,33 @@ func show() -> void:
 					I.append_array([q, q + 1, q + w + 2, q, q + w + 2, q + w + 1] if odd else [q, q + 1, q + w + 1, q + 1, q + w + 2, q + w + 1])
 			_piece(V, N, C, I, mat, true)
 	if p.size(): _beyond(mat)
+	if a.cfg.has("lava"): _lava()
 
 func _piece(V: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, I: PackedInt32Array, mat: Material, shadow: bool) -> void:
 	var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi)
 
+## Molten rock running down the bed, with light of its own.
+func _lava() -> void:
+	var b := Parts.Builder.new(); var P := []; var z := -half - 2.0; var ly: float = a.cfg.lava
+	while z < 900.0: var out := smoothstep(half - 4.0, half + 40.0, z); P.append([Vector3(lerpf(molten(z), river(z).x, out), lerpf(ly, float(a.cfg.get("water", -0.6)) - 0.7, out), z), lerpf(MOLTEN + 1.5, river(z).y + 9.0, out)]); z += 2.5 if z < half + 10.0 else 14.0
+	var run := 0.0; var rows := []
+	for i in P.size():
+		var q: Vector3 = P[i][0]; var d: Vector3 = (P[mini(i + 1, P.size() - 1)][0] - P[maxi(i - 1, 0)][0]); d.y = 0.0; var side := Vector3.UP.cross(d.normalized()); if i: run += q.distance_to(P[i - 1][0])
+		var row := []; for k in 5: row.append([q + side * (k / 4.0 - 0.5) * 2.0 * float(P[i][1]), Vector2(k / 4.0, run), Vector2(float(P[i][1]) * 2.0, 0)])
+		rows.append(row)
+	for i in rows.size() - 1:
+		for k in 4:
+			for e: Array in [[i, k], [i + 1, k + 1], [i, k + 1], [i, k], [i + 1, k], [i + 1, k + 1]]: var w: Array = rows[e[0]][e[1]]; b.v.append(w[0]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(w[1]); b.uv2.append(w[2])
+	if (b.v[2] - b.v[0]).cross(b.v[1] - b.v[0]).y < 0.0: for i in range(0, b.v.size(), 3): var t := b.v[i + 1]; b.v[i + 1] = b.v[i + 2]; b.v[i + 2] = t; var u := b.uv[i + 1]; b.uv[i + 1] = b.uv[i + 2]; b.uv[i + 2] = u
+	var m := MeshInstance3D.new(); m.mesh = b.done(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/lava.gdshader"); m.material_override = sm; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(m)
+	z = -half + 14.0
+	while z < half: a._lamp(Vector3(molten(z), ly + 1.5, z), Color("ff6a1c"), 1.5, 12.0); z += 17.0
+
 ## Land out of reach: the valley runs on between mesas until the haze takes it.
 func _wide(x: float, z: float) -> float:
 	var nz := a.noise; var n1 := nz.get_noise_2d(x * 0.34 + 40.0, z * 0.34); var n2 := nz.get_noise_2d(x * 1.3, z * 1.3 + 90.0); var c := river(z); var d := absf(x - c.x) - c.y; var out := maxf(absf(x), absf(z))
-	var plain := 1.5 + clampf(d, 0.0, 200.0) * 0.035 + 5.0 * n2; plain = lerpf(float(a.cfg.get("water", -0.6)) - 1.5, plain, smoothstep(-2.0, 10.0, d + n2 * 10.0))
+	var plain := 1.5 + clampf(d, 0.0, 200.0) * 0.035 + 5.0 * n2; plain = lerpf(float(a.cfg.get("water", -0.6)) - (3.0 if a.cfg.has("lava") else 1.5), plain, smoothstep(-2.0, 10.0, d + n2 * 10.0))
 	var w := 58.0 + maxf(0.0, z - 150.0) * 0.34; var u := (d - w + n1 * 110.0 + n2 * 26.0) / (34.0 + out * 0.05)
 	if z < 150.0: u = maxf(u, 1.0 - smoothstep(60.0, 150.0, z) * smoothstep(150.0, 132.0, absf(x)))
 	var high := 34.0 + 16.0 * n1 + 10.0 * n2 + smoothstep(0.02, 0.14, n1) * (22.0 + out * 0.035); var y := lerpf(plain, high, _beds(clampf(u, 0.0, 1.0), 5.0))
