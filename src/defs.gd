@@ -91,6 +91,11 @@ const BODIES := {
 ## What the bodies were called before round 6, for old saves.
 const OLD_BODIES := {"bulwark": "infantry", "vector": "scout", "relic": "loader", "wraith": "synth"}
 const HEADS := {
+	"recon": {name = "Recon", cost = 0, note = "Narrow face, two sharp eyes, aerials for miles"},
+	"cyclops": {name = "Cyclops", cost = 0, note = "One big lamp behind one thick pane"},
+	"helmet": {name = "Combat Helmet", cost = 0, note = "Ballistic shell over a full face mask"},
+	"mask": {name = "Porcelain Mask", cost = 0, note = "A calm white face that isn't one"},
+	"riot": {name = "Riot Visor", cost = 0, note = "Heavy brow, slanted visor, very little mercy"},
 	"sensor": {name = "M-09 Sensor", cost = 0, note = "Six lenses in an armored box, and a jaw that turns"},
 	"louver": {name = "Angular", cost = 0, note = "Folded plate, two slits to look through, one tall aerial"},
 	"tinker": {name = "Dual-Lens", cost = 0, note = "Two lenses that never matched, over a grille that hums"},

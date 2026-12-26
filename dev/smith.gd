@@ -388,7 +388,7 @@ func bake(reach := 0.09, tol := 0.10, fine := 0.035) -> ArrayMesh:
 	var w: RefCounted = get_script().new()
 	for i in range(0, v.size(), 3):
 		var g := (v[i + 2] - v[i]).cross(v[i + 1] - v[i]).normalized(); var f: Basis = frame.call(g); var free := false; var mid := (v[i] + v[i + 1] + v[i + 2]) / 3.0
-		for o: Vector3 in [mid, mid.lerp(v[i], 0.9), mid.lerp(v[i + 1], 0.9), mid.lerp(v[i + 2], 0.9)]:
+		for o: Vector3 in [mid, mid.lerp(v[i], 0.9), mid.lerp(v[i + 1], 0.9), mid.lerp(v[i + 2], 0.9), mid.lerp((v[i] + v[i + 1]) / 2, 0.8), mid.lerp((v[i + 1] + v[i + 2]) / 2, 0.8), mid.lerp((v[i] + v[i + 2]) / 2, 0.8), mid.lerp(v[i], 0.45), mid.lerp(v[i + 1], 0.45), mid.lerp(v[i + 2], 0.45)]:
 			for d: Vector3 in dirs:
 				if not tm.intersect_ray(o + g * 0.0006, f * d): free = true; break
 			if free: break

@@ -39,7 +39,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 	float edge = (code_ & 4) != 0 && pal != 3 ? 1.0 : 0.0, hollow = clamp((1.0 - ao) * 1.35, 0.0, 1.0), dirt = smoothstep(0.34, 1.0, hollow + (b - 0.5) * 0.55);
 	if (painted) {
 		float cloth = step(0.9, r), shell = clamp(finish - 1.0, 0.0, 1.0) * (1.0 - cloth), flat_ = clamp(1.0 - abs(finish - 1.0), 0.0, 1.0);
-		col = mix(col * mix(0.40, 1.12, c.g) * (0.92 + 0.18 * a), col * 0.97, shell * 0.85);
+		col = mix(col * mix(0.34, 1.02, c.g) * (0.84 + 0.24 * a), col * 0.93, shell * 0.85); col = mix(col, vec3(dot(col, vec3(0.30, 0.59, 0.11))) * vec3(1.04, 1.0, 0.93), (0.10 + 0.22 * smoothstep(0.35, 0.75, b * 0.5 + a * 0.5)) * (1.0 - shell)); // sun and use bleach it in patches
 		// use, from the paint down: dulled, scratched, through to primer, through to steel
 		float use = (flake - 0.5) * 0.45 + (a - 0.5) * 0.85 + (b - 0.5) * 0.35 + hurt * 0.45 - shell * 0.30, bare = (1.0 - cloth) * (sten ? 0.0 : 1.0);
 		float chip = max(edge * smoothstep(0.20, 0.27, use), smoothstep(0.60, 0.65, use)) * bare, prime = max(edge * smoothstep(0.08, 0.20, use), smoothstep(0.54, 0.61, use)) * bare;
@@ -49,7 +49,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 		met = max(chip * 0.92, nick * 0.75); r = mix(mix(r - 0.06, r + 0.13, flat_), 0.25, shell) + (a - 0.5) * 0.14 + grain * 0.22 * (1.0 - 0.6 * shell); // satin 0.45 to 0.65, flat 0.65 to 0.85, shell 0.18 to 0.35
 		r = mix(r, 0.82, prime * 0.8); r = mix(r, 0.33 - grain * 0.3, max(chip, nick * 0.8));
 		nn = bump(N, P, t, (n.xy * 2.0 - 1.0) * mix(0.7, 0.05, shell) + vec2(nick, -nick) * 0.5 + vec2(prime - chip) * 0.12 + vec2(grain, -grain) * cloth * 0.6);
-		col = mix(col, vec3(0.075, 0.058, 0.041) * (1.0 + grain), dirt * mix(0.62, 0.30, shell)); r = mix(r, 0.94, dirt * 0.75); met *= 1.0 - dirt * 0.7;
+		col = mix(col, vec3(0.075, 0.058, 0.041) * (1.0 + grain), dirt * mix(0.74, 0.30, shell)); r = mix(r, 0.94, dirt * 0.75); float grime = smoothstep(0.50, 0.78, vnoise2(s * vec2(5.0, 3.0) + 40.0) * 0.62 + flake * 0.34 + hollow * 0.3) * (1.0 - 0.8 * shell); col = mix(col, vec3(0.085, 0.068, 0.050), grime * 0.32); r = mix(r, 0.86, grime * 0.6); met *= 1.0 - dirt * 0.7;
 	} else if (met > 0.4) { // bare metal, 0.3 to 0.6: rubbed bright on its edges, oily where nobody wipes
 		float w = edge * smoothstep(0.30, 0.70, a * 0.6 + flake * 0.5); col = col * (0.40 + 0.80 * c.g) + vec3(0.20, 0.195, 0.185) * w; r = r + grain * 0.42 + (b - 0.5) * 0.10 - w * 0.12;
 		float oil = smoothstep(0.25, 0.85, hollow + (a - 0.5) * 0.6); col = mix(col, col * vec3(0.42, 0.36, 0.28), oil * 0.8); r = mix(r, 0.26 + 0.22 * b, oil * 0.7); nn = bump(N, P, t, (n.xy * 2.0 - 1.0) * 1.5 + vec2(grain, -grain) * 0.10);
@@ -58,7 +58,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 	}
 	float dust = smoothstep(0.55, 1.0, low_.y) * smoothstep(0.30, 0.80, b * 0.6 + flake * 0.4) * 0.26 * (1.0 - 0.6 * clamp(finish - 1.0, 0.0, 1.0)); // settles on whatever faces up
 	col = mix(col, vec3(0.30, 0.255, 0.19), dust); r = mix(r, 0.92, dust * 1.6);
-	float splash = step(0.001, mud) * smoothstep(0.24, 0.02, low_.x + mud + (a - 0.5) * 0.30 + (flake - 0.5) * 0.10); col = mix(col, vec3(0.195, 0.138, 0.090) * (0.95 + grain * 1.2), splash * 0.82); r = mix(r, 0.96, splash); met *= 1.0 - splash;
+	float splash = step(0.001, mud) * smoothstep(0.24, 0.02, low_.x + mud + (a - 0.5) * 0.30 + (flake - 0.5) * 0.10); col = mix(col, vec3(0.195, 0.138, 0.090) * (0.95 + grain * 1.2), splash * 0.82); float kicked = step(0.001, mud) * smoothstep(0.62, 0.12, low_.x + mud + (a - 0.5) * 0.25) * (0.25 + 0.55 * smoothstep(0.35, 0.7, b * 0.55 + flake * 0.45)) * (1.0 - 0.5 * clamp(finish - 1.0, 0.0, 1.0)); col = mix(col, vec3(0.225, 0.170, 0.115), kicked * 0.60); r = mix(r, 0.94, max(splash, kicked * 0.8)); met *= 1.0 - splash;
 	float soot = smoothstep(0.0, 0.24, hurt * 0.62 - 0.83 + a * 0.55 + b * 0.12 + hollow * 0.25) * step(0.05, hurt); // scorched where it has been hit
 	col *= mix(1.0, 0.10, soot); r = mix(r, 0.93, soot * 0.85); met *= 1.0 - soot * 0.8; lit = vec3(1.0, 0.22, 0.03) * soot * smoothstep(0.8, 1.0, hurt) * smoothstep(0.20, 0.34, grain) * 0.35;
 	col *= mix(0.42, 1.0, ao); r = clamp(r, 0.10, 1.0);
