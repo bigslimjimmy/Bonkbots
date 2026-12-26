@@ -1,62 +1,65 @@
 class_name Style
-## How everything flat looks: Selawik, thin drawn lines, and two palettes. "sun" is gold vines and leaf green for the
-## worlds people grew; "tech" is ice glass and amber for the ones they bolted together.
+## How everything flat looks: a pilot's terminal. One monospaced face (Inconsolata, drawn after Consolas), thin lines, corner
+## brackets, solid blocks for whatever is selected, and one colour of light: the visor's. Every arena has its own, unless the
+## pilot has picked one in the settings.
 
-const SUN := {ink = Color("f7f6ee"), dim = Color(0.95, 0.95, 0.88, 0.70), line = Color("f2cd84"), hot = Color("ff8f5a"), ok = Color("9be08a"), pop = Color("f2cf63"), panel = Color(0.07, 0.10, 0.08, 0.50), bar = Color("f6c661")}
-const TECH := {ink = Color("eef7f8"), dim = Color(0.80, 0.91, 0.94, 0.64), line = Color("9fd6de"), hot = Color("ff7a5c"), ok = Color("8fe39a"), pop = Color("f2c65c"), panel = Color(0.05, 0.11, 0.14, 0.52), bar = Color("9be4f5")}
+## What the visor is tinted when it follows the arena.
+const VISOR := {"shatterbelt": "9fb4ff", "redline": "ff9d4d", "spindle": "7fe6c4", "whiteout": "8fdcff", "cinder": "ffb648", "verdant": "f0c95c", "quarantine": "a6f06a", "overgrowth": "6fe3a4", "vesper": "c8a2ff"}
+const HOT := Color("ff5a3c")
+const OK := Color("8ff0a0")
+
+static func tint(arena := "") -> Color:
+	var pick: String = Game.data.set.get("visor", "arena"); return Color(Defs.GLOWS[pick]) if Defs.GLOWS.has(pick) else Color(VISOR.get(arena, "8fdcff"))
+
+## Everything drawn in one tint: ink for what matters, dim for its labels, line for drawing, panel for the glass behind it.
+static func palette(c: Color) -> Dictionary:
+	var ink := c.lerp(Color("fbfdff"), 0.72); var low := Color.from_hsv(c.h, minf(c.s, 0.75), 0.075)
+	return {ink = ink, dim = Color(c.lerp(Color("e6ecf0"), 0.35), 0.80), line = c, hot = HOT, ok = OK, pop = c.lerp(Color("ffe9b0"), 0.25), panel = Color(low, 0.62), bar = c, dark = Color.from_hsv(c.h, minf(c.s, 0.7), 0.11)}
 
 static var _f := {}
 static func font(w := "") -> Font: # "", "-Semibold", "-Bold"
-	if not _f.has(w): var v := FontVariation.new(); v.base_font = load("res://fonts/Selawik%s.ttf" % w); v.fallbacks = [ThemeDB.fallback_font]; _f[w] = v
+	if not _f.has(w): _f[w] = _cut({"": 460, "-Semibold": 600, "-Bold": 800}[w], 103.0)
 	return _f[w]
-static func title() -> Font: # capitals with air between them
-	if not _f.has("t"): var v := FontVariation.new(); v.base_font = load("res://fonts/Selawik-Semibold.ttf"); v.fallbacks = [ThemeDB.fallback_font]; v.spacing_glyph = 6; _f.t = v
+static func title() -> Font: # broad capitals
+	if not _f.has("t"): _f.t = _cut(850, 132.0); _f.t.spacing_glyph = 1
 	return _f.t
+static func _cut(weight: float, width: float) -> FontVariation:
+	var v := FontVariation.new(); v.base_font = load("res://fonts/Inconsolata.ttf"); v.fallbacks = [ThemeDB.fallback_font]; var ts := TextServerManager.get_primary_interface()
+	v.variation_opentype = {ts.name_to_tag("wght"): weight, ts.name_to_tag("wdth"): width}; return v
 
 static func soft(c: Color, a: float) -> Color: return Color(c.r, c.g, c.b, c.a * a)
+static func wide(f: Font, s: String, size_: int) -> float: return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
 
-## Four-sided panel whose sides lean in towards the top, like the bunker in the sketchbook.
-static func slab(r: Rect2, lean := 6.0) -> PackedVector2Array: return PackedVector2Array([r.position + Vector2(lean, 0), r.position + Vector2(r.size.x - lean, 0), r.end, r.position + Vector2(0, r.size.y)])
-static func loop(p: PackedVector2Array) -> PackedVector2Array: var q := p.duplicate(); q.append(p[0]); return q
+## Dark glass with the corners marked: the frame round everything.
+static func frame(ci: CanvasItem, r: Rect2, P: Dictionary, a := 1.0, arm := 13.0) -> void:
+	var c0 := soft(P.panel, 1.10 * a); var c1 := soft(P.panel, 0.72 * a); ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([c0, c0, c1, c1])); corners(ci, r, soft(P.line, 0.95 * a), arm)
+	ci.draw_line(r.position + Vector2(arm + 4, 0), Vector2(r.end.x - arm - 4, r.position.y), soft(P.line, 0.22 * a), 1.0); ci.draw_line(Vector2(r.position.x + arm + 4, r.end.y), r.end - Vector2(arm + 4, 0), soft(P.line, 0.22 * a), 1.0)
+static func corners(ci: CanvasItem, r: Rect2, col: Color, arm := 13.0, w := 2.0) -> void:
+	for k in 4: var d := Vector2(1 if k % 2 else -1, 1 if k > 1 else -1); var q := r.get_center() + r.size * 0.5 * d; ci.draw_polyline(PackedVector2Array([q - Vector2(d.x * arm, 0), q, q - Vector2(0, d.y * arm)]), col, w)
+## A gauge made of cells.
+static func cells(ci: CanvasItem, p: Vector2, sz: Vector2, k: float, col: Color, n: int, gap := 2.0) -> void:
+	var w := sz.x / n
+	for i in n: var f := clampf(k * n - i, 0.0, 1.0); ci.draw_rect(Rect2(p + Vector2(i * w, 0), Vector2(w - gap, sz.y)), soft(col, 0.16)); if f > 0.02: ci.draw_rect(Rect2(p + Vector2(i * w, 0), Vector2((w - gap) * f, sz.y)), col)
 
-## A stem that grows from a in direction d, with leaves either side.
-static func vine(ci: CanvasItem, a: Vector2, d: Vector2, L: float, col: Color, leaves := 4, curl := 10.0, w := 1.5) -> void:
-	var n := Vector2(-d.y, d.x); var P := PackedVector2Array(); for k in 17: var t := k / 16.0; P.append(a + d * L * t + n * sin(t * PI * 2.0) * curl * 0.35 * (1.0 - t * 0.3))
-	ci.draw_polyline(P, col, w, true)
-	for k in leaves: var t := (k + 0.7) / (leaves + 0.2); var i := int(t * 16); var s := 1.0 if k % 2 else -1.0; leaf(ci, P[i], (d * 0.8 + n * s).normalized(), curl * (1.15 - t * 0.4), col, w * 0.8)
-static func leaf(ci: CanvasItem, a: Vector2, d: Vector2, L: float, col: Color, w := 1.2, fill := 0.22) -> void:
-	var n := Vector2(-d.y, d.x) * L * 0.27; var P := PackedVector2Array(); for k in 7: var t := k / 6.0; P.append(a + d * L * t + n * sin(t * PI))
-	for k in range(5, 0, -1): var t := k / 6.0; P.append(a + d * L * t - n * sin(t * PI))
-	ci.draw_colored_polygon(P, soft(col, fill)); ci.draw_polyline(loop(P), col, w, true); ci.draw_line(a, a + d * L * 0.8, soft(col, 0.7), w * 0.7, true)
-static func sun(ci: CanvasItem, c: Vector2, r: float, col: Color, w := 1.6, turn := 0.0) -> void:
-	ci.draw_circle(c, r * 0.52, soft(col, 0.85), true, -1, true); ci.draw_arc(c, r * 0.72, 0, TAU, 28, soft(col, 0.6), w * 0.7, true)
-	for k in 12: var d := Vector2.from_angle(k * TAU / 12 + turn); ci.draw_line(c + d * r * 0.92, c + d * r * (1.45 if k % 2 == 0 else 1.2), col, w, true)
-
-## Leaded stained glass, for backing panels.
-static func panes(ci: CanvasItem, c: Vector2, r0: float, r1: float, a0: float, a1: float, n: int, cols: Array, alpha: float, lead: Color) -> void:
-	for k in n:
-		var a := lerpf(a0, a1, k / float(n)); var b := lerpf(a0, a1, (k + 1) / float(n)); var m := (r0 + r1) * (0.44 + 0.10 * (k % 3))
-		for e: Array in [[r0, m, 0], [m, r1, 1]]: var P := PackedVector2Array([c + Vector2.from_angle(a) * e[0], c + Vector2.from_angle(b) * e[0], c + Vector2.from_angle(b) * e[1], c + Vector2.from_angle(a) * e[1]]); ci.draw_colored_polygon(P, Color(cols[(k + e[2] * 2) % cols.size()], alpha)); ci.draw_polyline(loop(P), lead, 1.5, true)
-
-## Button and panel background with leaning sides and a lead line.
+## Background of a button or a panel: a plain sheet, a hairline, and a block at the left edge when it is the selected one.
 class Slab extends StyleBox:
-	var fill := Color(1, 1, 1, 0.1); var line := Color(1, 1, 1, 0.3); var mark := Color.TRANSPARENT; var lean := 7.0
+	var fill := Color(1, 1, 1, 0.1); var line := Color(1, 1, 1, 0.3); var mark := Color.TRANSPARENT
 	func _draw(ci: RID, r: Rect2) -> void:
-		var p := Style.slab(r, lean); var cs := PackedColorArray([fill, fill, fill.darkened(0.25), fill.darkened(0.25)]); RenderingServer.canvas_item_add_polygon(ci, p, cs)
-		if line.a > 0.0: RenderingServer.canvas_item_add_polyline(ci, Style.loop(p), PackedColorArray([line]), 1.5, true)
-		if mark.a > 0.0: var q := PackedVector2Array([p[0] + Vector2(3, 3), p[0] + Vector2(8, 3), p[3] + Vector2(8, -3), p[3] + Vector2(3, -3)]); RenderingServer.canvas_item_add_polygon(ci, q, PackedColorArray([mark]))
+		if fill.a > 0.0: RenderingServer.canvas_item_add_rect(ci, r, fill)
+		if line.a > 0.0: RenderingServer.canvas_item_add_rect(ci, Rect2(r.position + Vector2(0, r.size.y - 1.0), Vector2(r.size.x, 1.0)), line)
+		if mark.a > 0.0: RenderingServer.canvas_item_add_rect(ci, Rect2(r.position, Vector2(6, r.size.y)), mark)
 
-static func box(fill: Color, line := Color.TRANSPARENT, mark := Color.TRANSPARENT, lean := 7.0) -> Slab:
-	var s := Slab.new(); s.fill = fill; s.line = line; s.mark = mark; s.lean = lean; s.content_margin_left = 20; s.content_margin_right = 20; s.content_margin_top = 7; s.content_margin_bottom = 7; return s
+static func box(fill: Color, line := Color.TRANSPARENT, mark := Color.TRANSPARENT) -> Slab:
+	var s := Slab.new(); s.fill = fill; s.line = line; s.mark = mark; s.content_margin_left = 20; s.content_margin_right = 20; s.content_margin_top = 6; s.content_margin_bottom = 6; return s
+static func thin(c: Color) -> Slab: var s := box(c); s.content_margin_left = 3; s.content_margin_right = 3; return s
 
-static func thin(c: Color) -> Slab: var s := box(c, Color.TRANSPARENT, Color.TRANSPARENT, 0.0); s.content_margin_left = 3; s.content_margin_right = 3; return s
-
-static func theme() -> Theme:
-	var th := Theme.new(); th.default_font = font("-Semibold"); th.default_font_size = 21; var L := SUN.line
-	th.set_stylebox("normal", "Button", box(Color(0.96, 0.88, 0.70, 0.07), soft(L, 0.20))); th.set_stylebox("hover", "Button", box(Color(0.96, 0.88, 0.70, 0.14), soft(L, 0.4)))
-	th.set_stylebox("focus", "Button", box(Color(0.95, 0.72, 0.30, 0.24), soft(L, 0.95), Color("9be08a"))); th.set_stylebox("pressed", "Button", box(Color(0.95, 0.72, 0.30, 0.36), L)); th.set_stylebox("disabled", "Button", box(Color(0.6, 0.6, 0.5, 0.05)))
-	for k in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: th.set_color(k, "Button", SUN.ink)
-	th.set_color("font_color", "Label", SUN.ink)
-	for st in ["scroll", "scroll_focus"]: th.set_stylebox(st, "VScrollBar", thin(Color(1, 1, 1, 0.05)))
-	for st in ["grabber", "grabber_highlight", "grabber_pressed"]: th.set_stylebox(st, "VScrollBar", thin(soft(L, 0.6)))
+static func theme(P: Dictionary) -> Theme:
+	var th := Theme.new(); th.default_font = font("-Semibold"); th.default_font_size = 23; var L: Color = P.line; var on := box(L, L, P.ink)
+	th.set_stylebox("normal", "Button", box(soft(L, 0.055), soft(L, 0.20))); th.set_stylebox("hover", "Button", box(soft(L, 0.14), soft(L, 0.5)))
+	th.set_stylebox("focus", "Button", on); th.set_stylebox("pressed", "Button", on); th.set_stylebox("disabled", "Button", box(soft(L, 0.03)))
+	for k in ["font_color", "font_hover_color"]: th.set_color(k, "Button", P.ink)
+	for k in ["font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: th.set_color(k, "Button", P.dark)
+	th.set_color("font_color", "Label", P.ink)
+	for st in ["scroll", "scroll_focus"]: th.set_stylebox(st, "VScrollBar", thin(soft(L, 0.06)))
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]: th.set_stylebox(st, "VScrollBar", thin(soft(L, 0.7)))
 	return th

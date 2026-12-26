@@ -1,64 +1,80 @@
 class_name Hud extends Control
-## Everything the pilot sees on top of the video link. Drawn by hand each frame, in the palette of the world outside.
+## Everything the pilot sees on top of the video link: read-outs of a terminal, drawn by hand each frame in the visor's colour.
+## It is drawn on glass of its own (shaders/visor.gdshader), which comes apart as the robot does.
 
 var game: Match
 var font := Style.font("-Semibold")
 var bold := Style.font("-Bold")
 var wide := Style.title()
 var board := false
-var P: Dictionary = Style.TECH      # palette
-var solar := false
+var P: Dictionary = Style.palette(Style.tint())
 var INK := Color.WHITE
 var DIM := Color.WHITE
 var chart: ColorRect
+var wear := 0.0              # how far gone the robot is, 0 to 1. Set by main.gd, like hit
+var hit := 0.0
 var _seen := ""
 var _range := -1.0
 var _age := 0.0
+var _up := 0.0               # seconds since the link to this robot came up
+var _log: Array = []         # what the robot has to say: [text, colour, seconds ago]
+var _was := {}
 const FOE := Color("ff5a4a")
+const SMALL := 16
+const RUBBISH := "#%&$*/<>=+?!0101░▒▓█"
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-	chart = ColorRect.new(); chart.mouse_filter = MOUSE_FILTER_IGNORE; chart.show_behind_parent = true; chart.position = Vector2(36, 40); chart.size = Vector2(168, 168); var m := ShaderMaterial.new(); m.shader = load("res://shaders/chart.gdshader"); chart.material = m; add_child(chart)
+	size = get_viewport_rect().size; get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size); mouse_filter = MOUSE_FILTER_IGNORE # its parent, the glass, has no size of its own
+	chart = ColorRect.new(); chart.mouse_filter = MOUSE_FILTER_IGNORE; chart.show_behind_parent = true; chart.position = Vector2(36, 34); chart.size = Vector2(164, 164); var m := ShaderMaterial.new(); m.shader = load("res://shaders/chart.gdshader"); chart.material = m; add_child(chart)
 
 func _process(d: float) -> void:
 	_age += d; queue_redraw(); chart.visible = game != null and game.player != null and game.arena != null and game.player.alive and game.state in ["intro", "live"] and not board
 	if game and game.arena and _seen != game.arena.cfg.id: _arrive()
+	for e: Array in _log: e[2] += d
+	_log = _log.filter(func(e: Array) -> bool: return e[2] < 4.5)
+	if game and game.player: _watch(game.player, d)
 
-func _arrive() -> void: # new world: its palette, and a survey of its ground
-	var a := game.arena; _seen = a.cfg.id; _age = 0.0; solar = a.cfg.get("hud", "tech") == "sun"; P = Style.SUN if solar else Style.TECH; INK = P.ink; DIM = P.dim
+func _arrive() -> void: # new world: its colour, and a survey of its ground
+	var a := game.arena; _seen = a.cfg.id; _age = 0.0; P = Style.palette(Style.tint(_seen)); INK = P.ink; DIM = P.dim
 	var m: ShaderMaterial = chart.material; m.set_shader_parameter("line", P.line); m.set_shader_parameter("back", Color(P.panel, 0.72)); m.set_shader_parameter("flat_", 1.0 if a.kind == "terrain" else 0.0); m.set_shader_parameter("water", float(a.cfg.get("water", -99.0)))
 	if a.kind == "terrain":
 		var n := 128; var im := Image.create(n, n, false, Image.FORMAT_RF); var s: float = a.cfg.size
 		for y in n: for x in n: im.set_pixel(x, y, Color(a.height((x / float(n - 1) - 0.5) * s, (y / float(n - 1) - 0.5) * s), 0, 0))
 		m.set_shader_parameter("land", ImageTexture.create_from_image(im))
 
+## The robot's own log, down the left side: what it lost, what it found, what stopped working.
+func say(t: String, col := Color.TRANSPARENT) -> void: _log.append([t, col if col.a > 0.0 else P.line, 0.0]); if _log.size() > 5: _log.pop_front()
+func _watch(r: Robot, d: float) -> void:
+	if not r.alive or game.state != "live": _was = {}; _up = 0.0; return
+	_up += d; var now := {hull = r.hull, up = r.shield > 0.0, full = r.shield >= r.shield_max, jam = r.stun_t > 0.0, light = r.light_t > 0.0, boost = r.boost_t > 0.0, jump = r.jump_t > 0.0, over = r.over_t > 0.0, lost = r.lost >= 0}
+	if _was.is_empty(): _log.clear(); say("LINK UP // %s" % Defs.BODIES[r.look_def.body].name.to_upper())
+	else:
+		if _was.up and not now.up: say("SHIELD DOWN", P.hot)
+		if now.full and not _was.full: say("SHIELD RESTORED", P.ok)
+		var tenth := int(now.hull / r.hull_max * 5.0); if tenth < int(_was.hull / r.hull_max * 5.0): say("HULL BREACH // %d%%" % ceili(now.hull / r.hull_max * 100.0), P.hot if tenth < 2 else P.pop)
+		if now.hull > _was.hull + 3.0: say("HULL PATCHED // %d%%" % ceili(now.hull / r.hull_max * 100.0), P.ok)
+		for e: Array in [["jam", "LINK JAMMED", P.hot], ["lost", "ACTUATOR LOST", P.hot], ["light", "LIGHT-SIGHT ON", P.ok], ["boost", "BOOSTER ON", P.ok], ["jump", "JUMP PACK ON", P.ok], ["over", "OVERCLOCKED", P.ok]]: if now[e[0]] and not _was[e[0]]: say(e[1], e[2])
+	_was = now
+
 func _physics_process(_d: float) -> void: # rangefinder
 	if game == null or game.player == null or not game.player.alive or game.arena == null or Engine.get_physics_frames() % 5: return
 	var c := game.player.pilot.cam; var o := c.global_position; var q := PhysicsRayQueryParameters3D.create(o, o - c.global_basis.z * 600.0, 3); q.exclude = [game.player.get_rid()]; var h := c.get_world_3d().direct_space_state.intersect_ray(q); _range = o.distance_to(h.position) if h else -1.0
 
+## Letters go wrong for a moment when the link is bad. Every glyph is as wide as every other, so nothing moves.
+func _garble(s: String) -> String:
+	var bad := wear * 0.10 + hit * 0.30; if bad < 0.02 or s.length() < 2: return s
+	var slot := int(_age * 11.0); var k := hash(s) ^ (slot * 7919); if float(absi(k) % 1000) / 1000.0 > bad: return s
+	for i in 1 + absi(k / 1000) % 3: var at := absi(hash(k + i * 31)) % s.length(); if s[at] != " ": s[at] = RUBBISH[absi(hash(k + i * 77)) % RUBBISH.length()]
+	return s
 func text(p: Vector2, s: String, size_ := 20, col := INK, align := 0, f: Font = null) -> float:
-	f = f if f else font
+	f = f if f else font; if wear > 0.0 or hit > 0.0: s = _garble(s)
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
 	var at := p - Vector2(w * [0.0, 0.5, 1.0][align], 0)
-	draw_string_outline(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 4, Color(0.02, 0.05, 0.05, 0.45 * col.a)); draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, col)
+	draw_string_outline(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, 6, Color(0.01, 0.02, 0.03, 0.72 * minf(1.0, col.a * 1.2))); draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, col)
 	return w
+func typed(s: String, t: float, speed := 46.0) -> String: var n := int(t * speed); return s if n >= s.length() else s.left(maxi(n, 0)) + "█"
 
-## Label and value on one line, right- or left-aligned, the value in its own colour.
-func pair(p: Vector2, a: String, b: String, size_: int, col: Color, right := false) -> void:
-	if right: var w := text(p, b, size_, col, 2, bold); text(p - Vector2(w + 7, 0), a, size_, DIM, 2)
-	else: var w := text(p, a, size_, DIM); text(p + Vector2(w + 7, 0), b, size_, col, 0, bold)
-
-func bar(p: Vector2, sz: Vector2, k: float, col: Color, seg := 0) -> void:
-	draw_rect(Rect2(p, sz), Color(0, 0, 0, 0.42)); draw_rect(Rect2(p, Vector2(sz.x * clampf(k, 0, 1), sz.y)), col); draw_line(p + Vector2(0, sz.y + 2), p + sz + Vector2(0, 2), Style.soft(P.line, 0.35), 1.0)
-	for i in range(1, seg): draw_rect(Rect2(p + Vector2(sz.x * i / seg - 1, 0), Vector2(2, sz.y)), Color(0, 0, 0, 0.6))
-
-## A sheet of dark glass that leans with the visor: s is the slope, positive climbs to the right.
-func tilt(o: Vector2, s: float) -> void: draw_set_transform_matrix(Transform2D(Vector2(1, -s), Vector2(0, 1), o))
-func panel(r: Rect2, a := 1.0) -> void:
-	var c0 := Style.soft(P.panel, 1.25 * a); var c1 := Style.soft(P.panel, 0.55 * a); draw_polygon(PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)]), PackedColorArray([c0, c0, c1, c1]))
-	draw_line(r.position, r.position + Vector2(0, r.size.y), Style.soft(INK, 0.35 * a), 1.0, true); draw_line(r.position, r.position + Vector2(r.size.x, 0), Style.soft(INK, 0.14 * a), 1.0, true)
-func ticks(p: Vector2, sz: Vector2, k: float, col: Color, n: int) -> void: # a gauge made of small cells
-	var w := sz.x / n; for i in n: draw_rect(Rect2(p + Vector2(i * w, 0), Vector2(w - 2.0, sz.y)), col if (i + 0.5) / n < k else Style.soft(INK, 0.16))
+func bar(p: Vector2, sz: Vector2, k: float, col: Color) -> void: draw_rect(Rect2(p, sz), Style.soft(P.panel, 1.2)); draw_rect(Rect2(p, Vector2(sz.x * clampf(k, 0, 1), sz.y)), col)
 
 func key(k: String) -> String: return Game.label(k)
 
@@ -70,87 +86,95 @@ func _loading() -> String:
 	if game.link == null or game.arena == null or game.arena.spawns.is_empty(): return "MOVING TO THE NEXT ARENA"
 	return "WAITING FOR %s" % game.link.who_waits().to_upper() if game.host and game.link.who_waits() != "" else "WAITING FOR THE OTHERS"
 
+func _load_page(c: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), P.dark.darkened(0.35)); Style.corners(self, Rect2(28, 28, size.x - 56, size.y - 56), Style.soft(P.line, 0.7), 26.0)
+	text(c - Vector2(0, 34), "BONK BOTS", 74, INK, 1, wide); text(c + Vector2(0, 22), "> " + _loading(), 22, P.line, 1, bold); for i in 24: draw_rect(Rect2(c + Vector2(i * 14 - 168, 50), Vector2(11, 7)), Style.soft(P.line, 0.25 + 0.75 * maxf(0.0, 1.0 - absf(fposmod(_age * 26.0, 34.0) - i - 5.0) / 5.0)))
+
 func _draw() -> void:
 	if game == null or game.player == null: return
 	var W := size.x; var H := size.y; var c := size * 0.5; var r := game.player; var p := r.pilot
 	if game.state == "loading":
-		draw_rect(Rect2(Vector2.ZERO, size), Color("0d1512")); Style.panes(self, c + Vector2(0, 190), 150, 420, PI * 1.12, PI * 1.88, 9, ["2f8f83", "d99a3c", "6f9a44", "b8553a", "3d6fa0"], 0.16, Color(0.95, 0.8, 0.5, 0.3)); Style.sun(self, c + Vector2(0, 190), 60, Style.SUN.line, 2.0, _age * 0.3); text(c + Vector2(0, 40), _loading(), 30, Style.SUN.ink, 1, wide); return
+		_load_page(c); return
 	if game.state in ["over", "done"] or board: _board(c, W, H); return
+	var on := r.alive and game.state in ["intro", "live"]
+	if on: _tags(r, p); _cross(c, r, p) # the scope blacks out the edges, so it goes under the read-outs
 	_top(W, r); _feed(W)
 	if game.state == "intro": _intro(c, W); _sights(p)
-	if r.alive and game.state in ["intro", "live"]:
-		_tags(r, p); _cross(c, r, p); _status(H, r); _ammo(W, H, r); _radar(chart.position + chart.size * 0.5, r)
+	if on:
+		_status(H, r); _ammo(W, H, r); _radar(chart.position + chart.size * 0.5, r)
 		for h: Dictionary in p.hurts:
 			var l: Vector3 = r.aim_basis.inverse() * -h.dir; var a := atan2(l.x, -l.z) - PI / 2
 			draw_arc(c, 150, a - 0.28, a + 0.28, 14, Color(1, 0.30, 0.2, minf(1.0, h.t)), 8, true); draw_arc(c, 162, a - 0.20, a + 0.20, 12, Color(1, 0.30, 0.2, minf(1.0, h.t) * 0.5), 2, true)
-		if r.sd_hold > 0.0 or r.sd_fuse > 0.0: text(c + Vector2(0, 130), "SELF-DESTRUCT", 30, P.hot, 1, wide); bar(c + Vector2(-130, 145), Vector2(260, 8), r.sd_hold / 0.7 if r.sd_fuse < 0.0 else 1.0, P.hot)
-		if r.stun_t > 0.0: text(c + Vector2(0, -90), "LINK JAMMED", 28, Color("d8b0ff"), 1, wide)
-		elif r.slow_t > 0.0: text(c + Vector2(0, -90), "CLOCK SLOWED", 22, Color("d8b0ff"), 1, wide)
+		if r.sd_hold > 0.0 or r.sd_fuse > 0.0: text(c + Vector2(0, 140), "SELF-DESTRUCT", 32, P.hot, 1, wide); bar(c + Vector2(-130, 153), Vector2(260, 9), r.sd_hold / 0.7 if r.sd_fuse < 0.0 else 1.0, P.hot)
+		if r.stun_t > 0.0: text(c + Vector2(0, -90), "[ LINK JAMMED ]", 26, Color("d8b0ff"), 1, wide)
+		elif r.slow_t > 0.0: text(c + Vector2(0, -90), "[ CLOCK SLOWED ]", 22, Color("d8b0ff"), 1, wide)
 	elif game.state == "live":
-		text(Vector2(c.x, 230), "SIGNAL LOST", 46, P.hot, 1, wide)
-		if r.nemesis and r.nemesis != r: text(Vector2(c.x, 264), "Scrapped by %s" % r.nemesis.callsign, 22, INK, 1)
-		text(Vector2(c.x, H - 120), "New robot in %d" % ceili(maxf(0.0, r.respawn_t)), 24, INK, 1, bold)
+		var left := maxf(0.0, r.respawn_t); text(Vector2(c.x, 236), "SIGNAL LOST", 60, P.hot, 1, wide)
+		if r.nemesis and r.nemesis != r: text(Vector2(c.x, 272), "> SCRAPPED BY %s" % r.nemesis.callsign.to_upper(), 24, INK, 1, bold)
+		text(Vector2(c.x, H - 128), "> SHIPPING NEW ROBOT // %d" % ceili(left), 24, INK, 1, bold); Style.cells(self, Vector2(c.x - 170, H - 112), Vector2(340, 8), 1.0 - left / maxf(0.1, 3.0), P.line, 24)
 	var y := H * 0.31
 	for t: Dictionary in game.toasts:
 		var col: Color = t.col; col.a = clampf(t.t * 3.0, 0, 1); var sub := INK; sub.a = col.a
-		text(Vector2(c.x, y), t.text, 28, col, 1, bold); y -= 24 if t.sub else 0
-		if t.sub: text(Vector2(c.x, y + 48), t.sub, 18, sub, 1)
-		y -= 40
+		text(Vector2(c.x, y), t.text, 32, col, 1, bold); y -= 26 if t.sub else 0
+		if t.sub: text(Vector2(c.x, y + 50), t.sub, 20, sub, 1)
+		y -= 42
 
 ## Heading along the top, with pins for the heavy weapons lying about.
 func _heading(v: Vector3, r: Robot) -> float:
 	var up := r.up; var n := Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.UP; n = (n - up * n.dot(up)).normalized(); return atan2(v.dot(n.cross(up)), v.dot(n))
 
 func _top(W: float, r: Robot) -> void:
-	var x := W * 0.5; var y := 28.0; var half := 178.0; var fov := deg_to_rad(80.0); var h := _heading(-r.aim_basis.z, r); var cl := Style.soft(P.panel, 1.2); var no := Style.soft(P.panel, 0.0)
-	for s: float in [-1.0, 1.0]: draw_polygon(PackedVector2Array([Vector2(x, y), Vector2(x + s * half * 0.7, y), Vector2(x + s * half, y), Vector2(x + s * half, y + 26), Vector2(x + s * half * 0.7, y + 26), Vector2(x, y + 26)]), PackedColorArray([cl, cl, no, no, cl, cl])); draw_line(Vector2(x, y + 26), Vector2(x + s * half * 0.85, y + 26), Style.soft(INK, 0.22), 1.0)
+	var x := W * 0.5; var y := 26.0; var half := 190.0; var fov := deg_to_rad(80.0); var h := _heading(-r.aim_basis.z, r); var cl := Style.soft(P.panel, 0.95); var no := Style.soft(P.panel, 0.0)
+	for s: float in [-1.0, 1.0]: draw_polygon(PackedVector2Array([Vector2(x, y), Vector2(x + s * half * 0.75, y), Vector2(x + s * half, y), Vector2(x + s * half, y + 32), Vector2(x + s * half * 0.75, y + 32), Vector2(x, y + 32)]), PackedColorArray([cl, cl, no, no, cl, cl]))
 	for k in 72:
 		var d := wrapf(deg_to_rad(k * 5.0) - h, -PI, PI); if absf(d) > fov * 0.5: continue
 		var X := x + d / (fov * 0.5) * half; var a := 1.0 - pow(absf(d) / (fov * 0.5), 3.0)
-		if k % 9 == 0: text(Vector2(X, y + 18), ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 9], 17 if k % 18 == 0 else 14, Style.soft(INK, a), 1, bold)
-		elif k % 3 == 0: text(Vector2(X, y + 17), "%03d" % (k * 5), 13, Style.soft(DIM, a), 1)
-		else: draw_line(Vector2(X, y + 20), Vector2(X, y + 25), Style.soft(INK, 0.5 * a), 1.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(x, y + 27), Vector2(x - 5, y + 34), Vector2(x + 5, y + 34)]), INK)
+		if k % 9 == 0: text(Vector2(X, y + 19), ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 9], 21 if k % 18 == 0 else 17, Style.soft(INK, a), 1, bold)
+		elif k % 3 == 0: text(Vector2(X, y + 18), "%03d" % (k * 5), SMALL, Style.soft(DIM, a), 1)
+		draw_line(Vector2(X, y + (25 if k % 3 == 0 else 28)), Vector2(X, y + 32), Style.soft(P.line, 0.8 * a), 1.0 if k % 3 else 2.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(x, y + 34), Vector2(x - 6, y + 43), Vector2(x + 6, y + 43)]), INK)
 	var near: Node3D = null; var best := 1e9 # the heavy weapons lying about are what everyone runs for
 	for it: Node3D in game.get_heavies():
 		var l := it.global_position - r.global_position; if l.length() < best: best = l.length(); near = it
-		var d := wrapf(_heading(l, r) - h, -PI, PI); if absf(d) < fov * 0.5: _pin(Vector2(x + d / (fov * 0.5) * half, y - 7), 6.0)
-	if near and game.state == "live": var s := "%dm: %s" % [best, String(Defs.WEAPONS[near.get_meta("kind")].name).to_upper()]; var w := text(Vector2(x + 9, y + 51), s, 14, P.pop, 1, bold); _pin(Vector2(x - w * 0.5 - 3, y + 46), 6.0)
-	# score and clock, top right
-	var t := int(ceilf(maxf(0, game.clock))) if game.state == "live" else (int(game.rules.minutes * 60) if game.state == "intro" else 0); var X := W - 34.0
-	text(Vector2(X - 72, 52), "%d:%02d" % [t / 60, t % 60], 26, P.hot if t <= 10 and game.state == "live" else INK, 1, bold)
+		var d := wrapf(_heading(l, r) - h, -PI, PI); if absf(d) < fov * 0.5: _pin(Vector2(x + d / (fov * 0.5) * half, y - 8), 6.5)
+	if near and game.state == "live": var s := "%dm %s" % [best, String(Defs.WEAPONS[near.get_meta("kind")].name).to_upper()]; var w := text(Vector2(x + 10, y + 61), s, 17, P.pop, 1, bold); _pin(Vector2(x - w * 0.5 - 4, y + 56), 6.5)
+	# score and clock, top right. Red is a diamond and blue a block, so nobody needs the colours to tell them apart
+	var t := int(ceilf(maxf(0, game.clock))) if game.state == "live" else (int(game.rules.minutes * 60) if game.state == "intro" else 0); var X := W - 32.0; var mid := X - 122.0; Style.frame(self, Rect2(X - 244, 26, 244, 54), P)
+	var last := t <= 10 and game.state == "live"; text(Vector2(mid, 62), "%d:%02d" % [t / 60, t % 60], 34, P.hot if last else INK, 1, bold)
 	if game.ffa:
 		var l := game.ranking(); var lead: Robot = l[0]
 		if lead == r and l.size() > 1: lead = l[1]
-		for e: Array in [[-136.0, r, P.ok], [-8.0, lead, P.pop]]: text(Vector2(X + e[0], 52), str(e[1].kills), 24, e[2], 1, bold)
-		text(Vector2(X, 72), "YOU // %s" % lead.callsign.to_upper(), 13, DIM, 2)
+		for e: Array in [[-82.0, r, INK, "YOU"], [82.0, lead, P.pop, lead.callsign.to_upper().left(6)]]: text(Vector2(mid + e[0], 56), "%02d" % e[1].kills, 27, e[2], 1, bold); text(Vector2(mid + e[0], 73), e[3], 14, DIM, 1)
 	else:
 		for i in 2:
-			var cx := X + (-136.0 if i == 0 else -8.0); text(Vector2(cx, 52), str(game.team_kills[i]), 24, Defs.TEAM_COL[i].lightened(0.3), 1, bold); var n := int(game.rules.rounds / 2) + 1
-			for k in n: draw_rect(Rect2(cx + (k - n * 0.5) * 9 + 1, 58, 7, 3), Defs.TEAM_COL[i].lightened(0.2) if k < game.team_wins[i] else Style.soft(INK, 0.25))
-	draw_circle(Vector2(X - 3, 87), 3.5, FOE); text(Vector2(X - 12, 92), "%s // %s // ROUND %d OF %d" % ["LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), _big(game.watching), game.round_no, game.rules.rounds], 13, DIM, 2)
+			var cx := mid + (-82.0 if i == 0 else 82.0); var col: Color = Defs.TEAM_COL[i].lightened(0.32); text(Vector2(cx + 9, 57), "%02d" % game.team_kills[i], 29, col, 1, bold); badge(Vector2(cx - 21, 48), i, 7.0, col); var n := int(game.rules.rounds / 2) + 1
+			for k in n: draw_rect(Rect2(cx + (k - n * 0.5) * 12 + 1, 66, 10, 5), col if k < game.team_wins[i] else Style.soft(col, 0.28))
+	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - 5, 94), 4.0, FOE)
+	text(Vector2(X - 15, 99), "%s  %s  RND %d/%d" % ["LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), _big(game.watching), game.round_no, game.rules.rounds], SMALL, DIM, 2)
+
+## A team's sign: a diamond for red, a block for blue.
+func badge(q: Vector2, team: int, k: float, col: Color) -> void:
+	if team == 0: draw_colored_polygon(PackedVector2Array([q + Vector2(0, -k * 1.3), q + Vector2(k * 1.1, 0), q + Vector2(0, k * 1.3), q + Vector2(-k * 1.1, 0)]), col)
+	else: draw_rect(Rect2(q - Vector2(k, k) * 0.92, Vector2(k, k) * 1.84), col)
 
 func _pin(q: Vector2, k: float) -> void: var H := PackedVector2Array(); for i in 7: H.append(q + Vector2.from_angle(i * TAU / 6 + PI / 6) * k); if i == 6: draw_polyline(H, P.pop, 1.4, true); draw_line(q + Vector2(0, -k * 0.4), q + Vector2(0, k * 0.1), P.pop, 1.6); draw_circle(q + Vector2(0, k * 0.45), 0.9, P.pop)
 
 func _big(n: float) -> String: return "%.1fM" % (n / 1e6) if n >= 1e6 else "%dK" % int(n / 1000)
 
 func _feed(W: float) -> void:
-	var y := 122.0
+	var y := 130.0
 	for f: Dictionary in game.feed:
-		var a := clampf(f.t, 0, 1); var x := W - 38.0; var bw := font.get_string_size(f.a + " " + f.verb + " " + f.b, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		if f.mine: draw_colored_polygon(Style.slab(Rect2(x - bw - 20, y - 18, bw + 30, 25), 5), Color(P.line, 0.20 * a))
-		var c1 := team_col(f.at); var c2 := team_col(f.bt); c1.a = a; c2.a = a; var mid := DIM; mid.a = DIM.a * a
-		if f.own: x -= text(Vector2(x, y), f.verb, 16, mid, 2) + 5; text(Vector2(x, y), f.b, 16, c2, 2)
-		else: x -= text(Vector2(x, y), f.b, 16, c2, 2) + 5; x -= text(Vector2(x, y), f.verb, 16, mid, 2) + 5; text(Vector2(x, y), f.a, 16, c1, 2)
-		y += 28
+		var a := clampf(f.t, 0, 1); var x := W - 40.0; var verb := String(f.verb).to_upper(); var A := String(f.a).to_upper(); var B := String(f.b).to_upper(); var bw := Style.wide(font, verb + " " + B if f.own else A + " " + verb + " " + B, 17)
+		draw_rect(Rect2(x - bw - 10, y - 17, bw + 18, 23), Style.soft(P.panel, 0.85 * a)); if f.mine: draw_rect(Rect2(x - bw - 14, y - 17, 4, 23), Style.soft(P.line, a))
+		var c1 := team_col(f.at); var c2 := team_col(f.bt); c1.a = a; c2.a = a; var mid := DIM; mid.a = DIM.a * a; x -= text(Vector2(x, y), B, 17, c2, 2, bold) + 8.5; x -= text(Vector2(x, y), verb, 17, mid, 2) + 8.5; if not f.own: text(Vector2(x, y), A, 17, c1, 2, bold)
+		y += 27
 
-func _intro(c: Vector2, W: float) -> void:
-	var y := c.y - 118.0; var hw := maxf(340.0, font.get_string_size(game.arena.cfg.note, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x * 0.5 + 52.0); draw_colored_polygon(Style.slab(Rect2(c.x - hw, y - 62, hw * 2, 138), 26), Style.soft(P.panel, 1.2)); draw_polyline(Style.loop(Style.slab(Rect2(c.x - hw, y - 62, hw * 2, 138), 26)), Style.soft(P.line, 0.7), 1.6, true)
-	if solar: for s: float in [-1.0, 1.0]: Style.vine(self, Vector2(c.x + s * hw, y + 74), Vector2(s, -0.25).normalized(), 130, P.line, 6, 17.0)
-	text(Vector2(c.x + 3, y), game.arena.cfg.name, 44, INK, 1, wide); text(Vector2(c.x, y + 30), game.arena.cfg.note, 19, DIM, 1)
-	text(Vector2(c.x + 2, y + 60), "MALLETS ONLY" if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"), 18, P.hot if game.mallet else P.pop, 1, wide)
-	text(Vector2(c.x, c.y + 130), str(ceili(game.clock)), 72, INK, 1, bold)
-	if game.mallet: text(Vector2(c.x, c.y + 172), "Hold %s to wind up, let go to bonk. Bonk the ground to bounce." % key("fire"), 20, INK, 1)
+func _intro(c: Vector2, _W: float) -> void:
+	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
+	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
+	var k := "MALLETS ONLY" if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
+	if game.mallet: text(Vector2(c.x, c.y + 180), "Hold %s to wind up, let go to bonk. Bonk the ground to bounce." % key("fire"), 21, INK, 1)
 
 ## Brackets round the moons while you wait.
 func _sights(p: Pilot) -> void:
@@ -159,7 +183,7 @@ func _sights(p: Pilot) -> void:
 		var q := p.cam.unproject_position(at); var R: float = clampf(tan(s[1]) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5 * 0.8, 16.0, 120.0)
 		if Rect2(0, 0, 230, 250).grow(R).has_point(q) or Rect2(size.x * 0.5 - 380, 0, 760, 120).has_point(q): continue # not over the map or the clock
 		for k in 4: var d := Vector2(1 if k % 2 else -1, 1 if k < 2 else -1); draw_polyline(PackedVector2Array([q + d * R - Vector2(d.x * 13, 0), q + d * R, q + d * R - Vector2(0, d.y * 13)]), Style.soft(P.line, 0.8), 1.5, true)
-		text(q + Vector2(R + 10, -R + 12), "%s // %s" % [s[2], "RINGED" if s[1] > 0.06 and s[1] < 0.15 else "ORBITAL"], 14, DIM)
+		text(q + Vector2(R + 10, -R + 12), String(s[2]).to_upper(), 17, DIM)
 
 func _tags(r: Robot, p: Pilot) -> void:
 	if r.light_t > 0.0: # Light-Sight: mark enemies through walls
@@ -169,7 +193,7 @@ func _tags(r: Robot, p: Pilot) -> void:
 			if not Rect2(-50, -50, size.x + 100, size.y + 100).has_point(s): continue
 			var d := o.global_position.distance_to(r.global_position); var beat := fmod(Time.get_ticks_msec() / 900.0, 1.0); var R := clampf(900.0 / maxf(d, 1.0), 13.0, 90.0)
 			draw_arc(s, R, 0, TAU, 28, P.line, 2.5); draw_arc(s, R * (1.0 + beat * 0.8), 0, TAU, 28, Style.soft(P.line, 1.0 - beat), 2)
-			text(s + Vector2(0, R + 20), "%d m" % d, 15, INK, 1)
+			text(s + Vector2(0, R + 20), "%dm" % d, 17, INK, 1, bold)
 	if game.ffa: return
 	for o: Robot in game.robots:
 		if o == r or not o.alive or o.team != r.team: continue
@@ -177,8 +201,7 @@ func _tags(r: Robot, p: Pilot) -> void:
 		if p.cam.is_position_behind(at): continue
 		var s := p.cam.unproject_position(at)
 		if not Rect2(-50, -50, size.x + 100, size.y + 100).has_point(s): continue
-		draw_colored_polygon(PackedVector2Array([s + Vector2(-7, -9), s + Vector2(7, -9), s]), team_col(o.team))
-		if at.distance_to(r.global_position) < 45.0: text(s + Vector2(0, -14), o.callsign, 15, team_col(o.team), 1)
+		badge(s + Vector2(0, -7), o.team, 6.0, team_col(o.team)); if at.distance_to(r.global_position) < 45.0: text(s + Vector2(0, -20), o.callsign.to_upper(), 17, team_col(o.team), 1, bold)
 
 ## What each gun shows from the hip. g is how far the shots can stray, in pixels: the marks open with it.
 func _mark(c: Vector2, id: String, g: float, col: Color) -> void:
@@ -201,7 +224,7 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		for s: float in [-1.0, 1.0]: draw_line(c + Vector2(s * 15, 19), c, Color(0, 0, 0, 0.5), 5.0, true); draw_line(c + Vector2(s * 15, 19), c, red, 2.6, true); draw_line(c + Vector2(s * R * 0.42, 0), c + Vector2(s * (R - 26), 0), Style.soft(INK, 0.8), 1.2, true)
 		draw_line(c + Vector2(0, 19), c + Vector2(0, R - 26), Style.soft(INK, 0.9), 1.6, true)
 		for q in 3: draw_circle(c + Vector2(-24 - q * 21, 32 + q * 25), 3.0 - q * 0.4, INK, true, -1, true)
-		text(c + Vector2(R * 0.42, -12), "%.1f×" % w.zoom, 16, DIM); if _range > 0.0: text(c + Vector2(R * 0.42, 26), "%d m" % _range, 18, INK, 0, bold)
+		text(c + Vector2(R * 0.42, -12), "x%.1f" % w.zoom, 18, DIM); if _range > 0.0: text(c + Vector2(R * 0.42, 26), "%dm" % _range, 22, INK, 0, bold)
 	elif id == "mallet":
 		draw_arc(c, 26, 0, TAU, 32, Style.soft(P.line, 0.4), 2, true)
 		if r.wind > 0.0: draw_arc(c, 26, -PI / 2, -PI / 2 + TAU * r.wind, 32, P.hot if r.wind >= 1.0 else P.pop, 6, true)
@@ -210,9 +233,9 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		var sp: float = lerpf(w.spread, w.ads, p._ads) + r.bloom * (0.5 if r.ads else 1.0); var ret: Color = FOE if p.on_target else (P.ok if p._ads < 0.5 else INK)
 		var g := 6.0 + tan(deg_to_rad(sp)) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5; var far := _range > 0.0 and game.state == "live"
 		if p.through_glass(): # the glass carries its own mark; the visor only adds the distance
-			text(c + Vector2(0, 46), "[%s // %s]" % ["LOCK" if p.on_target else "RANGE", "%dm" % _range if far else "---"], 13, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
+			text(c + Vector2(0, 46), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
 		else:
-			_mark(c, id, maxf(g, 9.0), ret); if far: text(c + Vector2(0, maxf(g, 9.0) + 36), "%dm" % _range, 14, Style.soft(INK, 0.8), 1)
+			_mark(c, id, maxf(g, 9.0), ret); if far: text(c + Vector2(0, maxf(g, 9.0) + 36), "%dm" % _range, 16, Style.soft(INK, 0.85), 1)
 		if r.reload_t > 0.0: draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * (1.0 - r.reload_t / w.reload), 40, P.pop, 3, true)
 	if Energy.is_one(id): Energy.hud(self, c, r, p)
 	if p.marker.t > 0.0:
@@ -220,47 +243,59 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 10, c + d * k, m, 4 if p.marker.dead else 3, true)
 
 ## The robot itself, drawn in line. The colour of each part says how it is doing.
-func _body(o: Vector2, k: float, hull: float, shield: float) -> void:
-	var col: Color = P.line if hull > 0.6 else (P.pop if hull > 0.3 else P.hot); var L := Style.soft(col, 0.95); var fill := Style.soft(col, 0.16)
-	var quad := func(a: Array) -> void: var q := PackedVector2Array(a.map(func(v): return o + v * k)); draw_colored_polygon(q, fill); draw_polyline(Style.loop(q), L, 1.3, true)
+func _body(o: Vector2, k: float, hull: float, body: String, lost: int) -> void:
+	var col: Color = P.line if hull > 0.6 else (P.pop if hull > 0.3 else P.hot); if hull <= 0.3 and fmod(_age, 0.5) < 0.2: col = Style.soft(col, 0.4)
+	var L := Style.soft(col, 0.95); var fill := Style.soft(col, 0.22); var quad := func(a: Array, on := true) -> void: var q := PackedVector2Array(a.map(func(v): return o + v * k)); if on: draw_colored_polygon(q, fill); q.append(q[0]); draw_polyline(q, L if on else Style.soft(P.hot, 0.5), 1.4, true)
+	if body == "xeno": # from the side: it is all in the profile
+		for f: float in [1.0, 0.0]: # the far leg first
+			var d := Vector2(13, -2) * f; var there := lost != int(f); quad.call([Vector2(-15, -7) + d, Vector2(-5, -8) + d, Vector2(5, 8) + d, Vector2(0, 13) + d, Vector2(-11, 5) + d]); quad.call([Vector2(0, 14) + d, Vector2(5, 10) + d, Vector2(-8, 29) + d, Vector2(-13, 26) + d], there); quad.call([Vector2(-13, 28) + d, Vector2(-8, 30) + d, Vector2(-4, 50) + d, Vector2(-8, 51) + d], there); quad.call([Vector2(-9, 52) + d, Vector2(-3, 51) + d, Vector2(8, 58) + d, Vector2(-9, 58) + d], there)
+		quad.call([Vector2(-16, -71), Vector2(4, -68), Vector2(19, -57), Vector2(18, -52), Vector2(5, -52), Vector2(-8, -60)]); quad.call([Vector2(4, -51), Vector2(9, -50), Vector2(4, -41), Vector2(-3, -34), Vector2(-7, -38), Vector2(0, -43)])
+		quad.call([Vector2(-3, -35), Vector2(4, -26), Vector2(2, -14), Vector2(-7, -8), Vector2(-16, -11), Vector2(-17, -24), Vector2(-9, -35)]); quad.call([Vector2(0, -30), Vector2(5, -29), Vector2(9, -16), Vector2(5, -14)]); quad.call([Vector2(6, -13), Vector2(10, -16), Vector2(22, -22), Vector2(21, -17)]); return
 	quad.call([Vector2(-7, -60), Vector2(7, -60), Vector2(8, -51), Vector2(5, -46), Vector2(-5, -46), Vector2(-8, -51)]); draw_line(o + Vector2(-5, -54) * k, o + Vector2(5, -54) * k, L, 2.0); draw_line(o + Vector2(-6, -60) * k, o + Vector2(-9, -71) * k, L, 1.2, true)
 	quad.call([Vector2(-15, -43), Vector2(15, -43), Vector2(11, -20), Vector2(-11, -20)]); draw_circle(o + Vector2(0, -32) * k, 3.6 * k, L, false, 1.3, true); quad.call([Vector2(-5, -18), Vector2(5, -18), Vector2(4, -10), Vector2(-4, -10)]); quad.call([Vector2(-10, -8), Vector2(10, -8), Vector2(6, 0), Vector2(-6, 0)])
-	for s: float in [-1.0, 1.0]:
+	for i in 2:
+		var s := i * 2.0 - 1.0; var there := lost != i
 		quad.call([Vector2(s * 18, -43), Vector2(s * 24, -41), Vector2(s * 23, -24), Vector2(s * 19, -24)]); quad.call([Vector2(s * 19, -22), Vector2(s * 24, -22), Vector2(s * 23, -4), Vector2(s * 20, -4)])
-		quad.call([Vector2(s * 4, 2), Vector2(s * 12, 2), Vector2(s * 11, 25), Vector2(s * 6, 25)]); quad.call([Vector2(s * 6, 28), Vector2(s * 12, 28), Vector2(s * 9, 52), Vector2(s * 7, 52)]); quad.call([Vector2(s * 5, 53), Vector2(s * 11, 53), Vector2(s * 15, 59), Vector2(s * 5, 59)])
-	if shield > 0.0: draw_arc(o + Vector2(0, -4 * k), 70 * k, PI * 0.5 - PI * shield, PI * 0.5 + PI * shield, 48, Style.soft(P.bar, 0.75), 2.0, true)
+		quad.call([Vector2(s * 4, 2), Vector2(s * 12, 2), Vector2(s * 11, 25), Vector2(s * 6, 25)]); quad.call([Vector2(s * 6, 28), Vector2(s * 12, 28), Vector2(s * 9, 52), Vector2(s * 7, 52)], there); quad.call([Vector2(s * 5, 53), Vector2(s * 11, 53), Vector2(s * 15, 59), Vector2(s * 5, 59)], there)
 
 func _status(H: float, r: Robot) -> void:
-	var blink := fmod(Time.get_ticks_msec() / 260.0, 1.0) < 0.55; var up := r.shield > 0.0; var filling := r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max; var k := r.hull / r.hull_max; var hc: Color = INK if k > 0.6 else (P.pop if k > 0.3 else P.hot)
-	tilt(Vector2(34, H - 150), 0.030); panel(Rect2(0, 0, 372, 116)); _body(Vector2(36, 60), 0.72, k, 0.0)
-	var x := 78.0; var w := 280.0; var bw := text(Vector2(x, 21), "%d%%" % ceili(k * 100.0), 17, hc, 0, bold); text(Vector2(x + bw + 6, 21), "BATTERY / " + ("SOLAR HARVEST ACTIVE" if filling or k > 0.95 else "HULL DAMAGED"), 14, INK if k > 0.3 or blink else P.hot)
-	draw_rect(Rect2(x, 28, w, 4), Style.soft(INK, 0.18)); draw_rect(Rect2(x, 28, w * k, 4), hc)
-	var blue := Color("7fb8f0"); text(Vector2(x, 50), "SHIELD", 13, DIM if up else (P.hot if blink else Style.soft(P.hot, 0.4))); ticks(Vector2(x + 92, 40), Vector2(188, 10), r.shield / r.shield_max, blue.lightened(0.3) if filling else blue, 20)
-	var t: Dictionary = Defs.TACTICS[r.tactic_id()]; var ok: bool = r.band >= t.cost; text(Vector2(x, 67), "BANDWIDTH", 13, DIM); ticks(Vector2(x + 92, 57), Vector2(188, 10), r.band / r.band_max, P.pop, 20)
-	var aw := text(Vector2(x, 88), "ACTUATORS:", 13, DIM); text(Vector2(x + aw + 5, 88), "JAMMED" if r.stun_t > 0.0 else "NOMINAL", 13, P.hot if r.stun_t > 0.0 else P.ok, 0, bold)
-	text(Vector2(x + w, 88), "DESTRUCT %s" % ("OFF" if game.mallet else ("USED" if r.sd_used else key("sd").to_upper())), 13, DIM, 2)
-	var tw := text(Vector2(x, 107), "[%s]" % key("tactic"), 14, P.pop if ok else DIM, 0, bold); text(Vector2(x + tw + 6, 107), String(t.name).to_upper(), 14, INK if ok else DIM, 0, bold); text(Vector2(x + w, 107), "swap %s" % key("next"), 13, DIM, 2)
-	draw_set_transform(Vector2.ZERO); var by := H - 178.0
-	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.lvl("perception") * 1.5], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, hold %s" % key("jump"), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
-		if b[0] > 0.0: text(Vector2(38, by), b[1], 15, Defs.PICKUPS[b[2]].col, 0, bold); bar(Vector2(38, by + 6), Vector2(190, 3), b[0] / b[3], Defs.PICKUPS[b[2]].col); by -= 32.0
+	var blink := fmod(_age, 0.5) < 0.28; var up := r.shield > 0.0; var filling := r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max; var k := clampf(r.hull / r.hull_max, 0.0, 1.0); var hc: Color = INK if k > 0.6 else (P.pop if k > 0.3 else P.hot)
+	var o := Vector2(30, H - 152); Style.frame(self, Rect2(o, Vector2(382, 122)), P); _body(o + Vector2(42, 65), 0.80, k, r.look_def.body, r.lost); draw_line(o + Vector2(80, 12), o + Vector2(80, 110), Style.soft(P.line, 0.25), 1.0)
+	var x := o.x + 94; var e := o.x + 368; var w := e - x; var lab := 46.0
+	text(Vector2(x, o.y + 28), "HULL", 18, DIM if k > 0.3 or blink else P.hot); text(Vector2(e, o.y + 31), "%d%%" % ceili(k * 100.0), 32, hc, 2, bold); Style.cells(self, Vector2(x + lab, o.y + 13), Vector2(w - lab - 70, 18), k, hc, 16)
+	var blue := Color("7fc0ff"); text(Vector2(x, o.y + 55), "SHLD", 18, DIM if up else (P.hot if blink else Style.soft(P.hot, 0.4))); Style.cells(self, Vector2(x + lab, o.y + 43), Vector2(w - lab, 12), r.shield / r.shield_max, blue.lightened(0.35) if filling else blue, 25)
+	var t: Dictionary = Defs.TACTICS[r.tactic_id()]; var ok: bool = r.band >= t.cost; text(Vector2(x, o.y + 78), "BAND", 18, DIM); Style.cells(self, Vector2(x + lab, o.y + 66), Vector2(w - lab, 12), r.band / r.band_max, P.line, 25)
+	var tw := text(Vector2(x, o.y + 106), "[%s]" % key("tactic"), 18, P.pop if ok else DIM, 0, bold); text(Vector2(x + tw + 8, o.y + 106), String(t.name).to_upper(), 18, INK if ok else DIM, 0, bold); text(Vector2(e, o.y + 106), "%s NEXT" % key("next"), SMALL, DIM, 2)
+	var by := o.y - 16.0
+	if k <= 0.3 or r.stun_t > 0.0 or r.lost >= 0:
+		var warn := "LINK JAMMED" if r.stun_t > 0.0 else ("ACTUATOR LOST" if r.lost >= 0 else "HULL CRITICAL"); var ww := Style.wide(bold, warn, 21) + 24; draw_rect(Rect2(30, by - 20, ww, 28), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(42, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark if blink else INK); by -= 40.0
+	elif not game.mallet: text(Vector2(32, by), "[%s] SELF-DESTRUCT %s" % [key("sd").to_upper(), "USED" if r.sd_used else "READY"], SMALL, Style.soft(DIM, 0.55 if r.sd_used else 1.0)); by -= 28.0
+	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.lvl("perception") * 1.5], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, HOLD %s" % key("jump").to_upper(), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
+		if b[0] > 0.0: text(Vector2(32, by), b[1], 18, Defs.PICKUPS[b[2]].col, 0, bold); Style.cells(self, Vector2(32, by + 7), Vector2(200, 6), b[0] / b[3], Defs.PICKUPS[b[2]].col, 20); by -= 36.0
+	var y := 292.0 # what it has to say
+	for q: Array in _log: var a := minf(1.0, (4.5 - q[2]) * 1.5); text(Vector2(36, y), "> " + typed(q[0], q[2], 60.0), 17, Style.soft(q[1], a)); y += 22.0
 
 func _ammo(W: float, H: float, r: Robot) -> void:
-	var w := r.weapon(); tilt(Vector2(W - 314, H - 130), -0.030); panel(Rect2(0, 0, 280, 96)); var x := 264.0
-	if r.cur == "mallet": text(Vector2(x, 32), "H-90 MALLET", 18, INK, 2, bold); text(Vector2(x, 74), "BONK", 36, P.hot, 2, wide); draw_set_transform(Vector2.ZERO); return
-	var s: Dictionary = r.slots[r.cur]; var low: bool = s.mag <= w.mag * 0.25
-	var rw := text(Vector2(x, 32), "/ %d" % s.res if w.slot != "heavy" else "/ --", 17, DIM, 2); rw += text(Vector2(x - rw - 6, 32), str(s.mag), 28, P.hot if low else INK, 2, bold) + 6; text(Vector2(x - rw - 8, 32), String(w.name).to_upper() + " //", 16, INK, 2, bold)
-	var heat := clampf(r.bloom / 3.0 + (0.12 if r.fire else 0.0), 0.0, 1.0); text(Vector2(14, 56), "[AUTO]" if w.auto else "[SEMI]", 13, INK, 0, bold); var f := Vector2(76, 51); draw_colored_polygon(PackedVector2Array([f + Vector2(0, -7), f + Vector2(4, -1), f + Vector2(3, 5), f + Vector2(-3, 5), f + Vector2(-4, 0), f + Vector2(-1.5, -2)]), Color("ff8a3a"))
-	draw_rect(Rect2(88, 45, x - 88, 11), Style.soft(INK, 0.10)); draw_rect(Rect2(88, 45, x - 88, 11), Style.soft(INK, 0.30), false, 1.0); var L: float = (x - 90) * s.mag / float(w.mag); var c0 := Color("ff5a26"); var c1 := Color("ffc24a").lerp(Color("ff5a26"), heat); draw_polygon(PackedVector2Array([Vector2(89, 46), Vector2(89 + L, 46), Vector2(89 + L, 55), Vector2(89, 55)]), PackedColorArray([c0, c1, c1, c0])) if L > 1.0 else null
-	text(Vector2(x, 78), "[%s] %s (%d)" % [key("throw"), "PULSE GRENADE" if r.loadout.mun == "stun" else "FRAG GRENADE", r.mun], 13, INK if r.mun > 0 else DIM, 2)
-	var o: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(Vector2(14, 78), "[%s]" % key("swap"), 13, DIM); text(Vector2(14, 92), "", 13)
-	draw_set_transform(Vector2.ZERO); text(Vector2(W - 50, H - 140), String(Defs.WEAPONS[o.id].name).to_upper(), 13, Style.soft(DIM, 0.8), 2)
-	if r.near: text(Vector2(size.x / 2, H / 2 + 124), "%s   Swap %s for %s" % [key("interact"), w.name, Defs.WEAPONS[r.near.gun.id if r.near.kind == "gun" else r.near.kind].name], 19, P.pop, 1, bold)
-	if low and s.res > 0 and r.reload_t <= 0.0: text(Vector2(size.x / 2, H / 2 + 92), "%s to reload" % key("reload"), 17, INK, 1)
+	var w := r.weapon(); var o := Vector2(W - 336, H - 152); Style.frame(self, Rect2(o, Vector2(306, 122)), P); var x := o.x + 292; var l := o.x + 14
+	if r.cur == "mallet": text(Vector2(l, o.y + 28), "H-90 MALLET", 20, INK, 0, bold); text(Vector2(x, o.y + 92), "BONK", 64, P.hot, 2, wide); return
+	var s: Dictionary = r.slots[r.cur]; var low: bool = s.mag <= w.mag * 0.25; var mag: int = s.mag; var full: int = w.mag; var col: Color = (P.hot if fmod(_age, 0.4) < 0.26 or mag > 0 else Style.soft(P.hot, 0.35)) if low else INK
+	text(Vector2(l, o.y + 49), ("AUTO" if w.auto else "SEMI") + (" // RELOADING" if r.reload_t > 0.0 else ""), SMALL, P.pop if r.reload_t > 0.0 else DIM)
+	var rw := text(Vector2(x, o.y + 50), "/%s" % ("---" if w.slot == "heavy" else "%03d" % s.res), 22, DIM, 2); rw += text(Vector2(x - rw - 3, o.y + 51), "%02d" % mag, 56 if mag < 100 else 46, col, 2, bold)
+	var nm := String(w.name).to_upper(); var ns := 20; while ns > 13 and Style.wide(bold, nm, ns) > x - l - rw - 16: ns -= 1
+	text(Vector2(l, o.y + 28), nm, ns, INK, 0, bold) # a long name gives way to the number
+	var n := mini(full, 40); var k: float = float(mag) / full if r.reload_t <= 0.0 else 1.0 - r.reload_t / float(w.reload); Style.cells(self, Vector2(l, o.y + 62), Vector2(x - l, 14), k, P.pop if r.reload_t > 0.0 else col, n, 1.0 if n > 24 else 2.0) # one cell a round
+	var tw := text(Vector2(l, o.y + 106), "[%s]" % key("throw"), 18, P.pop if r.mun > 0 else DIM, 0, bold); tw += text(Vector2(l + tw + 8, o.y + 106), "PULSE" if r.loadout.mun == "stun" else "FRAG", 18, INK if r.mun > 0 else DIM, 0, bold) + 16
+	for i in 4: draw_rect(Rect2(l + tw + 4 + i * 12, o.y + 94, 8, 12), P.pop if i < r.mun else Style.soft(P.line, 0.20))
+	var b: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(Vector2(x, o.y + 106), "[%s] %s" % [key("swap"), String(Defs.WEAPONS[b.id].name).to_upper().get_slice(" ", 0)], SMALL, DIM, 2)
+	var c := size * 0.5
+	if r.near: text(Vector2(c.x, c.y + 146), "[%s] SWAP %s FOR %s" % [key("interact"), String(w.name).to_upper(), String(Defs.WEAPONS[r.near.gun.id if r.near.kind == "gun" else r.near.kind].name).to_upper()], 21, P.pop, 1, bold)
+	if low and s.res > 0 and r.reload_t <= 0.0: text(Vector2(c.x, c.y + 112), "[%s] RELOAD" % key("reload"), 20, P.hot if fmod(_age, 0.6) < 0.36 else INK, 1, bold)
 
 func _radar(c: Vector2, r: Robot) -> void: # the chart sits underneath; this draws what moves
 	var R := chart.size.x * 0.5; var reach := 38.0 + r.lvl("perception") * 14.0; var f3 := -r.aim_basis.z; var m: ShaderMaterial = chart.material
 	if game.arena.kind == "terrain": var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
-	draw_arc(c, R, 0, TAU, 64, Style.soft(INK, 0.75), 1.6, true); draw_arc(c, R + 4, 0, TAU, 64, Color(0, 0, 0, 0.35), 5.0, true); draw_line(c - Vector2(R, 0), c + Vector2(R, 0), Style.soft(INK, 0.10), 1); draw_line(c - Vector2(0, R), c + Vector2(0, R), Style.soft(INK, 0.10), 1); draw_colored_polygon(PackedVector2Array([c + Vector2(0, -R - 9), c + Vector2(5, -R - 1), c + Vector2(-5, -R - 1)]), INK)
+	draw_arc(c, R, 0, TAU, 72, Style.soft(P.line, 0.9), 2.0, true); draw_line(c - Vector2(R, 0), c + Vector2(R, 0), Style.soft(P.line, 0.14), 1); draw_line(c - Vector2(0, R), c + Vector2(0, R), Style.soft(P.line, 0.14), 1); draw_arc(c, R * 0.5, 0, TAU, 40, Style.soft(P.line, 0.14), 1.0, true); Style.corners(self, Rect2(c - Vector2(R + 6, R + 6), Vector2(R + 6, R + 6) * 2.0), Style.soft(P.line, 0.9), 15.0)
+	var sweep := fmod(_age * 1.6, TAU); for q in 7: draw_line(c, c + Vector2.from_angle(sweep - q * 0.045) * R, Style.soft(P.line, 0.26 * (1.0 - q / 7.0)), 1.5)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(0, 3), c + Vector2(-6, 7)]), INK); var inv := r.aim_basis.inverse()
 	for it: Node3D in game.get_heavies(): var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; f = f.normalized() * minf(f.length(), R); draw_circle(c + f, 8, Style.soft(P.panel, 1.6), true, -1, true); _pin(c + f, 6.0) # beyond the edge they sit on the rim
 	for o: Robot in game.robots:
@@ -272,24 +307,25 @@ func _radar(c: Vector2, r: Robot) -> void: # the chart sits underneath; this dra
 		if l.y > 5.0: draw_colored_polygon(PackedVector2Array([c + f + Vector2(0, -6), c + f + Vector2(5, 4), c + f + Vector2(-5, 4)]), col)
 		elif l.y < -5.0: draw_colored_polygon(PackedVector2Array([c + f + Vector2(0, 6), c + f + Vector2(5, -4), c + f + Vector2(-5, -4)]), col)
 		else: draw_circle(c + f, 5, col, true, -1, true)
-	_pin(Vector2(c.x - R + 6, c.y + R + 21), 6.0); text(Vector2(c.x - R + 18, c.y + R + 26), "MAIN: " + ("BONK EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())), 14, P.pop, 0, bold); text(Vector2(c.x - R + 18, c.y + R + 44), "[%s] SCOREBOARD" % key("board"), 13, DIM)
+	var x := c.x - R - 4; text(Vector2(x, c.y + R + 30), "> " + ("BONK EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())), 19, P.pop, 0, bold); text(Vector2(x, c.y + R + 50), "[%s] SCORES" % key("board").to_upper(), SMALL, DIM)
 
 func _board(c: Vector2, W: float, H: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.06, 0.05, 0.80)); var over: bool = game.state in ["over", "done"]; var top := 184.0
-	Style.panes(self, Vector2(c.x, 150), 150, 700, PI * 1.06, PI * 1.94, 13, ["2f8f83", "d99a3c", "6f9a44", "b8553a", "3d6fa0"] if solar else ["2f7f93", "8a96a0", "3d6fa0", "b8703a", "4f8a8a"], 0.10, Style.soft(P.line, 0.12))
-	text(Vector2(c.x + 3, 118), (game.headline if over else game.arena.cfg.name).to_upper(), 40, INK, 1, wide); for s: float in [-1.0, 1.0]: Style.vine(self, Vector2(c.x + s * 20, 142), Vector2(s, 0), 230, Style.soft(P.line, 0.9), 8, 12.0)
-	var row := func(r: Robot, x: float, w: float, y: float):
-		if r == game.player: draw_colored_polygon(Style.slab(Rect2(x, y - 25, w, 34), 6), Style.soft(P.line, 0.22))
-		draw_line(Vector2(x + 6, y + 10), Vector2(x + w - 6, y + 10), Style.soft(P.line, 0.12), 1.0)
-		text(Vector2(x + 18, y), r.callsign, 20, INK if r.alive else DIM); text(Vector2(x + w - 92, y), str(r.kills), 21, INK, 2, bold); text(Vector2(x + w - 20, y), str(r.deaths), 20, DIM, 2)
+	draw_rect(Rect2(Vector2.ZERO, size), Style.soft(P.dark.darkened(0.4), 0.86)); var over: bool = game.state in ["over", "done"]; var top := 178.0; Style.corners(self, Rect2(28, 28, W - 56, H - 56), Style.soft(P.line, 0.7), 26.0)
+	text(Vector2(c.x, 104), (game.headline if over else game.arena.cfg.name).to_upper(), 54, INK, 1, wide); text(Vector2(c.x, 136), "ROUND %d OF %d // %s" % [game.round_no, game.rules.rounds, "FREE FOR ALL" if game.ffa else "RED V BLUE"], 20, DIM, 1)
+	var row := func(r: Robot, x: float, w: float, y: float, n: int):
+		var me := r == game.player; if me: draw_rect(Rect2(x, y - 24, w, 34), P.line)
+		elif n % 2 == 0: draw_rect(Rect2(x, y - 24, w, 34), Style.soft(P.line, 0.06))
+		var a: Color = P.dark if me else (INK if r.alive else Style.soft(DIM, 0.7)); var say_ := func(q: Vector2, t: String, al: int, f: Font) -> void: if me: draw_string(f, q - Vector2(Style.wide(f, t, 23) * al * 0.5, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, a) else: text(q, t, 23, a, al, f)
+		say_.call(Vector2(x + 14, y), "%02d  %s" % [n + 1, r.callsign.to_upper()], 0, bold if me else font); say_.call(Vector2(x + w - 96, y), str(r.kills), 2, bold); say_.call(Vector2(x + w - 20, y), str(r.deaths), 2, font)
 	if game.ffa:
-		var x := c.x - 300; text(Vector2(x + 508, top + 24), "KILLS", 14, DIM, 2); text(Vector2(x + 580, top + 24), "LOST", 14, DIM, 2); var y := top + 60
-		for r: Robot in game.ranking(): row.call(r, x, 600.0, y); y += 36
+		var x := c.x - 300; Style.frame(self, Rect2(x - 14, top - 20, 628, 60 + game.robots.size() * 34), P); text(Vector2(x + 14, top + 10), "##  PILOT", 18, P.line); text(Vector2(x + 504, top + 10), "KILLS", 18, P.line, 2); text(Vector2(x + 580, top + 10), "LOST", 18, P.line, 2); var y := top + 46; var n := 0
+		for r: Robot in game.ranking(): row.call(r, x, 600.0, y, n); y += 34; n += 1
 	else:
 		for t in 2:
-			var x := c.x - 470 if t == 0 else c.x + 20; var q := Style.slab(Rect2(x, top - 8, 450, 46), 10); draw_colored_polygon(q, Color(Defs.TEAM_COL[t], 0.42)); draw_polyline(Style.loop(q), Style.soft(P.line, 0.5), 1.4, true); text(Vector2(x + 22, top + 24), Defs.TEAM_NAME[t], 24, INK, 0, wide); text(Vector2(x + 428, top + 24), "%d kills, %d rounds" % [game.team_kills[t], game.team_wins[t]], 18, INK, 2)
-			var y := top + 72
-			for r: Robot in game.ranking(): if r.team == t: row.call(r, x, 450.0, y); y += 36
+			var x := c.x - 494 if t == 0 else c.x + 24; var col: Color = Defs.TEAM_COL[t].lightened(0.25); Style.frame(self, Rect2(x - 10, top - 14, 490, 98 + 34 * maxi(2, game.robots.reduce(func(m: Dictionary, r: Robot) -> Dictionary: m[r.team] = m.get(r.team, 0) + 1; return m, {}).values().max())), P); badge(Vector2(x + 22, top + 15), t, 10.0, col); text(Vector2(x + 44, top + 25), Defs.TEAM_NAME[t].to_upper(), 30, col, 0, wide); text(Vector2(x + 456, top + 23), "%d KILLS  %d ROUNDS" % [game.team_kills[t], game.team_wins[t]], 19, INK, 2, bold)
+			draw_line(Vector2(x, top + 40), Vector2(x + 470, top + 40), Style.soft(col, 0.8), 2.0); text(Vector2(x + 14, top + 62), "##  PILOT", 18, P.line); text(Vector2(x + 374, top + 62), "KILLS", 18, P.line, 2); text(Vector2(x + 450, top + 62), "LOST", 18, P.line, 2)
+			var y := top + 96; var n := 0
+			for r: Robot in game.ranking(): if r.team == t: row.call(r, x, 470.0, y, n); y += 34; n += 1
 	if over:
-		text(Vector2(c.x, H - 112), "+%d XP this match  ·  +%d tokens" % [game.xp_match, game.tokens_match], 22, P.pop, 1, bold)
-		text(Vector2(c.x, H - 76), ("Press %s to return to the garage" % ("A" if Game.pad else "Space")) if game.state == "done" else "Next arena in %d" % ceili(maxf(0, game.clock)), 19, INK, 1)
+		text(Vector2(c.x, H - 104), "+%d XP   +%d TOKENS" % [game.xp_match, game.tokens_match], 28, P.pop, 1, bold)
+		text(Vector2(c.x, H - 66), ("[%s] BACK TO THE GARAGE" % ("A" if Game.pad else "SPACE")) if game.state == "done" else "NEXT ARENA IN %d" % ceili(maxf(0, game.clock)), 21, INK, 1)

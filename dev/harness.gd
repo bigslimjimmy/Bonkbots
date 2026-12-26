@@ -24,7 +24,12 @@ func _ready() -> void:
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("="); a[p[0]] = p[1] if p.size() > 1 else "1"
 	var m := get_parent()
 	if a.has("menu"):
+		if a.has("place"): Game.data.rules.map = int(a.place)
+		if a.has("body"): Game.data.look.body = a.body; Game.data.look.head = Models.HEAD_FOR[a.body]; Game.data.look.paint = a.get("paint", Game.data.look.paint)
 		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
+		if a.has("press"): get_tree().create_timer(2.0).timeout.connect(func() -> void: # --press="Your name": presses that row
+			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.pressed.emit(); return
+			print("RESULT ERROR no such row"))
 	else:
 		if a.has("body"): Game.data.look.body = a.body; Game.data.look.head = Models.HEAD_FOR[a.body]; Game.data.look.paint = a.get("paint", "bone")
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
@@ -83,6 +88,9 @@ func _process(dt: float) -> void:
 			last[r] = r.global_position
 	if a.has("board") and g: Input.action_press("board")
 	if a.has("pause") and g and g.state == "live" and t > float(a.pause): a.erase("pause"); get_parent()._pause()
+	if a.has("off"): Game.data.set.feed = false
+	if a.has("die") and g and g.state == "live" and t > float(a.die): a.die = str(t + 9.0); g.player.protect_t = 0.0; g.player.shield = 0.0; g.player.hurt(400.0, g.robots.filter(func(x: Robot) -> bool: return g.player.enemy_of(x))[0], "rifle", String(a.get("zone", "core")), Vector3.FORWARD)
+	if a.has("split") and g and g.state == "live" and t > float(a.split): a.erase("split"); _split(g)
 	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
 		var ids := Array(String(a.get("guns", "rifle,shotgun,sniper,lmg,smg,pistol,magnum,machpistol,missile,minigun")).split(",")); var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
 		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
@@ -100,6 +108,7 @@ func _process(dt: float) -> void:
 				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.swing_t = 0.3 * (1.0 - k)
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
+	if a.has("hull") and g and g.state == "live" and t > 4.0: g.player.hull = g.player.hull_max * float(a.hull); g.player.shield = 0.0; g.player.hurt_t = 0.0 # hold the robot at so much of its hull
 	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno
 		for r: Robot in g.robots:
 			if r != g.player: r.look_def.body = a.foes; r.look_def.head = Models.HEAD_FOR[a.foes]; r.build = Models.rig(a.foes); r._lie(false); r.rig.build(r.look_def); r.rig.hold(r.weapon_id(), r.skin)
@@ -137,3 +146,50 @@ func _process(dt: float) -> void:
 			print("RESULT SHAKE %s reversals=%d" % [g.arena.cfg.id, js])
 			for r: Robot in g.robots: print("  %-14s team=%d K=%d D=%d total=%d travel=%dm %s" % [r.callsign, r.team, r.kills, r.deaths, r.total, travel.get(r, 0.0), r.loadout.main])
 		get_tree().quit()
+
+## --split=S: S seconds into the match the picture is frozen and the layers on top of it are switched off in turn; prints what each one costs the GPU.
+func _split(g: Match) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS; get_tree().paused = true; Engine.max_fps = 0; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var m := get_parent(); var glass: CanvasGroup = m.glass; var feed: ColorRect = m.feed; var mat: ShaderMaterial = glass.material; var ways := {
+		"all on": func() -> void: pass,
+		"with the sun in the lens": func() -> void: (feed.material as ShaderMaterial).set_shader_parameter("flare", 1.0),
+		"badly damaged": func() -> void: for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.9),
+		"no glass, no read-outs": func() -> void: glass.visible = false,
+		"no feed": func() -> void: feed.visible = false,
+		"neither": func() -> void: glass.visible = false; feed.visible = false}
+	var sum := {}; m.set_process(false)
+	for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.0); q.set_shader_parameter("glitch", 0.0); q.set_shader_parameter("hit", 0.0)
+	if a.has("old"): # the shaders as they were, from a folder outside the game
+		for q: Array in [[mat, "visor"], [feed.material, "feed"]]: var sh := Shader.new(); sh.code = FileAccess.get_file_as_string("%s/%s_old.gdshader" % [a.old, q[1]]); q[0].shader = sh
+	if a.has("same"): await _same(String(a.same), mat, feed.material); return
+	for turn in 3:
+		for k: String in ways:
+			glass.visible = true; feed.visible = true; (feed.material as ShaderMaterial).set_shader_parameter("flare", 0.0)
+			for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.0)
+			(ways[k] as Callable).call()
+			sum[k] = sum.get(k, 0.0) + await _gpu() / 3.0
+	for k: String in sum: print("RESULT SPLIT %-26s %.2f ms (%+.2f)" % [k, sum[k], sum[k] - sum["all on"]])
+	get_tree().quit()
+func _gpu() -> float:
+	var vp := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true); var t := 0.0
+	for k in 14: await get_tree().process_frame
+	for k in 60: await get_tree().process_frame; t += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 60.0
+	return t
+## --split=S --same=DIR: does the picture stay the same with the shaders in DIR (x_old.gdshader)? Time stands still; counts the pixels that differ.
+func _same(dir: String, gm: ShaderMaterial, fm: ShaderMaterial) -> void:
+	Engine.time_scale = 0.0; var fresh := [gm.shader, fm.shader]; var old := []
+	for n: String in ["visor", "feed"]: var sh := Shader.new(); sh.code = FileAccess.get_file_as_string("%s/%s_old.gdshader" % [dir, n]); old.append(sh)
+	for w: Vector3 in [Vector3.ZERO, Vector3(0.3, 0.0, 0.3), Vector3(0.6, 0.0, 0.6), Vector3(0.95, 0.0, 0.9), Vector3(0.95, 0.6, 0.9), Vector3(0.0, 0.8, 0.0)]:
+		for q: ShaderMaterial in [gm, fm]: q.set_shader_parameter("wear", w.x); q.set_shader_parameter("glitch", w.y); q.set_shader_parameter("hit", w.y); q.set_shader_parameter("hurt", w.z)
+		var pics := []
+		for set_: Array in [old, old, fresh]:
+			gm.shader = set_[0]; fm.shader = set_[1]
+			for k in 6: await get_tree().process_frame
+			await RenderingServer.frame_post_draw; pics.append(get_viewport().get_texture().get_image())
+		var out := []
+		for j in [1, 2]:
+			var x: PackedByteArray = pics[0].get_data(); var y: PackedByteArray = pics[j].get_data(); var n := 0; var most := 0
+			for i in x.size(): var d := absi(x[i] - y[i]); most = maxi(most, d); n += int(d > 2)
+			out.append("%d values differ (most %d)" % [n, most])
+		print("RESULT SAME wear %.2f hit %.1f: old/old %s, old/new %s" % [w.x, w.y, out[0], out[1]])
+	get_tree().quit()

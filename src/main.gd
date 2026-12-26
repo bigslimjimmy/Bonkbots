@@ -6,6 +6,8 @@ var game: Match
 var hud: Hud
 var layer: CanvasLayer
 var feed: ColorRect
+var glass: CanvasGroup          # what the read-outs are drawn on; it cracks up with the robot
+var _wear := 0.0
 var pause: Control
 var done_t := 0.0
 var net_ai := false
@@ -49,16 +51,20 @@ func start(rules: Dictionary, ai := false, pack := {}) -> void:
 	game = Match.new(); game.process_mode = PROCESS_MODE_PAUSABLE; game.use_ai_player = ai; game.setup(rules, pack)
 	layer = CanvasLayer.new(); add_child(layer)
 	feed = ColorRect.new(); feed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); feed.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/feed.gdshader"); feed.material = m; layer.add_child(feed)
-	hud = Hud.new(); hud.game = game; layer.add_child(hud); pause = null
+	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; m = ShaderMaterial.new(); m.shader = load("res://shaders/visor.gdshader"); glass.material = m; layer.add_child(glass)
+	hud = Hud.new(); hud.game = game; glass.add_child(hud); pause = null; _wear = 0.0
 	add_child(game)
 	await get_tree().process_frame; await get_tree().process_frame
 	if game and game.host and game.round_no == 0: game.begin_round()
 
 func _process(dt: float) -> void:
 	if game == null or not is_instance_valid(game): return
-	var p := game.player.pilot; hud.board = Input.is_action_pressed("board"); feed.visible = Game.data.set.feed
-	feed.material.set_shader_parameter("glitch", p.glitch); feed.material.set_shader_parameter("dead", 0.0 if game.player.alive or game.state != "live" else 1.0); feed.material.set_shader_parameter("emf", clampf(game.player.light_t * 2.0, 0.0, 1.0) if game.player.alive else 0.0)
-	feed.material.set_shader_parameter("zoom", p._ads if game.player.alive else 0.0); feed.material.set_shader_parameter("hurt", clampf(1.0 - game.player.hull / game.player.hull_max, 0.0, 1.0) if game.player.alive and game.player.shield <= 0.0 else 0.0); _flare(dt)
+	var r := game.player; var p := r.pilot; hud.board = Input.is_action_pressed("board"); var on: bool = Game.data.set.feed; var fm: ShaderMaterial = feed.material; var gm: ShaderMaterial = glass.material
+	var gone := clampf((0.92 - r.hull / maxf(r.hull_max, 1.0)) / 0.80, 0.0, 1.0) if r.alive else 0.75; if game.state in ["over", "done", "loading"] or hud.board: gone = 0.0
+	_wear = move_toward(_wear, gone, dt * 1.6); var jolt := p.glitch if on and game.state != "loading" else 0.0; hud.wear = _wear if on else 0.0; hud.hit = jolt; var c := Style.tint(game.arena.cfg.id if game.arena else "")
+	fm.set_shader_parameter("tint", c); fm.set_shader_parameter("wear", hud.wear); fm.set_shader_parameter("glitch", jolt); fm.set_shader_parameter("dead", 0.0 if r.alive or game.state != "live" else 1.0); fm.set_shader_parameter("emf", clampf(r.light_t * 2.0, 0.0, 1.0) if r.alive else 0.0)
+	fm.set_shader_parameter("zoom", p._ads if r.alive else 0.0); fm.set_shader_parameter("hurt", clampf(1.0 - r.hull / r.hull_max, 0.0, 1.0) if r.alive else 0.6); _flare(dt)
+	gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
 	if game.state == "done": done_t += dt
 	if done_t > 1.5 and Input.is_action_just_pressed("jump"): to_menu(); return
 	if pause and Input.is_action_just_pressed("ui_cancel"): _pause(); return
@@ -85,15 +91,16 @@ func _notification(what: int) -> void:
 func _pause() -> void:
 	if pause: pause.queue_free(); pause = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.menu_open = false; return
 	get_tree().paused = game.link == null; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
-	pause = ColorRect.new(); pause.color = Color(0.03, 0.06, 0.05, 0.80); pause.theme = Style.theme(); pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layer.add_child(pause)
+	var P := Style.palette(Style.tint(game.arena.cfg.id if game.arena else "")); pause = ColorRect.new(); pause.color = Style.soft(P.dark.darkened(0.4), 0.84); pause.theme = Style.theme(P); pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layer.add_child(pause)
 	pause.draw.connect(func():
-		var c := pause.size * 0.5; Style.panes(pause, c + Vector2(0, 40), 230, 620, PI * 1.08, PI * 1.92, 11, ["2f8f83", "d99a3c", "6f9a44", "b8553a", "3d6fa0"], 0.13, Style.soft(Style.SUN.line, 0.18)); Style.sun(pause, c - Vector2(0, 262), 20, Style.SUN.line, 2.0)
-		var f := Style.title(); var w := f.get_string_size("PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x; pause.draw_string(f, c + Vector2(3 - w * 0.5, -186), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Style.SUN.ink); if game and game.link: pause.draw_string(Style.font(), c + Vector2(-190, -146), "Your friends are still playing. Watch your back.", HORIZONTAL_ALIGNMENT_CENTER, 380, 17, Style.SUN.pop); for s: float in [-1.0, 1.0]: Style.vine(pause, c + Vector2(s * 20, -166), Vector2(s, 0), 190, Style.soft(Style.SUN.line, 0.9), 7, 12.0))
-	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER); v.grow_horizontal = Control.GROW_DIRECTION_BOTH; v.grow_vertical = Control.GROW_DIRECTION_BOTH; v.add_theme_constant_override("separation", 10); pause.add_child(v)
+		var c := pause.size * 0.5; Style.frame(pause, Rect2(c.x - 420, c.y - 290, 840, 580), P, 1.0, 26.0); var f := Style.title(); var w := Style.wide(f, "PAUSED", 58); pause.draw_string(f, c + Vector2(-w * 0.5, -206), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, P.ink); var t := "YOUR FRIENDS ARE STILL PLAYING. WATCH YOUR BACK." if game and game.link else "THE ROBOT CAN WAIT"; pause.draw_string(Style.font(), c + Vector2(-400, -168), t, HORIZONTAL_ALIGNMENT_CENTER, 800, 19, P.line))
+	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER); v.grow_horizontal = Control.GROW_DIRECTION_BOTH; v.grow_vertical = Control.GROW_DIRECTION_BOTH; v.add_theme_constant_override("separation", 10); v.offset_top += 60.0; v.offset_bottom += 60.0; pause.add_child(v)
 	for e: Array in [["Resume", _pause], ["Leave match", func(): Game.save(); to_menu()]]:
-		var b := Button.new(); b.text = e[0]; b.custom_minimum_size = Vector2(320, 56); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; b.add_theme_font_size_override("font_size", 23); b.pressed.connect(e[1]); v.add_child(b)
+		var b := Button.new(); b.text = e[0]; b.custom_minimum_size = Vector2(380, 56); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; b.add_theme_font_size_override("font_size", 26); b.pressed.connect(e[1]); v.add_child(b)
 	v.get_child(0).grab_focus.call_deferred()
-	var h := Label.new(); h.add_theme_font_size_override("font_size", 18); h.modulate = Color(1, 1, 1, 0.85); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var L := func(k: String) -> String: return Game.label(k)
-	h.text = "%s   %s jump, again off walls   %s sprint%s\n%s fire   %s munition   %s melee lunge   %s zoom   %s reload\n%s swap weapon   %s pick up a weapon   %s tactic   %s choose tactic\n%s self-destruct" % ["Left stick move" if Game.pad else "WASD move", L.call("jump"), L.call("sprint"), (", press again to slide" + ("" if Game.data.set.layout == 0 else " or B")) if Game.pad else "   Ctrl slide", L.call("fire"), L.call("throw"), L.call("melee"), L.call("zoom"), L.call("reload"), L.call("swap"), L.call("interact"), L.call("tactic"), L.call("next"), L.call("sd")]
+	var h := Label.new(); h.add_theme_font_size_override("font_size", 20); h.add_theme_color_override("font_color", P.ink); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var rows := []
+	var L := func(k: String) -> String: return Game.label(k).replace("hold ", "")
+	var keys := [["Left stick" if Game.pad else "WASD", "move"], [L.call("fire"), "fire"], [L.call("jump"), "jump, again off walls"], [L.call("zoom"), "zoom"], [L.call("sprint"), "sprint"], [L.call("reload"), "reload"], [L.call("sprint") + " again" if Game.pad else "Ctrl", "slide"], [L.call("swap"), "swap weapon"], [L.call("melee"), "melee lunge"], [L.call("interact"), "pick up a weapon"], [L.call("tactic"), "tactic"], [L.call("throw"), "munition"], [L.call("next"), "choose tactic"], [L.call("sd"), "self-destruct, hold"]]
+	for i in range(0, keys.size(), 2): rows.append("%s  %s  %s  %s" % [String(keys[i][0]).lpad(10), String(keys[i][1]).rpad(21), String(keys[i + 1][0]).lpad(6), String(keys[i + 1][1]).rpad(19)])
+	h.text = "\n" + "\n".join(rows)
 	v.add_child(h)

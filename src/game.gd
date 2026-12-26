@@ -9,7 +9,7 @@ var data := {
 	loadout = {main = "rifle", side = "pistol", mun = "explosive"},
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, visor = "arena"},
 }
 
 ## Input. Steam's desktop layout turns the Deck's controls into mouse and keyboard events while the game
@@ -168,7 +168,7 @@ const CLASSIC := {
 ## Name of the control for an action, for whatever device and layout is in use.
 func label(k: String) -> String:
 	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "E", "swap": "Q", "reload": "R", "next": "Z X", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab"}[k]
-	return {"fire": "RT", "swap": "Y", "next": "◄ ►", "sd": "hold ▼", "jump": "A", "sprint": "L3", "board": "View"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "▲"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
+	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "View"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
 	for a: String in BINDS:

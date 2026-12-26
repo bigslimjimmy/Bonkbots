@@ -1,9 +1,12 @@
 class_name Menu extends Control
-## The garage: match setup, loadout, upgrades, paint shop, records and settings.
+## The garage: a pilot's terminal on the left, the robot in its launch bay on the right, and behind the open door the arena it is
+## going to. The page takes the colour of that arena, and its glass is the same one the pilot looks through in a match.
 
 signal play(rules: Dictionary)
 const TABS := ["PLAY", "LOADOUT", "UPGRADES", "PAINT SHOP", "RECORDS", "SETTINGS", "FRIENDS"]
 const FRIENDS := 6
+## What is seen of each arena: how far the photograph (tex/view_*.res) is pushed aside, the light that comes in, and the light in the bay.
+const VIEWS := {"shatterbelt": [0.17, "dfe9ff", "9fb4d8"], "redline": [0.34, "ffb27a", "c88a78"], "spindle": [-0.06, "f4f6d8", "9fb8a4"], "whiteout": [0.0, "cfe6ff", "93a8c0"], "cinder": [0.0, "ff8a4a", "a86a5a"], "verdant": [0.04, "ffd09a", "c0a892"], "quarantine": [0.0, "e6f2c0", "98a888"], "overgrowth": [0.26, "e8f2ee", "9cb0a8"], "vesper": [0.0, "b48aff", "8a78c8"]}
 var tab := 0
 var list: VBoxContainer
 var scroll: ScrollContainer
@@ -14,87 +17,149 @@ var keys: Label
 var stage: Node3D
 var rig: RobotRig
 var bold := Style.font("-Bold")
+var P: Dictionary
+var place := ""              # the arena outside the door
+var ui: Control
+var glass: CanvasGroup
+var _hit := 0.0
+var _want := ""
+var _far: ShaderMaterial
+var _sun: DirectionalLight3D
+var _rim: OmniLight3D
+var _fill: DirectionalLight3D
+var _lamp: StandardMaterial3D
+var _env: Environment
+var _cam: Camera3D
 var _spin := 0.0
 var _t := 0.0
+var _note_t := 0.0
+var _said := ""
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); theme = Style.theme(); _stage()
-	var deco := Deco.new(); deco.set_anchors_and_offsets_preset(PRESET_FULL_RECT); deco.mouse_filter = MOUSE_FILTER_IGNORE; add_child(deco)
-	purse = Label.new(); purse.add_theme_font_size_override("font_size", 19); purse.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT); purse.grow_horizontal = GROW_DIRECTION_BEGIN; purse.offset_right = -46; purse.offset_top = 38; purse.add_theme_constant_override("outline_size", 5); purse.add_theme_color_override("font_outline_color", Color(0.05, 0.10, 0.07, 0.5)); add_child(purse)
-	tabs = HBoxContainer.new(); tabs.position = Vector2(34, 122); tabs.add_theme_constant_override("separation", 3); add_child(tabs)
-	var L: Color = Style.SUN.line
-	for i in TABS.size():
-		var b := Button.new(); b.text = TABS[i]; b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 14); b.pressed.connect(open.bind(i)); tabs.add_child(b)
-		for st: Array in [["normal", Style.box(Color(1, 0.9, 0.7, 0.04), Color.TRANSPARENT, Color.TRANSPARENT, 5.0)], ["hover", Style.box(Color(1, 0.9, 0.7, 0.14), Color.TRANSPARENT, Color.TRANSPARENT, 5.0)], ["pressed", Style.box(Color(0.95, 0.74, 0.34, 0.85), L, Color.TRANSPARENT, 5.0)], ["hover_pressed", Style.box(Color(0.95, 0.74, 0.34, 0.85), L, Color.TRANSPARENT, 5.0)]]: st[1].content_margin_left = 11; st[1].content_margin_right = 11; st[1].content_margin_top = 6; st[1].content_margin_bottom = 6; b.add_theme_stylebox_override(st[0], st[1])
-		for k in ["font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(k, Color("1f2a1c"))
-	scroll = ScrollContainer.new(); scroll.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); scroll.offset_left = 34; scroll.offset_right = 652; scroll.offset_top = 170; scroll.offset_bottom = -108
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.follow_focus = true; add_child(scroll)
-	list = VBoxContainer.new(); list.size_flags_horizontal = SIZE_EXPAND_FILL; list.add_theme_constant_override("separation", 6); scroll.add_child(list)
-	note = Label.new(); note.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); note.offset_left = 42; note.offset_top = -98; note.offset_right = 640; note.offset_bottom = -46; note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_override("font", Style.font()); note.add_theme_font_size_override("font_size", 18); note.add_theme_color_override("font_color", Color("e2d9bd")); add_child(note)
-	keys = Label.new(); keys.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); keys.offset_left = 42; keys.offset_top = -40; keys.add_theme_font_size_override("font_size", 14); keys.modulate = Color(1, 1, 1, 0.62); add_child(keys)
-	Net.changed.connect(func() -> void: _stale = true); open(0)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); place = _outside(); P = Style.palette(Style.tint(place)); _stage()
+	var lens := ColorRect.new(); lens.set_anchors_and_offsets_preset(PRESET_FULL_RECT); lens.mouse_filter = MOUSE_FILTER_IGNORE; var lm := ShaderMaterial.new(); lm.shader = load("res://shaders/feed.gdshader"); lens.material = lm; lens.name = "lens"; add_child(lens)
+	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/visor.gdshader"); glass.material = gm; add_child(glass)
+	ui = Control.new(); ui.size = get_viewport_rect().size; resized.connect(func() -> void: ui.size = size); ui.mouse_filter = MOUSE_FILTER_IGNORE; ui.theme = Style.theme(P); glass.add_child(ui)
+	var deco := Deco.new(); deco.menu = self; deco.set_anchors_and_offsets_preset(PRESET_FULL_RECT); deco.mouse_filter = MOUSE_FILTER_IGNORE; ui.add_child(deco)
+	purse = Label.new(); purse.add_theme_font_size_override("font_size", 22); purse.add_theme_font_override("font", bold); purse.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT); purse.grow_horizontal = GROW_DIRECTION_BEGIN; purse.offset_right = -46; purse.offset_top = 36; purse.add_theme_constant_override("outline_size", 6); purse.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.6)); ui.add_child(purse)
+	tabs = HBoxContainer.new(); tabs.position = Vector2(36, 138); tabs.add_theme_constant_override("separation", 2); ui.add_child(tabs)
+	for i in TABS.size(): var b := Button.new(); b.text = TABS[i]; b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 18); b.pressed.connect(open.bind(i)); tabs.add_child(b)
+	scroll = ScrollContainer.new(); scroll.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); scroll.offset_left = 36; scroll.offset_right = 640; scroll.offset_top = 188; scroll.offset_bottom = -124
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.follow_focus = true; ui.add_child(scroll)
+	list = VBoxContainer.new(); list.size_flags_horizontal = SIZE_EXPAND_FILL; list.add_theme_constant_override("separation", 4); scroll.add_child(list)
+	note = Label.new(); note.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); note.offset_left = 58; note.offset_top = -108; note.offset_right = 636; note.offset_bottom = -50; note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_override("font", Style.font()); note.add_theme_font_size_override("font_size", 20); ui.add_child(note)
+	keys = Label.new(); keys.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); keys.offset_left = 36; keys.offset_top = -40; keys.add_theme_font_size_override("font_size", 17); ui.add_child(keys)
+	Net.changed.connect(func() -> void: _stale = true); _dye(); open(0)
 var _stale := false
 var keypad: Keypad
 func _exit_tree() -> void: Net.listen(false)
 
-## The drawn part of the page: a leaning panel, stained glass, a sun and a vine.
+## The arena the next match starts in, as far as anybody knows.
+func _outside() -> String:
+	var m := int(Game.data.rules.map); return Defs.MAPS[Defs.JOURNEY[0] if m == 0 else (clampi(m, 1, Defs.MAPS.size()) - 1 if m > 0 else Defs.MAPS.size() - 1)].id
+
+func _dye() -> void:
+	ui.theme = Style.theme(P); purse.add_theme_color_override("font_color", P.ink); note.add_theme_color_override("font_color", P.ink); keys.add_theme_color_override("font_color", P.dim)
+	for b: Button in tabs.get_children():
+		var no := Style.box(Color.TRANSPARENT, Style.soft(P.line, 0.25)); var on := Style.box(P.line, P.line); for st: Array in [["normal", no], ["hover", Style.box(Style.soft(P.line, 0.18), P.line)], ["pressed", on], ["hover_pressed", on]]: st[1].content_margin_left = 9; st[1].content_margin_right = 9; st[1].content_margin_top = 5; st[1].content_margin_bottom = 5; b.add_theme_stylebox_override(st[0], st[1])
+	var m: ShaderMaterial = glass.material; m.set_shader_parameter("tint", P.line); m = get_node("lens").material; m.set_shader_parameter("tint", P.line)
+	var v: Array = VIEWS[place]; _sun.light_color = Color(v[1]); _rim.light_color = Color(v[1]); _fill.light_color = Color(v[2]).lerp(Color.WHITE, 0.45); _env.ambient_light_color = Color(v[2]); _lamp.emission = P.line; _lamp.albedo_color = P.line.darkened(0.6)
+
+## Another arena, or another colour for the visor: the picture outside breaks up and comes back as the new one.
+func _retune() -> void:
+	var to := _outside(); P = Style.palette(Style.tint(to)); _hit = maxf(_hit, 0.55)
+	if to != place: place = to; _want = "res://tex/view_%s.res" % to; ResourceLoader.load_threaded_request(_want)
+	_dye(); _refresh()
+
+## The drawn part of the page.
 class Deco extends Control:
 	var t := 0.0
+	var menu: Menu
 	func _process(d: float) -> void: t += d; queue_redraw()
+	func put(p: Vector2, s: String, k: int, col: Color, al := 0.0, f: Font = null) -> void: # al: 0 from here, 1 up to here
+		f = f if f else Style.font("-Semibold"); var q := p - Vector2(Style.wide(f, s, k) * al, 0); draw_string_outline(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, k, 6, Color(0.01, 0.02, 0.03, 0.55)); draw_string(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, k, col)
 	func _draw() -> void:
-		var H := size.y; var L: Color = Style.SUN.line; var glass := ["2f8f83", "d99a3c", "6f9a44", "b8553a", "3d6fa0"]
-		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(664, 0), Vector2(712, H), Vector2(0, H)]), Color(0.055, 0.095, 0.075, 0.90))
-		Style.panes(self, Vector2(0, H + 40), 190, 640, -PI * 0.5, -0.02, 9, glass, 0.035, Style.soft(L, 0.04))
-		for k in 13: # leaded edge
-			var a := k / 13.0; var b := (k + 1) / 13.0; var P := PackedVector2Array([Vector2(664 + 48 * a, H * a), Vector2(680 + 48 * a, H * a), Vector2(680 + 48 * b, H * b), Vector2(664 + 48 * b, H * b)]); draw_colored_polygon(P, Color(glass[(k * 3) % 5], 0.62)); draw_polyline(Style.loop(P), Style.soft(L, 0.85), 1.6, true)
-		Style.sun(self, Vector2(66, 66), 19, L, 2.0, t * 0.12); draw_string(Style.font("-Bold"), Vector2(108, 82), "BONK BOTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Style.SUN.ink)
-		Style.vine(self, Vector2(108, 102), Vector2.RIGHT, 470, Style.soft(L, 0.85), 14, 11.0, 1.5)
-		draw_line(Vector2(42, H - 106), Vector2(640, H - 106), Style.soft(L, 0.35), 1.2, true)
-		var W := size.x; draw_polyline(PackedVector2Array([Vector2(W - 330, 22), Vector2(W - 42, 22), Vector2(W - 28, 36), Vector2(W - 28, 230)]), Style.soft(L, 0.8), 1.6, true); Style.leaf(self, Vector2(W - 28, 230), Vector2(-0.35, 1).normalized(), 18, L); Style.leaf(self, Vector2(W - 330, 22), Vector2(-1, 0.35).normalized(), 18, L)
-		draw_polyline(PackedVector2Array([Vector2(W - 250, H - 22), Vector2(W - 42, H - 22), Vector2(W - 28, H - 36), Vector2(W - 28, H - 190)]), Style.soft(L, 0.8), 1.6, true); Style.vine(self, Vector2(W - 28, H - 190), Vector2(0, -1), 130, Style.soft(L, 0.8), 6, 13.0)
+		var W := size.x; var H := size.y; var P := menu.P; var L: Color = P.line; var a := Color(P.dark, 0.93); var b := Color(P.dark, 0.0)
+		draw_rect(Rect2(0, 0, 610, H), a); draw_polygon(PackedVector2Array([Vector2(610, 0), Vector2(760, 0), Vector2(760, H), Vector2(610, H)]), PackedColorArray([a, b, b, a]))
+		for k in 41: draw_line(Vector2(652, H * k / 40.0), Vector2(652 + (16 if k % 5 == 0 else 8), H * k / 40.0), Style.soft(L, 0.55 if k % 5 == 0 else 0.28), 1.0)
+		draw_line(Vector2(652, 0), Vector2(652, H), Style.soft(L, 0.4), 1.0); var run := fposmod(t * 46.0, H + 120.0) - 60.0; draw_line(Vector2(652, maxf(run - 60.0, 0.0)), Vector2(652, clampf(run, 0.0, H)), L, 2.0)
+		draw_string(Style.title(), Vector2(33, 86), "BONK BOTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 84, P.ink); draw_rect(Rect2(36, 100, 604, 3), L)
+		put(Vector2(36, 124), "REMOTE COMBAT SPORT // PILOT TERMINAL" + ("█" if fmod(t, 1.1) < 0.6 else ""), 18, P.dim)
+		draw_line(Vector2(36, H - 116), Vector2(640, H - 116), Style.soft(L, 0.45), 1.0); draw_string(Style.font("-Bold"), Vector2(36, H - 88), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, L)
+		var sh := Color(P.dark, 0.62); draw_polygon(PackedVector2Array([Vector2(W - 330, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - 330, H)]), PackedColorArray([Color(sh, 0.0), sh, sh, Color(sh, 0.0)]))
+		Style.corners(self, Rect2(690, 22, W - 712, H - 44), Style.soft(L, 0.75), 26.0)
+		# experience towards the next level, and where the door leads
+		Style.cells(self, Vector2(W - 286, 72), Vector2(240, 8), fmod(Game.data.xp, 1000.0) / 1000.0, L, 20); var i := Defs.MAPS.find_custom(func(m: Dictionary) -> bool: return m.id == menu.place); var ma: Dictionary = Defs.MAPS[i]; var how := int(Game.data.rules.map)
+		put(Vector2(W - 46, H - 70), ma.name, 30, P.ink, 1.0, Style.title()); put(Vector2(W - 46, H - 44), "THE JOURNEY STARTS HERE" if how == 0 else ("SHUFFLED: IT COULD BE ANYWHERE" if how < 0 else "NEXT ARENA"), 18, L, 1.0)
+		# what the robot is made of, each name level with its part
+		var g := menu.rig; if g == null or g.head == null: return
+		var look: Dictionary = menu.shown; var R := Models.rig(look.body); var c := menu._cam; var y := 116.0; var B: Dictionary = Defs.BODIES[look.body]; var F := Style.font("-Bold")
+		for e: Array in [["HEAD", Defs.HEADS[look.head].name, g.head.global_position + Vector3(0, 0.12, 0)], ["CHASSIS", "%s %.2fM" % [B.name, R.height], g.global_position + Vector3(0, R.hips + 0.34, 0)], ["MAIN", Defs.WEAPONS[Game.data.loadout.main].name, g.gun.global_transform * Vector3(0, 0.02, -0.30)], ["SIDEARM", Defs.WEAPONS[Game.data.loadout.side].name, Vector3.INF]]:
+			var q := c.unproject_position(e[2]) if e[2] != Vector3.INF else Vector2(0, 0); var s := String(e[1]).to_upper(); y = maxf(y, lerpf(q.y - 18.0, y, 0.25)); var x := W - 60.0 - maxf(Style.wide(F, s, 24), 60.0); put(Vector2(W - 46, y), e[0], 17, P.dim, 1.0); put(Vector2(W - 46, y + 24), s, 24, P.ink, 1.0, F)
+			if q.x > 0.0 and q.x < x - 30.0: var n := Vector2(clampf(q.x + absf(q.y - y - 16.0), q.x, x - 12.0), y + 16); draw_polyline(PackedVector2Array([Vector2(x, y + 16), n, q]), Style.soft(L, 0.8), 1.5, true); draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), L, false, 2.0)
+			y += 66.0
 
-func _stage() -> void: # a greenhouse terrace, late in the day
-	stage = Node3D.new(); add_child(stage)
-	var c := Camera3D.new(); c.position = Vector3(-1.15, 1.25, 4.1); c.rotation_degrees.x = 1.0; c.fov = 44; stage.add_child(c); c.current = true
-	var key := DirectionalLight3D.new(); key.rotation_degrees = Vector3(-16, 152, 0); key.light_color = Color("ffe0b4"); key.light_energy = 1.9; key.shadow_enabled = true; key.directional_shadow_max_distance = 40.0; stage.add_child(key)
-	var fill := DirectionalLight3D.new(); fill.rotation_degrees = Vector3(-30, -28, 0); fill.light_color = Color("e4e8ea"); fill.light_energy = 0.75; fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; stage.add_child(fill)
+func _stage() -> void: # a launch bay: the door is up
+	stage = Node3D.new(); add_child(stage); var v: Array = VIEWS[place]; var K := Kit.new({style = "human", build = ["4a5056", "2c3136", "ffd9a0"], third = "8a5a34", seed = 4}, 9)
+	var c := Camera3D.new(); c.position = Vector3(-1.04, 1.10, 3.52); c.rotation_degrees.x = 0.0; c.fov = 44; stage.add_child(c); c.current = true; _cam = c
+	_sun = DirectionalLight3D.new(); _sun.rotation_degrees = Vector3(-24, 146, 0); _sun.light_energy = 2.2; _sun.shadow_enabled = true; _sun.directional_shadow_max_distance = 24.0; stage.add_child(_sun)
+	_fill = DirectionalLight3D.new(); _fill.rotation_degrees = Vector3(-34, -32, 0); _fill.light_energy = 1.05; _fill.shadow_enabled = true; _fill.directional_shadow_max_distance = 24.0; stage.add_child(_fill)
+	_rim = OmniLight3D.new(); _rim.position = Vector3(1.7, 2.2, -1.9); _rim.omni_range = 5.0; _rim.light_energy = 2.4; stage.add_child(_rim)
+	var spot := SpotLight3D.new(); spot.position = Vector3(-0.2, 3.5, 1.5); spot.rotation_degrees = Vector3(-66, 0, 0); spot.spot_range = 6.0; spot.spot_angle = 34.0; spot.light_energy = 3.2; spot.light_color = Color("fff0dc"); stage.add_child(spot)
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/space.gdshader")
-	for k: Array in [["zenith", Color("3a6a90")], ["horizon", Color("d8a878")], ["neb_a", Color("3a6a88")], ["neb_b", Color("6a86a0")], ["cloud_col", Color("ffe6c8")], ["stars", 0.0], ["clouds", 0.28], ["ring", 0.0], ["photo", Arena._tex("sky_warm")], ["photo_on", 1.0], ["photo_u", 0.6001], ["photo_gain", 1.0], ["photo_tint", Color("ffe2c0")], ["floor_col", Color("4a4030")], ["flat_world", 1.0], ["air", 0.85], ["moon", Vector4(0.10, 0.16, -1.0, 0.0).normalized()], ["moon_col", Color("fff4e0")], ["giant_col", Color("f0d8b0")], ["tilt", 0.42]]: sm.set_shader_parameter(k[0], k[1])
-	var md := Vector3(0.26, 0.24, -1.0).normalized(); sm.set_shader_parameter("moon", Vector4(md.x, md.y, md.z, 0.17)); md = Vector3(0.55, 0.40, -1.0).normalized(); sm.set_shader_parameter("giant", Vector4(md.x, md.y, md.z, 0.055))
-	var sky := Sky.new(); sky.sky_material = sm; sky.radiance_size = Sky.RADIANCE_SIZE_128; var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.6; env.ambient_light_color = Color("a9b8b4"); env.ambient_light_energy = 0.6; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.glow_enabled = true; env.glow_intensity = 0.7
-	env.ssao_enabled = true; env.ssao_radius = 0.8; env.fog_enabled = true; env.fog_density = 0.0016; env.fog_light_color = Color("e8cc9c"); env.fog_aerial_perspective = 0.4; env.fog_sky_affect = 0.0; env.fog_height = -4.0; env.fog_height_density = 0.045; var we := WorldEnvironment.new(); we.environment = env; stage.add_child(we)
-	var cfg := {style = "stone", build = ["ece2cc", "b8ab92", "ffc860"], third = "a08a62", leafy = 1.0, seed = 4}; var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/build.gdshader"); Arena.textured(bm); bm.set_shader_parameter("moss", 0.35)
-	var put := func(m: Mesh, mat: Material, xf: Transform3D, shadow := true) -> void: var q := MeshInstance3D.new(); q.mesh = m; q.material_override = mat; q.transform = xf; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; stage.add_child(q)
-	var lm := func(low: String, high: String) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", 0.03); m.set_shader_parameter("reach", 400.0); m.set_shader_parameter("tex", Arena._tex("leaves")); return m
-	var ivy: ShaderMaterial = lm.call("24401a", "f0f4d8")
-	var far := MeshInstance3D.new(); var fq := QuadMesh.new(); fq.size = Vector2(1.8, 1.0) * 2.0 * 200.0 * tan(deg_to_rad(c.fov * 0.5)); far.mesh = fq; far.transform = c.transform * Transform3D(Basis(), Vector3(0, 0, -200)); far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Verdant Reach, photographed by dev/view.gd
-	var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/backdrop.gdshader"); fm.set_shader_parameter("photo", load("res://tex/menu_view.res")); fm.set_shader_parameter("soft", 0.5); far.material_override = fm; stage.add_child(far)
-	var K := Kit.new(cfg, 9); var b := K.base; var cream := Parts.solid("cdbfa2"); var gold := Parts.solid("b98d48"); var dark := Parts.solid("2c3a34")
-	b.lathe([[-0.5, 1.62], [-0.10, 1.55], [-0.04, 1.48], [-0.04, 1.36]], 56, cream, Kit.SLAB); b.lathe([[-0.04, 1.36], [0.0, 1.33], [0.0, 0.02]], 56, dark, Kit.CLEAN); b.lathe([[-0.03, 1.44], [-0.005, 1.42], [-0.005, 1.38], [-0.03, 1.36]], 56, gold, Kit.STEEL); b.lathe([[-0.30, 1.60], [-0.24, 1.60]], 56, Parts.glow("ffc860"), Kit.LIT) # turntable
-	for w: float in [0.62, 1.22]: b.lathe([[0.0, w + 0.016], [0.0045, w + 0.011], [0.0045, w - 0.011], [0.0, w - 0.016]], 56, gold, Kit.STEEL)
-	for q in 24: var a := q * TAU / 24; b.box(Vector3(cos(a) * 1.10, 0.002, sin(a) * 1.10), Vector3(0.020, 0.005, 0.020) * (1.0 if q % 6 else 2.4), gold, Kit.STEEL, 0.001)
-	for i in 9: for j in 8: b.plate(i * 1.5 - 5.2, j * 1.5 - 4.6, 1.46, 1.46, 0.03 + 0.012 * ((i * 3 + j) % 3), 0.02, K.vary(cream, 0.10), Kit.SLAB, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -0.55, 0.0)))
-	b.box(Vector3(0.8, -1.6, -0.6), Vector3(13.6, 2.0, 12.2), K.shade(cream, 0.7), Kit.STONE, 0.05)
-	for s in 5: # greenhouse ribs, some of their glass still in
-		var x := s * 2.6 - 4.4; var A := []; for q in 11: var t := q / 10.0; A.append(Vector3(x, -0.6 + sin(t * PI * 0.55) * 5.2, -5.4 + (1.0 - cos(t * PI * 0.5)) * 6.4))
-		b.sweep(A, [0.13, 0.12, 0.11, 0.10, 0.10, 0.09, 0.09, 0.08, 0.08, 0.07, 0.07], cream, Kit.CLEAN, Transform3D.IDENTITY, 8, 2, 0.6)
-		if s < 4: for q: int in [3, 5, 7, 9]: b.sweep([A[q], A[q] + Vector3(2.6, 0, 0)], 0.045, gold, Kit.STEEL, Transform3D.IDENTITY, 6, 1)
-		if s < 4: # low planter between the ribs
-			K.bx(b, Transform3D.IDENTITY, Vector3(x + 1.3, -0.25, -4.9), Vector3(2.1, 0.62, 0.7), K.vary(Parts.solid("b8694a")), Kit.SLAB, 0.05); Wild.green(K, Vector3(x + 0.8, 0.12, -4.9), 12, 0.4, 0.5); Wild.green(K, Vector3(x + 1.8, 0.12, -4.9), 12, 0.4, 0.5)
-	put.call(b.done(), bm, Transform3D.IDENTITY); put.call(K.det.done() if K.det.v.size() else null, bm, Transform3D.IDENTITY); put.call(K.vine.done(), ivy, Transform3D.IDENTITY)
-	var fr := Wild.fern(); var pm := Wild.palm(0.62); var gm: ShaderMaterial = lm.call("22401a", "f4fce0"); var fl := Wild.flower(); var pink: ShaderMaterial = lm.call("8a2a50", "ffffff"); var blue: ShaderMaterial = lm.call("4a3a9a", "f0e8ff")
-	for p: Array in [[3.9, -3.6, 1.15], [-1.5, -4.0, 0.9], [2.9, -4.3, 0.8], [4.6, -1.8, 0.8]]: var xf := Transform3D(Basis(Vector3.UP, p[0]).scaled(Vector3.ONE * float(p[2])), Vector3(p[0], -0.5, p[1])); put.call(fr, gm, xf)
-	for p: Array in [[6.4, -7.0, 0.95], [-3.2, -6.4, 1.1]]: var xf := Transform3D(Basis(Vector3.UP, p[0] * 0.6).scaled(Vector3.ONE * float(p[2])), Vector3(p[0], -0.6, p[1])); put.call(pm[0], bm, xf); put.call(pm[1], gm, xf)
-	for q in 7: put.call(fl, pink if q % 2 else blue, Transform3D(Basis(Vector3.UP, q * 1.0), Vector3(q * 1.05 - 2.9, 0.02, -4.75)), false)
+	for k: Array in [["zenith", Color("56616c")], ["horizon", Color("b0a498")], ["neb_a", Color("4a5a68")], ["neb_b", Color("6a7684")], ["cloud_col", Color("ffe6c8")], ["stars", 0.0], ["clouds", 0.28], ["ring", 0.0], ["photo", Arena._tex("sky_dusk")], ["photo_on", 1.0], ["photo_u", 0.6001], ["photo_gain", 0.8], ["photo_tint", Color("e8ecf2")], ["floor_col", Color("2c2c2e")], ["flat_world", 1.0], ["air", 0.85]]: sm.set_shader_parameter(k[0], k[1])
+	var sky := Sky.new(); sky.sky_material = sm; sky.radiance_size = Sky.RADIANCE_SIZE_128; var env := Environment.new(); _env = env; env.background_mode = Environment.BG_COLOR; env.background_color = Color.BLACK; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 0.45; env.ambient_light_energy = 0.55; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.glow_enabled = true; env.glow_intensity = 0.7
+	env.ssao_enabled = true; env.ssao_radius = 0.8; var we := WorldEnvironment.new(); we.environment = env; stage.add_child(we)
+	var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/build.gdshader"); Arena.textured(bm); _lamp = StandardMaterial3D.new(); _lamp.emission_enabled = true; _lamp.emission_energy_multiplier = 2.6
+	var put := func(m: Mesh, mat: Material, shadow := true) -> void:
+		if m == null: return
+		var q := MeshInstance3D.new(); q.mesh = m; q.material_override = mat; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; stage.add_child(q)
+	var far := MeshInstance3D.new(); var fq := QuadMesh.new(); fq.size = Vector2(1.8, 1.0) * 2.0 * 200.0 * tan(deg_to_rad(c.fov * 0.5)); far.mesh = fq; far.transform = c.transform * Transform3D(Basis(), Vector3(0, 0, -200)); far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # photographed by dev/view.gd, packed by dev/backdrop.gd
+	_far = ShaderMaterial.new(); _far.shader = load("res://shaders/backdrop.gdshader"); _far.set_shader_parameter("photo", load("res://tex/view_%s.res" % place)); _far.set_shader_parameter("shift", v[0]); _far.set_shader_parameter("soft", 0.6); far.material_override = _far; stage.add_child(far)
+	var b := K.base; var I := Transform3D.IDENTITY; var steel := Parts.solid("565d64"); var dark := Parts.solid("2b3036"); var pale := Parts.solid("9a9c98"); var warn := Parts.solid("c8962a"); var glow := Parts.Builder.new()
+	# the floor, and the turntable let into it
+	for i in 8: for j in 7: K.bx(b, I, Vector3(i * 1.30 - 4.4, -0.07, j * 1.30 - 3.9), Vector3(1.285, 0.10, 1.285), K.vary(dark, 0.10), Kit.DECK, 0.012)
+	b.lathe([[-0.03, 1.30], [0.010, 1.29], [0.022, 1.25], [0.022, 1.12], [0.008, 1.10]], 72, steel, Kit.STEEL); b.lathe([[0.008, 1.10], [0.030, 1.07], [0.034, 1.02], [0.034, 0.02]], 72, dark, Kit.DECK); glow.lathe([[0.012, 1.118], [0.027, 1.112], [0.027, 1.096], [0.012, 1.090]], 72, Color.WHITE, Kit.STEEL)
+	for q in 24: var a := q * TAU / 24; b.box(Vector3(cos(a) * 1.19, 0.026, sin(a) * 1.19), Vector3(0.024, 0.014, 0.024), pale, Kit.STEEL, 0.004)
+	# the sill of the door, striped, with lamps along it
+	K.bx(b, I, Vector3(0.6, -0.02, -4.00), Vector3(10.0, 0.16, 0.44), steel, Kit.STEEL, 0.02); for q in 34: b.box(Vector3(q * 0.30 - 4.4, 0.062, -4.0), Vector3(0.13, 0.006, 0.40), warn if q % 2 else dark, Kit.STEEL, 0.001, Vector3(0, 0.5, 0))
+	for q in 9: glow.box(Vector3(q * 1.0 - 3.2, 0.07, -3.72), Vector3(0.34, 0.02, 0.03), Color.WHITE, Kit.STEEL, 0.004)
+	# the frame: a jamb on either side, a beam with the shutter rolled up in it
+	for s: float in [-1.0, 1.0]:
+		var x := 0.95 + s * 2.55; K.bx(b, I, Vector3(x + s * 0.42, 2.1, -3.75), Vector3(0.84, 4.4, 0.72), steel, Kit.STEEL, 0.05); K.bx(b, I, Vector3(x + s * 0.10, 2.1, -3.36), Vector3(0.20, 4.3, 0.10), dark, Kit.STEEL, 0.02); K.bx(b, I, Vector3(x + s * 0.55, 2.1, -3.34), Vector3(0.42, 4.0, 0.08), K.shade(steel, 0.75), Kit.STEEL, 0.03)
+		glow.box(Vector3(x + s * 0.285, 1.7, -3.31), Vector3(0.035, 2.6, 0.03), Color.WHITE, Kit.STEEL, 0.006)
+		for q in 7: b.box(Vector3(x + s * 0.10, 0.25 + q * 0.17, -3.305), Vector3(0.20, 0.075, 0.012), warn, Kit.STEEL, 0.002, Vector3(0, 0, 0.6 * s))
+		for q in 5: b.bolt(Vector3(x + s * 0.72, 0.4 + q * 0.75, -3.30), 0.026, pale, Kit.STEEL, I)
+		b.sweep([Vector3(x + s * 0.62, 0.0, -3.24), Vector3(x + s * 0.62, 1.2, -3.22), Vector3(x + s * 0.55, 2.2, -3.22), Vector3(x + s * 0.58, 4.0, -3.24)], 0.035, dark, Kit.IRON, I, 8, 5); b.sweep([Vector3(x + s * 0.72, 0.0, -3.24), Vector3(x + s * 0.74, 1.4, -3.21), Vector3(x + s * 0.68, 2.6, -3.22), Vector3(x + s * 0.70, 4.0, -3.24)], 0.024, warn, Kit.IRON, I, 8, 5)
+	K.bx(b, I, Vector3(0.95, 4.02, -3.75), Vector3(6.9, 0.60, 0.80), steel, Kit.STEEL, 0.05); for q in 3: K.bx(b, I, Vector3(0.95, 3.70 - q * 0.085, -3.86), Vector3(5.1, 0.075, 0.06), K.vary(pale, 0.08), Kit.STEEL, 0.012)
+	K.bx(b, I, Vector3(0.95, 3.45, -3.86), Vector3(5.1, 0.09, 0.10), warn, Kit.STEEL, 0.015); glow.box(Vector3(0.95, 3.74, -3.33), Vector3(4.6, 0.05, 0.04), Color.WHITE, Kit.STEEL, 0.008)
+	# overhead: two rails, a trolley, and the cable the robot came down on
+	for x: float in [-0.55, 0.55]: K.bx(b, I, Vector3(x, 3.02, -0.4), Vector3(0.09, 0.16, 7.0), dark, Kit.STEEL, 0.01); K.bx(b, I, Vector3(x, 2.93, -0.4), Vector3(0.20, 0.03, 7.0), steel, Kit.STEEL, 0.006)
+	K.bx(b, I, Vector3(0.0, 2.80, -0.9), Vector3(1.30, 0.16, 0.42), warn, Kit.STEEL, 0.03); K.bx(b, I, Vector3(0.0, 2.68, -0.9), Vector3(0.40, 0.14, 0.34), dark, Kit.STEEL, 0.03); b.sweep([Vector3(0.0, 2.62, -0.9), Vector3(0.0, 2.44, -0.9)], 0.05, steel, Kit.STEEL, I, 12, 1); for q in 3: var a := q * TAU / 3 + 0.4; var d := Vector3(cos(a), 0, sin(a)); b.sweep([Vector3(0, 2.46, -0.9), Vector3(0, 2.40, -0.9) + d * 0.13, Vector3(0, 2.26, -0.9) + d * 0.15, Vector3(0, 2.18, -0.9) + d * 0.07], [0.026, 0.024, 0.020, 0.010], pale, Kit.STEEL, I, 8, 4)
+	b.sweep([Vector3(0.5, 2.86, -1.1), Vector3(0.8, 2.50, -1.6), Vector3(1.5, 2.56, -2.3), Vector3(2.6, 3.45, -3.1)], 0.028, dark, Kit.IRON, I, 8, 7); b.sweep([Vector3(0.45, 2.86, -1.0), Vector3(0.9, 2.38, -1.5), Vector3(1.7, 2.46, -2.4), Vector3(2.7, 3.45, -3.1)], 0.018, warn, Kit.IRON, I, 8, 7)
+	# crates by the door
+	for e: Array in [[2.35, 0.36, -2.75, 0.95, 0.72, 0.70, 0.12, steel], [2.55, 0.94, -2.80, 0.62, 0.44, 0.52, -0.15, warn], [-1.35, 0.30, -2.95, 0.80, 0.60, 0.60, 0.35, dark]]: var f := Transform3D(Basis(Vector3.UP, e[6]), Vector3(e[0], e[1], e[2])); K.bx(b, f, Vector3.ZERO, Vector3(e[3], e[4], e[5]), e[7], Kit.STEEL, 0.03); K.bx(b, f, Vector3(0, e[4] * 0.30, 0), Vector3(e[3] + 0.03, 0.05, e[5] + 0.03), dark, Kit.STEEL, 0.01); K.bx(b, f, Vector3(0, -e[4] * 0.34, 0), Vector3(e[3] + 0.03, 0.05, e[5] + 0.03), dark, Kit.STEEL, 0.01)
+	put.call(b.done(), bm); put.call(K.det.done() if K.det.v.size() else null, bm); put.call(glow.done(), _lamp, false)
 	rig = RobotRig.new(); rig.calm = 1.0; stage.add_child(rig); redress()
 
+var _fade := 0.0
+var shown := {} # what the robot is wearing right now, tried on or bought
 func redress() -> void:
+	shown = Game.my_look()
 	rig.build(Game.my_look()); rig.hold(Game.data.loadout.main, Defs.SKINS[Game.data.skin])
 
 func _process(dt: float) -> void:
 	if _stale and tab == FRIENDS and not is_instance_valid(keypad): _stale = false; _refresh()
-	_t += dt; var v := Game.stick(true).x; _spin += v * dt * 3.0
+	_t += dt; var v := Game.stick(true).x; _spin += v * dt * 3.0; _note_t += dt
+	if note.text != _said: # a long hint is set smaller, so that it stays clear of the line of buttons below
+		_said = note.text; note.add_theme_font_size_override("font_size", 20 if Style.font().get_multiline_string_size(_said, HORIZONTAL_ALIGNMENT_LEFT, 578, 20).y < 54.0 else 16)
+	note.visible_characters = int(_note_t * 90.0) if _note_t * 90.0 < note.text.length() else -1
+	if _want != "" and ResourceLoader.load_threaded_get_status(_want) == ResourceLoader.THREAD_LOAD_LOADED: _far.set_shader_parameter("photo2", ResourceLoader.load_threaded_get(_want)); _far.set_shader_parameter("shift2", VIEWS[place][0]); _want = ""; _fade = 0.001
+	if _fade > 0.0:
+		_fade = minf(1.0, _fade + dt * 2.6); _far.set_shader_parameter("turn", _fade)
+		if _fade >= 1.0: _far.set_shader_parameter("photo", _far.get_shader_parameter("photo2")); _far.set_shader_parameter("shift", _far.get_shader_parameter("shift2")); _far.set_shader_parameter("turn", 0.0); _fade = 0.0
+	_hit = move_toward(_hit, 0.0, dt * 2.0); (glass.material as ShaderMaterial).set_shader_parameter("hit", _hit if Game.data.set.feed else 0.0)
 	rig.rotation.y = PI + 0.35 + sin(_t * 0.4) * 0.35 + _spin; rig.animate(dt, Vector3.ZERO, true, sin(_t * 0.7) * 0.05, false, 0.0)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -106,14 +171,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		if get_viewport().gui_get_focus_owner() == null: open(tab)
 
 func open(i: int, keep := -1) -> void:
-	if i != tab or keep < 0: Sfx.play("ui")
-	tab = i; Net.listen(i == FRIENDS); purse.text = "%s   Level %d   %d tokens" % [Game.data.callsign, Game.level(), Game.data.tokens]
+	if i != tab or keep < 0: Sfx.play("ui"); _hit = maxf(_hit, 0.30)
+	tab = i; Net.listen(i == FRIENDS); purse.text = "%s  LVL %02d  %d TOKENS" % [String(Game.data.callsign).to_upper(), Game.level(), Game.data.tokens]
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
 	note.text = ""
 	[_play, _loadout, _traits, _paint, _records, _settings, _friends][i].call()
 	if keep < 0: scroll.set_deferred("scroll_vertical", 0)
-	keys.text = "A select    B back    LB / RB switch page    Right stick turns your robot" if Game.pad else "Enter select    Esc back    Q / E switch page"
+	keys.text = "[A] SELECT  [B] BACK  [LB/RB] PAGE  [RIGHT STICK] TURN ROBOT" if Game.pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE"
 	var n := 0
 	for c in list.get_children():
 		if c is Button:
@@ -132,12 +197,12 @@ func _refresh() -> void:
 	open(tab, at)
 
 func _head(t: String) -> void:
-	var l := Label.new(); l.text = t; l.add_theme_font_override("font", bold); l.add_theme_font_size_override("font_size", 15); l.add_theme_color_override("font_color", Style.SUN.pop); l.add_theme_font_override("font", Style.title()); list.add_child(l)
+	var l := Label.new(); l.text = "── %s " % t.to_upper(); l.text += "─".repeat(maxi(0, 58 - l.text.length())); l.clip_text = true; l.add_theme_font_override("font", bold); l.add_theme_font_size_override("font_size", 19); l.add_theme_color_override("font_color", P.line); list.add_child(l)
 
 func _row(left: String, right: String, hint: String, on_press: Callable, on_step := Callable()) -> Button:
-	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 46
-	var v := Label.new(); v.text = ("‹  %s  ›" % right) if on_step.is_valid() else right; v.name = "v"; v.set_anchors_and_offsets_preset(PRESET_FULL_RECT); v.offset_right = -22; v.add_theme_color_override("font_color", Color("ffe2a4")); v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_child(v)
-	b.focus_entered.connect(func(): note.text = hint; Sfx.play("ui", null, -8.0)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
+	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 46; b.clip_text = true
+	var v := Label.new(); v.text = ("‹  %s  ›" % right) if on_step.is_valid() else right; v.name = "v"; v.set_anchors_and_offsets_preset(PRESET_FULL_RECT); v.offset_right = -22; v.add_theme_color_override("font_color", P.line); v.add_theme_font_override("font", bold); v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_child(v)
+	b.focus_entered.connect(func(): note.text = hint; _note_t = 0.0; v.add_theme_color_override("font_color", P.dark); Sfx.play("ui", null, -8.0)); b.focus_exited.connect(func(): v.add_theme_color_override("font_color", P.line)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
 		if e is InputEventMouseMotion and e.relative.length() > 0.5 and not b.has_focus(): b.grab_focus())
 	b.pressed.connect(func():
 		if on_step.is_valid(): on_step.call(1)
@@ -161,10 +226,10 @@ func _pick(label: String, hint: String, d: Dictionary, k: String, values: Array,
 
 func _play() -> void:
 	var r: Dictionary = Game.data.rules
-	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("start"); play.emit(r.duplicate())); go.add_theme_font_override("font", bold); go.custom_minimum_size.y = 62; go.add_theme_font_size_override("font_size", 26); go.add_theme_font_override("font", Style.title())
+	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("start"); play.emit(r.duplicate())); _big_row(go, 32)
 	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
 	var maps := range(1, Defs.MAPS.size() + 1); maps.sort_custom(func(x, y): return posmod(Defs.JOURNEY.find(x - 1), 99) < posmod(Defs.JOURNEY.find(y - 1), 99))
-	_pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
+	_pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()), func(): _retune.call_deferred())
 	_pick("Bots", "Bots fill both teams evenly with you.", r, "bots", [1, 3, 5, 7, 9, 11], ["1", "3", "5", "7", "9", "11"])
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS)
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
@@ -175,23 +240,23 @@ func _play() -> void:
 
 # ---------------------------------------------------------------- friends
 
-func _tell(t: String, col := Color("e2d9bd")) -> void:
-	var l := Label.new(); l.text = t; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 580; l.add_theme_font_override("font", Style.font()); l.add_theme_font_size_override("font_size", 18); l.add_theme_color_override("font_color", col); list.add_child(l)
-func _big_row(b: Button, k := 26) -> void: b.custom_minimum_size.y = 62; b.add_theme_font_size_override("font_size", k); b.add_theme_font_override("font", Style.title())
+func _tell(t: String, col := Color.TRANSPARENT) -> void:
+	var l := Label.new(); l.text = t; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 580; l.add_theme_font_override("font", Style.font()); l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", col if col.a > 0.0 else P.dim); list.add_child(l)
+func _big_row(b: Button, k := 30) -> void: b.custom_minimum_size.y = 62; b.add_theme_font_size_override("font_size", k); b.add_theme_font_override("font", Style.title())
 
 func _type(title: String, hint: String, code: bool, done: Callable, start := "") -> void:
-	keypad = Keypad.new(); keypad.title = title; keypad.hint = hint; keypad.code = code; keypad.on_done = done; keypad.text = start
+	keypad = Keypad.new(); keypad.place = place; keypad.title = title; keypad.hint = hint; keypad.code = code; keypad.on_done = done; keypad.text = start
 	if not code: keypad.letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	scroll.visible = false; keypad.tree_exited.connect(func() -> void: if is_inside_tree(): scroll.visible = true; open.call_deferred(FRIENDS, 0)); add_child(keypad)
+	scroll.visible = false; keypad.tree_exited.connect(func() -> void: if is_inside_tree(): scroll.visible = true; open.call_deferred(FRIENDS, 0)); ui.add_child(keypad)
 
 func _my_code() -> void:
-	if Net.code == "": _tell("No code: this Deck can't reach the internet. Friends on the same Wi-Fi can still join.", Color("ffb48a")); return
+	if Net.code == "": _tell("No code: this Deck can't reach the internet. Friends on the same Wi-Fi can still join.", P.hot); return
 	var b := _row("YOUR CODE", Net.pretty(Net.code), "Send this to your friend, then type in theirs. Press A to copy it. It holds your internet address, so only share it with people you trust.", func() -> void: DisplayServer.clipboard_set(Net.pretty(Net.code)); note.text = "Copied."; Sfx.play("pickup"))
-	b.custom_minimum_size.y = 62; (b.get_node("v") as Label).add_theme_font_size_override("font_size", 28)
-	if Net.strict: _tell("This internet connection gives every visitor a different door, which often blocks direct links. If it fails, try a phone hotspot or the same Wi-Fi.", Color("ffb48a"))
+	b.custom_minimum_size.y = 62; (b.get_node("v") as Label).add_theme_font_size_override("font_size", 30)
+	if Net.strict: _tell("This internet connection gives every visitor a different door, which often blocks direct links. If it fails, try a phone hotspot or the same Wi-Fi.", P.hot)
 
 func _friends() -> void:
-	if Net.status != "": _tell(Net.status, Style.SUN.pop)
+	if Net.status != "": _tell(Net.status, P.pop)
 	match Net.role:
 		"": _friends_none()
 		"host": _friends_host()
@@ -255,7 +320,7 @@ func _traits() -> void:
 	_head("Every 250 XP earns a token")
 	for id: String in Defs.TRAITS:
 		var t: Dictionary = Defs.TRAITS[id]; var n: int = Game.data.traits[id]; var cost := Defs.trait_cost(n)
-		_row(t.name, "%s%s   %s" % ["■ ".repeat(n), "□ ".repeat(Defs.TRAIT_MAX - n), "%d tokens" % cost if n < Defs.TRAIT_MAX else "Max"], t.note, func():
+		_row(t.name, "%s%s   %s" % ["█ ".repeat(n), "░ ".repeat(Defs.TRAIT_MAX - n), "%d tokens" % cost if n < Defs.TRAIT_MAX else "Max"], t.note, func():
 			if n >= Defs.TRAIT_MAX or Game.data.tokens < cost: Sfx.play("deny"); note.text = "Fully upgraded." if n >= Defs.TRAIT_MAX else "Not enough tokens: this costs %d." % cost; return
 			Game.data.tokens -= cost; Game.data.traits[id] += 1; Game.save(); Sfx.play("buy"); _refresh())
 	_head("SOFTWARE TACTICS")
@@ -279,7 +344,8 @@ func _shop(title: String, group: String, items: Dictionary, holder: Dictionary, 
 			elif group == "head": look.head = id
 			elif group == "paint": look.a = d.a; look.b = d.b
 			else: skin = d
-			rig.build(look); rig.hold(Game.data.loadout.main, skin))
+			_hit = maxf(_hit, 0.18)
+			shown = look; rig.build(look); rig.hold(Game.data.loadout.main, skin))
 
 ## A body brings its own head along, unless the pilot has picked another one. The Xeno always comes as it was built.
 func _head_with(body: String, look: Dictionary) -> String: return Models.HEAD_FOR[body] if body == "xeno" or look.head == Models.HEAD_FOR.get(look.body, "") else String(look.head)
@@ -303,5 +369,6 @@ func _settings() -> void:
 	_pick("Invert look", "", s, "invert", [0, 1], ["Off", "On"], func(): s.invert = bool(s.invert)); _pick("Aim help", "The stick drags over enemies, follows them a little, and leans in as you zoom.", s, "assist", [0, 1], ["Off", "On"], func(): s.assist = bool(s.assist))
 	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
 	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
-	_pick("Video link effects", "Static, color fringing and glitches when you're hit.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
+	_pick("Visor color", "What your HUD and this terminal glow in. Every arena has a color of its own.", s, "visor", ["arena"] + Defs.GLOWS.keys(), ["Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())
+	_pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
 	_pick("Effects volume", "", s, "sfx", vol, pct.call(vol), Sfx.volumes); _pick("Music volume", "", s, "music", vol, pct.call(vol), Sfx.volumes)

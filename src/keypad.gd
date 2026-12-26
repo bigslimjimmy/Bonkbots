@@ -8,18 +8,19 @@ var most := 12
 var code := true             # groups of four, only complete codes accepted
 var text := ""
 var on_done: Callable        # gets the text; returns "" or what is wrong with it
+var place := ""            # the arena whose colour the page has
 var _show: Label
 var _note: Label
 var _go: Button
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); theme = Style.theme()
-	var back := ColorRect.new(); back.color = Color(0.03, 0.06, 0.05, 0.86); back.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(back)
+	var P := Style.palette(Style.tint(place)); set_anchors_and_offsets_preset(PRESET_FULL_RECT); theme = Style.theme(P)
+	var back := ColorRect.new(); back.color = Style.soft(P.dark.darkened(0.3), 0.94); back.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(back)
 	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(PRESET_CENTER); v.grow_horizontal = GROW_DIRECTION_BOTH; v.grow_vertical = GROW_DIRECTION_BOTH; v.add_theme_constant_override("separation", 14); add_child(v)
-	for e: Array in [[title, 24, Style.SUN.pop], ["", 44, Style.SUN.ink], [hint, 18, Color("e2d9bd")]]:
+	for e: Array in [[title, 30, P.line], ["", 52, P.ink], [hint, 21, P.dim]]:
 		var l := Label.new(); l.text = e[0]; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.x = 760; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_font_size_override("font_size", e[1]); l.add_theme_color_override("font_color", e[2]); v.add_child(l)
-		if e[1] == 24: l.add_theme_font_override("font", Style.title())
-		elif e[1] == 44: _show = l; l.add_theme_font_override("font", Style.font("-Bold"))
+		if e[1] == 30: l.add_theme_font_override("font", Style.title())
+		elif e[1] == 52: _show = l; l.add_theme_font_override("font", Style.font("-Bold"))
 		else: _note = l
 	var g := GridContainer.new(); g.columns = 8 if letters.length() == 32 else 9; g.size_flags_horizontal = SIZE_SHRINK_CENTER; g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); v.add_child(g)
 	for ch in letters: g.add_child(_key("space" if ch == " " else ch, 72, _type.bind(ch)))
@@ -29,7 +30,7 @@ func _ready() -> void:
 	(g.get_child(0) as Button).grab_focus.call_deferred(); _update()
 
 func _key(t: String, w: float, f: Callable) -> Button:
-	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(w, 58); b.add_theme_font_size_override("font_size", 24); b.pressed.connect(f); b.focus_entered.connect(func(): Sfx.play("ui", null, -10.0)); return b
+	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(w, 58); b.add_theme_font_size_override("font_size", 27); b.pressed.connect(f); b.focus_entered.connect(func(): Sfx.play("ui", null, -10.0)); return b
 
 func _type(ch: String) -> void:
 	if text.length() >= most: Sfx.play("deny"); return
