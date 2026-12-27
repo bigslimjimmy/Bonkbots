@@ -17,6 +17,8 @@ static func fresh(kind: String) -> Dictionary:
 ## The career of the robot in use.
 var line: Dictionary:
 	get: return data.lines[data.kind]
+## The career of either: an empty kind is the one in use.
+func of(kind := "") -> Dictionary: return data.lines[kind if kind != "" else data.kind]
 
 ## Input. Steam's desktop layout turns the Deck's controls into mouse and keyboard events while the game
 ## also reads the controller itself, so outside Steam every press would arrive twice. While the controller
@@ -106,22 +108,22 @@ func check_achievements() -> Array:
 			line.done[id] = true; line.tokens += a.tokens; out.append({name = Defs.ach_name(id, data.kind), tokens = a.tokens})
 	return out
 
-func has_item(group: String, id: String, d: Dictionary) -> bool:
-	if d.has("ach"): return line.done.has(d.ach)
-	return d.cost == 0 or line.owned.has(group + ":" + id)
+func has_item(group: String, id: String, d: Dictionary, kind := "") -> bool:
+	if d.has("ach"): return of(kind).done.has(d.ach)
+	return d.cost == 0 or of(kind).owned.has(group + ":" + id)
 
-func buy(group: String, id: String, d: Dictionary) -> bool:
-	if d.has("ach") or line.tokens < d.cost: return false
-	line.tokens -= d.cost; line.owned[group + ":" + id] = true; save()
+func buy(group: String, id: String, d: Dictionary, kind := "") -> bool:
+	var l := of(kind); if d.has("ach") or l.tokens < d.cost: return false
+	l.tokens -= d.cost; l.owned[group + ":" + id] = true; save()
 	return true
 
 func my_look() -> Dictionary:
 	var l: Dictionary = line.look; var c := Defs.coat(data.kind, l.paint, l)
 	return {kind = data.kind, head = l.head, torso = l.torso, arms = l.arms, legs = l.legs, a = c[0], b = c[1], glow = Defs.GLOWS[l.glow]}
-func my_skin() -> Dictionary: return Defs.SKINS[data.kind][line.skin]
+func my_skin(kind := "") -> Dictionary: return Defs.SKINS[kind if kind != "" else data.kind][of(kind).skin]
 ## What a match needs to know of the loadout: the two guns with their sights, and the grenades.
 func my_loadout() -> Dictionary: var l: Dictionary = line.loadout; return {main = l.main, side = l.side, mun = l.mun, sight_main = sight(l.main), sight_side = sight(l.side)}
-func sight(id: String) -> String: return Defs.sight(id, line.loadout.sights.get(id))
+func sight(id: String, kind := "") -> String: return Defs.sight(id, of(kind).loadout.sights.get(id))
 
 func _find_pad() -> void:
 	var l := Input.get_connected_joypads(); pad_dev = l[0] if l.size() else -1

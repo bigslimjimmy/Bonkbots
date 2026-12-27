@@ -11,6 +11,11 @@ const FRIENDS := 6
 ## What is seen of each arena: how far the photograph (tex/view_*.res) is pushed aside, the light that comes in, and the light in the bay.
 const VIEWS := {"shatterbelt": [0.17, "dfe9ff", "9fb4d8"], "redline": [0.34, "ffb27a", "c88a78"], "spindle": [-0.06, "f4f6d8", "9fb8a4"], "whiteout": [0.0, "cfe6ff", "93a8c0"], "cinder": [0.0, "ff8a4a", "a86a5a"], "verdant": [0.04, "ffd09a", "c0a892"], "quarantine": [0.0, "e6f2c0", "98a888"], "overgrowth": [0.26, "e8f2ee", "9cb0a8"], "vesper": [0.0, "b48aff", "8a78c8"]}
 var tab := 0
+var page: Archive            # the two pages that fill the screen
+var deco: Deco
+var spin: float: # how far the right stick has turned the robot
+	get: return _spin
+var near := "anthro"         # whose side of the page the selection is on
 var list: VBoxContainer
 var scroll: ScrollContainer
 var tabs: HBoxContainer
@@ -46,7 +51,8 @@ func _ready() -> void:
 	var lens := ColorRect.new(); lens.set_anchors_and_offsets_preset(PRESET_FULL_RECT); lens.mouse_filter = MOUSE_FILTER_IGNORE; var lm := ShaderMaterial.new(); lm.shader = load("res://shaders/feed.gdshader"); lens.material = lm; lens.name = "lens"; add_child(lens)
 	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/visor.gdshader"); glass.material = gm; add_child(glass)
 	ui = Control.new(); ui.size = get_viewport_rect().size; resized.connect(func() -> void: ui.size = size); ui.mouse_filter = MOUSE_FILTER_IGNORE; ui.theme = Style.theme(P); glass.add_child(ui)
-	var deco := Deco.new(); deco.menu = self; deco.set_anchors_and_offsets_preset(PRESET_FULL_RECT); deco.mouse_filter = MOUSE_FILTER_IGNORE; ui.add_child(deco)
+	deco = Deco.new(); deco.menu = self; deco.set_anchors_and_offsets_preset(PRESET_FULL_RECT); deco.mouse_filter = MOUSE_FILTER_IGNORE; ui.add_child(deco)
+	page = Archive.new(); page.menu = self; ui.add_child(page)
 	purse = Label.new(); purse.add_theme_font_size_override("font_size", 22); purse.add_theme_font_override("font", bold); purse.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT); purse.grow_horizontal = GROW_DIRECTION_BEGIN; purse.offset_right = -46; purse.offset_top = 36; purse.add_theme_constant_override("outline_size", 6); purse.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.03, 0.6)); ui.add_child(purse)
 	tabs = HBoxContainer.new(); tabs.position = Vector2(36, 138); tabs.add_theme_constant_override("separation", 2); ui.add_child(tabs)
 	for i in TABS.size(): var b := Button.new(); b.text = TABS[i]; b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 18); b.pressed.connect(open.bind(i)); tabs.add_child(b)
@@ -90,7 +96,7 @@ class Deco extends Control:
 		draw_rect(Rect2(0, 0, 610, H), a); draw_polygon(PackedVector2Array([Vector2(610, 0), Vector2(760, 0), Vector2(760, H), Vector2(610, H)]), PackedColorArray([a, b, b, a]))
 		for k in 41: draw_line(Vector2(652, H * k / 40.0), Vector2(652 + (16 if k % 5 == 0 else 8), H * k / 40.0), Style.soft(L, 0.55 if k % 5 == 0 else 0.28), 1.0)
 		draw_line(Vector2(652, 0), Vector2(652, H), Style.soft(L, 0.4), 1.0); var run := fposmod(t * 46.0, H + 120.0) - 60.0; draw_line(Vector2(652, maxf(run - 60.0, 0.0)), Vector2(652, clampf(run, 0.0, H)), L, 2.0)
-		draw_string(Style.title(), Vector2(33, 86), "BONK BOTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 84, P.ink); draw_rect(Rect2(36, 100, 604, 3), L)
+		Style.logo(self, Vector2(38, 30), 56.0, P, 0.0); draw_rect(Rect2(36, 100, 604, 3), L)
 		put(Vector2(36, 124), "REMOTE COMBAT SPORT // PILOT TERMINAL" + ("█" if fmod(t, 1.1) < 0.6 else ""), 18, P.dim)
 		draw_line(Vector2(36, H - 116), Vector2(640, H - 116), Style.soft(L, 0.45), 1.0); draw_string(Style.font("-Bold"), Vector2(36, H - 88), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, L)
 		var sh := Color(P.dark, 0.62); draw_polygon(PackedVector2Array([Vector2(W - 330, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - 330, H)]), PackedColorArray([Color(sh, 0.0), sh, sh, Color(sh, 0.0)]))
@@ -168,9 +174,10 @@ func become(kind: String) -> void:
 
 func _process(dt: float) -> void:
 	if _stale and tab == FRIENDS and not is_instance_valid(keypad): _stale = false; _refresh()
+	var who := get_viewport().gui_get_focus_owner(); if who and "kind" in who: near = who.kind
 	_t += dt; var v := Game.stick(true).x; _spin += v * dt * 3.0; _note_t += dt
 	if note.text != _said: # a long hint is set smaller, so that it stays clear of the line of buttons below
-		_said = note.text; note.add_theme_font_size_override("font_size", 20 if Style.font().get_multiline_string_size(_said, HORIZONTAL_ALIGNMENT_LEFT, 578, 20).y < 54.0 else 16)
+		_said = note.text; note.add_theme_font_size_override("font_size", 16 if page.visible else (20 if Style.font().get_multiline_string_size(_said, HORIZONTAL_ALIGNMENT_LEFT, 578, 20).y < 54.0 else 16))
 	note.visible_characters = int(_note_t * 90.0) if _note_t * 90.0 < note.text.length() else -1
 	if _want != "" and ResourceLoader.load_threaded_get_status(_want) == ResourceLoader.THREAD_LOAD_LOADED: _far.set_shader_parameter("photo2", ResourceLoader.load_threaded_get(_want)); _far.set_shader_parameter("shift2", VIEWS[place][0]); _want = ""; _fade = 0.001
 	if _fade > 0.0:
@@ -195,13 +202,27 @@ func open(i: int, keep := -1) -> void:
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
 	note.text = ""
-	[_play, _loadout, _chassis, _traits, _records, _settings, _friends][i].call()
+	var board := i in [LOADOUT, CHASSIS]; _set_out(board)
+	if board: page.show_page(i)
+	else: page.visible = false; [_play, _play, _play, _traits, _records, _settings, _friends][i].call()
 	if keep < 0: scroll.set_deferred("scroll_vertical", 0)
 	keys.text = "[A] SELECT  [B] BACK  [LB/RB] PAGE  [Y] ANTHRO/XENO  [R] TURN" if Game.pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE  [X] ANTHRO/XENO"
-	var all := buttons(); if all.size(): _focus.call_deferred(all[clampi(keep, 0, all.size() - 1)])
+	var all := buttons(); if all.size(): _focus.call_deferred(_first(all) if board and keep < 0 else all[clampi(keep, 0, all.size() - 1)])
+## On the full pages: the gun or the head the robot in use has now.
+func _first(all: Array) -> Button:
+	for b: Button in all: if b is Archive.Cell and b.kind == Game.data.kind and b.on: return b
+	return all[0]
+## The full pages are drawn over everything else, with the tabs in the middle and the hints in a strip of their own.
+func _set_out(board: bool) -> void:
+	stage.visible = not board; deco.visible = not board; purse.visible = not board; scroll.visible = not board; tabs.scale = Vector2.ONE * (0.84 if board else 1.0); var at := 1.0 if board else 0.0
+	tabs.position = Vector2((ui.size.x - tabs.get_combined_minimum_size().x * 0.84) * 0.5, 103) if board else Vector2(36, 138)
+	note.anchor_left = at * 0.5; note.anchor_right = at * 0.5; note.offset_left = -338.0 if board else 58.0; note.offset_right = 338.0 if board else 636.0; note.offset_top = -85.0 if board else -108.0; note.offset_bottom = -43.0 if board else -50.0; note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if board else HORIZONTAL_ALIGNMENT_LEFT; note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if board else VERTICAL_ALIGNMENT_TOP
+	keys.anchor_left = at * 0.5; keys.anchor_right = at * 0.5; keys.offset_left = -400.0 if board else 36.0; keys.offset_right = 400.0 if board else 700.0; keys.offset_top = -39.0 if board else -40.0; keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if board else HORIZONTAL_ALIGNMENT_LEFT; keys.add_theme_font_size_override("font_size", 15 if board else 17)
+func say(s: String) -> void: note.text = s; _note_t = 0.0
+func again() -> void: redress(); _refresh()
 
 ## Everything on the page that can be selected, from the top.
-func buttons() -> Array: return list.find_children("*", "Button", true, false)
+func buttons() -> Array: return (page if page.visible else list).find_children("*", "Button", true, false)
 
 func _focus(c: Control) -> void:
 	if is_instance_valid(c) and c.is_inside_tree(): c.grab_focus()
@@ -213,7 +234,7 @@ func _head(t: String) -> void:
 	var l := Label.new(); l.text = "── %s " % t.to_upper(); l.text += "─".repeat(maxi(0, 58 - l.text.length())); l.clip_text = true; l.add_theme_font_override("font", bold); l.add_theme_font_size_override("font_size", 19); l.add_theme_color_override("font_color", P.line); list.add_child(l)
 
 func _row(left: String, right: String, hint: String, on_press: Callable, on_step := Callable()) -> Button:
-	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 46; b.clip_text = true
+	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 42; b.clip_text = true
 	var v := Label.new(); v.text = ("‹  %s  ›" % right) if on_step.is_valid() else right; v.name = "v"; v.set_anchors_and_offsets_preset(PRESET_FULL_RECT); v.offset_right = -22; v.add_theme_color_override("font_color", P.line); v.add_theme_font_override("font", bold); v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_child(v)
 	b.focus_entered.connect(func(): note.text = hint; _note_t = 0.0; v.add_theme_color_override("font_color", P.dark); Sfx.play("ui", null, -8.0)); b.focus_exited.connect(func(): v.add_theme_color_override("font_color", P.line)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
 		if e is InputEventMouseMotion and e.relative.length() > 0.5 and not b.has_focus(): b.grab_focus())
@@ -324,94 +345,12 @@ func _friends_client() -> void:
 ## Where a picture lies in tex/thumb_<kind>.res (dev/thumbs.gd): parts by row and column, guns, then sights and grenades.
 static func thumb(what: String, i: int, j := 0) -> Rect2:
 	match what:
-		"part": return Rect2(j * 256, i * 160, 256, 160)
-		"gun": return Rect2(i % 2 * 512, 640 + i / 2 * 128, 512, 128)
-	return Rect2(i * 160, 1152, 160, 128)
-const GUNS := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"]
-const SMALLS := ["iron", "dot", "holo", "scope", "explosive", "stun"]
+		"part": return Rect2(j * 200, i * 170, 200, 170)
+		"gun": return Rect2(i % 2 * 400, 680 + i / 2 * 100, 400, 100)
+	return Rect2(i * 100, 1080, 100, 88)
+const GUNS := Defs.INKED
+const SMALLS := ["iron", "dot", "holo", "scope", "notch", "explosive", "stun"]
 static func pictures(kind: String) -> Texture2D: var p := "res://tex/thumb_%s.res" % kind; return load(p) if ResourceLoader.exists(p) else null
-
-## One square of a table: a picture of the thing, its name, and how matters stand with it.
-class Cell extends Button:
-	var menu: Menu; var pic: Texture2D; var at := Rect2(); var cap := ""; var sub := ""; var tag := ""; var on := false; var own := true; var coats := []
-	func put(p: Vector2, s: String, k: int, col: Color, al := 0.0, room := 999.0, f: Font = null) -> void:
-		f = f if f else Style.font("-Semibold"); while k > 11 and Style.wide(f, s, k) > room: k -= 1
-		draw_string(f, p - Vector2(Style.wide(f, s, k) * al, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, k, col)
-	func _draw() -> void:
-		var P := menu.P; var L: Color = P.line; var f := has_focus(); var r := Rect2(Vector2.ZERO, size); var foot := 20.0
-		draw_rect(r, Color(P.dark.lerp(L, 0.20 if f else (0.10 if on else 0.03)), 0.92)); for q in int(size.y / 4.0): draw_rect(Rect2(0, q * 4.0, size.x, 1.0), Color(0, 0, 0, 0.13)) # the lines of the screen
-		var room := Rect2(5, 5, size.x - 10, size.y - foot - 6); if sub != "": put(Vector2(8, 16), sub, 14, P.dim); room = room.grow_individual(0, -8, 0, 0)
-		if pic: var k := minf(room.size.x / at.size.x, room.size.y / at.size.y) * (1.06 if f else 1.0); draw_texture_rect_region(pic, Rect2(room.get_center() - at.size * k * 0.5, at.size * k), at, Color.WHITE if own else Color(0.50, 0.56, 0.62, 0.85))
-		if coats.size():
-			var w := room.size.x / 2.0; draw_rect(Rect2(room.position, Vector2(w * 1.35, room.size.y)), Color(coats[0])); draw_rect(Rect2(room.position + Vector2(w * 1.35, 0), Vector2(w * 0.65, room.size.y)), Color(coats[1])); if coats.size() > 2: draw_rect(Rect2(room.end - Vector2(12, room.size.y), Vector2(12, room.size.y)), Color(coats[2]))
-			if not own: draw_rect(room, Color(P.dark, 0.55))
-		if on: draw_rect(Rect2(0, size.y - foot, size.x, foot), L)
-		var ink: Color = P.dark if on else P.ink; var t := Style.wide(Style.font("-Semibold"), tag, 14) + 8.0 if tag != "" else 0.0
-		put(Vector2(7, size.y - 5), cap, 16, ink, 0.0, size.x - 14 - t, Style.font("-Bold")); if tag != "": put(Vector2(size.x - 7, size.y - 6), tag, 14, P.dark if on else P.pop, 1.0)
-		if f: draw_rect(r.grow(-1.5), P.ink, false, 3.0)
-		else: draw_rect(r.grow(-0.5), Style.soft(L, 0.9 if on else 0.28), false, 1.0)
-
-func _table(h: float) -> HBoxContainer: var t := HBoxContainer.new(); t.custom_minimum_size.y = h; t.add_theme_constant_override("separation", 4); list.add_child(t); return t
-func _cell(row: HBoxContainer, wide: float, cap: String, hint: String, press: Callable, look := Callable()) -> Cell:
-	var c := Cell.new(); c.menu = self; c.cap = cap.to_upper(); c.size_flags_horizontal = SIZE_EXPAND_FILL; c.size_flags_stretch_ratio = wide; for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: c.add_theme_stylebox_override(s, StyleBoxEmpty.new())
-	c.focus_entered.connect(func() -> void: note.text = hint; _note_t = 0.0; Sfx.play("ui", null, -8.0); if look.is_valid(): look.call())
-	c.gui_input.connect(func(e: InputEvent) -> void: if e is InputEventMouseMotion and e.relative.length() > 0.5 and not c.has_focus(): c.grab_focus())
-	c.pressed.connect(press); row.add_child(c); return c
-## How an item stands: what the cell says about it.
-func _stand(c: Cell, group: String, id: String, d: Dictionary, on: bool) -> void: c.own = Game.has_item(group, id, d); c.on = on; c.tag = "" if c.own else ("LOCKED" if d.has("ach") else "%d TKN" % d.cost)
-## Pays for something if that's still to be done. False: it stays in the shop.
-func _own(group: String, id: String, d: Dictionary) -> bool:
-	if Game.has_item(group, id, d): return true
-	if Game.buy(group, id, d): Sfx.play("buy"); return true
-	Sfx.play("deny"); note.text = "Unlock: %s." % Defs.ach_note(d.ach, Game.data.kind) if d.has("ach") else "Not enough tokens: this costs %d and this %s has %d." % [d.cost, Defs.KINDS[Game.data.kind].name, Game.line.tokens]; return false
-
-## The two kinds side by side. Each has a career of its own.
-func _kinds() -> void:
-	var t := _table(44)
-	for k: String in Defs.KINDS: var l: Dictionary = Game.data.lines[k]; var c := _cell(t, 1.0, Defs.KINDS[k].name, "%s. Its levels, tokens and parts are its own." % Defs.KINDS[k].note, become.bind(k), func() -> void: _eye = [3.52, 1.10]; redress()); c.on = k == Game.data.kind; c.sub = "LVL %02d  %d TOKENS" % [1 + int(l.xp / 1000), l.tokens]
-
-func _loadout() -> void:
-	var kind: String = Game.data.kind; var l: Dictionary = Game.line.loadout; var T := pictures(kind); _kinds(); _head(Defs.KINDS[kind].arms)
-	for id: String in GUNS:
-		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var t := _table(84); var fitted := Game.sight(id)
-		var c := _cell(t, 3.3 if S.size() < 4 else 2.55, Defs.gun_name(id, kind), "%s.  %d damage%s, %d a minute, %d in the magazine." % [w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func() -> void: l[slot] = id; Game.save(); Sfx.play("pickup"); _refresh(), func() -> void: _eye = [2.5, 1.18]; redress({}, id))
-		c.sub = String(Defs.GUN_CLASS[id]).to_upper(); c.on = l[slot] == id; c.tag = ("MAIN" if slot == "main" else "SIDEARM") if c.on else ""; c.pic = T; c.at = thumb("gun", GUNS.find(id))
-		for s: String in ["iron", "dot", "holo", "scope"]:
-			if not s in S: continue
-			var d: Dictionary = Defs.SIGHTS[s]; var q := _cell(t, 1.0, d.name, "%s. For the %s." % [d.note, Defs.gun_name(id, kind)], func() -> void:
-				if _own("sight", "%s:%s" % [id, s], d): l.sights[id] = s; Game.save(); _refresh(), func() -> void: _eye = [1.75, 1.32]; redress({}, id, s))
-			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.pic = T; q.at = thumb("small", SMALLS.find(s))
-	_head("Grenades"); var g := _table(84)
-	for id: String in ["stun", "explosive"]: var c := _cell(g, 1.0, Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func() -> void: l.mun = id; Game.save(); Sfx.play("pickup"); _refresh()); c.on = l.mun == id; c.pic = T; c.at = thumb("small", SMALLS.find(id))
-	_swatches("Weapon finish", "skin", Defs.SKINS[kind], Game.line, "skin", 4)
-
-func _chassis() -> void:
-	var kind: String = Game.data.kind; var o: Dictionary = Game.line.look; var T := pictures(kind); _kinds()
-	const EYE := {"head": [1.45, 1.66], "torso": [2.0, 1.30], "arms": [2.2, 1.22], "legs": [2.3, 0.58]}
-	for s: String in Defs.SLOTS:
-		_head("%s variations" % s.trim_suffix("s")); var t := _table(88)
-		for q: String in Defs.SETS:
-			var d: Dictionary = Defs.SETS[q]; var c := _cell(t, 1.0, d.name, Defs.PART_NOTES[kind][s][q] + ".", func() -> void:
-				if _own(s, q, d): o[s] = q; Game.save(); redress(); _refresh(), func() -> void: var look := o.duplicate(); look[s] = q; _eye = EYE[s]; _try(look))
-			_stand(c, s, q, d, o[s] == q); c.pic = T; c.at = thumb("part", Defs.SLOTS.keys().find(s), Defs.SETS.keys().find(q))
-	_swatches("Paint", "paint", Defs.PAINTS[kind], o, "paint", 5)
-	_head("Lights"); _pick("Glow color", "In Red v Blue your lights show your team color.", o, "glow", Defs.GLOWS.keys(), Defs.GLOWS.keys().map(func(k): return k.capitalize()), redress)
-
-## Shows the robot in parts and paint that needn't have been paid for.
-func _try(o: Dictionary) -> void:
-	var c := Defs.coat(Game.data.kind, o.paint, o); _hit = maxf(_hit, 0.18); redress({kind = Game.data.kind, head = o.head, torso = o.torso, arms = o.arms, legs = o.legs, a = c[0], b = c[1], glow = Defs.GLOWS[o.glow]})
-
-func _swatches(title: String, group: String, items: Dictionary, o: Dictionary, k: String, per: int) -> void:
-	_head(title); var t: HBoxContainer; var n := 0
-	for id: String in items:
-		var d: Dictionary = items[id]; if n % per == 0: t = _table(56)
-		n += 1; var hint: String = "Unlock: %s." % Defs.ach_note(d.ach, Game.data.kind) if d.has("ach") else d.get("note", "On every plate you own" if group == "paint" else "On both guns") + "."
-		var c := _cell(t, 1.0, d.name, hint, func() -> void:
-			if _own(group, id, d): o[k] = id; Game.save(); redress(); _refresh(), func() -> void:
-			if group == "skin": _eye = [2.2, 1.20]; _hit = maxf(_hit, 0.18); redress({}, "", "", d)
-			else: var look := o.duplicate(); look[k] = id; _eye = [3.2, 1.10]; _try(look))
-		_stand(c, group, id, d, o[k] == id); var w: Array = Defs.COATS[Game.data.kind][Game.line.look.torso]; c.coats = [d.a if d.a != "" else w[0], d.b if d.b != "" else w[1]] + ([d.g] if d.has("g") else [])
-	while n % per: t.add_child(Control.new()); t.get_child(-1).size_flags_horizontal = SIZE_EXPAND_FILL; n += 1
 
 func _traits() -> void:
 	var l := Game.line; _head("%s: every 250 XP earns a token" % Defs.KINDS[Game.data.kind].name)

@@ -89,11 +89,15 @@ const GUNS := {
 }
 
 ## The sights themselves, one of each for either kind. up: from the rail to the line of sight. glass: [height over the rail, z, half width,
-## half height]. pane: 0 round, 1 square, 2 a shield. mark: 0 a dot, 1 a cross in a ring, 2 three claws. On a slide everything is smaller.
+## half height]. pane: 0 round, 1 square. mark: 0 a dot, 1 a cross in a ring, 2 a star. On a slide everything is smaller.
 const SIGHT := {
-	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0190, 0.0190], pane = 0, mark = 0, ink = "7dff5a"}, "holo": {up = 0.0440, glass = [0.0440, -0.010, 0.0172, 0.0146], pane = 1, mark = 1, ink = "ff5a44"}, "scope": {up = 0.0565}},
-	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0155, 0.0200], pane = 0, mark = 0, ink = "5affd0"}, "holo": {up = 0.0430, glass = [0.0430, -0.004, 0.0195, 0.0190], pane = 2, mark = 2, ink = "5affd0"}, "scope": {up = 0.0565}},
+	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0437, 0.000, 0.0172, 0.0146], pane = 1, mark = 0}, "holo": {up = 0.0440, glass = [0.0440, -0.010, 0.0172, 0.0146], pane = 1, mark = 1}, "scope": {up = 0.0565}},
+	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.002, 0.0152, 0.0152], pane = 0, mark = 0}, "holo": {up = 0.0433, glass = [0.0433, 0.000, 0.0160, 0.0151], pane = 1, mark = 2}, "scope": {up = 0.0565}},
 }
+## What each gun's window lights up in: rifle, shotgun, sniper, lmg, smg, pistol, magnum, machpistol.
+const INK := {
+	"anthro": {"dot": ["7dff5a", "8cff5a", "ffb040", "ffd040", "ff4a3a", "ff4a3a", "ff4a3a", "ff4a3a"], "holo": ["6dff7a", "ff8a3a", "ff7a3a", "e8f060", "ff5a44", "7dff5a", "ff4a3a", "ff5a44"]},
+	"xeno": {"dot": ["b8ff5a", "d8ff6a", "d8ff6a", "8cff5a", "b8ff5a", "5affb0", "8cff5a", "ffb060"], "holo": ["8cff5a", "d8c87a", "5affd0", "b8ff5a", "8cff5a", "5ae8ff", "c8ff5a", "ff6a5a"]}}
 const SMALL := 0.62      # how much smaller an optic is on a slide
 const SMALL_IRON := 0.0085
 ## The model of a gun: `make` is the kind of robot it was built for.
@@ -109,7 +113,7 @@ static func pane(gun_key: String, with: String) -> Array:
 	var g: Dictionary = GUNS[gun_key]; if g.has("glass"): return g.glass + [0 if gun_key == "coil" else 1, 1, "ff851f"]
 	if not g.has("mount"): return []
 	var e: Dictionary = SIGHT[kind_of(gun_key)].get(with, {}); if not e.has("glass"): return []
-	var k: float = SMALL if g.mount[4] else 1.0; return [g.mount[0] + e.glass[0] * k, g.mount[3] + e.glass[1] * k, e.glass[2] * k, e.glass[3] * k, e.pane, e.mark, e.ink]
+	var k: float = SMALL if g.mount[4] else 1.0; return [g.mount[0] + e.glass[0] * k, g.mount[3] + e.glass[1] * k, e.glass[2] * k, e.glass[3] * k, e.pane, e.mark, INK[kind_of(gun_key)][with][Defs.INKED.find(gun_key.trim_prefix("xeno_"))]]
 ## Bolts a sight on: up to two meshes under the gun, called sight0 and sight1. A slide carries them along, see slide().
 static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := false) -> void:
 	var g: Dictionary = GUNS.get(gun_key, {}); var P := []; gun_.set_instance_shader_parameter("finish", 1.6 if kind_of(gun_key) == "xeno" else 0.6) # hide is polished, paint is flat

@@ -20,8 +20,8 @@ static func palette(c: Color) -> Dictionary:
 	return {life = Color("74d86a"), alt = Color("8ce8e0"), ink = ink, dim = Color(c.lerp(Color("e6ecf0"), 0.35), 0.80), line = c, hot = HOT, ok = OK, pop = c.lerp(Color("ffe9b0"), 0.25), panel = Color(low, 0.62), bar = c, dark = Color.from_hsv(c.h, minf(c.s, 0.7), 0.11)}
 
 static var _f := {}
-static func font(w := "") -> Font: # "", "-Semibold", "-Bold"
-	if not _f.has(w): _f[w] = _cut({"": 460, "-Semibold": 600, "-Bold": 800}[w], 103.0)
+static func font(w := "") -> Font: # "", "-Semibold", "-Bold", "-Narrow"
+	if not _f.has(w): _f[w] = _cut({"": 460, "-Semibold": 600, "-Bold": 800, "-Narrow": 700}[w], 82.0 if w == "-Narrow" else 103.0)
 	return _f[w]
 static func title() -> Font: # broad capitals
 	if not _f.has("t"): _f.t = _cut(850, 132.0); _f.t.spacing_glyph = 1
@@ -30,6 +30,13 @@ static func _cut(weight: float, width: float) -> FontVariation:
 	var v := FontVariation.new(); v.base_font = load("res://fonts/Inconsolata.ttf"); v.fallbacks = [ThemeDB.fallback_font]; var ts := TextServerManager.get_primary_interface()
 	v.variation_opentype = {ts.name_to_tag("wght"): weight, ts.name_to_tag("wdth"): width}; return v
 
+## The wordmark (dev/logo.gd), its middle at p.x and its letters h tall from p.y down, with the light it throws.
+const MARK := Vector2(1256, 150)
+static var _mark: Texture2D # kept: a canvas only remembers which texture it was, not the texture
+static func logo(ci: CanvasItem, p: Vector2, h: float, P: Dictionary, al := 0.5) -> void:
+	if _mark == null: _mark = load("res://tex/logo.res")
+	var T := _mark; var k := h / MARK.y; var r := Rect2(p - Vector2(60.0 + MARK.x * al, 60.0) * k, Vector2(1376, 270) * k); var c: Color = P.line
+	ci.draw_texture_rect_region(T, r, Rect2(0, 270, 1376, 270), Color(c.lightened(0.1), 0.62)); ci.draw_texture_rect_region(T, r, Rect2(0, 0, 1376, 270), P.ink)
 static func soft(c: Color, a: float) -> Color: return Color(c.r, c.g, c.b, c.a * a)
 static func wide(f: Font, s: String, size_: int) -> float: return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x
 
