@@ -47,7 +47,7 @@ func show_gun() -> void:
 func _worn() -> void:
 	_flip = gun.get_node_or_null("sight1") if r.sight() in ["dot", "holo"] and Models.kind_of(key) == "anthro" else null; if _flip and not _flip.visible: _flip = null
 	if Models.kind_of(key) != "anthro": gun.set_instance_shader_parameter("state", Vector4.ZERO); return
-	for m: MeshInstance3D in [gun] + gun.get_children(): m.set_instance_shader_parameter("state", Vector4(0.0, 0.24, 0.0, 0.47)); m.set_instance_shader_parameter("finish", 0.15)
+	for m: Node in [gun, gun.get_node_or_null("sight0"), gun.get_node_or_null("sight1")]: if m: m.set_instance_shader_parameter("state", Vector4(0.0, 0.24, 0.0, 0.47)); m.set_instance_shader_parameter("finish", 0.15)
 var _flip: Node3D
 ## Up close, and out in the sun, gunmetal has to be darker than on the shelf to look like itself.
 static func oiled(s: Dictionary) -> Dictionary: return {a = _deep(s.a, 0.62), b = _deep(s.b, 0.40), g = s.g}

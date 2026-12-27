@@ -126,7 +126,7 @@ func _ready() -> void:
 	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main)
 	var held_ := func() -> Control: return m.get_viewport().gui_get_focus_owner()
 	ok("selection stays put after equipping", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "anthro", held_.call()); Game.line.loadout.main = "rifle"
-	for i in 4: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(3)
+	for i in 4: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(5)
 	ok("four steps to the right is the Xenobot's shotgun", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "xeno", [held_.call().get("cap"), held_.call().get("kind")])
 	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
 	# playing with friends
