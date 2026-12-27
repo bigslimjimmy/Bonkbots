@@ -39,7 +39,8 @@ func _draw() -> void:
 	draw_mesh(_m, null); var L: Color = P.line; var W := size.x; var H := size.y
 	if kind == "xeno":
 		for s: float in [-1.0, 1.0]: # thin light following the edge, and a scale down each side
-			var mid := 0.0 if s > 0.0 else 0.5; var l := PackedVector2Array(); for i in 41: l.append(edge(kind, size, mid - 0.055 + i * 0.11 / 40, -17.0)); draw_polyline(l, Style.soft(P.alt, 0.42), 1.0)
+			var mid := 0.0 if s > 0.0 else 0.5; var l := PackedVector2Array(); for i in 41: l.append(edge(kind, size, mid - 0.055 + i * 0.11 / 40, -17.0))
+			draw_polyline(l, Style.soft(P.alt, 0.6), 1.2, true)
 			var t := PackedVector2Array(); for i in 34: var u := mid - 0.052 + i * 0.104 / 33; t.append(edge(kind, size, u, -17.0)); t.append(edge(kind, size, u, -24.0 if i % 5 else -31.0))
 			draw_multiline(t, Style.soft(P.alt, 0.30), 1.0)
 		return
