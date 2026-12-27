@@ -39,7 +39,7 @@ static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:
 	for q: PackedVector2Array in [PackedVector2Array([Vector2(8, 0), Vector2(204, 0), Vector2(204, 62), Vector2(0, 62), Vector2(0, 8)]), PackedVector2Array([Vector2(0, 67), Vector2(204, 67), Vector2(204, 90), Vector2(196, 98), Vector2(0, 98)]), PackedVector2Array([Vector2(214, 30), Vector2(246, 30), Vector2(254, 38), Vector2(254, 98), Vector2(214, 98)])]: h.draw_colored_polygon(q, glass); q.append(q[0]); h.draw_polyline(q, line, 1.4, true)
 	if g.bonk: h.text(Vector2(102, 46), "BONK", 40, P.hot, 1, h.wide)
 	elif not icon(h, g.id, g.make, Rect2(6, 8, 192, 48), P.ink): h.text(Vector2(102, 38), g.nm.get_slice(" ", 0), 24, h.INK, 1, h.bold)
-	var tail := "" if g.bonk else " / %s" % g.rest; var num: String = "" if g.bonk else "%02d" % g.mag; var z := 15; while z > 10 and Style.wide(h.font, g.nm + " // ", z) > 192.0 - Style.wide(h.bold, num, 22) - Style.wide(h.font, tail, 16): z -= 1
+	var tail := "" if g.bonk or g.rest == "---" else " / %s" % g.rest; var num: String = "" if g.bonk else "%02d" % g.mag; var z := 15; while z > 10 and Style.wide(h.font, g.nm + " // ", z) > 192.0 - Style.wide(h.bold, num, 22) - Style.wide(h.font, tail, 16): z -= 1
 	var x := 8.0 + h.text(Vector2(8, 89), (g.how if g.wait else g.nm) + " // ", z, P.pop if g.wait else h.INK); x += h.text(Vector2(x, 90), num, 22, g.col, 0, h.bold); h.text(Vector2(x, 89), tail, 16, h.DIM)
 	if not g.bonk: Style.cells(h, Vector2(6, 57), Vector2(192, 3), g.frac, P.pop if g.wait else g.col, g.n, 1.0)
 	# a grenade, and how many there are
@@ -61,7 +61,7 @@ static func tube_gun(h: Hud, _r: Robot, g: Dictionary) -> void:
 	h.draw_set_transform(Vector2(W - 300, H - 52), -0.028); var x := 0.0
 	if g.bonk: h.text(Vector2(0, 4), "BONK BONK", 36, P.hot, 0, h.bold)
 	elif g.wait: h.text(Vector2(0, 2), g.how, 34, P.pop, 0, h.bold); Style.cells(h, Vector2(0, 11), Vector2(236, 5), g.frac, P.pop, 20)
-	else: x += h.text(Vector2(0, 4), "AMMO: ", 34, P.line, 0, h.bold); x += h.text(Vector2(x, 4), "%02d" % g.mag, 34, col, 0, h.bold); x += h.text(Vector2(x, 4), " / ", 34, P.line, 0, h.bold); h.text(Vector2(x, 4), g.rest, 34, col, 0, h.bold)
+	else: x += h.text(Vector2(0, 4), "AMMO: ", 34, P.line, 0, h.bold); x += h.text(Vector2(x, 4), "%02d" % g.mag, 34, col, 0, h.bold); if g.rest != "---": x += h.text(Vector2(x, 4), " / ", 34, P.line, 0, h.bold); h.text(Vector2(x, 4), g.rest, 34, col, 0, h.bold)
 	h.text(Vector2(0, -36), g.nm + (" // " + g.mode if g.mode != "" else ""), 14, h.INK, 0, h.bold); if g.other != "": h.text(Vector2(250, -70), "[%s] %s" % [h.key("swap"), g.other], 14, h.DIM, 2)
 	h.draw_set_transform(Vector2.ZERO)
 
