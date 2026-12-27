@@ -6,7 +6,7 @@ class_name Plans
 ## Later lines overrule earlier ones.
 
 const ALL := {
-	"narrows": {size = [18, 22, 7], tall = 4.5, coats = ["conc", "plaster", "iron"], root = [8, 8], sky = 12.0, lamp_e = 2.6, lamp_r = 10.0, lamps = ["ffc890", "ffb070", "9ae8ff"], towers = {n = 40, deep = 110.0, high = [44.0, 92.0], cols = ["3a4258", "2e3a4a", "4a4058", "38444a"], lit = 1.2}, ops = [
+	"narrows": {size = [18, 22, 7], tall = 4.5, coats = ["conc", "plaster", "iron"], root = [8, 8], sky = 12.0, lamp_e = 4.4, lamp_r = 9.5, lamps = ["ffc890", "ffb070", "9ae8ff"], towers = {n = 40, deep = 110.0, high = [44.0, 92.0], cols = ["3a4258", "2e3a4a", "4a4058", "38444a"], lit = 1.2}, ops = [
 		["block", 8, 0, 0, 17, 0, "conc"], ["block", 8, 0, 21, 17, 21, "plaster"], ["block", 8, 0, 0, 0, 21, "iron"], ["block", 8, 17, 0, 17, 21, "conc"],
 		["block", 5, 3, 1, 6, 5, "conc"], ["block", 6, 3, 8, 6, 13, "plaster"], ["block", 4, 3, 16, 6, 20, "iron"],
 		["block", 4, 10, 1, 13, 5, "iron"], ["block", 5, 10, 8, 13, 13, "conc"], ["block", 6, 10, 16, 13, 20, "white"],
@@ -31,4 +31,23 @@ const ALL := {
 		["thing", "tank", 4, 11, 2, 0], ["thing", "solar", 4, 10, 4, 0], ["thing", "vent", 4, 6, 19, 1], ["thing", "solar", 4, 3, 19, 0], ["thing", "tank", 5, 3, 4, 0], ["thing", "solar", 5, 6, 2, 0], ["thing", "vent", 5, 10, 9, 0], ["thing", "hut", 5, 11, 11, 0], ["thing", "solar", 6, 3, 10, 0], ["thing", "tank", 6, 6, 9, 0], ["thing", "vent", 6, 4, 8, 1], ["thing", "hut", 6, 11, 19, 2], ["thing", "solar", 6, 13, 17, 0], ["thing", "tub", 5, 13, 12, 0], ["thing", "tub", 6, 12, 20, 0], ["thing", "tub", 4, 13, 1, 0],
 		["sign", "BONK", 2, 9, 10, "e", "tall", "ff4a8a"], ["sign", "HOT OIL", 0, 7, 12, "w", "wide", "ffb03a"], ["sign", "SPARE HEADS", 0, 9, 3, "e", "wide", "3affd0"], ["sign", "TORQUE BAR", 0, 9, 17, "e", "wide", "ff5a3a"], ["sign", "24H", 1, 7, 9, "w", "tall", "5ab8ff"],
 		["sign", "RUST REMOVAL", 0, 14, 10, "w", "wide", "ffd23a"], ["sign", "NO REFUNDS", 0, 2, 4, "e", "wide", "ff4a4a"], ["sign", "SOCKETS", 1, 14, 3, "w", "tall", "7dff5a"], ["sign", "HEAD OFFICE", 0, 2, 19, "e", "wide", "b88aff"], ["sign", "CHARGE", 3, 7, 17, "w", "tall", "3affd0"], ["sign", "LOOSE SCREW", 0, 14, 18, "w", "wide", "ff7ac0"], ["sign", "BOLTS", 2, 9, 4, "e", "tall", "ffb03a"], ["sign", "COOLANT", 1, 1, 13, "w", "tall", "5ab8ff"], ["sign", "USED LEGS", 0, 8, 20, "s", "wide", "7dff5a"], ["sign", "MERCY BOLT", 0, 8, 1, "n", "wide", "ff4a8a"]]},
+	"longdrop": {size = [13, 26, 10], tall = 4.5, coats = ["cut"], root = [6, 12], sky = 10.0, gaps = 62, lamp_e = 2.2, lamp_r = 9.0, lamp_gap = 9.0, lamps = ["ffc27a", "ffb060"], bulbs = ["ffd08a", "ffb86a", "ff9ab0"], rim = 7, ops = [
+		["block", 7, 0, 0, 12, 25, "cut"], ["dig", 0, 9, 5, 2, 7, 23],
+		["block", 8, 1, 3, 3, 6, "rosa"], ["block", 8, 1, 17, 3, 21, "ocker"], ["block", 9, 10, 3, 11, 6, "ocker"], ["block", 8, 10, 9, 11, 13, "rosa"], ["block", 8, 10, 18, 11, 22, "chalk"],
+		# the bottom: a strip of ground with three rooms cut into the rock
+		["room", 0, 2, 4, 4, 6], ["room", 0, 8, 14, 10, 17], ["room", 0, 3, 19, 4, 21], ["stair", 0, 5, 9, "n"], ["stair", 0, 7, 20, "n"],
+		["deck", 1, 5, 3, 5, 7], ["deck", 1, 7, 12, 7, 18], ["room", 1, 3, 6, 4, 13], ["deck", 1, 5, 12, 5, 13], ["deck", 1, 6, 13, 6, 13], ["room", 1, 8, 13, 9, 15],
+		["stair", 1, 7, 11, "n"], ["deck", 2, 7, 4, 7, 9], ["room", 2, 8, 7, 9, 16], ["deck", 2, 7, 15, 7, 17], ["deck", 2, 6, 16, 6, 16], ["deck", 2, 5, 14, 5, 20], ["room", 2, 2, 17, 4, 19],
+		["stair", 2, 5, 13, "n"], ["stair", 2, 7, 18, "s"], ["deck", 3, 5, 6, 5, 11], ["room", 3, 2, 7, 4, 10], ["deck", 3, 7, 20, 7, 23], ["deck", 3, 5, 22, 6, 23], ["room", 3, 8, 21, 10, 22],
+		["stair", 3, 5, 5, "n"], ["stair", 3, 5, 21, "n"], ["deck", 4, 5, 2, 5, 3], ["deck", 4, 6, 2, 6, 2], ["deck", 4, 7, 2, 7, 8], ["deck", 4, 5, 12, 5, 19], ["deck", 4, 6, 15, 6, 15], ["deck", 4, 7, 13, 7, 16], ["room", 4, 8, 6, 9, 14],
+		["stair", 4, 7, 9, "s"], ["stair", 4, 5, 11, "n"], ["deck", 5, 7, 11, 7, 18], ["deck", 5, 5, 4, 5, 9], ["room", 5, 3, 5, 4, 8], ["deck", 5, 6, 16, 6, 16], ["deck", 5, 5, 15, 5, 18], ["room", 5, 8, 12, 10, 13],
+		["stair", 5, 5, 19, "s"], ["deck", 6, 5, 21, 5, 23], ["deck", 6, 6, 23, 7, 23], ["deck", 6, 7, 20, 7, 22], ["room", 6, 8, 8, 9, 21], ["deck", 6, 7, 3, 7, 9], ["room", 6, 8, 4, 9, 5],
+		# the rim, and the houses on it
+		["stair", 6, 7, 10, "s"], ["stair", 6, 6, 22, "n"], ["deck", 7, 7, 12, 7, 13], ["deck", 7, 5, 20, 7, 20], ["deck", 7, 5, 7, 7, 7], ["room", 7, 2, 4, 3, 5], ["room", 7, 10, 10, 10, 12], ["room", 7, 10, 19, 11, 20], ["stair", 7, 4, 9, "n"], ["deck", 8, 4, 5, 4, 7], ["stair", 7, 9, 16, "n"], ["deck", 8, 9, 12, 9, 14], ["stair", 7, 4, 14, "s"], ["deck", 8, 4, 16, 4, 17],
+		["bare", 7, 6, 7], ["bare", 7, 6, 20], ["bare", 4, 6, 15], ["bare", 2, 6, 16], ["bare", 5, 6, 16], ["bare", 1, 6, 13],
+		["pad", 0, 6, 4, 3, 5, 8], ["pad", 0, 6, 11, 2, 5, 14], ["pad", 0, 6, 8, 4, 7, 13], ["pad", 7, 9, 24, 8, 10, 20], ["pad", 0, 6, 21, 3, 7, 22], ["pad", 3, 6, 22, 7, 8, 23], ["pad", 4, 6, 2, 7, 8, 1], ["pad", 5, 7, 13, 7, 4, 14], ["pad", 7, 8, 8, 9, 10, 5],
+		["heavy", 0, 9, 15], ["heavy", 3, 3, 8], ["heavy", 7, 6, 7], ["heavy", 9, 11, 4], ["heavy", 2, 3, 18], ["heavy", 5, 9, 12], ["heavy", 7, 2, 24],
+		["thing", "tower", 7, 2, 13, 0], ["thing", "dome", 8, 2, 4.5, 0], ["thing", "turret", 8, 3, 6, 0], ["thing", "dome", 8, 10.5, 10.5, 0], ["thing", "tower", 7, 10, 1, 0], ["thing", "turret", 8, 11, 21, 0],
+		["thing", "tub", 7, 4, 2, 0], ["thing", "tub", 7, 8, 15, 0], ["thing", "jars", 0, 5, 14, 0], ["thing", "jars", 0, 7, 6, 1], ["thing", "crates", 0, 5, 17, 1], ["thing", "jars", 7, 4, 17, 0], ["thing", "crates", 7, 8, 4, 0], ["thing", "jars", 3, 3, 10, 0], ["thing", "jars", 8, 2, 20, 0], ["thing", "solar", 8, 2, 18, 0], ["thing", "solar", 8, 11, 19, 0], ["thing", "tank", 9, 11, 6, 0], ["thing", "tub", 7, 1, 1, 0], ["thing", "crates", 7, 1, 23, 1], ["thing", "jars", 7, 11, 24, 0], ["thing", "kiosk", 0, 6, 22, 2],
+		["hang", 7, 5, 10, "w", 9.0], ["hang", 7, 7, 17, "e", 13.0], ["hang", 7, 5, 16, "w", 5.0], ["hang", 7, 7, 4, "e", 7.0]]},
 }

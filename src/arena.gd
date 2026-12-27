@@ -174,6 +174,7 @@ func _environment() -> void:
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
 		var q: Array = cfg[k]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter(k, Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter(k + "_col", Color(q[3])); sights.append([d, q[2], q[4]])
+	for i in cfg.get("suns", []).size(): var q: Array = cfg.suns[i]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("sun_" + "ab"[i], Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("sun_%s_col" % "ab"[i], Color(q[3])); sights.append([d, q[2], q[4]])
 	if cfg.has("arc"): # a planet's ring overhead: [bearing and elevation of its axis, where it starts (cosine), width, colour]
 		var q: Array = cfg.arc; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("arc", Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("arc_w", q[3]); sky_m.set_shader_parameter("arc_col", Color(q[4])); sky_m.set_shader_parameter("arc_solid", q[5] if q.size() > 5 else 0.0)
 	if cfg.has("photo"): # [name, bearing of its sun, brightness, tint]
@@ -203,7 +204,8 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)), 0)
 	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2; sun.shadow_normal_bias = 2.6; sun.shadow_bias = 0.06
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.07; sun.directional_shadow_split_2 = 0.20; sun.directional_shadow_split_3 = 0.45 # with two, the far one was too coarse: its pattern crawled over the ground
-	sun.directional_shadow_max_distance = 110.0; sun.directional_shadow_fade_start = 0.86
+	sun.directional_shadow_max_distance = cfg.get("shade", 110.0); sun.directional_shadow_fade_start = 0.86
+	if cfg.get("shade", 110.0) < 60.0: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = 0.28 # moonlight between houses: nobody sees the far end
 	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
@@ -332,7 +334,7 @@ func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void
 		if part in ["base", "det"]: mi.material_override = _build_mat(theme)
 		elif part == "dec": mi.material_override = _decal_mat()
 		else: mi.material_override = _leaf_mat(true, "20300f", cfg.get("ivy", "e8f0d8"), 0.05, 90.0)
-		if part != "base" or far: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part != "base" or far or d.get("plain", false): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part == "det": mi.visibility_range_end = 42.0
 		elif part != "base": mi.visibility_range_end = 75.0
 		_solid.add_child(mi)
@@ -347,7 +349,7 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 		if city: Facade.draw(d.kit, what, variant)
 		elif not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
 		else: d.kit.panel(what, variant)
-		d.lamps = d.kit.lamps
+		d.lamps = d.kit.lamps; d.plain = what in Facade.FLUSH
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
 		if d.kit.whole: d.base = d.kit.whole
 		_cache[key] = d

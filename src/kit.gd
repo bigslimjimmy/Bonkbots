@@ -422,7 +422,7 @@ func panel(what: String, v: int) -> void:
 					base.plate(cx, cy, 1.74, 1.86, 0.02, 0.0, Parts.solid("2c3a30"), CLEAN, I); base.plate(cx, cy - 0.62, 1.5, 0.34, 0.10, 0.04, Parts.solid("3a2c1e"), Kit.EARTH, I) # a planting box behind a frame, the glass long gone
 					for s in [-1, 1]: bx(base, I, Vector3(cx + s * 0.81, cy, 0.13), Vector3(0.12, 1.86, 0.26), trim, STEEL, 0.03); bx(base, I, Vector3(cx, cy + s * 0.87, 0.13), Vector3(1.74, 0.12, 0.26), trim, STEEL, 0.03)
 					bx(base, I, Vector3(cx, cy + 0.76, 0.16), Vector3(1.2, 0.04, 0.08), Parts.glow("ffe8c8", 0.55), LIT, 0.0)
-					for k in 11: var s := rng.randf_range(0.55, 1.0); grow([5, 6, 7, 5, 11][k % 5], Vector3(cx + rng.randf_range(-0.55, 0.55), cy - 0.50 + s * 0.45, 0.10 + k * 0.022), s, s, Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)) * Basis(Vector3.RIGHT, k * 0.045), 0.45 + k * 0.05)
+					for k in 11: var s := rng.randf_range(0.55, 1.0); grow([9, 6, 7, 2, 10][k % 5], Vector3(cx + rng.randf_range(-0.55, 0.55), cy - 0.50 + s * 0.45, 0.10 + k * 0.022), s, s, Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)) * Basis(Vector3.RIGHT, k * 0.045), 0.45 + k * 0.05)
 				elif y == 0 and v == 2 and i != 1: # equipment bay
 					base.plate(cx, cy, 1.74, 1.86, 0.03, 0.02, trim, STEEL, I)
 					for k in 5: base.plate(cx, cy - 0.7 + k * 0.35, 1.5, 0.29, 0.10, 0.02, vary(trim, 0.2), STEEL, I); det.box(Vector3(cx - 0.55 + rng.randf() * 0.3, cy - 0.7 + k * 0.35, 0.105), Vector3(0.22, 0.04, 0.02), lit, LIT, 0.0)

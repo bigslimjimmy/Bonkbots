@@ -24,6 +24,7 @@ var bare: Dictionary = {} # edges left without a railing: [storey, cell, way]
 func _init(arena: Arena) -> void: a = arena
 func ix(c: Vector2i) -> int: return c.y * W + c.x
 func inside(c: Vector2i) -> bool: return c.x >= 0 and c.y >= 0 and c.x < W and c.y < H
+func coat_at(l: int, i: int) -> String: return P.coats[0] if l < int(P.get("rim", 0)) else coat[i] # below ground every house is rock
 func solid(l: int, c: Vector2i) -> bool: return not inside(c) or (l >= 0 and l < L and rock[l][ix(c)] == 1) or l < 0
 func stands(l: int, c: Vector2i) -> int: return on[l][ix(c)] if inside(c) and l >= 0 and l <= L else AIR
 func at(l: float, x: float, z: float) -> Vector3: return Vector3((x - W * 0.5 + 0.5) * C, l * T, (z - H * 0.5 + 0.5) * C)
@@ -44,7 +45,7 @@ func build() -> void:
 		for l in range(1, L + 1): if (rock[l - 1][c] == 1 or on[l - 1][c] == ROOM) and (l == L or rock[l][c] == 0) and on[l][c] == AIR and not q.x in [0, W - 1] and not q.y in [0, H - 1]: on[l][c] = ROOF
 	a.half = Vector2(W, H) * C * 0.5; a.limit = maxf(W, H) * C; a.roof = L * T + float(P.get("sky", 12.0))
 	_shapes(); _faces(); _floors(); _paths(); _launchers(); _things(); _spots(); _lamps(); _rain()
-	Facade.lines(self); Facade.skyline(self)
+	Facade.lines(self); Facade.skyline(self); Facade.plain(self)
 
 func _each(op: Array, from: int, f: Callable) -> void: # x0, z0, x1, z1 starting at op[from]
 	for z in range(op[from + 1], op[from + 3] + 1): for x in range(op[from], op[from + 2] + 1): if x >= 0 and z >= 0 and x < W and z < H: f.call(z * W + x)
@@ -82,17 +83,20 @@ func _hitbox(r: Rect2i, y0: float, y1: float, shrink := 0.0) -> void:
 	var s := BoxShape3D.new(); s.size = Vector3(r.size.x * C - shrink, y1 - y0, r.size.y * C - shrink)
 	a._hit(s, Transform3D(Basis(), Vector3((r.position.x + r.size.x * 0.5 - W * 0.5) * C, (y0 + y1) * 0.5, (r.position.y + r.size.y * 0.5 - H * 0.5) * C)))
 
+var _shade := Parts.Builder.new() # plain boxes that throw the shadows of all the walls
+func _dark(r: Rect2i, y0: float, y1: float, in_: float) -> void: Built.cube(_shade, Built.I, Vector3((r.position.x + r.size.x * 0.5 - W * 0.5) * C, (y0 + y1) * 0.5, (r.position.y + r.size.y * 0.5 - H * 0.5) * C), Vector3(r.size.x * C - in_, y1 - y0, r.size.y * C - in_), Color.WHITE, Vector2.ZERO)
 func _shapes() -> void:
 	_hitbox(Rect2i(-1, -1, W + 2, H + 2), -3.0, 0.0)
 	var up := {} # blocks that are the same on several storeys make one tall box
 	for l in L + 1:
 		var now := {}
 		for r: Rect2i in _rects(func(c: Vector2i) -> bool: return rock[l][ix(c)] == 1): now[r] = up.get(r, l); up.erase(r)
-		for r: Rect2i in up: _hitbox(r, up[r] * T, l * T)
+		for r: Rect2i in up: _hitbox(r, up[r] * T, l * T); _dark(r, up[r] * T - 0.6, l * T - 0.05, 1.0)
 		up = now
-	for r: Rect2i in up: _hitbox(r, up[r] * T, (L + 1) * T)
+	for r: Rect2i in up: _hitbox(r, up[r] * T, (L + 1) * T); _dark(r, up[r] * T - 0.6, (L + 1) * T, 1.0)
 	for l in range(1, L + 1):
-		for r: Rect2i in _rects(func(c: Vector2i) -> bool: return on[l][ix(c)] in [DECK, ROOM, ROOF] and rock[l - 1][ix(c)] == 0): _hitbox(r, l * T - 0.34, l * T)
+		for r: Rect2i in _rects(func(c: Vector2i) -> bool: return on[l][ix(c)] in [DECK, ROOM, ROOF] and rock[l - 1][ix(c)] == 0): _hitbox(r, l * T - 0.34, l * T); _dark(r, l * T - 0.30, l * T - 0.06, 0.1)
+	var mi := MeshInstance3D.new(); mi.mesh = _shade.done(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; a.add_child(mi)
 	# the same blocks hide what is behind them
 	var v := PackedVector3Array(); var i := PackedInt32Array()
 	for l in L:
@@ -115,13 +119,13 @@ func _faces() -> void:
 			var room: bool = on[l][i] == ROOM
 			for w: Vector2i in WAYS:
 				var n := c + w; var b := turned(-w); var off := Vector3(0, 0, -C * 0.5)
-				if solid(l, n) and (l < L or inside(n)):
-					var th: String = coat[ix(n)] if inside(n) else P.coats[0]
+				if inside(n) and rock[l][ix(n)] == 1:
+					var th: String = coat_at(l, ix(n))
 					if room: put("city_in", l, c, b, off, th, 4)
 					elif l == 0: put("city_shop", l, c, b, off, th, 7)
 					else: put("city_flat", l, c, b, off, th, 8)
 				elif room and inside(n) and on[l][ix(n)] != ROOM: # out of doors: a doorway where there is something to step onto, a window where there is not
-					put("city_door" if on[l][ix(n)] != AIR and on[l][ix(n)] != STAIR else "city_sill", l, c, b, off, coat[i], 2)
+					put("city_door" if on[l][ix(n)] != AIR and on[l][ix(n)] != STAIR else "city_sill", l, c, b, off, coat_at(l, i), 2)
 
 func edge_open(l: int, c: Vector2i, w: Vector2i) -> bool: # a drop with nothing in the way
 	var n := c + w
@@ -133,7 +137,10 @@ func railed(l: int, c: Vector2i, w: Vector2i) -> bool:
 func _floors() -> void:
 	for l in L + 1:
 		for i in W * H:
-			var c := Vector2i(i % W, i / W); var k: int = on[l][i]; var th: String = coat[i]
+			var c := Vector2i(i % W, i / W); var k: int = on[l][i]; var th: String = coat_at(l - (1 if k == ROOF else 0), i)
+			if l > 0 and k == AIR and rock[l][i] == 0 and rock[l - 1][i] == 1: # the tops of the outermost houses, where nobody has any business
+				put("city_roof", l, c, Basis(), Vector3.ZERO, th, 3)
+				for w: Vector2i in WAYS: if not inside(c + w): put("city_parapet", l, c, turned(w), Vector3(0, 0, C * 0.5), th, 1)
 			if k == AIR or k == STAIR:
 				if k == STAIR and (l == 0): put("city_road", l, c, Basis(), Vector3.ZERO, "", 3)
 				continue
@@ -212,12 +219,13 @@ func _things() -> void:
 	for op: Array in P.ops:
 		match op[0]:
 			"thing":
-				var c := Vector2i(roundi(op[3]), roundi(op[4])); full[[op[2], c]] = true; a._taken.append([at(op[2], op[3], op[4]), 1.4]); a._structure("city_" + op[1], Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), at(op[2], op[3], op[4])), coat[ix(c)], 2)
+				var c := Vector2i(roundi(op[3]), roundi(op[4])); full[[op[2], c]] = true; a._taken.append([at(op[2], op[3], op[4]), 1.4]); a._structure("city_" + op[1], Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), at(op[2], op[3], op[4])), coat_at(op[2] - (1 if stands(op[2], c) == ROOF else 0), ix(c)), 2); var wide: float = Facade.WIDE.get(op[1], 0.0)
+				for k: Array in ids: if wide > 0.0 and k[0] == op[2] and pos(k[0], k[1]).distance_to(at(op[2], op[3], op[4])) < wide + 0.9: a.grid.set_point_disabled(ids[k], true); full[k] = true
 				if ids.has([op[2], c]): a.grid.set_point_weight_scale(ids[[op[2], c]], 2.5)
 			"heavy": a.heavy_spots.append({pos = at(op[1], op[2], op[3]) + Vector3.UP * 0.2, up = Vector3.UP}); full[[op[1], Vector2i(op[2], op[3])]] = true
 
 func _spots() -> void:
-	var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed; var all := ids.keys().filter(func(k: Array) -> bool: return not full.has(k) and stands(k[0], k[1]) != STAIR)
+	var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed; var all := ids.keys().filter(func(k: Array) -> bool: return not full.has(k) and stands(k[0], k[1]) != STAIR and (k[0] < int(P.get("rim", 99)) or hash(k) % 4 == 0)) # most of it happens down in the hole
 	for i in range(all.size() - 1, 0, -1): var j := r.randi() % (i + 1); var t: Array = all[i]; all[i] = all[j]; all[j] = t
 	for i in all.size():
 		var p := pos(all[i][0], all[i][1])
@@ -227,7 +235,9 @@ func _spots() -> void:
 ## Lamps: the signs first, then under ceilings and walkways wherever it would be dark.
 func glow_at(p: Vector3, c: Color, e: float, r: float) -> void: lit.append(p); a._lamp(p, c, e, r)
 func _lamps() -> void:
-	for op: Array in P.ops: if op[0] == "sign": Facade.sign(self, op)
+	for op: Array in P.ops:
+		if op[0] == "sign": Facade.sign(self, op)
+		elif op[0] == "hang": Facade.hang(self, op)
 	var gap: float = P.get("lamp_gap", 8.0); var tones: Array = P.get("lamps", ["ffc890"])
 	for k: int in [ROOM, DECK]:
 		for l in L:
@@ -237,7 +247,7 @@ func _lamps() -> void:
 				var p := at(l + 1, c.x, c.y) - Vector3.UP * 0.95; var near := false
 				for q: Vector3 in lit: if q.distance_to(p) < gap: near = true; break
 				if near: continue
-				var tone: String = tones[hash([l, c]) % tones.size()] if k == DECK else String(a._theme(coat[i]).build[2])
+				var tone: String = tones[hash([l, c]) % tones.size()] if k == DECK else String(a._theme(coat_at(l, i)).build[2])
 				if k == DECK: a._structure("city_bulb", Transform3D(turned(WAYS[hash(c) % 2 * 2]), at(l + 1, c.x, c.y) - Vector3.UP * 0.38), "", 1)
 				glow_at(p, Color(tone), P.get("lamp_e", 1.6), P.get("lamp_r", 9.0))
 
@@ -266,7 +276,9 @@ func report() -> Array:
 	for i in g.get_point_count(): rev.append([])
 	for i in g.get_point_count(): for j in g.get_point_connections(i): rev[j].append(i)
 	var out := a._flood(root, rev)
-	for k: Array in ids: if not into.has(ids[k]) or not out.has(ids[k]): bad.append("%d:%s,%s%s" % [k[0], k[1].x, k[1].y, "" if into.has(ids[k]) else " cut off"])
+	for k: Array in ids:
+		if g.is_point_disabled(ids[k]): continue
+		if not into.has(ids[k]) or not out.has(ids[k]): bad.append("%d:%s,%s%s" % [k[0], k[1].x, k[1].y, "" if into.has(ids[k]) else " cut off"])
 	return bad
 func show_plan() -> String:
 	var s := ""

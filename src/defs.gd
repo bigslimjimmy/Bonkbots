@@ -225,7 +225,7 @@ static func coat(kind: String, paint: String, look: Dictionary) -> Array:
 	return [a, b]
 
 ## The story the default playlist tells: the green valley, the jungle, the laboratories the plants took back, the river of fire, the spires by night, the burning worlds, and gardens above the clouds.
-const JOURNEY := [5, 7, 6, 1, 8, 4, 0]
+const JOURNEY := [5, 9, 8, 7, 10, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
 	{id = "shatterbelt", name = "SHATTERBELT", kind = "belt", style = "stone", note = "Gardens on what is left of a moon. The clouds are a long way down.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
@@ -300,8 +300,13 @@ const MAPS := [
 		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "3affd0", build = ["6e737c", "343a42", "ffc890"], third = "7a4a34", face = 12, flush = 1.0, wet = 1.0, rain = 1.0, pour = 1.0, dirt = "4a4e56", path_col = "8a909a",
 		themes = {"conc": {build = ["7c8088", "343a42", "cfe6ff"], third = "5c4a40", face = 23, finish = "conc", windows = 0.36, wet = 0.35, rain = 0.0}, "plaster": {build = ["9a7466", "3a3634", "ffc080"], third = "3c625c", face = 22, finish = "plaster", windows = 0.46, wet = 0.25, rain = 0.0},
 			"iron": {build = ["4c666a", "2c3236", "ffa8d0"], third = "8a4a2a", face = 18, finish = "iron", windows = 0.32, wet = 0.45, rain = 0.0}, "white": {build = ["b4b8b6", "424a50", "8affdc"], third = "4a7a70", face = 11, finish = "white", aged = 0.7, windows = 0.42, wet = 0.3, rain = 0.0}},
-		sky = ["0a1230", "4a4a86", "2a2a62", "5a3a6a"], rise = 0.5, stars = 0.5, clouds = 0.55, cloud_col = "3a3e62", air = 0.6, bounce = "1c2030", hud = "tech", moon = [150.0, 46.0, 0.05, "dfe6f6", "NIGHT SHIFT"], body = 0.4, veil_amt = 0.0, fog = 0.011, fog_col = "3a4270", aerial = 0.2, scatter_sun = 0.0,
-		sun = "9ab4ff", sun_e = 0.9, sun_up = 58.0, amb = "6a78b0", amb_e = 1.0, amb_sky = 0.2, agx = 1.5, ssao = false, grade = [1.0, 1.14, 1.14], scatter = "rock", pad = "ring", backs = []},
+		sky = ["101c4c", "a06aa0", "2a2a6a", "7a4a7a"], rise = 0.42, stars = 0.4, clouds = 0.55, cloud_col = "6a5a86", air = 0.6, bounce = "1c2030", hud = "tech", moon = [150.0, 46.0, 0.05, "dfe6f6", "NIGHT SHIFT"], body = 0.4, veil_amt = 0.0, fog = 0.0095, fog_col = "50649a", aerial = 0.2, scatter_sun = 0.0,
+		sun = "a8b8ff", sun_e = 1.5, sun_up = 58.0, shade = 48.0, amb = "7c92c4", amb_e = 1.5, amb_sky = 0.2, agx = 1.75, ssao = false, grade = [1.0, 1.14, 1.14], scatter = "rock", pad = "ring", backs = []},
+	{id = "longdrop", name = "LONGDROP", kind = "stack", plan = "longdrop", style = "human", note = "They dug for water, found none, and moved in anyway.", grav = 21.0, seed = 73, sun_az = 14.0,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "ffb84a", build = ["d8c0a8", "7a5238", "ffc27a"], third = "b87848", face = 10, finish = "timber", flush = 1.0, dirt = "a08a74", path_col = "d8c0a8",
+		themes = {"cut": {build = ["f0d4c0", "7a5238", "ffc27a"], third = "c08a68", face = 2, finish = "cut", windows = 0.55, moss = 0.08}, "rosa": {build = ["e8aca0", "5e4232", "ffc27a"], third = "d8884e", face = 22, finish = "clay", windows = 0.5}, "ocker": {build = ["e29a62", "5a3c2c", "ffc27a"], third = "e8b0a4", face = 22, finish = "clay", windows = 0.5}, "chalk": {build = ["f0d8c8", "604636", "ffc27a"], third = "e09a72", face = 22, finish = "clay", windows = 0.5}},
+		sky = ["d09cf0", "ffd0ee", "d8a0d8", "f0b8d0"], rise = 0.7, stars = 0.0, clouds = 0.12, cloud_col = "fff0fa", air = 0.9, bounce = "b08c8c", hud = "sun", suns = [[0.0, 38.0, 0.115, "ffeaa0", "OLD GOLD"], [-13.0, 29.0, 0.062, "ff3a6e", "THE EMBER"]], body = 0.4, veil_amt = 0.0, fog = 0.0030, fog_col = "eac6e2", aerial = 0.3, scatter_sun = 0.1,
+		sun = "fff0c8", sun_e = 2.7, sun_up = 40.0, shade = 80.0, amb = "e0c0d8", amb_e = 1.8, amb_sky = 0.4, agx = 1.12, ssao = false, grade = [1.0, 1.10, 1.08], scatter = "rock", pad = "ramp", backs = [], motes = {col = "ffe8c8", size = 0.022, n = 60, drift = 0.3, fall = 0.05}},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]

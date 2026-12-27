@@ -32,7 +32,9 @@ Two strict (symmetric) routers, or one strict and one port-filtering, can't be p
 ## Arenas
 Verdant Reach: solarpunk valley. Overgrowth: jungle and lagoon at first light. Quarantine: laboratories the plants have taken over. Redline Citadel: refinery in red mesas at dusk.
 Shatterbelt: gardens on the pieces of a moon, above the clouds. Cinder Twins: basalt and lava. The Spindle: farmland inside a turning drum. Whiteout Moon: snow, conifers and frozen scrub. Vesper Spires: alien towers under a violet evening.
-Arena "Journey" plays seven of them in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
+The Narrows: a rainy canyon of a city, seven storeys from the street to the roofs. Longdrop: a shaft town under two suns, ten storeys.
+Those two are kind `stack`: `src/plans.gd` is the plan (4 m cells, 4.5 m storeys), `src/city.gd` lays it out and finds the ways, `src/facade.gd` draws the walls and what stands on them. `dev/plan.gd` prints whether every place can be reached.
+Arena "Journey" plays nine of them in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
 
 ## Checks
 Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test`;

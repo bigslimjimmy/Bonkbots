@@ -8,6 +8,7 @@ uniform float ring = 0.0; // 1 = the world's own ring arches overhead, 2 = the s
 uniform vec4 moon = vec4(0.0); uniform vec3 moon_col : source_color = vec3(1.0);
 uniform vec4 giant = vec4(0.0); uniform vec3 giant_col : source_color = vec3(1.0); uniform float tilt = 0.45;
 uniform vec4 moonlet = vec4(0.0); uniform vec3 moonlet_col : source_color = vec3(1.0);
+uniform vec4 sun_a = vec4(0.0); uniform vec3 sun_a_col : source_color = vec3(1.0); uniform vec4 sun_b = vec4(0.0); uniform vec3 sun_b_col : source_color = vec3(1.0); // worlds with suns one can look at
 uniform float glare = 1.0; uniform float veil_amt = 0.55; uniform float body = 0.0; // how solid the moons look by day
  uniform float air = 1.0; // how much sky lies in front of them
 // A photographed sky (upper half, 2:1 strip). photo_u is where its sun sits, so it can be turned to match the light.
@@ -79,7 +80,8 @@ void sky() {
 			c = mix(c, mix(horizon, sf, smoothstep(0.0, 0.55, d.y) * 0.75 + 0.25), a); }
 	}
 	if (flat_world > 0.5 && photo_on < 0.5) { vec2 dh = normalize(d.xz + 1e-4), sh = normalize(sd.xz + 1e-4); c += LIGHT0_COLOR * exp(-abs(d.y) * 7.0) * (0.10 + 0.34 * pow(max(dot(dh, sh), 0.0), 3.0)) * (1.0 - clouds * 0.4) * glare; } // low light through the haze
-	if (photo_on > 0.5) c += LIGHT0_COLOR * (pow(sun, 900.0) * 3.0 + pow(sun, 40.0) * 0.10); else c += LIGHT0_COLOR * (smoothstep(0.9993, 0.9997, sun) * 8.0 + pow(sun, 300.0) * 1.0 + pow(sun, 12.0) * 0.16 * flat_world);
+	if (photo_on > 0.5) c += LIGHT0_COLOR * (pow(sun, 900.0) * 3.0 + pow(sun, 40.0) * 0.10); else c += LIGHT0_COLOR * ((sun_a.w > 0.0 ? 0.0 : smoothstep(0.9993, 0.9997, sun) * 8.0 + pow(sun, 300.0) * 1.0) + pow(sun, 12.0) * 0.16 * flat_world);
+	for (int i = 0; i < 2; i++) { vec4 s = i == 0 ? sun_a : sun_b; vec3 k = i == 0 ? sun_a_col : sun_b_col; if (s.w > 0.0) { float a = acos(clamp(dot(d, s.xyz), -1.0, 1.0)) / s.w; c += k * (0.55 * exp(-(max(a, 1.0) - 1.0) * 2.2) + 0.16 * exp(-(max(a, 1.0) - 1.0) * 0.45)) * step(1.0, a); c = mix(c, k * (1.75 - 0.45 * a * a), smoothstep(1.015, 0.985, a)); } }
 	if (clouds > 0.01 && d.y > 0.0 && photo_on < 0.5) { vec2 u = d.xz / (d.y + 0.12); float f = fbm(vec3(u * 1.3, 2.0)), f2 = fbm(vec3(u * 1.3 + sd.xz * 0.12, 2.0)); float cv = smoothstep(0.60 - clouds * 0.35, 0.80, f) * smoothstep(0.0, 0.16, d.y); float lit = clamp(0.55 + (f - f2) * 4.0, 0.15, 1.2); c = mix(c, cloud_col * lit + LIGHT0_COLOR * pow(sun, 8.0) * 0.5, cv * min(1.0, 0.5 + clouds)); }
 	if (flat_world > 0.5 && d.y < 0.0) c = mix(c, floor_col, smoothstep(0.0, -0.22, d.y)); // so the light from below is the ground's
 	COLOR = c;
