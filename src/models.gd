@@ -1,5 +1,5 @@
 class_name Models
-## Robots and weapons. The meshes are modelled in dev/forge_bots.gd, dev/forge_xeno.gd and dev/forge_guns.gd after the armory sheets and baked
+## Robots and weapons. The meshes are modelled by the dev/forge_*.gd scripts after the armory sheets and baked
 ## into models/; here they are only looked up and painted.
 
 const KINDS := ["anthro", "xeno"]
