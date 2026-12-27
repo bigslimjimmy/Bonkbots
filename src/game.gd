@@ -48,8 +48,8 @@ func _load() -> void:
 
 ## Saves from before the five bot tiers, and from before there were two kinds of robot. Everything earned until then goes to the
 ## Anthrobot: the old bodies and heads become the parts that grew out of them, and nothing has to be bought twice.
-const WAS_BODY := {"bulwark": "base", "vector": "scout", "relic": "proto", "wraith": "stealth", "infantry": "base", "scout": "scout", "loader": "proto", "synth": "stealth", "enforcer": "proto", "xeno": "base"}
-const WAS_HEAD := {"recon": "scout", "sensor": "scout", "mask": "stealth", "mirror": "stealth", "cyclops": "proto", "tinker": "proto", "garden": "proto"}
+const WAS_BODY := {"bulwark": "base", "vector": "scout", "relic": "proto", "wraith": "stealth", "infantry": "base", "scout": "scout", "loader": "heavy", "synth": "stealth", "enforcer": "proto", "xeno": "base"}
+const WAS_HEAD := {"recon": "scout", "sensor": "scout", "mask": "stealth", "mirror": "stealth", "cyclops": "heavy", "tinker": "proto", "garden": "proto"}
 func _modernise() -> void:
 	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
 	if int(data.v) < 7 and data.set.get("visor", "") == "arena": data.set.visor = "robot" # that was the way it came; now the light goes with the robot
@@ -62,10 +62,12 @@ func _modernise() -> void:
 		if data.get("loadout") is Dictionary: a.loadout.merge(data.loadout, true)
 		for s: String in Defs.SLOTS: for q: String in ["scout", "proto"] + (["stealth"] if s == "head" or a.done.has("ace") else []): a.owned["%s:%s" % [s, q]] = true # these were free or won
 		for g: String in ["rifle:dot", "lmg:holo", "smg:holo"]: a.owned["sight:" + g] = true; a.loadout.sights[g.get_slice(":", 0)] = g.get_slice(":", 1) # and these were bolted on
+		if a.owned.has("body:loader") or l.get("body", "") == "loader": for s: String in Defs.SLOTS: a.owned[s + ":heavy"] = true # the loader is still itself
 		for k: String in a.owned.keys(): if k.begins_with("body:"): a.owned.erase(k)
 		var was: String = WAS_BODY.get(l.get("body", ""), "base"); if was == "stealth" and not a.done.has("ace"): was = "base"
 		for s: String in ["torso", "arms", "legs"]: a.look[s] = was
-		a.look.head = WAS_HEAD.get(l.get("head", ""), "base"); a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
+		a.look.head = WAS_HEAD.get(l.get("head", ""), "base"); if a.look.head == "heavy": a.owned["head:heavy"] = true
+		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
 		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
 	data.v = 7; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more

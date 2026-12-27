@@ -345,7 +345,7 @@ func _friends_client() -> void:
 ## Where a picture lies in tex/thumb_<kind>.res (dev/thumbs.gd): parts by row and column, guns, then sights and grenades.
 static func thumb(what: String, i: int, j := 0) -> Rect2:
 	match what:
-		"part": return Rect2(j * 200, i * 170, 200, 170)
+		"part": return Rect2(j * 160, i * 170, 160, 170)
 		"gun": return Rect2(i % 2 * 400, 680 + i / 2 * 100, 400, 100)
 	return Rect2(i * 100, 1080, 100, 88)
 const GUNS := Defs.INKED

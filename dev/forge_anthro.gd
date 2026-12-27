@@ -392,7 +392,8 @@ static func head_proto(b) -> void:
 		b.wire([v(g * 0.112, 0.090, 0.056), v(g * 0.110, 0.070, 0.092), v(g * 0.086, 0.010, 0.100), v(g * 0.060, -0.060, 0.070)], 0.0085, RED, 7, 4); b.wire([v(g * 0.104, 0.084, 0.030), v(g * 0.096, 0.030, 0.050), v(g * 0.070, -0.060, 0.036)], 0.0065, K if g > 0 else Smith.mt("c8a030", 0.0, 0.5), 7, 4)
 	b.wire([v(-0.110, 0.158, 0.050), v(-0.112, 0.192, 0.080), v(-0.096, 0.180, 0.120), v(-0.080, 0.120, 0.122)], 0.0065, D2, 7, 4); b.cyl(v(-0.062, 0.030, -0.110), v(-0.096, 0.064, -0.040), 0.0150, WORKS, 16, 0.003); b.cyl(v(-0.058, 0.026, -0.118), v(-0.066, 0.034, -0.102), 0.0165, Smith.Y, 16, 0.003); antenna(b, v(0.120, 0.160, 0.020), 0.150)
 
-static func part(set_: String, what: String, _left := false) -> Array:
+static func part(set_: String, what: String, left := false) -> Array:
+	if set_ == "heavy": return load("res://dev/forge_loader.gd").part(what, left)
 	var q: Dictionary = Models.frame(Models.whole("anthro", "base")); var o := _part(q, set_, what) # every set is modelled at the size of the first and scaled
 	if what != "head": o[0].grow(Models.SCALE[set_]["torso" if what == "torso" else ("arms" if what.begins_with("arm") or what == "pad" else "legs")])
 	return o

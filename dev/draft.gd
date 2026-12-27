@@ -27,7 +27,7 @@ func go() -> void:
 			var o := Look.full(S[i], env("PAINT", "works")); var n: Node3D
 			if Q[j] == "body":
 				if env("BAKED", "") == "": wear(o)
-				n = load("res://src/rig.gd").new(); w.add_child(n); n.build(o); n.calm = 1.0; n.hold("rifle", {}, {make = o.kind, sight = "dot"})
+				n = load("res://src/rig.gd").new(); w.add_child(n); n.build(o); n.calm = 1.0; n.hold(OS.get_environment("HOLD") if OS.has_environment("HOLD") else "rifle", {}, {make = o.kind, sight = "dot"})
 				for k_ in 8: n.animate(0.1, Vector3.ZERO, true, 0.0, false, 0.0)
 			else: n = Bench.row(M, o, Q[j], got); w.add_child(n)
 			var turn := -yaw if not (Q[j] == "arms") else (1.30 if o.kind == "anthro" else -1.30) + float(env("ATURN", "0")); if env("YAW", "") == "" and Q[j] == "legs": turn = -0.45

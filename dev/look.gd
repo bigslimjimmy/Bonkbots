@@ -13,5 +13,5 @@ static func wear(game: Node, s: String, paint: String) -> void:
 	game.line.look.paint = paint
 static func all() -> Array:
 	var o := []
-	for k: String in ["anthro", "xeno"]: for q: String in ["base", "scout", "stealth", "proto"]: o.append(k + ":" + q)
+	for k: String in ["anthro", "xeno"]: for q: String in load("res://src/models.gd").SETS: o.append(k + ":" + q)
 	return o

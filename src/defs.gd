@@ -113,23 +113,23 @@ const KINDS := {
 }
 const SLOTS := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"}
 ## Four sets of four parts for each kind. Parts of different sets go together, parts of different kinds don't. cost: tokens a part.
-const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost = 2}, "stealth": {name = "Stealth", cost = 4}, "proto": {name = "Prototype", cost = 6}}
+const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost = 2}, "stealth": {name = "Stealth", cost = 4}, "proto": {name = "Prototype", cost = 6}, "heavy": {name = "Heavy", cost = 8}}
 ## The two coats of paint each set leaves the works in.
 const COATS := {
-	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"]},
-	"xeno": {"base": ["b8ac92", "553473"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"]},
+	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"], "heavy": ["d29a1c", "1d1c1a"]},
+	"xeno": {"base": ["b8ac92", "553473"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"], "heavy": ["b9b2a0", "3b3a3e"]},
 }
 const PART_NOTES := {
 	"anthro": {
-		"head": {"base": "Steel helmet, one wide visor, one aerial", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it"},
-		"torso": {"base": "Rolled plate over a ribbed suit, and a belt full of pouches", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window"},
-		"arms": {"base": "Round pauldrons and plain bracers", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside"},
-		"legs": {"base": "Thigh plates, knee caps, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions"}},
+		"head": {"base": "Steel helmet, one wide visor, one aerial", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it", "heavy": "A miner's lamp with a helmet round it"},
+		"torso": {"base": "Rolled plate over a ribbed suit, and a belt full of pouches", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window", "heavy": "A loading dock's old chest, winch included"},
+		"arms": {"base": "Round pauldrons and plain bracers", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside", "heavy": "Pistons, clevis pins and a spare tank on the left"},
+		"legs": {"base": "Thigh plates, knee caps, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions", "heavy": "Knee guards, toe caps, tread. Mind your feet"}},
 	"xeno": {
-		"head": {"base": "A long crest of bone and one dark slit", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye"},
-		"torso": {"base": "Bare ribs under a back of overlapping plates", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside"},
-		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing"},
-		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath"}},
+		"head": {"base": "A long crest of bone and one dark slit", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye", "heavy": "Glass from brow to chin under one long arch of plate"},
+		"torso": {"base": "Bare ribs under a back of overlapping plates", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside", "heavy": "A ring of sawn-off spines, and ribs nobody bothered to cover"},
+		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing", "heavy": "Plate on the outside, pistons on the inside"},
+		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath", "heavy": "A disc at every joint, an exhaust at the heel"}},
 }
 ## Paints and weapon finishes. An empty colour leaves every part the way its set was built.
 const PAINTS := {

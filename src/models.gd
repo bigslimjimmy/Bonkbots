@@ -3,7 +3,7 @@ class_name Models
 ## into models/; here they are only looked up and painted.
 
 const KINDS := ["anthro", "xeno"]
-const SETS := ["base", "scout", "stealth", "proto"]
+const SETS := ["base", "scout", "stealth", "proto", "heavy"]
 const SLOTS := ["head", "torso", "arms", "legs"]
 ## What a robot measures, part by part, in metres. Any four parts of one kind make a whole robot between 1.5 and 2.0 tall; frame() adds
 ## them up. The rig, the hitboxes and the dev/forge scripts all read this table. legs: hips, the height of the hip joints standing straight;
@@ -13,7 +13,7 @@ const SLOTS := ["head", "torso", "arms", "legs"]
 ## back, how far the hips are behind the middle; aimz and neckz, how far shoulders and neck joint are ahead of the torso's origin; nape
 ## [height, z], the foot of the neck; heart, where the core burns; stoop, how much of everyone's hunch it adds; bow, how far it leans all the time.
 ## finish: 0 satin machine paint, 1 flat military paint, 2 polished shell.
-## How much bigger or smaller than the base set each set of the Anthrobots is built.
+## How much bigger or smaller than the base set each set of the Anthrobots is built. The heavy one has bones of its own.
 const SCALE := {"base": {torso = 1, arms = 1, legs = 1}, "scout": {torso = 0.95, arms = 0.95, legs = 0.965}, "stealth": {torso = 0.955, arms = 0.96, legs = 0.975}, "proto": {torso = 1.07, arms = 1.06, legs = 1.045}}
 const FRAME := {
 	"anthro": {
@@ -21,23 +21,26 @@ const FRAME := {
 			"base": {pocket = Vector3(0.168, 0.0, -0.134), neck = 0.5300, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
 			"scout": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5040, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
 			"stealth": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5065, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
-			"proto": {pocket = Vector3(0.180, 0.0, -0.192), neck = 0.5680, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45}},
+			"proto": {pocket = Vector3(0.180, 0.0, -0.192), neck = 0.5680, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45},
+			"heavy": {pocket = Vector3(0.196, 0.0, -0.168), neck = 0.5899, aim = 0.4778, shoulder = 0.2613, hipw = 0.0, core = 0.264, jaw = 0.085, finish = 1.1}},
 		arms = {
 			"base": {armu = 0.2850, arml = 0.3550, shoulder = 0.2150, finish = 1.35},
 			"scout": {armu = 0.2707, arml = 0.3372, shoulder = 0.2042, finish = 1.5},
 			"stealth": {armu = 0.2736, arml = 0.3408, shoulder = 0.2064, finish = 1.7},
-			"proto": {armu = 0.3021, arml = 0.3763, shoulder = 0.2279, finish = 1.45}},
+			"proto": {armu = 0.3021, arml = 0.3763, shoulder = 0.2279, finish = 1.45},
+			"heavy": {armu = 0.2925, arml = 0.3656, shoulder = 0.2613, finish = 1.1}},
 		legs = {
 			"base": {hips = 0.9700, thigh = 0.4400, shin = 0.4350, hipw = 0.1320, finish = 1.35},
 			"scout": {hips = 0.9360, thigh = 0.4246, shin = 0.4198, hipw = 0.1274, finish = 1.5},
 			"stealth": {hips = 0.9457, thigh = 0.4290, shin = 0.4241, hipw = 0.1287, finish = 1.7},
-			"proto": {hips = 1.0136, thigh = 0.4598, shin = 0.4546, hipw = 0.1379, finish = 1.45}},
-		head = {"base": {finish = 1.35}, "scout": {finish = 1.5}, "stealth": {finish = 1.7}, "proto": {finish = 1.45}}},
+			"proto": {hips = 1.0136, thigh = 0.4598, shin = 0.4546, hipw = 0.1379, finish = 1.45},
+			"heavy": {hips = 0.9945, thigh = 0.4436, shin = 0.4583, hipw = 0.1511, finish = 1.1}},
+		head = {"base": {finish = 1.35}, "scout": {finish = 1.5}, "stealth": {finish = 1.7}, "proto": {finish = 1.45}, "heavy": {finish = 1.1}}},
 	"xeno": {
-		torso = {"base": XT, "scout": XT, "stealth": XT, "proto": XT},
-		arms = {"base": XA, "scout": XA, "stealth": XA, "proto": XA},
-		legs = {"base": XL, "scout": XL, "stealth": XL, "proto": XL},
-		head = {"base": {finish = 1.4}, "scout": {finish = 1.4}, "stealth": {finish = 2.0}, "proto": {finish = 1.2}}},
+		torso = {"base": XT, "scout": XT, "stealth": XT, "proto": XT, "heavy": XT},
+		arms = {"base": XA, "scout": XA, "stealth": XA, "proto": XA, "heavy": XA},
+		legs = {"base": XL, "scout": XL, "stealth": XL, "proto": XL, "heavy": XL},
+		head = {"base": {finish = 1.4}, "scout": {finish = 1.4}, "stealth": {finish = 2.0}, "proto": {finish = 1.2}, "heavy": {finish = 1.2}}},
 }
 const XT := {pocket = Vector3(0.178, -0.012, -0.150), neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], aim = 0.405, aimz = 0.0, back = 0.130, stoop = 0.40, bow = 0.16, heart = Vector3(0, 0.318, -0.170), shoulder = 0.222, hipw = 0.0, core = 0.225, jaw = 0.090, finish = 1.6}
 const XA := {armu = 0.285, arml = 0.350, shoulder = 0.215, finish = 1.6}

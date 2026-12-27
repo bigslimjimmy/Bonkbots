@@ -37,7 +37,8 @@ static func ball(b, p: Vector3, r: float, w: float) -> void:
 	b.ball_(p, r, HIDE, 1.0, 20, 10); b.cyl(p - X * w, p + X * w, r * 0.72, RING, 22, 0.003)
 	for g: float in GG: b.hoop(p + X * g * w * 0.92, X, r * 0.74, r * 0.20, r * 0.24, RING, 24, 0.003); b.cyl(p + X * g * w * 0.80, p + X * g * w * 1.04, r * 0.40, D2, 16, 0.002)
 
-static func part(set_: String, what: String, _left := false) -> Array:
+static func part(set_: String, what: String, left := false) -> Array:
+	if set_ == "heavy": return load("res://dev/forge_mk2.gd").part(what, left)
 	var q: Dictionary = Models.frame(Models.whole("xeno", set_)); var b
 	match what:
 		"head": b = head(set_)

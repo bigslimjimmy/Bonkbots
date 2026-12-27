@@ -36,7 +36,7 @@ func arm(kind: String, set_: String, left: bool) -> void:
 ## bone -> builder, each in its bone's own frame, as a right arm.
 func parts(kind: String, set_: String, left: bool) -> Dictionary:
 	var S := Smith; var plate: Array = S.A; var plate2: Array = S.A2; var out := {}
-	if kind == "xeno": return bones(set_)
+	if kind == "xeno" and set_ != "heavy": return bones(set_)
 	out[0] = forearm(kind, set_, left); out[1] = palm(plate, plate2, left)
 	for f in 4:
 		for j in 3: var b = S.new(); phalanx(b, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j, plate, left and f == 0 and j == 0); out[2 + f * 3 + j] = b
@@ -137,14 +137,18 @@ func palm(m: Array, m2: Array, _left: bool) -> RefCounted:
 	b.blk(v(-0.0135, -0.080, -0.002), v(0.006, 0.018, 0.078), S.K, 0.0020); b.ball_(R.THUMB, 0.0172, S.D, 1.0, 18, 10); b.hoop(R.THUMB + v(0.002, 0.004, -0.001), v(0.2, 0.6, 0.5).normalized(), 0.0168, 0.0036, 0.007, S.D2, 18, 0.0010)
 	return b
 
+func fork(b) -> void: # of the wrist
+	var S := Smith
+	for g: float in [-1.0, 1.0]:
+		b.hull([v(-0.0125, 0.030, g * 0.0235), v(0.0125, 0.030, g * 0.0235), v(-0.0125, 0.030, g * 0.0305), v(0.0125, 0.030, g * 0.0305), v(-0.0120, 0.0, g * 0.0235), v(0.0120, 0.0, g * 0.0235), v(-0.0110, 0.0, g * 0.0295), v(0.0110, 0.0, g * 0.0295), v(-0.006, -0.0125, g * 0.0235), v(0.006, -0.0125, g * 0.0235), v(-0.0055, -0.0120, g * 0.0285), v(0.0055, -0.0120, g * 0.0285)], S.D2, 0.0016)
+		b.cyl(v(0, 0, g * 0.0285), v(0, 0, g * 0.0325), 0.0100, S.D, 18, 0.0010); b.cap(v(0, 0, g * 0.0322), Z * g, 0.0056, S.S)
+
 ## Forearm, wrist at the origin, elbow up +y, as in the pictures: a rounded shell with a rail along the top, and a broad cuff over a ribbed neck.
 ## The set changes how it is finished, not how it is held.
 const CUT := {"base": 0.94, "scout": 0.88, "stealth": 0.87, "proto": 1.0}
-func forearm(_kind: String, set_: String, _left: bool) -> RefCounted:
-	var S := Smith; var b = S.new(); var k: float = CUT[set_]; var sq := 2.2 if set_ == "stealth" else 2.7
-	for g: float in [-1.0, 1.0]: # fork of the wrist
-		b.hull([v(-0.0125, 0.030, g * 0.0235), v(0.0125, 0.030, g * 0.0235), v(-0.0125, 0.030, g * 0.0305), v(0.0125, 0.030, g * 0.0305), v(-0.0120, 0.0, g * 0.0235), v(0.0120, 0.0, g * 0.0235), v(-0.0110, 0.0, g * 0.0295), v(0.0110, 0.0, g * 0.0295), v(-0.006, -0.0125, g * 0.0235), v(0.006, -0.0125, g * 0.0235), v(-0.0055, -0.0120, g * 0.0285), v(0.0055, -0.0120, g * 0.0285)], S.D2, 0.0016)
-		b.cyl(v(0, 0, g * 0.0285), v(0, 0, g * 0.0325), 0.0100, S.D, 18, 0.0010); b.cap(v(0, 0, g * 0.0322), Z * g, 0.0056, S.S)
+func forearm(kind: String, set_: String, left: bool) -> RefCounted:
+	var S := Smith; var b = S.new(); if set_ == "heavy": load("res://dev/forge_%s.gd" % ("mk2" if kind == "xeno" else "loader")).view(b, left); fork(b); return b
+	var k: float = CUT[set_]; var sq := 2.2 if set_ == "stealth" else 2.7; fork(b)
 	# the neck: four fat ribs of rubber that run into the cuff
 	Bots.boot(b, v(0, 0.030, 0), v(0, 0.012, 0), 0.0245, 0.0200, 2); for i in 4: b.hoop(v(0, 0.036 + i * 0.0105, 0), Y, 0.0250 + i * (0.0400 * k - 0.0250) / 3.0, 0.012, 0.0098, S.K if i % 2 == 0 else S.D2, 28, 0.0034)
 	# the shell

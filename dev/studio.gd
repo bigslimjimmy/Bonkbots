@@ -49,8 +49,8 @@ func go() -> void:
 		look(Vector3(0, 1.5, -3.2), Vector3(0, 1.45, 0)); await shot("heads"); for g in props: g.queue_free()
 	if want("swap"): # any four parts together
 		for k: String in ["anthro", "xeno"]:
-			var Q := ["base", "scout", "stealth", "proto"]; props = []; i = 0
-			for n_ in 6: var g := bot("%s:%s/%s/%s/%s" % [k, Q[(n_ * 3) % 4], Q[n_ % 4], Q[(n_ * 7 + 2) % 4], Q[(n_ * 5 + 3) % 4]]); g.position.x = 2.4 - i * 0.96; g.rotation.y = 0.35 + turn; props.append(g); i += 1
+			var Q: Array = M.SETS; props = []; i = 0
+			for n_ in 6: var g := bot("%s:%s/%s/%s/%s" % [k, Q[(n_ * 3 + 4) % 5], Q[n_ % 5], Q[(n_ * 7 + 2) % 5], Q[(n_ * 4 + 3) % 5]]); g.position.x = 2.4 - i * 0.96; g.rotation.y = 0.35 + turn; props.append(g); i += 1
 			look(Vector3(0, 1.15, -6.0), Vector3(0, 0.98, 0), 26.0); await shot("swap_" + k); for g in props: g.free()
 	if want("mood"): # calm, enemy seen, hurt, about to go off; then damage in steps; then a hit
 		for b: String in bodies:

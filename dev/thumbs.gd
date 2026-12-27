@@ -1,7 +1,7 @@
 extends SceneTree
 ## The pictures in the menu's tables, photographed from the models themselves: tool/gs.sh 1280x800 dev/thumbs.gd [-- anthro]
 ## -> tex/thumb_anthro.res and tex/thumb_xeno.res, laid out by Menu.thumb(). Run again when a model or its colours change.
-const PART := Vector2i(200, 170); const GUN := Vector2i(400, 100); const SMALL := Vector2i(100, 88)
+const PART := Vector2i(160, 170); const GUN := Vector2i(400, 100); const SMALL := Vector2i(100, 88)
 ## How long each gun is drawn, of 190: true to life the pistols would be specks.
 const LONG := {"anthro": [152, 170, 187, 176, 108, 64, 80, 66], "xeno": [142, 154, 190, 176, 100, 66, 86, 72]}
 var vp: SubViewport; var w: Node3D; var c: Camera3D; var M: GDScript; var D: GDScript; var Mn: GDScript; var at: Image
@@ -40,8 +40,8 @@ func go() -> void:
 	for kind: String in ["anthro", "xeno"]:
 		if only_kind.size() and not kind in only_kind: continue
 		at = Image.create(800, 1168, false, Image.FORMAT_RGBA8); var X := kind == "xeno"
-		for j in 4:
-			var set_: String = ["base", "scout", "stealth", "proto"][j]; var r := rig(kind, set_); r.rotation.y = -0.62; r.position = Vector3.ZERO; var B: Basis = r.global_basis; var R: Dictionary = r.R
+		for j in M.SETS.size():
+			var set_: String = M.SETS[j]; var r := rig(kind, set_); r.rotation.y = -0.62; r.position = Vector3.ZERO; var B: Basis = r.global_basis; var R: Dictionary = r.R
 			# the head, on its shoulders
 			only(r, [r.head, r.stem, r.torso] if r.stem else [r.head, r.torso]); await process_frame; var h: Vector3 = r.head.global_position + Vector3(0, 0.10, 0)
 			if X: h += B * Vector3(0, -0.02, 0.10)

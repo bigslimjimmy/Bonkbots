@@ -30,7 +30,7 @@ func go() -> void:
 func want(n: String) -> bool: return only == "" or n.contains(only)
 func put(n: String, f: Callable) -> void:
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = (b.finish(0.05, 0.05) if not n.begins_with("SM_Weapon_Xeno") else thin(b.finish(0.05, 0.05), 24000 if k > 60000 else 15000)) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") else b.bake())
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = (b.finish(0.05, 0.05) if not n.begins_with("SM_Weapon_Xeno") else thin(b.finish(0.05, 0.05), 24000 if k > 60000 else 15000)) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") and not n.contains("Heavy") else b.bake())
 	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 
 ## What is grown has far more triangles than it needs where it is smooth: this keeps about `most` of them.

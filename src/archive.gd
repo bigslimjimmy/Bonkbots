@@ -120,7 +120,7 @@ func _guns(kind: String, k: int) -> void:
 		_stand(c, "skin", id, d, Game.data.lines[kind].skin == id); c.shape = Cell.COAT; c.coats = [d.a, d.b, d.g]; n += 1
 
 func _parts(kind: String, k: int) -> void:
-	var o: Dictionary = Game.data.lines[kind].look; var T := Menu.pictures(kind); var x: float = LEFT[k]; var row := 0; const A := 97.0; const B := 105.0
+	var o: Dictionary = Game.data.lines[kind].look; var T := Menu.pictures(kind); var x: float = LEFT[k]; var row := 0; const A := 77.6; const B := 83.6
 	for s: String in Defs.SLOTS:
 		var col := 0
 		for q: String in Defs.SETS:
