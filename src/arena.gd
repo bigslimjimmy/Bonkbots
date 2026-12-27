@@ -675,8 +675,8 @@ func _water(half: float) -> void:
 ## Northern lights: [bearing it starts at, where it ends, distance, height of the hem at either end, how tall, colour below, colour above, strength].
 func _aurora() -> void:
 	for i in cfg.get("aurora", []).size():
-		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 160; var P := []; var wide := absf(float(q[1]) - float(q[0]))
-		for k in n + 1: var u := k / float(n); var an := deg_to_rad(lerpf(q[0], q[1], u) + wide * 0.050 * sin(u * 23.0 + i * 1.3) + wide * 0.018 * sin(u * 61.0 + i)); var r: float = float(q[2]) * (1.0 + 0.10 * sin(u * 11.0 + i * 2.0)); P.append([Vector3(sin(an) * r, lerpf(q[3], q[4], smoothstep(0.0, 1.0, u) * 0.5 + u * 0.5) + float(q[2]) * 0.042 * sin(u * 15.0 + 1.2 + i * 2.6), cos(an) * r), u, an])
+		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 220; var P := []; var wide := absf(float(q[1]) - float(q[0]))
+		for k in n + 1: var u := k / float(n); var an := deg_to_rad(lerpf(q[0], q[1], u) + wide * 0.054 * sin(u * 21.0 + i * 1.3) + wide * 0.010 * sin(u * 57.0 + i)); var r: float = float(q[2]) * (1.0 + 0.10 * sin(u * 11.0 + i * 2.0)); P.append([Vector3(sin(an) * r, lerpf(q[3], q[4], smoothstep(0.0, 1.0, u) * 0.5 + u * 0.5) + float(q[2]) * 0.042 * sin(u * 15.0 + 1.2 + i * 2.6), cos(an) * r), u, an])
 		for k in n:
 			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.06 * e[1]) + Vector3.UP * float(q[5]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2(clampf(absf(P[mini(e[0] + 1, n)][2] - P[maxi(e[0] - 1, 0)][2]) * n / (2.0 * deg_to_rad(wide)), 0.0, 1.0), 0)) # how much of it faces us
 		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0
