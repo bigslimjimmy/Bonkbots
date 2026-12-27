@@ -39,6 +39,7 @@ func go() -> void:
 		if want("torso"): look(p + Vector3(-0.35, H * 0.80, -2.2), p + Vector3(0, H * 0.70, 0), 26.0); await shot("torso_" + b)
 		if want("muzzle"): var hd: Vector3 = g.head.global_position + g.global_basis * Vector3(0, 0.10, -0.03); for k in 2: look(hd + g.global_basis * [Vector3(-0.75, 0.05, -1.25), Vector3(1.4, 0.10, -0.10)][k], hd, 24.0); await shot("muzzle%d_%s" % [k, b])
 		if want("face"): look(p + Vector3(-0.25, H * 0.92, -1.3), p + Vector3(0, H * 0.86, -0.08), 20.0); await shot("face_" + b)
+		if want("skull"): for k in 4: g.rotation.y = [-0.80, PI / 2, 0.0, PI + 0.6][k]; var at_: Vector3 = g.head.global_position + Vector3(0, 0.07, 0); look(at_ + Vector3(0, 0.10, -2.2), at_, 21.0); await shot("skull%d_%s" % [k, b])
 		if want("hands"): look((n + n2) * 0.5 + Vector3(-0.5, 0.05, -1.3), (n + n2) * 0.5, 30.0); await shot("hands_" + b)
 		if want("legs"): look(p + Vector3(-0.3, H * 0.36, -2.3), p + Vector3(0, H * 0.24, 0)); await shot("legs_" + b)
 		if want("feet"): look(p + Vector3(-0.35, 0.50, -1.35), p + Vector3(0, 0.14, 0)); await shot("feet_" + b)
