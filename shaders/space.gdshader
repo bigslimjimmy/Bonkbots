@@ -44,6 +44,10 @@ void sky() {
 	vec3 c = mix(horizon, zenith, flat_world > 0.5 ? mix(pow(y, rise), smoothstep(0.30, 0.84, pow(y, rise)), deep) : fbm(d * 1.5 + 9.0));
 	float n = fbm(d * 2.2 + 2.0), m = fbm(d * 3.1 + 11.0), amt = flat_world > 0.5 ? 0.45 * smoothstep(0.02, 0.4, d.y) : 0.75;
 	c += (neb_a * pow(smoothstep(0.42, 0.85, n), 1.6) + neb_b * pow(smoothstep(0.45, 0.9, m), 1.5)) * amt * (1.0 - clouds * 0.7);
+	if (deep > 0.5 && d.y > 0.08) { // the arm of a galaxy across the sky: rosy clouds, dust in front of them, and stars like sand
+		float off = dot(d, vec3(0.064, -0.856, 0.511)) + 0.10 * (n - 0.5), arm = exp(-off * off * 26.0) * smoothstep(0.10, 0.42, d.y), f = fbm(d * 6.0 + vec3(n, m, n - m) * 5.0), g = fbm(d * 15.0 + vec3(m, n, f) * 6.0);
+		c *= 1.0 - 0.55 * arm * smoothstep(0.50, 0.66, g); c += arm * smoothstep(0.36, 0.80, f) * mix(vec3(0.17, 0.07, 0.28), vec3(0.34, 0.13, 0.27), smoothstep(0.40, 0.66, g)) * (0.12 + 1.35 * pow(smoothstep(0.28, 0.72, g), 1.6));
+		vec3 q4 = d * 420.0; float s4 = h3(floor(q4) + 5.0); c += vec3(1.0, 0.86, 0.92) * step(1.0 - 0.055 * arm * smoothstep(0.35, 0.65, f), s4) * smoothstep(0.55, 0.1, length(fract(q4) - 0.5)) * (0.2 + 0.7 * fract(s4 * 911.0)); }
 	vec3 q = d * 170.0; float s = h3(floor(q)); c += vec3(0.85, 0.92, 1.0) * (flat_world > 0.5 ? smoothstep(0.12, 0.6, d.y) : 1.0) * step(0.9965, s) * smoothstep(0.45, 0.0, length(fract(q) - 0.5)) * stars * 2.0;
 	if (stars > 1.5) { vec3 q3 = d * 330.0; float s3 = h3(floor(q3)); c += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.84, 0.92), fract(s3 * 977.0)) * smoothstep(0.16, 0.55, d.y) * step(0.9915, s3) * smoothstep(0.50, 0.05, length(fract(q3) - 0.5)) * (0.25 + 1.2 * fract(s3 * 5371.0)); }
 	vec3 sd = LIGHT0_DIRECTION; float sun = max(dot(d, sd), 0.0), veil = 0.0;

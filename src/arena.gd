@@ -678,8 +678,15 @@ func _aurora() -> void:
 		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0
 		var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/aurora.gdshader"); sm.set_shader_parameter("low", Color(q[5])); sm.set_shader_parameter("high", Color(q[6])); sm.set_shader_parameter("power", q[7]); sm.set_shader_parameter("seed", i * 3.7); m.material_override = sm; add_child(m)
 
+## Lit mist and far lamps along the horizon: how far out, foot, height, two colours, strength.
+func _haze() -> void:
+	for q: Array in cfg.get("haze", []):
+		var b := Parts.Builder.new(); var n := 72; var r := float(q[0]); var at := func(k: int, e: int) -> void: var a := k * TAU / n; b.v.append(Vector3(sin(a) * r, float(q[1]) + float(q[2]) * e, cos(a) * r)); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(a * r, e)); b.uv2.append(Vector2.ZERO)
+		for k in n: for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: at.call(e[0], e[1])
+		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/haze.gdshader"); sm.set_shader_parameter("col", Color(q[3])); sm.set_shader_parameter("warm", Color(q[4])); sm.set_shader_parameter("power", q[5]); m.material_override = sm; add_child(m)
+
 func _backdrop() -> void:
-	_aurora()
+	_aurora(); _haze()
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
 		if e[0] == "islet" and kind == "belt": Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
