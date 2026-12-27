@@ -16,7 +16,7 @@ func go() -> void:
 			for what: String in ["torso", "head", "pelvis"] + (["neck"] if kind == "xeno" else []):
 				if not want(bot + what): continue
 				var e: Array = Bots.part(kind, set_, what); put(bot + what, func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%sglass.res" % bot, ResourceSaver.FLAG_COMPRESS)
-			for limb: String in M.LIMBS + (["meta"] if kind == "xeno" else []):
+			for limb: String in M.LIMBS + (["meta"] if kind == "xeno" else ["pad"]):
 				for left: bool in [false, true]: put("%s%s_%s" % [bot, limb, "l" if left else "r"], func(): var b = Bots.part(kind, set_, limb, left)[0]; return b.mirrored() if left else b)
 	var Arms: GDScript = load("res://dev/forge_arms.gd"); for g: String in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Arms.make(g))
 	for g: String in Guns.LIST: if not g in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))

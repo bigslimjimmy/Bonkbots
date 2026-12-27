@@ -13,7 +13,7 @@ func got(kind: String, set_: String, what: String, left: bool) -> Mesh:
 	var b = Bots.part(kind, set_, what, left)[0]; print("DRAFT %-28s %6d" % [id, b.v.size() / 3]); made[id] = (b.mirrored() if left else b).done(); return made[id]
 func wear(o: Dictionary) -> void:
 	var id := "SK_Bot_%s%s_"; for e: Array in [["head", o.head], ["torso", o.torso], ["neck", o.torso], ["pelvis", o.legs]]: if e[0] != "neck" or o.kind == "xeno": M._got[id % [String(o.kind).capitalize(), String(e[1]).capitalize()] + e[0]] = got(o.kind, e[1], e[0], false)
-	for l: String in ["armu", "arml", "legu", "legl", "foot"] + (["meta"] if o.kind == "xeno" else []): for q in 2: var s: String = o.arms if l.begins_with("arm") else o.legs; M._got[id % [String(o.kind).capitalize(), s.capitalize()] + l + ["_l", "_r"][q]] = got(o.kind, s, l, q == 0)
+	for l: String in ["armu", "arml", "legu", "legl", "foot"] + (["meta"] if o.kind == "xeno" else ["pad"]): for q in 2: var s: String = o.arms if l.begins_with("arm") or l == "pad" else o.legs; M._got[id % [String(o.kind).capitalize(), s.capitalize()] + l + ["_l", "_r"][q]] = got(o.kind, s, l, q == 0)
 func go() -> void:
 	M = load("res://src/models.gd"); if env("BAKED", "") == "": Bots = load("res://dev/forge_bots.gd")
 	var w := Node3D.new(); root.add_child(w); var e := Environment.new(); var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); pm.sky_top_color = Color("b8c4cc"); pm.sky_horizon_color = Color("e8eaec"); pm.ground_horizon_color = Color("7a8890"); pm.ground_bottom_color = Color("2c3a42"); sk.sky_material = pm

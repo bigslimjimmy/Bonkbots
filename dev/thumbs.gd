@@ -26,7 +26,7 @@ func put(im: Image, cell: Rect2i, room: Vector2i, low := false) -> void:
 			if e > 0.004: at.set_pixel(cell.position.x + x, cell.position.y + y, Color(lerpf(0.015, p.r, p.a), lerpf(0.02, p.g, p.a), lerpf(0.03, p.b, p.a), e))
 func eye(from: Vector3, to: Vector3, fov: float) -> void: c.projection = Camera3D.PROJECTION_PERSPECTIVE; c.fov = fov; c.position = from; c.look_at(to)
 func rig(kind: String, set_: String) -> Node3D:
-	var r: Node3D = load("res://src/rig.gd").new(); w.add_child(r); r.build(Look.full("%s:%s" % [kind, set_])); r.calm = 1.0; r.hold("rifle", {}, {make = kind}); for k in 8: r.animate(0.1, Vector3.ZERO, true, 0.0, false, 0.0)
+	var r: Node3D = load("res://src/rig.gd").new(); w.add_child(r); r.clean = true; r.build(Look.full("%s:%s" % [kind, set_])); r.calm = 1.0; r.hold("rifle", {}, {make = kind}); for k in 8: r.animate(0.1, Vector3.ZERO, true, 0.0, false, 0.0)
 	r.gun.visible = false; return r
 func only(r: Node3D, keep: Array) -> void:
 	for m: MeshInstance3D in r.meshes: m.layers = 1 if m in keep else 2
@@ -52,9 +52,9 @@ func go() -> void:
 			only(r, [r.torso]); r.rotation.y = -0.50; var t: Vector3 = r.torso.global_position + Vector3(0, 0.26, 0); eye(t + Vector3(0, 0.75, -2.6), t, 22.0); im = await snap(); im.convert(Image.FORMAT_RGBA8); var ur := im.get_used_rect(); var low := ur.position.y + int(ur.size.y * (0.80 if not X else 0.84)); im.fill_rect(Rect2i(0, low, 1200, 1000 - low), Color(0, 0, 0, 0)); put(im, Rect2i(Vector2i(j * PART.x, PART.y), PART), PART - Vector2i(20, 10))
 			# one arm, bent
 			var q_ := 0 if X else 1; var u: Node3D = r.arms[q_][0]; var l: Node3D = r.arms[q_][1]; only(r, [u, l]); r.rotation.y = 1.30 if not X else -1.30
-			u.rotation = Vector3(-0.42, 0, 0); l.rotation = Vector3(1.72 if not X else 1.50, 0, 0); await process_frame; var a: Vector3 = l.global_position; eye(a + Vector3(0, 0.35, -2.6), a, 26.0); put(await snap(), Rect2i(Vector2i(j * PART.x, PART.y * 2), PART), PART - Vector2i(16, 14))
+			r.aim.rotation = Vector3.ZERO; r.torso.rotation = Vector3.ZERO; r.hips.rotation = Vector3.ZERO; u.rotation = Vector3(-0.12, 0, 0); l.rotation = Vector3(1.18 if not X else 1.05, 0, 0); await process_frame; var a: Vector3 = l.global_position; eye(a + Vector3(0, 0.35, -2.6), a, 26.0); put(await snap(), Rect2i(Vector2i(j * PART.x, PART.y * 2), PART), PART - Vector2i(16, 14))
 			# hips and legs
-			r.rotation.y = -0.55 if not X else -0.85; var L := [r.pelvis]; for q in 2: L += r.legs[q]; if q < r.hocks.size(): L.append(r.hocks[q])
+			r.rotation.y = -0.20 if not X else -0.55; var L := [r.pelvis]; for q in 2: L += r.legs[q]; if q < r.hocks.size(): L.append(r.hocks[q])
 			only(r, L); eye(Vector3(0, 0.75, -4.2), Vector3(0, 0.5, 0), 20.0); put(await snap(), Rect2i(Vector2i(j * PART.x, PART.y * 3), PART), PART - Vector2i(10, 10)); r.free()
 		var i := 0
 		for id: String in Mn.GUNS:

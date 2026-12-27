@@ -135,7 +135,7 @@ const PART_NOTES := {
 const PAINTS := {
 	"anthro": {
 		"works": {name = "As Built", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
-		"guard": {name = "Violet Guard", a = "664a8a", b = "4d5636", cost = 0},
+		"guard": {name = "Violet Guard", a = "6a5488", b = "4d5636", cost = 0},
 		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
 		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
 		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},

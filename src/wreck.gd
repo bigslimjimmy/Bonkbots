@@ -98,7 +98,8 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	if rig.stem: b.stem = _copy(rig.stem, b); b.stem.reparent(b.torso)
 	if rig.pelvis: b.pelvis = _copy(rig.pelvis, b); b.pelvis.reparent(b.torso)
 	for i in 2:
-		b.bones.append([_copy(rig.arms[i][0], b), SL + i, EL + i]); b.bones.append([_copy(rig.arms[i][1], b), EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
+		var upper := _copy(rig.arms[i][0], b); if rig.pads: _copy(rig.pads[i], b).reparent(upper)
+		b.bones.append([upper, SL + i, EL + i]); b.bones.append([_copy(rig.arms[i][1], b), EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
 		if b.short != i:
 			var shin := _shank(rig, i, b); b.bones.append([shin, KL + i, AL + i])
 			if rig.hocks: var m := shin.get_node("hock") as MeshInstance3D; b.feet.append([m, shin, m.transform, i])

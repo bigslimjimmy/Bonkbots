@@ -160,7 +160,7 @@ func _stage() -> void: # a launch bay: the door is up
 	# crates by the door
 	for e: Array in [[2.35, 0.36, -2.75, 0.95, 0.72, 0.70, 0.12, steel], [2.55, 0.94, -2.80, 0.62, 0.44, 0.52, -0.15, warn], [-1.35, 0.30, -2.95, 0.80, 0.60, 0.60, 0.35, dark]]: var f := Transform3D(Basis(Vector3.UP, e[6]), Vector3(e[0], e[1], e[2])); K.bx(b, f, Vector3.ZERO, Vector3(e[3], e[4], e[5]), e[7], Kit.STEEL, 0.03); K.bx(b, f, Vector3(0, e[4] * 0.30, 0), Vector3(e[3] + 0.03, 0.05, e[5] + 0.03), dark, Kit.STEEL, 0.01); K.bx(b, f, Vector3(0, -e[4] * 0.34, 0), Vector3(e[3] + 0.03, 0.05, e[5] + 0.03), dark, Kit.STEEL, 0.01)
 	put.call(b.done(), bm); put.call(K.det.done() if K.det.v.size() else null, bm); put.call(glow.done(), _lamp, false)
-	rig = RobotRig.new(); rig.calm = 1.0; stage.add_child(rig); redress()
+	rig = RobotRig.new(); rig.calm = 1.0; rig.clean = true; stage.add_child(rig); redress()
 
 var _fade := 0.0
 ## Puts something on the robot; nothing at all puts it back the way it goes into a match.

@@ -18,10 +18,10 @@ const SCALE := {"base": {torso = 1, arms = 1, legs = 1}, "scout": {torso = 0.95,
 const FRAME := {
 	"anthro": {
 		torso = {
-			"base": {neck = 0.5550, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
-			"scout": {neck = 0.5272, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
-			"stealth": {neck = 0.5300, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
-			"proto": {neck = 0.5939, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45}},
+			"base": {pocket = Vector3(0.168, 0.0, -0.134), neck = 0.5300, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
+			"scout": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5040, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
+			"stealth": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5065, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
+			"proto": {pocket = Vector3(0.180, 0.0, -0.192), neck = 0.5680, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45}},
 		arms = {
 			"base": {armu = 0.2850, arml = 0.3550, shoulder = 0.2150, finish = 1.35},
 			"scout": {armu = 0.2707, arml = 0.3372, shoulder = 0.2042, finish = 1.5},
@@ -39,7 +39,7 @@ const FRAME := {
 		legs = {"base": XL, "scout": XL, "stealth": XL, "proto": XL},
 		head = {"base": {finish = 1.4}, "scout": {finish = 1.4}, "stealth": {finish = 2.0}, "proto": {finish = 1.2}}},
 }
-const XT := {neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], aim = 0.405, aimz = 0.0, back = 0.130, stoop = 0.40, bow = 0.16, heart = Vector3(0, 0.318, -0.170), shoulder = 0.222, hipw = 0.0, core = 0.225, jaw = 0.090, finish = 1.6}
+const XT := {pocket = Vector3(0.178, -0.012, -0.150), neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], aim = 0.405, aimz = 0.0, back = 0.130, stoop = 0.40, bow = 0.16, heart = Vector3(0, 0.318, -0.170), shoulder = 0.222, hipw = 0.0, core = 0.225, jaw = 0.090, finish = 1.6}
 const XA := {armu = 0.285, arml = 0.350, shoulder = 0.215, finish = 1.6}
 const XL := {hips = 0.990, thigh = 0.400, shin = 0.385, meta = 0.345, sole = 0.078, hipw = 0.128, finish = 1.6}
 ## Every head is this tall above the neck joint, aerials apart, so any head on any body stands exactly `height`.
@@ -57,6 +57,8 @@ static func frame(look: Dictionary) -> Dictionary:
 	R.height = R.hips + 0.04 + R.neck + CROWN; R.chin = R.hips + 0.04 + R.neck - R.jaw; R.belt = R.hips + 0.010
 	_frames[id] = R; return R
 const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
+## How far behind its origin a long gun's butt plate is. It rests in the frame's pocket: a spot on the chest beside the right shoulder.
+const BUTT := {"rifle": 0.368, "shotgun": 0.357, "sniper": 0.396, "lmg": 0.387, "smg": 0.346, "xeno_rifle": 0.349, "xeno_shotgun": 0.355, "xeno_sniper": 0.385, "xeno_lmg": 0.363, "xeno_smg": 0.324, "coil": 0.366, "pulse": 0.364, "thermal": 0.364, "chrono": 0.364}
 ## Where the hands go, where the barrel ends and how high it sits. sling: butt and forend rings. mount: where sights go: [height of the
 ## rail, z of the rear iron, z of the front one, z of an optic, small: 1 for sights cut into a slide]. Guns without a mount bring their own:
 ## sight, how high the eye looks through it; glass, where its window is, and its half size. The Xenobots' guns have the same names with
@@ -147,6 +149,7 @@ static func robot(look: Dictionary) -> Dictionary:
 	var out := {torso = part(k, at.call("torso"), "torso"), head = part(k, at.call("head"), "head"), glass = part(k, at.call("head"), "glass")}
 	if k == "xeno": out.neck = part(k, at.call("torso"), "neck"); out.meta = [part(k, at.call("legs"), "meta_l"), part(k, at.call("legs"), "meta_r")]
 	out.pelvis = part(k, at.call("legs"), "pelvis")
+	if k == "anthro": out.pad = [part(k, at.call("arms"), "pad_l"), part(k, at.call("arms"), "pad_r")]
 	for l: String in LIMBS: var s: String = at.call("arms" if l.begins_with("arm") else "legs"); out[l] = [part(k, s, l + "_l"), part(k, s, l + "_r")]
 	return out
 

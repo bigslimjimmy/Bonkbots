@@ -8,7 +8,7 @@ func _initialize() -> void: go.call_deferred()
 func env(n: String, d: String) -> String: return OS.get_environment(n) if OS.has_environment(n) else d
 func want(n: String) -> bool: return n in env("SHOTS", "robots,back,side,body,torso,hands,legs,feet,heads,guns,gun1").split(",")
 func bot(b: String, i := 0) -> Node3D:
-	var rig: Node3D = load("res://src/rig.gd").new(); w.add_child(rig); var h := env("HOLD", "rifle").split(","); var g := h[i % h.size()]
+	var rig: Node3D = load("res://src/rig.gd").new(); rig.clean = env("CLEAN", "") != ""; w.add_child(rig); var h := env("HOLD", "rifle").split(","); var g := h[i % h.size()]
 	rig.build(Look.full(b, env("PAINT", "works"))); var k := b.get_slice(":", 0); rig.hold(g, Df.SKINS[k][env("SKIN", "factory")], {make = env("MAKE", k), sight = Df.sight(g, env("SIGHT", "dot"))}); pose(rig); return rig
 func pose(rig: Node3D) -> void: rig.calm = float(env("CALM", "0")); for k in 8: rig.animate(0.1, Vector3(0, 0, -float(env("RUN", "0"))), true, 0.0, false, 0.0)
 func look(from: Vector3, to: Vector3, fov := 30.0) -> void: c.fov = fov; c.position = from; c.look_at(to)

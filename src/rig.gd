@@ -11,6 +11,7 @@ var head: MeshInstance3D
 var aim: Node3D
 var gun: MeshInstance3D
 var sling: MeshInstance3D
+var pads: Array = []      # the plates over the shoulder joints, where the arms have them
 var arms: Array = []   # [upper, lower]
 var legs: Array = []   # [thigh, shin, foot]
 var hocks: Array = []  # the third bone of a leg that stands on its toes, for those that have one
@@ -18,6 +19,7 @@ var stem: MeshInstance3D # a neck that moves, likewise
 var swing := 0.0       # mallet pose: 1 wound up, -1 struck
 var holding := "rifle"
 var _hold := Vector3.ZERO
+var _butt := 0.0       # long guns: from the grip's origin back to the butt plate, which stays in the pocket of the shoulder
 var _ph := 0.0
 var _half := 0
 var tread := Callable()      # called with the speed whenever a foot comes down
@@ -26,14 +28,15 @@ var _air := 0.0
 var _lean := Vector2.ZERO
 
 var _look := {}
+var clean := false        # straight from the works: no dust on the boots
 func _part(parent: Node3D, mesh: Mesh, at: Vector3, slot: int, mud := 0.0) -> MeshInstance3D: # slot: which of the four coats of paint
 	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a[slot], _look.b[slot], _look.glow)
-	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", R.finish[slot]); m.set_instance_shader_parameter("state", _state)
+	m.set_instance_shader_parameter("mud", mud if not clean else 0.0); m.set_instance_shader_parameter("finish", R.finish[slot]); m.set_instance_shader_parameter("state", _state)
 	parent.add_child(m); meshes.append(m); return m
 
 func build(look: Dictionary) -> void:
 	for c in get_children(): c.free()
-	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; legs = []; hocks = []; stem = null; pelvis = null; meshes = []
+	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; pads = []; legs = []; hocks = []; stem = null; pelvis = null; meshes = []
 	var p := Models.robot(look); _look = look; R = Models.frame(look); style = R.kind; tint = Color(look.glow).lightened(0.2); _sh = 0.0
 	add_child(hips); hips.position.y = R.hips
 	torso = _part(hips, p.torso, Vector3(0, 0.04, 0), 1)
@@ -44,6 +47,7 @@ func build(look: Dictionary) -> void:
 	aim.position = Vector3(0, R.aim, R.get("aimz", 0.0)); torso.add_child(aim)
 	for i in 2:
 		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0), 2); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0), 2)])
+		if p.get("pad"): pads.append(_part(torso, p.pad[i], aim.position + Vector3(s * float(R.shoulder), 0, 0), 2))
 		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0), 3); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 3, R.hips - R.thigh); var a: Node3D = k; var at := Vector3(0, -R.shin, 0); var low: float = R.hips - R.thigh - R.shin
 		if p.get("meta"): a = _part(k, p.meta[i], at, 3, R.sole + R.meta); hocks.append(a); at = Vector3(0, -R.meta, 0); low = R.sole + 0.11
 		legs.append([l, k, _part(a, p.foot[i], at, 3, low)])
@@ -59,7 +63,7 @@ func hold(id: String, skin := {}, gear := {}) -> void:
 	gun.mesh = Models.gun(gun_key); Models.skin(gun, skin); Models.fit(gun, gun_key, Defs.sight(id, gear.get("sight"))); Models.skin(sling, Defs.SKINS.anthro.factory); var sl: Array = Models.GUNS[gun_key].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
 	Energy.fit(gun, id, skin, false, get_parent() as Robot)
-	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold # stock in the shoulder
+	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold; _butt = Models.BUTT.get(gun_key, 0.0)
 
 func emf(on: bool) -> void:
 	for m: MeshInstance3D in meshes: m.material_overlay = Parts.material("emf") if on else null
@@ -155,6 +159,7 @@ var _rate := 0.0          # how fast the whole robot turns
 var _was_yaw := 0.0
 var _busy := 0.0          # reloading, faded in and out
 var _twist := 0.0         # the shoulders against the hips
+const REST_DIR := Vector3(-0.76, -0.50, -0.34); const REST_AT := Vector3(0.200, 0.000, -0.052) # standing easy: which way the gun points, and where its butt is
 const SMALL := ["pistol", "magnum", "machpistol"]
 
 ## One shot's worth of recoil. 1 is a rifle's.
@@ -177,25 +182,32 @@ func _acts(dt: float) -> void:
 	if _blow > 0.0: want += sin(pow(1.0 - _blow, 0.6) * PI) * 0.55
 	_twist = lerpf(_twist, want, minf(1.0, dt * 30.0))
 
+## Where the left hand takes hold: at the forend, or as far out along the gun as the arm goes.
+func _along(T: Transform3D, fore: Vector3) -> Vector3:
+	var p := T * fore; if _butt <= 0.0: return p
+	var d: Vector3 = p - arms[0][0].position; var far: float = R.armu + R.arml - 0.016; var b := d.dot(T.basis.z); var c := d.length_squared() - far * far
+	return p if c <= 0.0 or b * b < c else p + T.basis.z * clampf(-b - sqrt(b * b - c), 0.0, 0.15)
+
 ## Where the gun and the free hand are while all that goes on. Gives back where the left hand should be, in the arms' own space.
 func _carry(G: Dictionary, s: float, amp: float) -> Vector3:
 	var small := holding in SMALL; var big := holding in ["missile", "minigun"]; var p := gun.position; var q := gun.rotation; var r := smoothstep(0.0, 1.0, _rush); var e := smoothstep(0.0, 1.0, _ease) * (1.0 - r)
+	var pin := (1.0 - r) if _butt > 0.0 else 0.0 # how much the gun turns about its butt rather than its grip
 	# low: the butt stays near the shoulder and the muzzle hangs; at a run it rocks with the steps
-	if e > 0.0: p += (Vector3(-0.055, -0.115, 0.075) if not small else Vector3(-0.03, -0.24, 0.14)) * e * (0.5 if big else 1.0) + Vector3(0.012 * s, 0.0, 0.0) * amp * e; q += (Vector3(-0.52, 0.34, 0.16) if not small else Vector3(-0.70, 0.12, 0.0)) * e * (0.35 if big else 1.0) + Vector3(0.0, 0.05 * s, 0.03 * s) * amp * e
+	if e > 0.0: p += (Vector3(-0.055, -0.115, 0.075) if _butt <= 0.0 else Vector3(-0.004, -0.050, -0.028)) * e if not small else Vector3.ZERO; p += (Vector3.ZERO if not small else Vector3(-0.03, -0.24, 0.14)) * e * (0.5 if big else 1.0) + Vector3(0.012 * s, 0.0, 0.0) * amp * e; q += (Vector3(-0.52, 0.34, 0.16) if not small else Vector3(-0.70, 0.12, 0.0)) * e * (0.35 if big else 1.0) + Vector3(0.0, 0.05 * s, 0.03 * s) * amp * e
 	if r > 0.0:
 		if small: # the arms pump; the pistol goes with its hand
 			var f := 0.5 - 0.5 * s; var a := lerpf(-0.95, 0.30, f); var h := Vector3(0.27, -0.50, 0.12).lerp(Vector3(0.17, -0.24, -0.36), f) + Vector3(0.0, -0.05 * sin(f * PI), 0.0); q = q.lerp(Vector3(a, 0.10 + 0.25 * f, 0.10), r); p = p.lerp(h - Basis.from_euler(q) * (G.grip as Vector3), r)
 		elif big: p += Vector3(0.018 * s, -0.05, 0.03) * r; q += Vector3(-0.16, 0.14 + 0.06 * s, 0.05 * s) * r
 		else: p = p.lerp(Vector3(0.055 + 0.030 * s, -0.205 + 0.012 * absf(s), -0.275), r); q = q.lerp(Vector3(-0.30, 0.86 + 0.13 * s, 0.34 + 0.05 * s), r)
-	var d := 1.0 - smoothstep(0.0, 1.0, _draw); if d > 0.0: p += Vector3(-0.02, -0.26, 0.12) * d; q += Vector3(-0.95, 0.30, 0.25) * d
+	var d := 1.0 - smoothstep(0.0, 1.0, _draw); if d > 0.0: pin *= 1.0 - d; p += Vector3(-0.02, -0.26, 0.12) * d; q += Vector3(-0.95, 0.30, 0.25) * d
 	# turning: the muzzle trails a little behind the shoulders
 	q.y -= clampf(_rate * 0.016, -0.10, 0.10); q.z += clampf(_rate * 0.018, -0.12, 0.12)
-	if _blow > 0.0: var b := sin(pow(1.0 - _blow, 0.6) * PI); p += Vector3(-0.13, 0.06, -0.20) * b; q += Vector3(-0.10, 1.05, 0.70) * b
-	if _toss > 0.0: var b := smoothstep(0.0, 0.2, _toss) * smoothstep(0.0, 0.1, 1.0 - _toss); p += Vector3(0.02, -0.07, 0.07) * b; q += Vector3(-0.30, 0.10, 0.0) * b
-	var b2 := smoothstep(0.0, 1.0, _busy); if b2 > 0.0: p += (Vector3(-0.055, -0.035, 0.065) if not small else Vector3(-0.045, 0.02, 0.13)) * b2 * (0.4 if big else 1.0); q += (Vector3(0.28, 0.26, -0.52) if not small else Vector3(0.42, 0.20, -0.36)) * b2 * (0.3 if big else 1.0)
-	gun.position = p + _back; gun.rotation = q + _climb
+	if _blow > 0.0: var b := sin(pow(1.0 - _blow, 0.6) * PI); pin *= 1.0 - b; p += Vector3(-0.13, 0.06, -0.20) * b; q += Vector3(-0.10, 1.05, 0.70) * b
+	if _toss > 0.0: var b := smoothstep(0.0, 0.2, _toss) * smoothstep(0.0, 0.1, 1.0 - _toss); p += Vector3(0.02, -0.07, 0.07 if _butt <= 0.0 else -0.01) * b; q += Vector3(-0.30, 0.10, 0.0) * b
+	var b2 := smoothstep(0.0, 1.0, _busy); if b2 > 0.0: p += (Vector3(-0.055, -0.035, 0.065) if _butt <= 0.0 else Vector3(-0.020, -0.030, -0.052)) * b2 * (0.4 if big else 1.0) if not small else Vector3.ZERO; p += (Vector3.ZERO if not small else Vector3(-0.045, 0.02, 0.13)) * b2 * (0.4 if big else 1.0); q += (Vector3(0.28, 0.26, -0.52) if not small else Vector3(0.42, 0.20, -0.36)) * b2 * (0.3 if big else 1.0)
+	gun.rotation = q + _climb; gun.position = p + _back + (Vector3(0, 0, _butt) - gun.basis * Vector3(0, 0, _butt)) * pin
 	# the left hand
-	var T := gun.transform; var hand: Vector3 = T * (G.fore as Vector3); var m := Vector4.ZERO
+	var T := gun.transform; var hand := _along(T, G.fore); var m := Vector4.ZERO
 	if small and r > 0.0: var f := 0.5 + 0.5 * s; hand = hand.lerp(Vector3(-0.29, -0.50, 0.12).lerp(Vector3(-0.15, -0.20, -0.36), f) + Vector3(0.0, -0.05 * sin(f * PI), 0.0), r)
 	if small and e > 0.0: hand = hand.lerp(T * (G.fore as Vector3) + Vector3(-0.02, 0.0, 0.0), e)
 	if loading >= 0.0 and loading < 1.0:
@@ -283,14 +295,17 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var beat_ := (_ph - duty * 0.5) * TAU; var c := cos(beat_) * amp; var s_ := sin(beat_) * amp; var rl := _rush * (1.0 - crawl) # c: 1 with all the weight on the left foot, -1 on the right. s_: -1 with the left foot foremost, 1 with the right
 	var shy := absf(dz) * (1.0 - 0.35 * absf(dx))
 	_drop = lerpf(_drop, clampf(minf(_gnd[0], _gnd[1]), -0.34, 0.20) * (1.0 - _air) * (1.0 - _slid) * (1.0 - crawl), minf(1.0, dt * 16.0))
-	hips.position = Vector3(_knock.x * 0.22 - c * 0.020 * shy, R.hips - stance * (0.055 if toes else 0.115) * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
+	var ease_ := calm * still
+	hips.position = Vector3(_knock.x * 0.22 - c * 0.020 * shy + ease_ * 0.030, R.hips - (stance * (0.055 if toes else 0.115) + ease_ * (0.115 if toes else 0.045)) * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
 	var bank := clampf(_rate * sp * 0.0045, -0.16, 0.16) * (1.0 - _slid) * (1.0 - crawl) if live else 0.0 # into a turn, as anyone at speed
 	var drop := -c * 0.060 * shy; var turn_ := s_ * lerpf(0.10, 0.15, rl) * shy # the hip over the free leg sinks; the hip of the leading leg goes ahead
-	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + _yaw + turn_, _lean.y * (1.0 - _slid) + wall * 0.35 + calm * still * 0.035 - _knock.x * 0.5 + drop + bank)
+	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + ease_ * 0.10 + _yaw + turn_, _lean.y * (1.0 - _slid) + wall * 0.35 + ease_ * 0.045 - _knock.x * 0.5 + drop + bank)
 	var hunch := float(R.get("stoop", 1.0)) * (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if holding == "mallet" else 1.0) * (1.0 - _slid) + maxf(0.0, _sink) * 1.3 + 0.13 * rl + 0.012 * cos(beat_ * 2.0) * amp - 0.05 * _ease * still
 	var sway := -s_ * lerpf(0.05, 0.19, rl) * shy # the shoulders go against the hips
-	hunch += float(R.get("bow", 0.0)) * (1.0 - _slid)
-	torso.rotation = Vector3(-hunch + _knock.z * 0.9, stance * 0.18 - _yaw * 0.85 - turn_ + sway + _twist, -calm * still * 0.05 - _knock.x * 0.8 - drop * 1.25 - bank * 0.35)
+	hunch += (float(R.get("bow", 0.0)) + ease_ * (0.20 if toes else 0.035)) * (1.0 - _slid)
+	# a long gun wants its shoulder back and the other one forward, so the butt sits on the chest and not in it
+	var blade := (0.46 * (1.0 - _rush) * (1.0 - 0.25 * _ease) * (1.0 - 0.6 * smoothstep(0.0, 0.3, _toss)) * (1.0 - calm)) if _butt > 0.0 else 0.0
+	torso.rotation = Vector3(-hunch + _knock.z * 0.9, stance * 0.18 - blade - ease_ * 0.10 - _yaw * 0.85 - turn_ + sway + _twist, -ease_ * 0.065 - _knock.x * 0.8 - drop * 1.25 - bank * 0.35)
 	if crawl > 0.0: _belly(sp, dt)
 	# legs
 	var X := get_global_transform_interpolated() if live else Transform3D(); var H := hips.position; var q := clampf(vel.y / 9.0, -1.0, 1.0); var standing := live and go < 0.5 and _air < 0.3 and _slid < 0.3 and crawl <= 0.0
@@ -303,8 +318,8 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if toes and u < duty: lift = 0.0; tip *= 0.18 # the toes lie flat until they leave; the long bone above them does the rolling
 		var a := Vector3(s * w * lerpf(1.12, 0.74, amp * absf(dz)) + dx * al * L, 0.0, dz * al * L + s * 0.07 * absf(dx)); var turn := _yaw * 0.8
 		# standing
-		var st := Vector3(s * (w + lerpf(0.105, 0.035, calm)), 0.0, lerpf(-0.27 if i == 0 else 0.30, -0.05 if i == 0 else 0.01, calm)) * size; if toes: st.z = lerpf(-0.17 if i == 0 else 0.25, 0.02 if i == 0 else 0.12, calm)
-		var sturn := lerpf(0.05 if i == 0 else -0.50, -s * 0.14, calm)
+		var st := Vector3(s * (w + lerpf(0.105, 0.090 if i == 0 else 0.070, calm)), 0.0, lerpf(-0.27 if i == 0 else 0.30, -0.13 if i == 0 else 0.07, calm)) * size; if toes: st.z = lerpf(-0.17 if i == 0 else 0.25, -0.12 if i == 0 else 0.20, calm)
+		var sturn := lerpf(0.05 if i == 0 else -0.50, 0.30 if i == 0 else -0.42, calm)
 		if standing:
 			var hop := _stand(i, st, sturn, dt, X); var inv := X.affine_inverse(); st = inv * _plant[i]; st.y = 0.0; var f := inv.basis * _face[i]; sturn = atan2(-f.x, -f.z); lift = lerpf(hop, lift, go)
 		elif live: _plant[i] = X * a; _face[i] = X.basis * Vector3(-sin(turn), 0, -cos(turn)); _stept[i] = -1.0
@@ -327,29 +342,36 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	# head and arms
 	if stem: stem.basis = Basis()
 	var tilt := pitch - hips.rotation.x - torso.rotation.x; var G: Dictionary = Models.GUNS.get(gun_key, Models.GUNS.rifle)
-	var level := -torso.rotation.y - hips.rotation.y; var up_ := -(torso.rotation.z + hips.rotation.z) * 0.8 * (1.0 - calm) # the eyes stay level and on the target whatever the body does under them
+	var M := (hips.basis * torso.basis).orthonormalized(); var back := M.transposed(); var E := (back * Basis(Vector3.RIGHT, pitch)).get_euler() # the eyes stay level and on the target whatever the body does under them
+	var level := E.y; var up_ := E.z * 0.8 * (1.0 - calm); var nod := lerpf(E.x, tilt, calm)
 	var to_gun := smoothstep(0.0, 1.0, _busy) * (1.0 - smoothstep(0.62, 0.80, maxf(loading, 0.0)))
-	head.rotation = Vector3(clampf(tilt - 0.34 * to_gun, -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun, clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
+	head.rotation = Vector3(clampf(nod - 0.34 * to_gun - ease_ * (0.20 if toes else 0.03), -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun, clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
 	if stem: # the long neck does part of the turning, and keeps the head where it was while the body works under it
-		stem.rotation = Vector3(clampf(tilt * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + bob * 0.8 - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
+		stem.rotation = Vector3(clampf(nod * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + bob * 0.8 - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
 	if holding == "mallet":
 		aim.rotation = Vector3(tilt * 0.6, 0, 0); var a := lerpf(0.5, 1.9, maxf(0.0, swing)) + minf(0.0, swing) * 1.1
 		gun.rotation = Vector3(a, 0, 0)
 	else:
-		aim.rotation = Vector3(tilt * (1.0 - 0.75 * _rush) - calm * 0.55, calm * 0.42 + (_yaw * -0.15 if not live else level * (1.0 - 0.8 * _rush) + _twist * 0.55), up_ * (1.0 - _rush) if live else 0.0); gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.17, 0.06) * calm
-	var fore: Vector3 = gun.transform * G.fore; var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
-	if calm > 0.0: var down := aim.basis.inverse(); elbow = elbow.lerp(down * Vector3(0.30, -1.0, 0.45), calm); out = out.lerp(down * Vector3(-0.35, -1.0, 0.25), calm) # standing easy, the elbows hang
+		aim.basis = (back * Basis.from_euler(Vector3(pitch, _twist * 0.55, 0.0))).slerp(Basis.from_euler(Vector3(tilt * 0.25, level * 0.2 + _twist * 0.55, 0.0)), _rush)
+		if calm > 0.0: aim.basis = aim.basis.orthonormalized().slerp(Basis.from_euler(Vector3(tilt - 0.55, 0.42, 0.0)) if _butt <= 0.0 else Basis(), calm)
+		var P: Vector3 = R.pocket; gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.17, 0.06) * calm if _butt <= 0.0 else aim.basis.inverse() * P - Vector3(0, 0, _butt + 0.030 * clampf(-pitch, 0.0, 1.0))
+		if calm > 0.0 and _butt > 0.0: var B := (back * Basis.looking_at(REST_DIR, Vector3.UP)).orthonormalized(); gun.transform = gun.transform.interpolate_with(Transform3D(B, REST_AT + Vector3(0, 0, P.z) - B * Vector3(0, 0, _butt)), calm) # across the chest, as on the sheets
+	var home := aim.basis.orthonormalized().inverse(); for i in 2: arms[i][0].position = home * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0) # the joints belong to the chest, wherever the gun points
+	var fore := _along(gun.transform, G.fore); var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
+	if calm > 0.0: var down := aim.basis.inverse(); elbow = elbow.lerp(down * Vector3(0.85, -1.0, 0.30), calm); out = out.lerp(down * Vector3(-0.75, -1.0, 0.20), calm) # standing easy, the elbows hang
 	if live and holding != "mallet":
 		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
 		if _rush > 0.0 and holding in SMALL: out = out.lerp(Vector3(-0.35, -0.7, 0.9), _rush); elbow = elbow.lerp(Vector3(0.35, -0.7, 0.9), _rush)
 		if _toss > 0.0: out = out.lerp(Vector3(-1.0, -0.2, 0.3), smoothstep(0.0, 0.3, _toss))
 	if crawl > 0.0: # looks ahead, one hand for the gun, the other claws at the ground
-		var M := (hips.basis * torso.basis).orthonormalized(); var look := M.transposed() * Basis(Vector3.RIGHT, clampf(pitch, -1.0, 1.1)); head.basis = head.basis.orthonormalized().slerp(look, crawl); aim.basis = aim.basis.orthonormalized().slerp(M.transposed() * Basis(Vector3.RIGHT, pitch), crawl)
+		var look := M.transposed() * Basis(Vector3.RIGHT, clampf(pitch, -1.0, 1.1)); head.basis = head.basis.orthonormalized().slerp(look, crawl); aim.basis = aim.basis.orthonormalized().slerp(M.transposed() * Basis(Vector3.RIGHT, pitch), crawl)
 		if holding != "mallet": gun.position = gun.position.lerp(Vector3(0.15, -0.03, -0.50), crawl)
 		var k := smoothstep(0.42, 1.0, beat); var claw := Vector3(-0.33, 0.045 + _gnd[0] + (sin(beat / 0.42 * PI) * 0.13 if beat < 0.42 else 0.0) * _drag, lerpf(lerpf(-0.14, -0.70, smoothstep(0.0, 0.42, beat)), -0.14, k) if _drag > 0.05 else -0.45)
 		if crawl < 1.0: claw.z = lerpf(-0.75, claw.z, smoothstep(0.7, 1.0, crawl)) # hands out to break the fall
 		var at := (hips.transform * torso.transform * aim.transform).affine_inverse() * claw; fore = (gun.transform * G.fore).lerp(at, smoothstep(0.1, 0.65, crawl)); out = out.lerp(Vector3(-1.0, 0.35, 0.3), crawl)
+		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
 	_reach(1, gun.transform * G.grip, elbow); _reach(0, fore, out)
+	for i in pads.size(): pads[i].basis = Basis(Quaternion().slerp(Quaternion(Vector3.DOWN, (aim.basis * arms[i][0].basis * Vector3.DOWN).normalized()), 0.45))
 	if stem: head.basis = stem.basis.orthonormalized().transposed() * head.basis.orthonormalized()
 
 ## Flat out: chest propped on the arms, hips dragging, rocking with every pull.

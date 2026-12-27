@@ -74,12 +74,13 @@ func _two_kinds(m: Node) -> void:
 	ok("every part, gun, sight and grenade has a model", bad_.is_empty(), bad_); ok("any four parts stand between 1.5 and 2 metres", tall.is_empty(), tall)
 	ok("every weapon has a model and hand positions", Models.GUNS.keys().all(func(q: String) -> bool: return Models.gun(q) != null and Holds.R.has(q) and Holds.L.has(q)))
 	Game.data.kind = "anthro"; var x0 := JSON.stringify(X); A.tokens = 50; m.menu.open(Menu.CHASSIS); await ticks(2)
-	var cell := func(cap: String) -> Button: return m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == cap)[0]
-	cell.call("STEALTH").pressed.emit(); await ticks(2); ok("a stealth head costs 4 tokens and goes on", A.tokens == 46 and A.look.head == "stealth" and A.owned.has("head:stealth"), A)
+	var cells := func(kind: String, cap: String) -> Array: return m.menu.buttons().filter(func(b: Button) -> bool: return b is Archive.Cell and b.kind == kind and b.cap == cap)
+	cells.call("anthro", "STEALTH")[0].pressed.emit(); await ticks(2); ok("a stealth head costs 4 tokens and goes on", A.tokens == 46 and A.look.head == "stealth" and A.owned.has("head:stealth"), A)
 	Game.add_xp(500); Game.bump("kills"); Game.check_achievements(); ok("the Xenobot gets none of it", JSON.stringify(X) == x0 and A.xp >= 500 and A.done.has("first"), X)
 	m.menu.become("xeno"); await ticks(3); ok("switching over shows the other career", Game.line == X and m.menu.rig.R.kind == "xeno" and m.menu.shown.head == "base", m.menu.shown); m.menu.open(Menu.LOADOUT); await ticks(2)
-	X.tokens = 1; var dots: Array = m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == "DOT"); dots[0].pressed.emit(); await ticks(2); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
-	dots = m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == "HOLO"); dots[0].pressed.emit(); await ticks(2); ok("and not without tokens", Game.sight("rifle") == "dot")
+	X.tokens = 1; var dots: Array = cells.call("xeno", "DOT"); dots[0].pressed.emit(); await ticks(2); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
+	dots = cells.call("xeno", "HOLO"); dots[0].pressed.emit(); await ticks(2); ok("and not without tokens", Game.sight("rifle") == "dot")
+	var t1: int = A.tokens; cells.call("anthro", "HOLO")[1].pressed.emit(); await ticks(2); ok("the other side of the page shops with its own tokens, and nobody changes places", A.tokens == t1 - 2 and X.tokens == 0 and Game.sight("shotgun", "anthro") == "holo" and Game.sight("shotgun", "xeno") == "iron" and Game.data.kind == "xeno", [A.tokens, X.tokens])
 	ok("sights change how far a gun looks in", Defs.zoom("rifle", "holo") > Defs.zoom("rifle", "dot") and Defs.zoom("rifle", "dot") > Defs.zoom("rifle", "iron") and Defs.zoom("sniper", "scope") > 3.0 and Defs.zoom("sniper", "iron") < 3.0)
 	m.menu.become("anthro"); for l: Dictionary in [A, X]: l.merge(Game.fresh("anthro" if l == A else "xeno"), true)
 	# a save from before there were two kinds
@@ -93,7 +94,7 @@ func _ready() -> void:
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
 	m.to_menu(); await ticks(2)
-	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.list.get_child_count() > 0)
+	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.buttons().size() > 0)
 	var t0: int = Game.line.tokens; m.menu.open(Menu.UPGRADES); await get_tree().process_frame
 	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.line.traits.speed == 1 and Game.line.tokens == t0 - 2, Game.line)
 	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 1 and Game.line.tokens == 0)
@@ -122,7 +123,11 @@ func _ready() -> void:
 	ax.call(1, 1.0); await ticks(6); var w0: int = where.call(); await ticks(50); var w1: int = where.call(); ax.call(1, 0.0); await ticks(3); ok("held stick steps once, then repeats steadily", w0 == 2 and w1 >= 4 and w1 <= 7, [w0, w1])
 	btn.call(JOY_BUTTON_RIGHT_SHOULDER, true); await ticks(2); btn.call(JOY_BUTTON_RIGHT_SHOULDER, false); await ticks(4); ok("RB opens the next page once", m.menu.tab == 1, m.menu.tab)
 	btn.call(JOY_BUTTON_DPAD_DOWN, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_DOWN, false); await ticks(2); btn.call(JOY_BUTTON_A, true); keyb.call(KEY_ENTER, true); await ticks(2); btn.call(JOY_BUTTON_A, false); keyb.call(KEY_ENTER, false); await ticks(4)
-	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main); ok("selection stays put after equipping", where.call() == 1, where.call()); Game.line.loadout.main = "rifle"
+	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main)
+	var held_ := func() -> Control: return m.get_viewport().gui_get_focus_owner()
+	ok("selection stays put after equipping", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "anthro", held_.call()); Game.line.loadout.main = "rifle"
+	for i in 4: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(3)
+	ok("four steps to the right is the Xenobot's shotgun", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "xeno", [held_.call().get("cap"), held_.call().get("kind")])
 	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
 	# playing with friends
 	var cd := Net.to_code("203.0.113.77", 51234); var back := Net.from_code(Net.pretty(cd).to_lower()); ok("a code carries an address and survives lower case and dashes", cd.length() == 12 and back.get("ip") == "203.0.113.77" and back.get("port") == 51234, [cd, back])
