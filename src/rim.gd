@@ -1,6 +1,6 @@
 class_name Rim extends Control
-## The edge of the helmet, round everything the pilot sees. An Anthrobot looks out of machined plate and a pane of glass; a Xenobot
-## out of something that grew. Drawn once and kept: it is one mesh and a handful of lines.
+## The edge of the helmet, round everything the pilot sees. An Anthrobot looks out of machined plate and a pane of glass, a plain black
+## visor ("arcs") or an old monitor ("tube"), see dials.gd; a Xenobot out of something that grew. Drawn once and kept: it is one mesh and a handful of lines.
 
 var kind := "anthro"
 var P := {}
@@ -12,7 +12,7 @@ func _ready() -> void: size = get_viewport_rect().size; mouse_filter = MOUSE_FIL
 
 ## A point on the inner edge, a turn being 0 to 1 from the right, clockwise; `out` pushes it towards the frame, in pixels.
 static func edge(k: String, s: Vector2, t: float, out := 0.0) -> Vector2:
-	var a := t * TAU; var c := cos(a); var d := sin(a); var xeno := k == "xeno"; var n := 3.7 if xeno else 4.4; var r := pow(pow(absf(c), n) + pow(absf(d), n), -1.0 / n); var w := Vector2(c, d) * r; var q := w * (s * 0.5 + (Vector2(-7, -9) if xeno else Vector2(2, -7)))
+	var a := t * TAU; var c := cos(a); var d := sin(a); var xeno := k == "xeno"; var n: float = {"xeno": 3.7, "arcs": 4.0, "tube": 13.0}.get(k, 4.4); var r := pow(pow(absf(c), n) + pow(absf(d), n), -1.0 / n); var w := Vector2(c, d) * r; var q: Vector2 = w * (s * 0.5 + {"xeno": Vector2(-7, -9), "arcs": Vector2(6, -3), "tube": Vector2(-25, -23)}.get(k, Vector2(2, -7)))
 	if xeno: # nothing about it is quite straight
 		q += w * (4.0 * sin(a * 6.0 + 0.7) + 2.6 * sin(a * 14.0) - 17.0 * exp(-pow(wrapf(a + PI / 2, -PI, PI) / 0.32, 2.0)) - 13.0 * exp(-pow(wrapf(a - PI / 2, -PI, PI) / 0.38, 2.0)))
 	return s * 0.5 + q + w.normalized() * out
@@ -34,7 +34,7 @@ func _draw() -> void:
 	if P.is_empty(): return
 	if _m == null:
 		_v.clear(); _c.clear(); _i.clear(); if kind == "xeno": _grown()
-		else: _plate()
+		else: call({"arcs": "_dark", "tube": "_box"}.get(kind, "_plate"))
 		var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = _v; A[Mesh.ARRAY_COLOR] = _c; A[Mesh.ARRAY_INDEX] = _i; _m = ArrayMesh.new(); _m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A)
 	draw_mesh(_m, null); var L: Color = P.line; var W := size.x; var H := size.y
 	if kind == "xeno":
@@ -44,6 +44,20 @@ func _draw() -> void:
 			var t := PackedVector2Array(); for i in 34: var u := mid - 0.052 + i * 0.104 / 33; t.append(edge(kind, size, u, -17.0)); t.append(edge(kind, size, u, -24.0 if i % 5 else -31.0))
 			draw_multiline(t, Style.soft(P.alt, 0.30), 1.0)
 		return
+	if kind == "arcs": # thin lines that follow the brow and the chin
+		for s: float in [-1.0, 1.0]:
+			var x := W * 0.5; for w: Array in [[1.5, 0.55], [6.0, 0.08]]:
+				draw_polyline(PackedVector2Array([Vector2(x + s * 602, 78), Vector2(x + s * 470, 40), Vector2(x + s * 258, 62), Vector2(x + s * 208, 30), Vector2(x + s * 152, 30)]), Style.soft(L, w[1] * 0.55), w[0], true); draw_polyline(PackedVector2Array([Vector2(x + s * 560, H - 66), Vector2(x + s * 330, H - 30), Vector2(x + s * 262, H - 44), Vector2(x + s * 214, H - 22), Vector2(x + s * 150, H - 22)]), Style.soft(L, w[1] * 0.45), w[0], true)
+			draw_line(Vector2(x, 37), Vector2(x + s * 104, 37), Style.soft(L, 0.85), 2.0, true); draw_line(Vector2(x, 38), Vector2(x + s * 104, 38), Style.soft(L, 0.13), 8.0, true); draw_line(Vector2(x, H - 25), Vector2(x + s * 128, H - 25), Style.soft(L, 0.6), 1.6, true)
+		return
+	if kind == "tube": # a line drawn on the glass, heavier at the corners, open where the plates are
+		for e: Array in [[0.045, 0.205, 1.4, 0.45], [0.295, 0.455, 1.4, 0.45], [0.500, 0.690, 1.4, 0.45], [0.810, 0.975, 1.4, 0.45], [0.60, 0.655, 3.0, 0.8], [0.845, 0.90, 3.0, 0.8], [0.345, 0.40, 3.0, 0.8], [0.44, 0.485, 3.0, 0.5]]:
+			var l := PackedVector2Array(); for i in 49: l.append(edge(kind, size, lerpf(e[0], e[1], i / 48.0), -19.0))
+			draw_polyline(l, Style.soft(L, e[3]), e[2], true)
+		for s: float in [-1.0, 1.0]:
+			var x := W * 0.5; draw_polyline(PackedVector2Array([Vector2(x, 84), Vector2(x + s * 232, 84), Vector2(x + s * 282, 24)]), Style.soft(L, 0.85), 1.8, true); draw_polyline(PackedVector2Array([Vector2(x, H - 58), Vector2(x + s * 176, H - 58), Vector2(x + s * 206, H - 24)]), Style.soft(L, 0.75), 1.6, true)
+		var micro := PackedVector2Array(); for q in 26: var y := 100.0 + (q % 5) * 4.0; var x0 := 70.0 + q / 5 * 16.0; micro.append(Vector2(x0, y)); micro.append(Vector2(x0 + 5.0 + float(absi(hash(q * 7))) / 4294967296.0 * 9.0, y))
+		draw_multiline(micro, Style.soft(L, 0.30), 1.4); return
 	for s: float in [-1.0, 1.0]:
 		var x := W * 0.5
 		for w: Array in [[1.8, 0.85], [7.0, 0.12]]:
@@ -68,6 +82,22 @@ func _plate() -> void: # machined: a dark shell, a bevel, seams
 	var x := S.x * 0.5; var c0 := deep.lerp(L, 0.10); var c1 := Color(deep.lerp(L, 0.22), 0.93); var lip := deep.lerp(L, 0.30) # the plate above, and the small one below
 	_flat([Vector2(x - 206, 0), Vector2(x + 206, 0), Vector2(x + 166, 66), Vector2(x - 166, 66)], [deep]); _flat([Vector2(x - 196, 2), Vector2(x + 196, 2), Vector2(x + 158, 60), Vector2(x - 158, 60)], [c0, c0, c1, c1]); _flat([Vector2(x - 206, 0), Vector2(x - 196, 2), Vector2(x - 158, 60), Vector2(x - 166, 66)], [lip]); _flat([Vector2(x + 196, 2), Vector2(x + 206, 0), Vector2(x + 166, 66), Vector2(x + 158, 60)], [lip])
 	_flat([Vector2(x - 212, S.y), Vector2(x - 184, S.y - 32), Vector2(x + 184, S.y - 32), Vector2(x + 212, S.y)], [c0, c1, c1, c0])
+
+func _dark() -> void: # a black shell that shows only where light runs along it
+	var L: Color = P.line; var S := size; var deep := Color(0.011, 0.015, 0.018); var x := S.x * 0.5; var on := func(o: float) -> Callable: return func(t: float) -> Vector2: return edge(kind, S, t, o)
+	var tone := func(v: float, a := 1.0) -> Callable: return func(t: float) -> Color: var c := deep.lerp(L.lerp(Color(0.7, 0.75, 0.8), 0.6), v * (0.45 + 0.55 * absf(sin(t * TAU * 1.5 - 0.6)))); c.a = a; return c
+	_strip(on.call(-70.0), on.call(0.0), tone.call(0.0, 0.0), tone.call(0.0, 0.34)); _strip(on.call(-1.2), on.call(0.0), tone.call(0.1, 0.0), tone.call(0.1)); _strip(on.call(0.0), on.call(6.0), tone.call(0.03), tone.call(0.07)); _strip(on.call(6.0), on.call(9.0), tone.call(0.26), tone.call(0.20)); _strip(on.call(9.0), on.call(30.0), tone.call(0.10), tone.call(0.02)); _strip(on.call(30.0), on.call(33.0), tone.call(0.13), tone.call(0.10)); _strip(on.call(33.0), on.call(200.0), tone.call(0.05), tone.call(0.0)); _glow(1.0, 0.0, 1.0, Style.soft(L, 0.38), 1.0, 12.0, 200)
+	for t: float in [0.05, 0.128, 0.372, 0.45, 0.55, 0.628, 0.872, 0.95]: var a := edge(kind, S, t, 8.0); var b := edge(kind, S, t, 60.0); var n := (b - a).orthogonal().normalized() * 1.4; _flat([a - n, b - n, b + n, a + n], [Color.BLACK]); _flat([a + n, b + n, b + n * 1.6, a + n * 1.6], [Style.soft(L, 0.12)])
+	for e: Array in [[0.0, 1.0], [S.y, -1.0]]: # brow and chin
+		var y: float = e[0]; var d: float = e[1]; var h := 34.0 if d > 0.0 else 23.0; _flat([Vector2(x - 196, y), Vector2(x + 196, y), Vector2(x + 150, y + d * h), Vector2(x - 150, y + d * h)], [deep.lightened(0.045), deep.lightened(0.045), deep, deep]); _flat([Vector2(x - 158, y + d * (h - 2)), Vector2(x + 158, y + d * (h - 2)), Vector2(x + 150, y + d * h), Vector2(x - 150, y + d * h)], [Color(0.16, 0.18, 0.19)])
+		for s: float in [-1.0, 1.0]: _flat([Vector2(x + s * 210, y), Vector2(x + s * 330, y), Vector2(x + s * 322, y + d * 11), Vector2(x + s * 216, y + d * 13)], [Color(0.055, 0.062, 0.066), Color(0.03, 0.035, 0.038), Color(0.10, 0.11, 0.115), Color(0.10, 0.11, 0.115)])
+
+func _box() -> void: # the case of a monitor: grey plastic, a deep lip, glass that bulges a little
+	var L: Color = P.line; var S := size; var x := S.x * 0.5; var grey := Color(0.115, 0.132, 0.135); var on := func(o: float) -> Callable: return func(t: float) -> Vector2: return edge(kind, S, t, o)
+	var lit := func(v: float, a := 1.0) -> Callable: return func(t: float) -> Color: var c := grey * (v * (0.80 + 0.34 * -sin(t * TAU))); c.a = a; return c # the light comes from above
+	_strip(on.call(-54.0), on.call(0.0), lit.call(0.0, 0.0), lit.call(0.0, 0.42), 240); _strip(on.call(-1.2), on.call(0.0), lit.call(0.1, 0.0), lit.call(0.1), 240); _strip(on.call(0.0), on.call(7.0), lit.call(0.10), lit.call(0.34), 240); _strip(on.call(7.0), on.call(11.0), lit.call(1.0), lit.call(1.75), 240); _strip(on.call(11.0), on.call(13.0), lit.call(1.75), lit.call(0.95), 240); _strip(on.call(13.0), on.call(120.0), lit.call(0.86), lit.call(0.50), 240); _glow(-1.0, 0.0, 1.0, Style.soft(L, 0.22), 1.0, 14.0, 240)
+	var c0 := Color(grey.lerp(L, 0.10), 0.90); var c1 := Color(Color(0.03, 0.05, 0.055).lerp(L, 0.10), 0.86)
+	_flat([Vector2(x - 282, 24), Vector2(x + 282, 24), Vector2(x + 232, 84), Vector2(x - 232, 84)], [c0, c0, c1, c1]); _flat([Vector2(x - 206, S.y - 24), Vector2(x - 176, S.y - 58), Vector2(x + 176, S.y - 58), Vector2(x + 206, S.y - 24)], [c0, c1, c1, c0])
 
 func _grown() -> void: # sinew and shell wound round the opening, with something alight in the corners
 	var L: Color = P.line; var S := size; var deep := Color(0.016, 0.012, 0.022); var horn := Color(0.560, 0.490, 0.560); var on := func(o: float, w := 0.0, f := 0.0, p := 0.0) -> Callable: return func(t: float) -> Vector2: return edge("xeno", S, t, o + w * sin(t * TAU * f + p))

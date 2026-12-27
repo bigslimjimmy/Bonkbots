@@ -90,6 +90,7 @@ func _process(dt: float) -> void:
 	if a.has("board") and g: Input.action_press("board")
 	if a.has("pause") and g and g.state == "live" and t > float(a.pause): a.erase("pause"); get_parent()._pause()
 	if a.has("off"): Game.data.set.feed = false
+	if a.has("hud"): Game.data.set.hud = a.hud # rig, arcs, tube
 	if a.has("die") and g and g.state == "live" and t > float(a.die): a.die = str(t + 9.0); g.player.protect_t = 0.0; g.player.shield = 0.0; g.player.hurt(400.0, g.robots.filter(func(x: Robot) -> bool: return g.player.enemy_of(x))[0], "rifle", String(a.get("zone", "core")), Vector3.FORWARD)
 	if a.has("split") and g and g.state == "live" and t > float(a.split): a.erase("split"); _split(g)
 	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip

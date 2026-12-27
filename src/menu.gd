@@ -379,5 +379,6 @@ func _settings() -> void:
 	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
 	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
 	_pick("Visor color", "What your HUD and this terminal glow in: teal for an Anthrobot, violet for a Xenobot, or something else.", s, "visor", ["robot", "arena"] + Defs.GLOWS.keys(), ["Follows the robot", "Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())
+	_pick("Anthrobot display", "Three makes of instrument: plates on glass, gauges bent along the edge, or an old monitor. A Xenobot grows its own.", s, "hud", ["rig", "arcs", "tube"], ["Rig", "Visor", "Monitor"])
 	_pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
 	_pick("Effects volume", "", s, "sfx", vol, pct.call(vol), Sfx.volumes); _pick("Music volume", "", s, "music", vol, pct.call(vol), Sfx.volumes)

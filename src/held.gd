@@ -40,9 +40,18 @@ static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k
 
 func show_gun() -> void:
 	var id := r.weapon_id(); if id != _id: _bolt = 0.0; _shot_t = 9.0; _said = 0; _full = 0.0
-	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); Models.skin(gun, r.skin, true); Models.fit(gun, key, r.sight(), true); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
+	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); Models.skin(gun, r.skin if Models.kind_of(key) == "xeno" else oiled(r.skin), true); Models.fit(gun, key, r.sight(), true); _worn(); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
 	arms[1].want = _pose(Holds.R[key]); arms[1].now = arms[1].want; arms[0].want = _pose(Holds.L[key])
 
+## A gun that has been carried: satin, and rubbed bright along its edges.
+func _worn() -> void:
+	_flip = gun.get_node_or_null("sight1") if r.sight() in ["dot", "holo"] and Models.kind_of(key) == "anthro" else null; if _flip and not _flip.visible: _flip = null
+	if Models.kind_of(key) != "anthro": gun.set_instance_shader_parameter("state", Vector4.ZERO); return
+	for m: MeshInstance3D in [gun] + gun.get_children(): m.set_instance_shader_parameter("state", Vector4(0.0, 0.24, 0.0, 0.47)); m.set_instance_shader_parameter("finish", 0.15)
+var _flip: Node3D
+## Up close, and out in the sun, gunmetal has to be darker than on the shelf to look like itself.
+static func oiled(s: Dictionary) -> Dictionary: return {a = _deep(s.a, 0.62), b = _deep(s.b, 0.40), g = s.g}
+static func _deep(c: Variant, k: float) -> Color: var q := Color(c).srgb_to_linear(); return Color(q.r * k, q.g * k, q.b * k).linear_to_srgb()
 func shot(a: float) -> void:
 	var k := lerpf(1.0, 0.50, _aim); _pv.z += (0.30 + a * 0.62) * k; _pv.y += a * 0.10 * k; _qv += Vector3(0.35 + a * 1.55, randf_range(-0.55, 0.55) * a, randf_range(-0.9, 0.9) * a) * k; _shot_t = 0.0
 func strike() -> void: _strike = 1.0
@@ -94,7 +103,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 					Sfx.play("slide" if tall and e[2] == "bolt" else e[2], null, -5.0, 1.12 if tall else (0.86 if id in ["lmg", "sniper"] else 1.0)); jolt(e[3], e[4])
 		else:
 			var a := sin(k * PI); L = _mix(L, Transform3D(L.basis, L.origin + Vector3(-0.04, -0.12, 0.10)), a)
-	gun.set_instance_shader_parameter("mag", m)
+	gun.set_instance_shader_parameter("mag", m); if _flip: _flip.rotation.x = -1.5 * smoothstep(0.25, 0.8, aim)
 	if mallet:
 		var sw := clampf(r.swing_t / 0.3, 0.0, 1.0); var hit := sin(sw * PI); pos = Vector3(0.20, -0.215 + r.wind * 0.050, -0.36 - hit * 0.24) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go; rot = Vector3(0.62 + r.wind * 0.70 - hit * 1.00, 0.16 + hit * 0.30, -0.35 - r.wind * 0.30 + hit * 0.30)
 		if r.wind >= 1.0: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)

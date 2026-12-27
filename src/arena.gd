@@ -671,8 +671,8 @@ func _water(half: float) -> void:
 ## Northern lights: [bearing, distance, foot height, how tall, how wide in degrees, colour below, colour above, strength].
 func _aurora() -> void:
 	for i in cfg.get("aurora", []).size():
-		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 48; var P := []
-		for k in n + 1: var u := k / float(n); var an := deg_to_rad(float(q[0]) + (u - 0.5) * float(q[4])); var r: float = float(q[1]) * (1.0 + 0.16 * sin(u * 8.0 + i * 2.0)); P.append([Vector3(sin(an) * r, q[2], cos(an) * r), u])
+		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 96; var P := []
+		for k in n + 1: var u := k / float(n); var an := deg_to_rad(float(q[0]) + (u - 0.5) * float(q[4]) + 1.5 * sin(u * 21.0 + i * 1.3)); var r: float = float(q[1]) * (1.0 + 0.16 * sin(u * 8.0 + i * 2.0)); P.append([Vector3(sin(an) * r, q[2], cos(an) * r), u])
 		for k in n:
 			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.10 * e[1]) + Vector3.UP * float(q[3]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2.ZERO)
 		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0

@@ -7,7 +7,7 @@ var data := {
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, visor = "robot"},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, visor = "robot", hud = "rig"},
 }
 
 static func fresh(kind: String) -> Dictionary:

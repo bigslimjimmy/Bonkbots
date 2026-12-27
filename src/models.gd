@@ -122,7 +122,7 @@ static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := fal
 	if g.has("mount") and with != "":
 		var m: Array = g.mount; var n := "SM_Sight_%s_" % kind_of(gun_key).capitalize(); var k: float = SMALL if m[4] else 1.0
 		if with == "iron": var s := "Notch" if m[4] else "Iron"; P = [[n + s, Vector3(0, m[0], m[1]), 1.0], [n + s + "_front", Vector3(0, m[0], m[2]), 1.0]]
-		else: P = [[n + with.capitalize(), Vector3(0, m[0], m[3]), k]]
+		else: P = [[n + with.capitalize(), Vector3(0, m[0], m[3]), k]] + ([[n + "Iron_front", Vector3(0, m[0], m[2]), 0.74]] if view and not m[4] and with in ["dot", "holo"] and kind_of(gun_key) == "anthro" else []) # its folding front sight stays up until it is aimed
 	for i in 2:
 		var q: MeshInstance3D = gun_.get_node_or_null("sight%d" % i)
 		if i >= P.size():

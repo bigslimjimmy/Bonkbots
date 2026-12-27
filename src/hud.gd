@@ -20,6 +20,7 @@ var _up := 0.0               # seconds since the link to this robot came up
 var _log: Array = []         # what the robot has to say: [text, colour, seconds ago]
 var _was := {}
 var xeno := false            # a Xenobot sees another instrument: grown, violet, everything at the left
+var look := "rig"            # how an Anthrobot has its own laid out, see dials.gd
 var _met := {}               # who has come into sight: robot -> [seconds in sight, seen at the last look]
 const FOE := Color("ff5a4a")
 const SMALL := 16
@@ -30,7 +31,7 @@ func _ready() -> void:
 	chart = ColorRect.new(); chart.mouse_filter = MOUSE_FILTER_IGNORE; chart.show_behind_parent = true; chart.size = Vector2(148, 148); var m := ShaderMaterial.new(); m.shader = load("res://shaders/chart.gdshader"); chart.material = m; add_child(chart)
 
 func _process(d: float) -> void:
-	xeno = game != null and game.player != null and game.player.build.get("kind", "anthro") == "xeno"; chart.size = Vector2.ONE * (132.0 if xeno else 148.0); chart.position = Vector2(size.x - 206.0, 78.0) if xeno else Vector2(72, 66)
+	xeno = game != null and game.player != null and game.player.build.get("kind", "anthro") == "xeno"; look = "grown" if xeno else String(Game.data.set.get("hud", "rig")); chart.size = Vector2.ONE * {"grown": 132.0, "arcs": 136.0, "tube": 122.0}.get(look, 148.0); chart.position = {"grown": Vector2(size.x - 206.0, 78.0), "arcs": Vector2(108, size.y - 200.0), "tube": Vector2(70, size.y - 196.0)}.get(look, Vector2(72, 66))
 	_age += d; queue_redraw(); chart.visible = game != null and game.player != null and game.arena != null and game.player.alive and game.state in ["intro", "live"] and not board
 	if game and game.arena and _seen != game.arena.cfg.id: _arrive()
 	for e: Array in _log: e[2] += d
@@ -135,6 +136,8 @@ func _heading(v: Vector3, r: Robot) -> float:
 ## Score and clock in the plate at the top, what kind of trouble one is in at the top corner, and what to do at the bottom.
 func _top(W: float, r: Robot) -> void:
 	var x := W * 0.5; var y := 44.0 if xeno else 42.0; var t := int(ceilf(maxf(0, game.clock))) if game.state == "live" else (int(game.rules.minutes * 60) if game.state == "intro" else 0); var last := t <= 10 and game.state == "live"
+	if look == "arcs": draw_set_transform(Vector2(x * 0.30, -3), 0.0, Vector2(0.70, 0.70))
+	elif look == "tube": draw_set_transform(Vector2(166.0 - x * 0.66, 58), 0.0, Vector2(0.66, 0.66))
 	if xeno: for s: float in [-1.0, 1.0]: draw_polygon(PackedVector2Array([Vector2(x, 20), Vector2(x + s * 110, 22), Vector2(x + s * 158, 36), Vector2(x + s * 118, 56), Vector2(x, 62)]), PackedColorArray([Style.soft(P.panel, 1.2), P.panel, Style.soft(P.panel, 0.0), P.panel, Style.soft(P.panel, 1.2)]))
 	text(Vector2(x, y + 2), "%d:%02d" % [t / 60, t % 60], 34, P.hot if last else INK, 1, bold)
 	if game.ffa:
@@ -145,16 +148,16 @@ func _top(W: float, r: Robot) -> void:
 		for i in 2: # red is a diamond and blue a block, so nobody needs the colours to tell them apart
 			var s := i * 2.0 - 1.0; var col: Color = Defs.TEAM_COL[i].lightened(0.32); text(Vector2(x + s * 82, y), "%02d" % game.team_kills[i], 28, col, 1, bold); badge(Vector2(x + s * 116, y - 9), i, 6.5, col); var n := int(game.rules.rounds / 2) + 1
 			for k in n: draw_rect(Rect2(x + s * 82 + (k - n * 0.5) * 11 + 1, y + 6, 9, 4), col if k < game.team_wins[i] else Style.soft(col, 0.28))
-	var near: Node3D = null; var best := 1e9 # the heavy weapons lying about are what everyone runs for
+	draw_set_transform(Vector2.ZERO); var near: Node3D = null; var best := 1e9 # the heavy weapons lying about are what everyone runs for
 	for it: Node3D in game.get_heavies(): var d := it.global_position.distance_to(r.global_position); if d < best: best = d; near = it
-	if near and game.state == "live": var s := "%dm %s" % [best, String(Defs.WEAPONS[near.get_meta("kind")].name).to_upper()]; var w := text(Vector2(x + 10, 86), s, 15, Style.soft(P.pop, 0.9), 1, bold); _pin(Vector2(x - w * 0.5 - 4, 81), 6.0)
+	if near and game.state == "live": var s := "%dm %s" % [best, String(Defs.WEAPONS[near.get_meta("kind")].name).to_upper()]; var yy: float = {"arcs": 64.0, "tube": 104.0}.get(look, 86.0); var w := text(Vector2(x + 10, yy), s, 15, Style.soft(P.pop, 0.9), 1, bold); _pin(Vector2(x - w * 0.5 - 4, yy - 5), 6.0)
 	var foe := false; for e: Variant in _met: foe = foe or (is_instance_valid(e) and (e as Robot).alive)
 	var al := 0 if xeno else 2; var X := 118.0 if xeno else W - 74.0; var Y := 84.0
 	if foe: text(Vector2(X, Y), "THREAT DETECTED:", 14, DIM, al); text(Vector2(X, Y + 19), _force(), 18, Color("ffb0a4"), al, bold)
 	else: text(Vector2(X, Y), "ROUND %d/%d" % [game.round_no, game.rules.rounds], 14, DIM, al); text(Vector2(X, Y + 19), ("LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0))) + " // %s WATCHING" % _big(game.watching), 15, INK, al)
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
 	var goal := "BONK EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
-	text(Vector2(x, size.y - (18.0 if xeno else 11.0)), goal if game.state == "live" and _age < 14.0 else "%s-UNIT %02d // [%s] SCORES" % ["XENO" if xeno else "ANTHRO", r.idx + 1, key("board").to_upper()], 15, Style.soft(INK, 0.9), 1, bold)
+	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "%s-UNIT %02d // [%s] SCORES" % ["XENO" if xeno else "ANTHRO", r.idx + 1, key("board").to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
 func _force() -> String: # what one is up against
 	var k := {}; for e: Variant in _met: if is_instance_valid(e): k[(e as Robot).build.get("kind", "anthro")] = true
@@ -236,6 +239,10 @@ func _mark(c: Vector2, id: String, g: float, col: Color) -> void:
 			draw_polyline(PackedVector2Array([c + Vector2(s * 4, R + 2), c + Vector2(s * 11, R + 8), c + Vector2(s * 9, R + 1)]), col, 1.4, true)
 		draw_arc(c, 5.0, 0, TAU, 18, sh, 3.2, true); draw_arc(c, 5.0, 0, TAU, 18, col, 1.4, true); draw_circle(c, 1.4, col, true, -1, true); return
 	match id:
+		"rifle", "lmg" when look == "tube": Dials.mark(self, c, g, col); return
+		"rifle", "lmg" when look == "rig": # eight strokes, and brackets round them
+			for q in 8: var d := Vector2.from_angle(q * PI / 4); ln.call(d * (g + (3.0 if q % 2 else 0.0)), d * (g + (10.0 if q % 2 else 13.0)), 1.5)
+			var R := g + 22.0; var warm := Color("ff9a78").lerp(col, 0.25); for q in 4: var d := Vector2(1 if q % 2 else -1, 1 if q < 2 else -1); var e := PackedVector2Array([c + d * R - Vector2(d.x * 12, 0), c + d * R, c + d * R - Vector2(0, d.y * 12)]); draw_polyline(e, sh, 3.4); draw_polyline(e, warm, 1.7)
 		"shotgun": for q in 4: var a := q * PI / 2; draw_arc(c, g, a + 0.35, a + PI / 2 - 0.35, 14, sh, 3.4, true); draw_arc(c, g, a + 0.35, a + PI / 2 - 0.35, 14, col, 1.7, true)
 		"sniper": ln.call(Vector2(-7, 9), Vector2.ZERO); ln.call(Vector2(7, 9), Vector2.ZERO); ln.call(Vector2(0, 14), Vector2(0, 22))
 		"smg", "machpistol": for a: float in [PI * 0.5, PI * 1.17, PI * 1.83]: var d := Vector2.from_angle(a); ln.call(d * g, d * (g + 10))
@@ -264,7 +271,7 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		if p.through_glass(): # the glass carries its own mark; the visor only adds the distance
 			text(c + Vector2(0, 46), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
 		else:
-			_mark(c, id, maxf(g, 9.0), ret); if far: text(c + Vector2(0, maxf(g, 9.0) + 36), "%dm" % _range, 16, Style.soft(INK, 0.85), 1)
+			_mark(c, id, maxf(g, 9.0), ret); if far: text(c + Vector2(0, maxf(g, 9.0) + (44 if look == "rig" else 36)), "%dm" % _range, 16, Style.soft(INK, 0.85), 1)
 		if r.reload_t > 0.0: draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * (1.0 - r.reload_t / w.reload), 40, P.pop, 3, true)
 	if Energy.is_one(id): Energy.hud(self, c, r, p)
 	if p.marker.t > 0.0:
@@ -290,7 +297,10 @@ func _body(o: Vector2, k: float, hull: float, kind: String, lost: int) -> void:
 func _status(H: float, r: Robot) -> void:
 	var blink := fmod(_age, 0.5) < 0.28; var up := r.shield > 0.0; var filling := r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max; var k := clampf(r.hull / r.hull_max, 0.0, 1.0); var kc: Color = P.life if k > 0.6 else (P.pop.lerp(Color("ffb03a"), 0.6) if k > 0.3 else (P.hot if blink else Style.soft(P.hot, 0.55)))
 	var blue := Color("5fb0ff"); var sk := r.shield / maxf(1.0, r.shield_max); var t: Dictionary = Defs.TACTICS[r.tactic_id()]; var ok: bool = r.band >= t.cost; var by := H - 190.0
+	var bx := 78.0
 	if xeno: _grown_status(H, r, k, kc, sk, blink, t, ok); by = H - 330.0
+	elif look == "arcs": Dials.arcs(self, r, k, kc, sk, up, blink, t, ok); by = H - 74.0; bx = 268.0
+	elif look == "tube": Dials.tube(self, r, k, kc, sk, up, blink, t, ok); by = H - 236.0
 	else:
 		draw_set_transform(Vector2(78, H - 156), -0.030); var F := PackedVector2Array([Vector2(0, 4), Vector2(10, -2), Vector2(222, -2), Vector2(238, 14), Vector2(322, 14), Vector2(316, 80), Vector2(4, 80)]); draw_colored_polygon(F, Style.soft(P.panel, 1.15)); F.append(F[0]); draw_polyline(F, Style.soft(P.line, 0.75), 1.5, true); draw_line(Vector2(-7, 4), Vector2(-3, 80), Style.soft(P.line, 0.8), 3.0, true)
 		for q: Array in [[Vector2(22, 12), INK], [Vector2(22, 33), P.life]]: draw_rect(Rect2(q[0] - Vector2(7, 2.2), Vector2(14, 4.4)), q[1]); draw_rect(Rect2(q[0] - Vector2(2.2, 7), Vector2(4.4, 14)), q[1])
@@ -298,12 +308,12 @@ func _status(H: float, r: Robot) -> void:
 		_slab(Vector2(38, 26), Vector2(268, 15), k, kc); _slab(Vector2(38, 47), Vector2(268, 12), sk, blue.lightened(0.35) if filling else blue); _slab(Vector2(38, 65), Vector2(268, 6), r.band / r.band_max, P.line)
 		var tw := text(Vector2(8, 100), "[%s]" % key("tactic"), 16, P.pop if ok else DIM, 0, bold); text(Vector2(8 + tw + 8, 100), String(t.name).to_upper(), 16, INK if ok else DIM, 0, bold); text(Vector2(312, 100), "%s NEXT" % key("next"), 14, DIM, 2); draw_set_transform(Vector2.ZERO)
 	if k <= 0.3 or r.stun_t > 0.0 or r.lost >= 0:
-		var warn := "LINK JAMMED" if r.stun_t > 0.0 else ("ACTUATOR LOST" if r.lost >= 0 else ("CARAPACE FAILING" if xeno else "HULL CRITICAL")); var ww := Style.wide(bold, warn, 19) + 22; draw_rect(Rect2(76, by - 18, ww, 25), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(87, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, P.dark if blink else INK); by -= 34.0
-	elif not game.mallet: text(Vector2(78, by), "[%s] SELF-DESTRUCT %s" % [key("sd").to_upper(), "USED" if r.sd_used else "READY"], 14, Style.soft(DIM, 0.55 if r.sd_used else 0.9)); by -= 26.0
+		var warn := "LINK JAMMED" if r.stun_t > 0.0 else ("ACTUATOR LOST" if r.lost >= 0 else ("CARAPACE FAILING" if xeno else "HULL CRITICAL")); var ww := Style.wide(bold, warn, 19) + 22; draw_rect(Rect2(bx - 2, by - 18, ww, 25), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(bx + 9, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, P.dark if blink else INK); by -= 34.0
+	elif not game.mallet: text(Vector2(bx, by), "[%s] SELF-DESTRUCT %s" % [key("sd").to_upper(), "USED" if r.sd_used else "READY"], 14, Style.soft(DIM, 0.55 if r.sd_used else 0.9)); by -= 26.0
 	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.lvl("perception") * 1.5], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, HOLD %s" % key("jump").to_upper(), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
-		if b[0] > 0.0: text(Vector2(78, by), b[1], 17, Defs.PICKUPS[b[2]].col, 0, bold); Style.cells(self, Vector2(78, by + 7), Vector2(200, 6), b[0] / b[3], Defs.PICKUPS[b[2]].col, 20); by -= 34.0
-	var y := 272.0 # what it has to say
-	for q: Array in _log: var a := minf(1.0, (4.5 - q[2]) * 1.5); text(Vector2(66, y), "> " + typed(q[0], q[2], 60.0), 15, Style.soft(q[1], a)); y += 20.0
+		if b[0] > 0.0: text(Vector2(bx, by), b[1], 17, Defs.PICKUPS[b[2]].col, 0, bold); Style.cells(self, Vector2(bx, by + 7), Vector2(200, 6), b[0] / b[3], Defs.PICKUPS[b[2]].col, 20); by -= 34.0
+	var y: float = {"arcs": 316.0, "tube": 150.0}.get(look, 272.0) # what it has to say
+	for q: Array in _log: var a := minf(1.0, (4.5 - q[2]) * 1.5); text(Vector2(88 if look == "arcs" else 66, y), "> " + typed(q[0], q[2], 60.0), 15, Style.soft(q[1], a)); y += 20.0
 
 ## A gauge cut on the slant, and the little shield that stands for one.
 func _slab(p: Vector2, sz: Vector2, k: float, col: Color, edge := Color.TRANSPARENT) -> void:
@@ -330,6 +340,8 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 		text(o + Vector2(56, 146), "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), "BONK" if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), how if wait or bonk else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)
 		text(o + Vector2(56, 188), nm, 14, DIM, 0, bold); mun.call(o + Vector2(30, 246), 15)
 		if not bonk: var b: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(o + Vector2(170, 246), "[%s] %s" % [key("swap"), Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)], 14, DIM)
+	elif look != "rig":
+		var b: Dictionary = {} if bonk else r.slots["side" if r.cur == "main" else "main"]; Callable(Dials, look + "_gun").call(self, r, {id = "" if bonk else s.id, make = s.get("make", ""), nm = nm, bonk = bonk, mag = mag, rest = rest, wait = wait, how = how, frac = frac, n = n, col = col, auto = w.get("auto", false), other = "" if bonk else Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)})
 	else:
 		draw_set_transform(Vector2(W - 78, H - 156), 0.030); var F := PackedVector2Array([Vector2(0, 0), Vector2(-196, -4), Vector2(-214, 14), Vector2(-300, 16), Vector2(-294, 80), Vector2(-4, 80)]); draw_colored_polygon(F, Style.soft(P.panel, 1.15)); F.append(F[0]); draw_polyline(F, Style.soft(P.line, 0.75), 1.5, true); draw_line(Vector2(7, 2), Vector2(3, 80), Style.soft(P.line, 0.8), 3.0, true)
 		var ns := 17; while ns > 12 and Style.wide(bold, nm + " //", ns) > 186: ns -= 1
