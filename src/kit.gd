@@ -11,6 +11,7 @@ var style: String
 var main: Color      # wall
 var trim: Color      # structure, slabs
 var lit: Color       # light
+var whole: Mesh      # a finished mesh that stands in for `base`
 var extra: Color     # third colour: gold on alien work, rust on human, dark stone on ancient
 var clean := false   # laboratories: no rust, no dents
 var base := Parts.Builder.new()

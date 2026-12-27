@@ -2,10 +2,11 @@ class_name RobotRig extends Node3D
 ## The visible robot: jointed limbs, procedural run cycle, and whatever it is holding.
 
 var meshes: Array = []
-var style := "infantry"
-var R := Models.rig("infantry") # this body's proportions
+var style := "anthro"  # its kind
+var R := Models.frame({}) # this body's proportions
 var hips: Node3D
 var torso: MeshInstance3D
+var pelvis: MeshInstance3D
 var head: MeshInstance3D
 var aim: Node3D
 var gun: MeshInstance3D
@@ -25,35 +26,39 @@ var _air := 0.0
 var _lean := Vector2.ZERO
 
 var _look := {}
-func _part(parent: Node3D, mesh: Mesh, at: Vector3, mud := 0.0) -> MeshInstance3D:
-	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a, _look.b, _look.glow)
-	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", R.finish); m.set_instance_shader_parameter("state", _state)
+func _part(parent: Node3D, mesh: Mesh, at: Vector3, slot: int, mud := 0.0) -> MeshInstance3D: # slot: which of the four coats of paint
+	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a[slot], _look.b[slot], _look.glow)
+	m.set_instance_shader_parameter("mud", mud); m.set_instance_shader_parameter("finish", R.finish[slot]); m.set_instance_shader_parameter("state", _state)
 	parent.add_child(m); meshes.append(m); return m
 
 func build(look: Dictionary) -> void:
 	for c in get_children(): c.free()
-	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; legs = []; hocks = []; stem = null; meshes = []
-	var p := Models.robot(look); _look = look; style = look.body; R = Models.rig(style); tint = Color(look.glow).lightened(0.2); _sh = 0.0
+	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; legs = []; hocks = []; stem = null; pelvis = null; meshes = []
+	var p := Models.robot(look); _look = look; R = Models.frame(look); style = R.kind; tint = Color(look.glow).lightened(0.2); _sh = 0.0
 	add_child(hips); hips.position.y = R.hips
-	torso = _part(hips, p.torso, Vector3(0, 0.04, 0))
-	if p.get("neck"): stem = _part(torso, p.neck, Vector3(0, R.nape[0], R.nape[1])); head = _part(stem, p.head, Vector3(0, float(R.neck) - float(R.nape[0]), float(R.neckz) - float(R.nape[1])))
-	else: head = _part(torso, p.head, Vector3(0, R.neck, 0))
+	torso = _part(hips, p.torso, Vector3(0, 0.04, 0), 1)
+	if p.pelvis: pelvis = _part(hips, p.pelvis, Vector3.ZERO, 3)
+	if p.get("neck"): stem = _part(torso, p.neck, Vector3(0, R.nape[0], R.nape[1]), 1); head = _part(stem, p.head, Vector3(0, float(R.neck) - float(R.nape[0]), float(R.neckz) - float(R.nape[1])), 0)
+	else: head = _part(torso, p.head, Vector3(0, R.neck, 0), 0)
 	if p.glass: var gl := MeshInstance3D.new(); gl.mesh = p.glass; gl.material_override = Fx.mat(1); gl.set_instance_shader_parameter("tint", Color(0.75, 0.95, 1.0, 0.34)); gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; head.add_child(gl)
 	aim.position = Vector3(0, R.aim, R.get("aimz", 0.0)); torso.add_child(aim)
 	for i in 2:
-		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0)); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0))])
-		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0)); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), R.hips - R.thigh); var a: Node3D = k; var at := Vector3(0, -R.shin, 0); var low: float = R.hips - R.thigh - R.shin
-		if p.get("meta"): a = _part(k, p.meta[i], at, R.sole + R.meta); hocks.append(a); at = Vector3(0, -R.meta, 0); low = R.sole + 0.11
-		legs.append([l, k, _part(a, p.foot[i], at, low)])
+		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0), 2); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0), 2)])
+		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0), 3); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 3, R.hips - R.thigh); var a: Node3D = k; var at := Vector3(0, -R.shin, 0); var low: float = R.hips - R.thigh - R.shin
+		if p.get("meta"): a = _part(k, p.meta[i], at, 3, R.sole + R.meta); hocks.append(a); at = Vector3(0, -R.meta, 0); low = R.sole + 0.11
+		legs.append([l, k, _part(a, p.foot[i], at, 3, low)])
 	sling = MeshInstance3D.new(); sling.mesh = Models.gun("sling"); gun.add_child(sling); aim.add_child(gun)
 	hold(holding)
 
-func hold(id: String, skin := {}) -> void:
+## gear: {make, sight}, as in a robot's slots.
+var gun_key := "rifle"
+func hold(id: String, skin := {}, gear := {}) -> void:
 	if live and id != holding: _draw = 0.0; _back = Vector3.ZERO; _climb = Vector3.ZERO
 	holding = id; if _mag != Vector4.ZERO: _mag = Vector4.ZERO; gun.set_instance_shader_parameter("mag", _mag)
-	gun.mesh = Models.gun(id); Models.skin(gun, skin if skin else Defs.SKINS.factory); Models.skin(sling, Defs.SKINS.factory); var sl: Array = Models.GUNS[id].get("sling", []); sling.visible = sl.size() > 0
+	gun_key = Models.key(id, gear.get("make", style)); if skin.is_empty(): skin = Defs.SKINS[Models.kind_of(gun_key)].factory
+	gun.mesh = Models.gun(gun_key); Models.skin(gun, skin); Models.fit(gun, gun_key, Defs.sight(id, gear.get("sight"))); Models.skin(sling, Defs.SKINS.anthro.factory); var sl: Array = Models.GUNS[gun_key].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
-	Energy.fit(gun, id, skin if skin else Defs.SKINS.factory, false, get_parent() as Robot)
+	Energy.fit(gun, id, skin, false, get_parent() as Robot)
 	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold # stock in the shoulder
 
 func emf(on: bool) -> void:
@@ -321,7 +326,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if crawl > 0.0: legs[i][2].basis = legs[i][2].basis.orthonormalized().slerp(Basis(Vector3.RIGHT, -1.05), crawl)
 	# head and arms
 	if stem: stem.basis = Basis()
-	var tilt := pitch - hips.rotation.x - torso.rotation.x; var G: Dictionary = Models.GUNS.get(holding, Models.GUNS.rifle)
+	var tilt := pitch - hips.rotation.x - torso.rotation.x; var G: Dictionary = Models.GUNS.get(gun_key, Models.GUNS.rifle)
 	var level := -torso.rotation.y - hips.rotation.y; var up_ := -(torso.rotation.z + hips.rotation.z) * 0.8 * (1.0 - calm) # the eyes stay level and on the target whatever the body does under them
 	var to_gun := smoothstep(0.0, 1.0, _busy) * (1.0 - smoothstep(0.62, 0.80, maxf(loading, 0.0)))
 	head.rotation = Vector3(clampf(tilt - 0.34 * to_gun, -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun, clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))

@@ -11,6 +11,9 @@ var ghost := false          # someone else's: flies here, but only their Deck de
 var id := 0
 
 func _ready() -> void:
+	var make: String = who.build.kind if is_instance_valid(who) else "anthro"; var gren := Models.grenade(make, kind) if kind != "missile" else null
+	if gren: # half as big again as in the hand, so that it is seen coming
+		var g := MeshInstance3D.new(); g.mesh = gren; g.scale = Vector3.ONE * 1.5; Models.dress(g, Color("4d5638") if make == "anthro" else Color("6d4a86"), Color("2b2e2c") if make == "anthro" else Color("d8ccb2"), Color("ff7a1a") if kind == "explosive" else Color("6fe0ff")); add_child(g); return
 	var b := Parts.Builder.new()
 	if kind == "missile":
 		life = 7.0

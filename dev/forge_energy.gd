@@ -3,6 +3,7 @@ extends RefCounted
 ## right side +x. Parts that float, turn or pulse are baked as meshes of their own; src/energy.gd hangs them on the gun.
 const Smith := preload("res://dev/smith.gd")
 const Guns := preload("res://dev/forge_guns.gd")
+const Sights := preload("res://dev/forge_sights.gd")
 const F := Vector3.FORWARD
 const Z := Vector3.BACK
 const X := Vector3.RIGHT
@@ -296,7 +297,7 @@ static func _thermal_fins(b) -> void: # radiator petals, solar cells on their fa
 static func _chrono(b) -> void:
 	var yd := 0.024 # the drum's axis
 	# upper receiver, rail, sights
-	b.ext([u(-0.0300, 0.054), u(0.0300, 0.054), u(0.0300, 0.074), u(0.0180, 0.090), u(-0.0180, 0.090), u(-0.0300, 0.074)], -0.402, 0.110, A, 0.0030); Guns.rail(b, 0.0900, 0.060, -0.392); Guns.holo(b, 0.1440, -0.020, 0.0990)
+	b.ext([u(-0.0300, 0.054), u(0.0300, 0.054), u(0.0300, 0.074), u(0.0180, 0.090), u(-0.0180, 0.090), u(-0.0300, 0.074)], -0.402, 0.110, A, 0.0030); Guns.rail(b, 0.0900, 0.060, -0.392); Sights.holo(b, 0.1440, -0.020, 0.0990)
 	b.side([u(-0.386, 0.094), u(-0.350, 0.094), u(-0.362, 0.112), u(-0.374, 0.112)], 0.0040, D, 0.001)
 	# lower rail with the heat sinks
 	b.ext([u(-0.0270, -0.006), u(0.0270, -0.006), u(0.0270, -0.030), u(0.0180, -0.046), u(-0.0180, -0.046), u(-0.0270, -0.030)], -0.398, -0.060, A, 0.0030)

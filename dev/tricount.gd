@@ -1,14 +1,12 @@
 extends SceneTree
-## Dev only: where the triangles of a robot go. -- loader enforcer
+## Dev only: where the triangles of a robot go. -- anthro:base xeno:proto
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var M = load("res://src/models.gd")
 	for body: String in OS.get_cmdline_user_args():
-		var tot := [0, 0, 0, 0]
-		var ids := ["torso"]
-		for l: String in M.LIMBS: ids.append(l + "_l"); ids.append(l + "_r")
-		for id: String in ids: tot = add(tot, M.part(body, id), body + "_" + id)
-		tot = add(tot, M.part("head", String(M.HEAD_FOR[body]).capitalize()), "head"); print("TOTAL ", body, " ", tot)
+		var tot := [0, 0, 0, 0]; var P: Dictionary = M.robot(M.whole(body.get_slice(":", 0), body.get_slice(":", 1)))
+		for k: String in P: for m: Variant in (P[k] if P[k] is Array else [P[k]]): if m: tot = add(tot, m, body + "_" + k)
+		print("TOTAL ", body, " ", tot)
 	quit()
 func add(t: Array, m: ArrayMesh, n: String) -> Array:
 	var o := [m.surface_get_array_index_len(0) / 3]; var wide: int = 4 if m.surface_get_array_len(0) > 65535 else 2

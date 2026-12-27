@@ -11,7 +11,7 @@ signal state_in(data: PackedByteArray, from: int)
 signal left(id: int)                 # host: this player is gone
 signal ended(why: String)            # client: thrown back to the garage
 
-const VERSION := 3                   # raise when the messages or arenas change: both Decks must match
+const VERSION := 4                   # raise when the messages or arenas change: both Decks must match
 const PORT := 27466
 const FIND := 27467
 const MAX := 4
@@ -51,7 +51,7 @@ func name_of(id: int) -> String:
 	return "Someone"
 func ping(id := 1) -> int: return int((peers[id] as ENetPacketPeer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) if peers.has(id) else 0
 
-func card() -> Dictionary: return {id = me, name = Game.data.callsign, look = Game.my_look(), skin = Game.data.skin, loadout = Game.data.loadout.duplicate(), traits = Game.data.traits.duplicate()}
+func card() -> Dictionary: return {id = me, name = Game.data.callsign, look = Game.my_look(), skin = Game.line.skin, loadout = Game.my_loadout(), traits = Game.line.traits.duplicate()}
 
 # ---------------------------------------------------------------- codes
 
@@ -311,10 +311,14 @@ static func safe(d: Dictionary) -> Dictionary:
 	var look: Dictionary = d.look if d.get("look") is Dictionary else {}; var lo: Dictionary = d.loadout if d.get("loadout") is Dictionary else {}; var tr: Dictionary = d.traits if d.get("traits") is Dictionary else {}
 	var pick := func(v: Variant, from: Variant, other: Variant) -> Variant: return v if v is String and v in from else other
 	var tint := func(v: Variant, other: String) -> String: return v if v is String and Color.html_is_valid(v) else other
-	var out := {id = 0, name = str(d.get("name", "PILOT")).strip_edges().left(16), skin = pick.call(d.get("skin"), Defs.SKINS, "factory"), traits = {}}
+	var kind: String = pick.call(look.get("kind"), Defs.KINDS, "anthro"); var out := {id = 0, name = str(d.get("name", "PILOT")).strip_edges().left(16), skin = pick.call(d.get("skin"), Defs.SKINS[kind], "factory"), traits = {}}
 	if out.name == "": out.name = "PILOT"
-	out.look = {body = pick.call(look.get("body"), Defs.BODIES, "infantry"), head = pick.call(look.get("head"), Models.HEADS, "sensor"), a = tint.call(look.get("a"), "d8d2c2"), b = tint.call(look.get("b"), "34383a"), glow = tint.call(look.get("glow"), "36e0ff")}
+	out.look = {kind = kind, a = [], b = [], glow = tint.call(look.get("glow"), "36e0ff")}
+	for i in 4:
+		out.look[Models.SLOTS[i]] = pick.call(look.get(Models.SLOTS[i]), Defs.SETS, "base")
+		for k: String in ["a", "b"]: var c: Variant = look.get(k); out.look[k].append(tint.call(c[i] if c is Array and c.size() == 4 else null, "d8d2c2" if k == "a" else "34383a"))
 	out.loadout = {main = pick.call(lo.get("main"), Defs.MAINS, "rifle"), side = pick.call(lo.get("side"), Defs.SIDES, "pistol"), mun = pick.call(lo.get("mun"), Defs.MUNITIONS, "explosive")}
+	for k: String in ["main", "side"]: out.loadout["sight_" + k] = Defs.sight(out.loadout[k], lo.get("sight_" + k))
 	for t: String in Defs.TRAITS: out.traits[t] = clampi(int(tr[t]) if tr.get(t) is int or tr.get(t) is float else 0, 0, Defs.TRAIT_MAX)
 	return out
 

@@ -101,7 +101,7 @@ var mine := true             # simulated on this Deck
 var life := 0
 var snaps: Array = []        # reported positions of a robot simulated elsewhere
 var gun_left := {}           # what falls from its hands
-var build := {}              # its archetype's proportions, see Models.RIG
+var build := {}              # its proportions, see Models.frame()
 var lost := -1               # which lower leg is gone, 0 left, 1 right. Down on its belly until it is back
 var leg_dmg := 0.0           # hull damage taken below the knees
 var low_k := 0.0             # 0 standing, 1 flat out
@@ -117,7 +117,7 @@ var slow_k := 1.0
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 3
 	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
-	build = Models.rig(look_def.body); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
+	build = Models.frame(look_def); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
 	add_child(_col); add_child(rig); rig.build(look_def); rig.tread = trod
 
 ## Things the others should hear or see as well.
@@ -135,6 +135,13 @@ func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vec
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
 func weapon() -> Dictionary: return Defs.MALLET if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
 func weapon_id() -> String: return "mallet" if cur == "mallet" else slots[cur].id
+func gear() -> Dictionary: return {} if cur == "mallet" else slots.get(cur, {})
+func gun_key() -> String: return Models.key(weapon_id(), gear().get("make", ""))
+func sight() -> String: return gear().get("sight", "")
+func zoom() -> float: return 1.0 if cur == "mallet" else Defs.zoom(weapon_id(), sight())
+func arm() -> void: rig.hold(weapon_id(), skin, gear())
+## A gun of its own, as it leaves the garage.
+func issue(s: String, mag := -1, res := -1) -> Dictionary: var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = look_def.kind, sight = Defs.sight(id, loadout.get("sight_" + s))}
 func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
 
 func spawn(spot: Dictionary) -> void:
@@ -145,14 +152,14 @@ func spawn(spot: Dictionary) -> void:
 	hull_max = Defs.HULL + lvl("strength") * 10.0; hull = hull_max; band_max = 100.0 + lvl("software") * 12.0; band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; sprinting = false; lunge_at = null
 	slots = {}
 	for s: String in ["main", "side"]:
-		var w: Dictionary = Defs.WEAPONS[loadout[s]]; slots[s] = {id = loadout[s], mag = w.mag, res = w.reserve}
+		slots[s] = issue(s)
 	mun = 0 if game.mallet else Defs.MUN_START
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
 	_flung = false; home = -1; _whole()
 	slow_t = 0.0; energy = Energy.new(self)
 	sd_fuse = -1.0; protect_t = 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
-	rig.visible = pilot == null; rig.hold(weapon_id(), skin); rig.flash(0.0); _flash = 0.0
+	rig.visible = pilot == null; arm(); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
 	if pilot: pilot.on_spawn()
 
@@ -413,7 +420,7 @@ func _combat(dt: float) -> void:
 func _shoot(w: Dictionary, s: Dictionary) -> void:
 	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
 	var from := eye(); var dir := view_dir(); var id: String = s.id
-	var held: Node3D = pilot.gun if pilot else rig.gun; var tip := Vector3(0, Models.GUNS[id].bore, Models.GUNS[id].muz); var muzzle: Vector3 = held.global_transform * tip
+	var held: Node3D = pilot.gun if pilot else rig.gun; var gk: Dictionary = Models.GUNS[gun_key()]; var tip := Vector3(0, gk.bore, gk.muz); var muzzle: Vector3 = held.global_transform * tip
 	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)))
 	else: Sfx.shot(id, muzzle, idx)
 	game.fx.muzzle(held, tip, dir, id, pilot != null); game.fx.case_out(held, id, velocity)
@@ -527,13 +534,13 @@ func swap(to := "") -> void:
 	if cur == "mallet" or lost >= 0: return
 	if to == "": to = "side" if cur == "main" else "main"
 	last_slot = cur; cur = to; reload_t = 0.0; spin = 0.0; swap_t = 0.32 / (1.0 + lvl("agility") * 0.12)
-	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun(); Sfx.play("draw", null, -9.0)
+	arm(); if pilot: pilot.show_gun(); Sfx.play("draw", null, -9.0)
 
 ## Puts a found weapon in your hands and returns the one it replaces. Two weapons is the limit.
 func trade(gun: Dictionary) -> Dictionary:
 	if cur == "side" and slots.main.mag + slots.main.res == 0 and not gun.id in Defs.SIDES: cur = "main"; last_slot = "side" # that hand is empty since the leg
 	var old: Dictionary = slots[cur]; slots[cur] = gun.duplicate(); reload_t = 0.0; spin = 0.0; bloom = 0.0; ads = false; swap_t = 0.35
-	rig.hold(weapon_id(), skin); if pilot: pilot.show_gun(); Sfx.play("draw", null, -7.0)
+	arm(); if pilot: pilot.show_gun(); Sfx.play("draw", null, -7.0)
 	return old
 
 func throw_munition() -> void:
@@ -612,7 +619,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -> void:
 	if not alive: return
 	if mine:
-		gun_left = {} if cur == "mallet" else {id = slots[cur].id, mag = int(slots[cur].mag), res = int(slots[cur].res)}
+		gun_left = {} if cur == "mallet" else Match.as_found(slots[cur])
 		game.tell("die", [idx, who.idx if who else -1, with, zone, dir, velocity, global_position, gun_left])
 	else:
 		if who and who.pilot and who != self: who.pilot.confirm(zone, true, 0.0)
@@ -669,7 +676,7 @@ func lose_leg(who: Robot, with: String, dir: Vector3, side := -1) -> void:
 	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, -4.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7)
 	if mine:
 		game.tell("leg", [idx, lost, who.idx if who else -1, with, dir]); shield = 0.0; hull = Defs.LEG.hull; hurt_t = 0.0; reload_t = 0.0; ads = false; swing_t = 0.0; lunge_t = 0.0; lunge_at = null
-		var s: Dictionary = slots.side; s.mag = Defs.WEAPONS[s.id].mag; s.res = maxi(s.res, Defs.WEAPONS[s.id].mag); game.drop_main(self); cur = "side"; last_slot = "main"; swap_t = 0.0; rig.hold(weapon_id(), skin)
+		var s: Dictionary = slots.side; s.mag = Defs.WEAPONS[s.id].mag; s.res = maxi(s.res, Defs.WEAPONS[s.id].mag); game.drop_main(self); cur = "side"; last_slot = "main"; swap_t = 0.0; arm()
 		if tactic_id() == "dash": _tactic_was = tactic; tactic = Defs.TACTIC_ORDER.find("patch")
 	game.swept(self, who, with)
 	if pilot: pilot.tumble()
@@ -735,4 +742,4 @@ func report_leg(side: int) -> void:
 ## Its pilot left and this Deck flies it from here. What it carried is not known, so it gets what it started with.
 func taken_over() -> void:
 	if lost < 0 or not alive or not slots.has("side"): return
-	var id: String = loadout.side; slots.side = {id = id, mag = Defs.WEAPONS[id].mag, res = Defs.WEAPONS[id].reserve}; slots.main = {id = loadout.main, mag = 0, res = 0}; cur = "side"; rig.hold(id, skin)
+	slots.side = issue("side"); slots.main = issue("main", 0, 0); cur = "side"; arm()

@@ -20,7 +20,8 @@ float unmoved(float x) { return x - 32.0 * floor((x + 0.5) / 32.0); } // 32 and 
 // Everything that is the same all over a triangle is settled per corner.
 void mech_vertex(float x, vec3 c, out int code_, out vec3 tone_, out float lamp_) {
 	code_ = int(floor((unmoved(x) + 0.1) * 0.5)); int pal = code_ & 3; vec3 t = c * c;
-	tone_ = pal == 1 ? t * paint_a.rgb : (pal == 2 ? t * paint_b.rgb : (pal == 3 ? t * (code_ == 3 ? glow_c.rgb : team_c.rgb) : t));
+	float own = step(0.25, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))); // a light that was given a colour at the works keeps it
+	tone_ = pal == 1 ? t * paint_a.rgb : (pal == 2 ? t * paint_b.rgb : (pal == 3 ? t * (code_ == 3 ? mix(glow_c.rgb, vec3(0.55), own) : team_c.rgb) : t));
 	float w = state.w * 71.0, beat = 1.0;
 	if (state.x > 2.5) beat = 0.15 + 2.6 * step(0.5, fract(TIME * 9.0));
 	else if (state.x > 1.5) beat = code_ == 3 ? 0.3 + 1.5 * step(0.45, fract(TIME * 3.2 + w)) : 1.25;

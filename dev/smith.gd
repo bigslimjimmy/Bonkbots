@@ -180,6 +180,8 @@ func vents(f: Transform3D, w: float, h: float, k: int, m := K) -> void: # dark s
 	for q in k: ext(rect(0, (q + 0.5 - k * 0.5) * h * 0.84 / k, w * 0.84, h * 0.84 / k * 0.45), 0.003, 0.0055, m, 0.0008, f * at(Vector3.ZERO, Vector3(0.0, 0, 0)))
 func loop_(p: Vector3, up: Vector3, w: float, h: float, r: float, m := D, ax := Vector3.RIGHT) -> void: wire([p - ax * w / 2 - up * h * 0.1, p - ax * w / 2 + up * h * 0.7, p - ax * w * 0.32 + up * h, p + ax * w * 0.32 + up * h, p + ax * w / 2 + up * h * 0.7, p + ax * w / 2 - up * h * 0.1], r, m, 7, 3)
 
+func grow(k: float) -> void: for i in v.size(): v[i] *= k
+func merge(o: RefCounted) -> void: v.append_array(o.v); n.append_array(o.n); c.append_array(o.c); uv.append_array(o.uv); uv2.append_array(o.uv2)
 func mirrored() -> RefCounted:
 	var b = get_script().new(); var F := Vector3(-1, 1, 1)
 	for i in range(0, v.size(), 3):
@@ -424,3 +426,143 @@ func bake(reach := 0.09, tol := 0.10, fine := 0.035) -> ArrayMesh:
 		w = x
 	v = w.v; n = w.n; c = w.c; uv = w.uv; uv2 = w.uv2
 	var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); st.optimize_indices_for_cache(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(40.0, 25.0, []); return im.get_mesh()
+
+# ---------------------------------------------------------------- armour from a cage
+
+const MIRROR := Vector3(-1, 1, 1)
+static func pick(V: Array, i: int) -> Vector3: return V[i] if i >= 0 else V[~i] * MIRROR
+## Armour cut from a cage of points. V: points of the right half. F: facets, as lists of point numbers; ~i is point i on the left. The plate
+## keeps `gap` from its own outline, stands `lift` off the cage and is `t` thick. sub 0 leaves the facets flat with worked edges; 1 or more
+## rounds them over, `hold` (0 to 1) saying how much of the cage's corners survives. mid: a point inside, to tell out from in.
+func slab(V: Array, F: Array, m: Array, gap := 0.0022, t := 0.012, bev := 0.003, lift := 0.0, sub := 0, hold := 0.35, mid := Vector3.INF) -> void:
+	var P := []; var id := {}; var L := []
+	for f: Array in F:
+		var l := []
+		for i: int in f:
+			if i < 0 and absf(V[~i].x) < 1e-5: i = ~i
+			if not id.has(i): id[i] = P.size(); P.append(pick(V, i))
+			if l.is_empty() or l[-1] != id[i]: l.append(id[i])
+		if l[0] == l[-1]: l.pop_back()
+		if l.size() > 2: L.append(l)
+	if mid == Vector3.INF: mid = Vector3.ZERO; for p: Vector3 in P: mid.y += p.y / P.size()
+	for l: Array in L:
+		var nn := Vector3.ZERO; var c_ := Vector3.ZERO
+		for i in l.size(): nn += P[l[i]].cross(P[l[(i + 1) % l.size()]]); c_ += P[l[i]] / l.size()
+		if nn.dot(c_ - mid) < 0.0: l.reverse()
+	for s in sub: var q := _soften(P, L, hold); P = q[0]; L = q[1]
+	var N := []; for p in P: N.append(Vector3.ZERO)
+	var E := {}
+	for l: Array in L:
+		var nn := Vector3.ZERO; for i in l.size(): nn += P[l[i]].cross(P[l[(i + 1) % l.size()]])
+		for i in l.size(): N[l[i]] += nn; E[Vector2i(l[i], l[(i + 1) % l.size()])] = true
+	for i in N.size(): N[i] = N[i].normalized()
+	var nxt := {}; var prv := {}
+	for e: Vector2i in E: if not E.has(Vector2i(e.y, e.x)): nxt[e.x] = e.y; prv[e.y] = e.x
+	var In := {} # which way is inwards along the outline
+	for i: int in nxt:
+		if not prv.has(i): In[i] = Vector3.ZERO; continue
+		var m1: Vector3 = N[i].cross(P[i] - P[prv[i]]).normalized(); var m2: Vector3 = N[i].cross(P[nxt[i]] - P[i]).normalized(); In[i] = (m1 + m2) / maxf(0.5, 1.0 + m1.dot(m2))
+	var top := []; for i in P.size(): top.append(P[i] + N[i] * lift + In.get(i, Vector3.ZERO) * gap)
+	if sub == 0:
+		var Q := top.duplicate(); var lo := {}; var S := []; for l: Array in L: S.append([l, m])
+		for i in P.size(): lo[i] = Q.size(); Q.append(P[i] + N[i] * (lift - t) + In.get(i, Vector3.ZERO) * gap)
+		for l: Array in L: var k := l.map(func(i: int) -> int: return lo[i]); k.reverse(); S.append([k, null])
+		for i: int in nxt: S.append([[nxt[i], i, lo[i], lo[nxt[i]]], m])
+		solid(Q, S, bev); return
+	var top2 := []; for i in P.size(): top2.append(top[i] + In.get(i, Vector3.ZERO) * bev)
+	for l: Array in L:
+		var o := l.map(func(i: int) -> Vector3: return top2[i]); var on := l.map(func(i: int) -> Vector3: return N[i]); var s := Vector3.ZERO; for k: Vector3 in on: s += k
+		emit(o, on, s, m, Transform3D.IDENTITY)
+	for i: int in nxt:
+		var k: int = nxt[i]; var a: Vector3 = top[i] - N[i] * bev; var b: Vector3 = top[k] - N[k] * bev; var sa: Vector3 = -In[i].normalized(); var sb: Vector3 = -In[k].normalized()
+		emit([top2[i], top2[k], b, a], [N[i], N[k], (N[k] + sb * 1.4).normalized(), (N[i] + sa * 1.4).normalized()], N[i] + sa, edge(m), Transform3D.IDENTITY); emit([a, b, b - N[k] * t, a - N[i] * t], [sa, sb, sb, sa], sa + sb, m, Transform3D.IDENTITY)
+## Several plates of one form: the cage is rounded over as a whole and only then cut apart, so the plates run into each other.
+## Gr: [facets, material, lift] for each plate. Afterwards `hit` finds points on it.
+var form_ := []
+func plates(V: Array, Gr: Array, gap := 0.0014, t := 0.016, bev := 0.004, sub := 2, hold := 0.3, mid := Vector3.INF) -> void:
+	var P := []; var id := {}; var L := []; var own := []
+	for g in Gr.size():
+		for f: Array in Gr[g][0]:
+			var l := []
+			for i: int in f:
+				if i < 0 and absf(V[~i].x) < 1e-5: i = ~i
+				if not id.has(i): id[i] = P.size(); P.append(pick(V, i))
+				l.append(id[i])
+			L.append(l); own.append(g)
+	if mid == Vector3.INF: mid = Vector3.ZERO; for p: Vector3 in P: mid.y += p.y / P.size()
+	for l: Array in L:
+		var nn := Vector3.ZERO; var c_ := Vector3.ZERO
+		for i in l.size(): nn += P[l[i]].cross(P[l[(i + 1) % l.size()]]); c_ += P[l[i]] / l.size()
+		if nn.dot(c_ - mid) < 0.0: l.reverse()
+	for s in sub:
+		var o2 := []; for f in L.size(): for i in L[f].size(): o2.append(own[f])
+		var q := _soften(P, L, hold); P = q[0]; L = q[1]; own = o2
+	var N := []; for p in P: N.append(Vector3.ZERO)
+	for l: Array in L:
+		var nn := Vector3.ZERO; for i in l.size(): nn += P[l[i]].cross(P[l[(i + 1) % l.size()]])
+		for i: int in l: N[i] += nn
+	for i in N.size(): N[i] = N[i].normalized()
+	form_ = [P, L, N]
+	for g in Gr.size(): _plate(P, L.filter(func(_l: Array) -> bool: return true) if Gr.size() == 1 else range(L.size()).filter(func(f: int) -> bool: return own[f] == g).map(func(f: int) -> Array: return L[f]), N, Gr[g][1], gap, t, bev, Gr[g][2])
+## Where a line from `o` along `d` first meets the last form made by `plates`, as a frame looking out.
+func hit(o: Vector3, d: Vector3, lift := 0.0) -> Transform3D:
+	var best := INF; var at := Transform3D(Basis(), o); d = d.normalized()
+	for l: Array in form_[1]:
+		for i in range(1, l.size() - 1):
+			var a: Vector3 = form_[0][l[0]]; var b: Vector3 = form_[0][l[i]]; var c_: Vector3 = form_[0][l[i + 1]]; var h: Variant = Geometry3D.ray_intersects_triangle(o, d, a, b, c_)
+			if h == null: continue
+			var k: float = o.distance_to(h)
+			if k >= best: continue
+			best = k; var w := Geometry3D.get_triangle_barycentric_coords(h, a, b, c_); var nn: Vector3 = (form_[2][l[0]] * w.x + form_[2][l[i]] * w.y + form_[2][l[i + 1]] * w.z).normalized(); at = face(h + nn * lift, nn)
+	return at
+func move(p: Vector3) -> void: for i in v.size(): v[i] += p
+func _plate(P: Array, L: Array, N: Array, m: Array, gap: float, t: float, bev: float, lift: float) -> void:
+	var E := {}; var used := {}
+	for l: Array in L: for i in l.size(): E[Vector2i(l[i], l[(i + 1) % l.size()])] = true; used[l[i]] = true
+	var nxt := {}; var prv := {}
+	for e: Vector2i in E: if not E.has(Vector2i(e.y, e.x)): nxt[e.x] = e.y; prv[e.y] = e.x
+	var In := {}
+	for i: int in nxt:
+		if not prv.has(i): In[i] = Vector3.ZERO; continue
+		var m1: Vector3 = N[i].cross(P[i] - P[prv[i]]).normalized(); var m2: Vector3 = N[i].cross(P[nxt[i]] - P[i]).normalized(); In[i] = (m1 + m2) / maxf(0.5, 1.0 + m1.dot(m2))
+	var top := {}; var top2 := {}; for i: int in used: top[i] = P[i] + N[i] * lift + In.get(i, Vector3.ZERO) * gap; top2[i] = top[i] + In.get(i, Vector3.ZERO) * bev
+	for l: Array in L:
+		var o := l.map(func(i: int) -> Vector3: return top2[i]); var on := l.map(func(i: int) -> Vector3: return N[i]); var s := Vector3.ZERO; for k: Vector3 in on: s += k
+		emit(o, on, s, m, Transform3D.IDENTITY)
+	for i: int in nxt:
+		var k: int = nxt[i]; var a: Vector3 = top[i] - N[i] * bev; var b: Vector3 = top[k] - N[k] * bev; var sa: Vector3 = -In[i].normalized(); var sb: Vector3 = -In[k].normalized()
+		emit([top2[i], top2[k], b, a], [N[i], N[k], (N[k] + sb * 1.4).normalized(), (N[i] + sa * 1.4).normalized()], N[i] + sa, edge(m), Transform3D.IDENTITY); emit([a, b, b - N[k] * t, a - N[i] * t], [sa, sb, sb, sa], sa + sb, m, Transform3D.IDENTITY)
+## One round of smoothing after Catmull and Clark. Sharp corners of the outline stay where they are.
+func _soften(P: Array, L: Array, hold: float) -> Array:
+	var O := []; var FP := []; var EF := {}; var VF := {}
+	for f in L.size():
+		var c_ := Vector3.ZERO; for i: int in L[f]: c_ += P[i] / L[f].size(); VF.get_or_add(i, []).append(f)
+		FP.append(c_); for i in L[f].size(): var a: int = L[f][i]; var b: int = L[f][(i + 1) % L[f].size()]; EF.get_or_add(Vector2i(mini(a, b), maxi(a, b)), []).append(f)
+	var nb := {}; var rim := {}
+	for e: Vector2i in EF:
+		nb.get_or_add(e.x, []).append(e.y); nb.get_or_add(e.y, []).append(e.x)
+		if EF[e].size() == 1: rim.get_or_add(e.x, []).append(e.y); rim.get_or_add(e.y, []).append(e.x)
+	for i in P.size():
+		var p: Vector3 = P[i]
+		if rim.has(i):
+			var a: Vector3 = P[rim[i][0]]; var b: Vector3 = P[rim[i][-1]]
+			O.append(p if rim[i].size() != 2 or (p - a).normalized().dot((b - p).normalized()) < 0.55 else (p * 6.0 + a + b) / 8.0); continue
+		var n_ := float(nb[i].size()); var fs := Vector3.ZERO; var es := Vector3.ZERO; for f: int in VF[i]: fs += FP[f] / n_
+		for k: int in nb[i]: es += (P[k] + p) * 0.5 / n_
+		O.append(((fs + es * 2.0 + p * (n_ - 3.0)) / n_).lerp(p, hold))
+	var ei := {}
+	for e: Vector2i in EF:
+		ei[e] = O.size(); var h: Vector3 = (P[e.x] + P[e.y]) * 0.5; O.append(h if EF[e].size() == 1 else ((h * 2.0 + FP[EF[e][0]] + FP[EF[e][1]]) / 4.0).lerp(h, hold))
+	var o0 := O.size(); O.append_array(FP); var out := []
+	for f in L.size():
+		var l: Array = L[f]; var k := l.size()
+		for i in k: var a: int = l[(i + k - 1) % k]; var b: int = l[i]; var d: int = l[(i + 1) % k]; out.append([b, ei[Vector2i(mini(b, d), maxi(b, d))], o0 + f, ei[Vector2i(mini(a, b), maxi(a, b))]])
+	return [O, out]
+## The same plate on both sides.
+func slabs(V: Array, F: Array, m: Array, gap := 0.0022, t := 0.012, bev := 0.003, lift := 0.0, sub := 0, hold := 0.35, mid := Vector3.INF) -> void:
+	slab(V, F, m, gap, t, bev, lift, sub, hold, mid); slab(V, F.map(func(l: Array) -> Array: return l.map(func(i: int) -> int: return ~i)), m, gap, t, bev, lift, sub, hold, mid * MIRROR if mid != Vector3.INF else mid)
+## A frame on a facet of the cage: x and y from -1 to 1 across it, first corner bottom left, going round. z looks out, away from `mid`.
+static func spot(V: Array, q: Array, x := 0.0, y := 0.0, lift := 0.0, mid := Vector3.ZERO) -> Transform3D:
+	var a := pick(V, q[0]); var b := pick(V, q[1]); var c_ := pick(V, q[2]); var d := pick(V, q[3 % q.size()]); x = x * 0.5 + 0.5; y = y * 0.5 + 0.5
+	var p := a.lerp(b, x).lerp(d.lerp(c_, x), y); var n_ := (c_ - a).cross(d - b).normalized(); if n_.dot(p - mid) < 0.0: n_ = -n_
+	return face(p + n_ * lift, n_)

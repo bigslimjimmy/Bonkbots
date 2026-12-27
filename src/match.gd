@@ -50,11 +50,13 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; out.roster.append(e)
 	var bots := mini(int(r.bots), 12 - people.size()); if r.mode == 0 and not split: bots = maxi(bots, people.size()) # friends on one team need someone to fight
 	var names := Defs.BOT_NAMES.duplicate(); names.shuffle()
+	var lot := randi() % 2 # as many of one kind as of the other
 	for i in bots:
-		var c: Dictionary = Defs.PAINTS.values().pick_random(); var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = Defs.SKINS.keys().pick_random(), traits = {}}; count[e.team] += 1
-		var body: String = Defs.BODIES.keys().pick_random(); var heads := Models.HEADS.filter(func(h: String) -> bool: return h != "xeno")
-		e.look = {body = body, head = "xeno" if body == "xeno" else heads.pick_random(), a = c.a, b = c.b, glow = Defs.GLOWS.values().pick_random()}
+		var kind: String = Models.KINDS[(i + lot) % 2]; var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = "factory" if randf() < 0.5 else Defs.SKINS[kind].keys().pick_random(), traits = {}}; count[e.team] += 1
+		e.look = Models.whole(kind, Models.SETS.pick_random()); if randf() < 0.4: for s: String in Models.SLOTS: e.look[s] = Models.SETS.pick_random() # most have saved up for a whole set
+		var c := Defs.coat(kind, "works" if randf() < 0.5 else Defs.PAINTS[kind].keys().pick_random(), e.look); e.look.merge({a = c[0], b = c[1], glow = Defs.GLOWS.values().pick_random()})
 		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
+		for s: String in ["main", "side"]: e.loadout["sight_" + s] = Defs.sights(e.loadout[s]).pick_random() if not (e.loadout[s] == "sniper") else "scope"
 		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
 		out.roster.append(e)
 	return out
@@ -62,7 +64,7 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 func _ready() -> void:
 	if link: add_child(link)
 	for e: Dictionary in roster:
-		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(); r.skin = Defs.SKINS[e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
+		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
 		if e.id == Net.me:
 			player = r; r.pilot = Pilot.new(r)
 			if use_ai_player: r.brain = Bot.new(r, 2)
@@ -72,8 +74,9 @@ func _ready() -> void:
 			var tc: Color = Defs.TEAM_COL[r.team]
 			r.look_def.glow = tc.to_html(false)
 			if r != player:
-				var own := Color(r.look_def.a); var lum := own.get_luminance(); var alt := Color(r.look_def.b); var lb := alt.get_luminance()
-				r.look_def.a = own.lerp(Color(lum, lum, lum * 0.94), 0.45).lerp(Defs.TEAM_PAINT[r.team], 0.68).to_html(false); r.look_def.b = alt.lerp(Color(lb, lb, lb), 0.5).lerp(Color("2a2c2c"), 0.45).to_html(false)
+				for i in 4:
+					var own := Color(r.look_def.a[i]); var lum := own.get_luminance(); var alt := Color(r.look_def.b[i]); var lb := alt.get_luminance()
+					r.look_def.a[i] = own.lerp(Color(lum, lum, lum * 0.94), 0.45).lerp(Defs.TEAM_PAINT[r.team], 0.68).to_html(false); r.look_def.b[i] = alt.lerp(Color(lb, lb, lb), 0.5).lerp(Color("2a2c2c"), 0.45).to_html(false)
 		robots.append(r)
 
 func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)
@@ -141,8 +144,8 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 	var col: Color = Defs.PICKUPS[kind].col; var m := MeshInstance3D.new(); var b := Parts.Builder.new(); var G := Parts.glow(col); var D := Parts.solid("2a3038"); var W := Parts.solid("dfe5ea")
 	m.material_override = Parts.material("body"); m.position.y = 0.95; m.name = "item"
 	match kind:
-		"gun": m.mesh = Models.gun(gun.id); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
-		"missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity": m.mesh = Models.gun(kind); Models.skin(m, Defs.SKINS.service); m.scale = Vector3.ONE * 1.5
+		"gun": var gk := Models.key(gun.id, gun.get("make", "")); m.mesh = Models.gun(gk); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); Models.fit(m, gk, gun.get("sight", "")); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
+		"missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity": m.mesh = Models.gun(kind); Models.skin(m, Defs.NEUTRAL); m.scale = Vector3.ONE * 1.5
 		"repair": b.box(Vector3.ZERO, Vector3(0.5, 0.5, 0.2), W, Parts.ARMOR, 0.05); b.box(Vector3.ZERO, Vector3(0.36, 0.11, 0.24), G, Parts.GLOW, 0.0); b.box(Vector3.ZERO, Vector3(0.11, 0.36, 0.24), G, Parts.GLOW, 0.0)
 		"ammo": b.box(Vector3.ZERO, Vector3(0.56, 0.34, 0.34), D, Parts.ARMOR, 0.04); for s in 3: b.box(Vector3(-0.16 + s * 0.16, 0.2, 0), Vector3(0.08, 0.12, 0.2), G, Parts.GLOW, 0.02)
 		"munition": b.loft([[-0.22, 0.1, 0.1], [-0.1, 0.2, 0.2], [0.1, 0.2, 0.2], [0.22, 0.1, 0.1]], D); b.loft([[-0.05, 0.21, 0.21], [0.05, 0.21, 0.21]], G, Parts.GLOW)
@@ -156,7 +159,7 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 		var c := CylinderMesh.new(); c.top_radius = 0.75; c.bottom_radius = 0.6; c.height = 0.7; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 14; c.rings = 1
 		var ring := MeshInstance3D.new(); ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
 	m.visibility_range_end = 160.0; n.add_child(m)
-	if Energy.is_one(gun.get("id", kind)): Energy.dress(m, gun.get("id", kind), robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" and robots.size() else Defs.SKINS.factory)
+	if Energy.is_one(gun.get("id", kind)): Energy.dress(m, gun.get("id", kind), robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" and robots.size() else Defs.NEUTRAL)
 	var p := {kind = kind, pos = pos, up = up, on = true, t = 0.0, node = n, gun = gun, by = by, id = id}; pickups.append(p); return p
 
 func _process(dt: float) -> void:
@@ -259,6 +262,9 @@ func _bot_wants(r: Robot, p: Dictionary) -> bool:
 	if r.cur == "side" and r.slots.main.mag + r.slots.main.res == 0 and not p.gun.get("id", p.kind) in Defs.SIDES: return true # dropped the big one along with the leg
 	return s.mag + s.res == 0 if p.kind == "gun" else Defs.WEAPONS[s.id].slot != "heavy"
 
+## A gun as it changes hands: what it is, who made it, what is on it and what is left in it.
+static func as_found(s: Dictionary) -> Dictionary: return {id = s.id, mag = int(s.mag), res = int(s.res), make = String(s.get("make", "")), sight = String(s.get("sight", ""))}
+
 ## Swap the weapon in your hands for the one on the ground.
 func grab(r: Robot, p: Dictionary) -> void:
 	if not p.on: return
@@ -267,12 +273,12 @@ func grab(r: Robot, p: Dictionary) -> void:
 
 func _equip(r: Robot, p: Dictionary) -> void:
 	var gun: Dictionary = p.gun if p.kind == "gun" else {id = p.kind, mag = Defs.WEAPONS[p.kind].mag, res = 0}
-	var old := r.trade({id = gun.id, mag = gun.mag, res = gun.res})
+	var old := r.trade(as_found(gun))
 	if old.mag + old.res > 0:
-		var left := {id = old.id, mag = old.mag, res = old.res}; var at := r.global_position + r.up * 0.05
+		var left := as_found(old); var at := r.global_position + r.up * 0.05
 		if host: _add_pickup("gun", at, r.up, left, r.idx)
 		else: Net.send("drop", [r.idx, at, r.up, left], 1)
-	if r == player: toast(Defs.WEAPONS[gun.id].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
+	if r == player: toast(Defs.gun_name(gun.id, gun.get("make", "")).to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
 
 # ---------------------------------------------------------------- combat services
 
@@ -330,7 +336,7 @@ func swept(v: Robot, who: Robot, with: String) -> void:
 ## What a robot can't hold with one hand stays where it falls.
 func drop_main(r: Robot) -> void:
 	var s: Dictionary = r.slots.main; if s.mag + s.res <= 0: return
-	var gun := {id = s.id, mag = int(s.mag), res = int(s.res)}; var at := r.global_position + r.up * 0.05 - r.aim_basis.z * 0.7; s.mag = 0; s.res = 0
+	var gun := as_found(s); var at := r.global_position + r.up * 0.05 - r.aim_basis.z * 0.7; s.mag = 0; s.res = 0
 	if Defs.WEAPONS[s.id].slot == "heavy": s.id = r.loadout.main
 	if host: _add_pickup("gun", at, r.up, gun, r.idx)
 	elif link: Net.send("drop", [r.idx, at, r.up, gun], 1)
@@ -352,7 +358,7 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	if dist > 80.0: add.call("%d METRES" % dist, 60)
 	if dist >= 100.0: Game.bump("far_kills")
 	if p.streak >= 3: add.call("%d IN A ROW" % p.streak, 20 * p.streak)
-	Game.data.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
+	Game.line.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
 	watching += 9000.0 * (1 + tags.size()); xp = int(xp * (1.0 + clampf((watching - 48000.0) / 400000.0, 0.0, 1.0)))
 	_xp(xp); toast("+%d XP" % xp, "  ·  ".join(tags), 2.0, Color("ffd166")); _ach()
 
@@ -412,6 +418,6 @@ func _end_match() -> void:
 
 func apply_match(head: String, winner: int) -> void:
 	state = "done"; headline = head; var won := winner >= 0 and winner == (player.idx if ffa else player.team)
-	_xp(600 if won else 250); Game.data.tokens += 3 if won else 1; tokens_match += 3 if won else 1
+	_xp(600 if won else 250); Game.line.tokens += 3 if won else 1; tokens_match += 3 if won else 1
 	if won: Game.bump("wins")
 	Game.bump("matches"); _ach(); Game.save(); Sfx.play("win" if won else "lose"); finished.emit()

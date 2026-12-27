@@ -344,6 +344,7 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 		else: d.kit.panel(what, variant)
 		d.lamps = d.kit.lamps
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
+		if d.kit.whole: d.base = d.kit.whole
 		_cache[key] = d
 	return _cache[key]
 

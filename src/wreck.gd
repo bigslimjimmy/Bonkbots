@@ -43,6 +43,7 @@ class Body:
 	var head: MeshInstance3D
 	var head0 := Transform3D()     # the head against the torso
 	var stem: MeshInstance3D       # its neck, if that is a piece of its own
+	var pelvis: MeshInstance3D     # goes with the lower half
 	var feet: Array = []           # legs on their toes: [the long bone, the shank, how it hung there, which leg]
 	var nod := 0.0
 	var bones: Array = []          # [node, from, to]
@@ -78,7 +79,7 @@ func _init(f: Fx) -> void: fx = f; physics_interpolation_mode = Node.PHYSICS_INT
 
 func _ready() -> void:
 	_pools()
-	var w := MeshInstance3D.new(); w.mesh = Models.part("infantry", "foot_l"); w.material_override = mat(); w.scale = Vector3.ONE * 0.001; w.position = Vector3(0, -900, 0); w.ignore_occlusion_culling = true; add_child(w) # so the shader is ready before the first one falls
+	var w := MeshInstance3D.new(); w.mesh = Models.part("anthro", "base", "foot_l"); w.material_override = mat(); w.scale = Vector3.ONE * 0.001; w.position = Vector3(0, -900, 0); w.ignore_occlusion_culling = true; add_child(w) # so the shader is ready before the first one falls
 
 # ---------------------------------------------------------------- taking a robot apart
 
@@ -95,6 +96,7 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	b.p[NK] = X * Vector3(0, float(b.R.neck) + 0.10, b.R.get("neckz", 0.0)); b.p[LO] = X * Vector3(0, WAIST, 0); b.p[UP] = b.p[LO]
 	b.torso = _copy(rig.torso, b); b.head = _copy(rig.head, b); b.head0 = X.affine_inverse() * rig.head.global_transform.orthonormalized()
 	if rig.stem: b.stem = _copy(rig.stem, b); b.stem.reparent(b.torso)
+	if rig.pelvis: b.pelvis = _copy(rig.pelvis, b); b.pelvis.reparent(b.torso)
 	for i in 2:
 		b.bones.append([_copy(rig.arms[i][0], b), SL + i, EL + i]); b.bones.append([_copy(rig.arms[i][1], b), EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
 		if b.short != i:
@@ -211,6 +213,7 @@ func _breach(b: Body) -> void: # the reactor lets go
 	var plate := MeshInstance3D.new(); plate.mesh = b.torso.mesh; plate.material_override = mat(); Models.copy_paint(b.torso, plate); add_child(plate); plate.global_transform = X; _wound(plate, _heart(b), -0.150); plate.set_instance_shader_parameter("heat", 1.6); plate.set_instance_shader_parameter("soot", 0.35)
 	throw_part(plate, F * 6.5 + b.up * 4.2 + _wild(0.8), 12.0, 0.10, LIFE - 1.0, {trail = 0.8, heat = 1.6, mid = _heart(b)})
 	var lower := MeshInstance3D.new(); lower.mesh = b.torso.mesh; lower.material_override = mat(); Models.copy_paint(b.torso, lower); b.holder.add_child(lower); lower.global_transform = X; b.lower = lower; b.skin.append(lower)
+	if b.pelvis: b.pelvis.reparent(lower)
 	lower.set_instance_shader_parameter("cut", Vector4(0, 1, 0, WAIST)); _wound(lower, _heart(b), 0.150, b); b.torso.set_instance_shader_parameter("cut", Vector4(0, -1, 0, -WAIST))
 	# the flare is blue in the middle and orange around it; one ring lies flat, one stands square to the chest
 	flare(at + F * 0.12, F); fx.light(at + F * 0.7 + b.up * 0.2, Color("ff9a50"), 3.4, 9.0, 0.38); fx.light(at + F * 0.7, Color("7fb8ff"), 1.8, 6.0, 0.14)

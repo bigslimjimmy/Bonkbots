@@ -3,7 +3,7 @@ class_name Relic
 ## lattice footbridges; and what nobody remembers building: tendrils, fin towers, saucers and slim bridges.
 ## Heavy shapes are listed once, as outlines with a thickness, and both `solid` and `draw` read that list, so what you see is what you hit.
 
-const KINDS := ["monolith", "haunch", "ledge", "gate", "truss", "tendril", "flare", "fin", "saucer", "slim", "rope", "root"]
+const KINDS := ["horn", "monolith", "haunch", "ledge", "gate", "truss", "tendril", "flare", "fin", "saucer", "slim", "rope", "root"]
 const OLD := Vector2(23, 0.0); const SHELL := Vector2(24, 0.0); const PANEL := Vector2(25, 0.0); const MOSS := Vector2(26, 0.0); const RUST := Kit.RUST; const STEEL := Kit.STEEL; const DECK := Kit.DECK; const BARK := Kit.BARK; const LIT := Kit.LIT
 const I := Transform3D.IDENTITY
 const TURN := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3.ZERO)   # an outline drawn in (z, y), its thickness running towards -x
@@ -417,6 +417,7 @@ static func _flare(k: Kit, H: float) -> void:
 
 static func solid(rec: Dictionary, what: String) -> void:
 	match what.get_slice("_", 0):
+		"horn": var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces((load("res://models/SM_Horn_%s_hit.res" % what.get_slice("_", 1)) as Mesh).get_faces()); rec.boxes.append([s, I])
 		"monolith":
 			_solid_parts(rec, _mono(what)); rec.spots.append(Vector3(0, 0.6, 0)); rec.spots.append(Vector3(10.2, 0.4, 0)); rec.trails = [[Vector3(0, 0, 10.0), Vector3(0, 0.3, 5.6), Vector3(0, 0.3, -5.6), Vector3(0, 0, -10.0)]]
 		"haunch":
@@ -446,6 +447,7 @@ static func solid(rec: Dictionary, what: String) -> void:
 
 static func draw(k: Kit, what: String) -> void:
 	match what.get_slice("_", 0):
+		"horn": k.whole = load("res://models/SM_Horn_%s.res" % what.get_slice("_", 1)); k.lamps.append([Vector3({"a": 4.0, "b": 3.0, "c": 2.5, "d": 2.5}[what.get_slice("_", 1)], 7.0, -5.0), 0.9])
 		"monolith": _monolith(k, what)
 		"haunch": _haunch(k, Built.bridge(what))
 		"ledge": _ledge(k)

@@ -3,7 +3,10 @@ class_name Menu extends Control
 ## going to. The page takes the colour of that arena, and its glass is the same one the pilot looks through in a match.
 
 signal play(rules: Dictionary)
-const TABS := ["PLAY", "LOADOUT", "UPGRADES", "PAINT SHOP", "RECORDS", "SETTINGS", "FRIENDS"]
+const TABS := ["PLAY", "LOADOUT", "CHASSIS", "UPGRADES", "RECORDS", "SETTINGS", "FRIENDS"]
+const LOADOUT := 1
+const CHASSIS := 2
+const UPGRADES := 3
 const FRIENDS := 6
 ## What is seen of each arena: how far the photograph (tex/view_*.res) is pushed aside, the light that comes in, and the light in the bay.
 const VIEWS := {"shatterbelt": [0.17, "dfe9ff", "9fb4d8"], "redline": [0.34, "ffb27a", "c88a78"], "spindle": [-0.06, "f4f6d8", "9fb8a4"], "whiteout": [0.0, "cfe6ff", "93a8c0"], "cinder": [0.0, "ff8a4a", "a86a5a"], "verdant": [0.04, "ffd09a", "c0a892"], "quarantine": [0.0, "e6f2c0", "98a888"], "overgrowth": [0.26, "e8f2ee", "9cb0a8"], "vesper": [0.0, "b48aff", "8a78c8"]}
@@ -16,6 +19,9 @@ var purse: Label
 var keys: Label
 var stage: Node3D
 var rig: RobotRig
+var shown := {}              # what the robot is wearing right now, tried on or bought
+var held := {}               # and what it holds: {id, sight}
+var _eye := [3.52, 1.10]     # how far away the camera stands, and how high it looks
 var bold := Style.font("-Bold")
 var P: Dictionary
 var place := ""              # the arena outside the door
@@ -90,12 +96,19 @@ class Deco extends Control:
 		var sh := Color(P.dark, 0.62); draw_polygon(PackedVector2Array([Vector2(W - 330, 0), Vector2(W, 0), Vector2(W, H), Vector2(W - 330, H)]), PackedColorArray([Color(sh, 0.0), sh, sh, Color(sh, 0.0)]))
 		Style.corners(self, Rect2(690, 22, W - 712, H - 44), Style.soft(L, 0.75), 26.0)
 		# experience towards the next level, and where the door leads
-		Style.cells(self, Vector2(W - 286, 72), Vector2(240, 8), fmod(Game.data.xp, 1000.0) / 1000.0, L, 20); var i := Defs.MAPS.find_custom(func(m: Dictionary) -> bool: return m.id == menu.place); var ma: Dictionary = Defs.MAPS[i]; var how := int(Game.data.rules.map)
+		Style.cells(self, Vector2(W - 286, 72), Vector2(240, 8), fmod(Game.line.xp, 1000.0) / 1000.0, L, 20); var i := Defs.MAPS.find_custom(func(m: Dictionary) -> bool: return m.id == menu.place); var ma: Dictionary = Defs.MAPS[i]; var how := int(Game.data.rules.map)
 		put(Vector2(W - 46, H - 70), ma.name, 30, P.ink, 1.0, Style.title()); put(Vector2(W - 46, H - 44), "THE JOURNEY STARTS HERE" if how == 0 else ("SHUFFLED: IT COULD BE ANYWHERE" if how < 0 else "NEXT ARENA"), 18, L, 1.0)
 		# what the robot is made of, each name level with its part
 		var g := menu.rig; if g == null or g.head == null: return
-		var look: Dictionary = menu.shown; var R := Models.rig(look.body); var c := menu._cam; var y := 116.0; var B: Dictionary = Defs.BODIES[look.body]; var F := Style.font("-Bold")
-		for e: Array in [["HEAD", Defs.HEADS[look.head].name, g.head.global_position + Vector3(0, 0.12, 0)], ["CHASSIS", "%s %.2fM" % [B.name, R.height], g.global_position + Vector3(0, R.hips + 0.34, 0)], ["MAIN", Defs.WEAPONS[Game.data.loadout.main].name, g.gun.global_transform * Vector3(0, 0.02, -0.30)], ["SIDEARM", Defs.WEAPONS[Game.data.loadout.side].name, Vector3.INF]]:
+		var look: Dictionary = menu.shown; var R := Models.frame(look); var c := menu._cam; var y := 116.0; var F := Style.font("-Bold"); var K: Dictionary = Defs.KINDS[R.kind]; var J: Dictionary = Game.line.loadout
+		var set_ := func(s: String) -> String: return Defs.SETS[look[s]].name
+		var gun := func(id: String) -> String: return Defs.gun_name(id, R.kind)
+		var at_gun: Vector3 = g.gun.global_transform * Vector3(0, 0.02, -0.30); var E := []
+		match menu.tab:
+			CHASSIS: E = [["HEAD", set_.call("head"), g.head.global_position + Vector3(0, 0.12, 0)], ["TORSO", set_.call("torso"), g.torso.global_transform * Vector3(0, 0.34, 0)], ["ARMS", set_.call("arms"), g.arms[0][0].global_position], ["LEGS", set_.call("legs"), g.global_position + Vector3(0, R.hips - 0.30, 0)], ["HEIGHT", "%.2f M" % R.height, Vector3.INF]]
+			LOADOUT: E = [["IN HAND", gun.call(menu.held.id), at_gun], ["SIGHT", Defs.SIGHTS[menu.held.sight].name, at_gun + Vector3(0, 0.09, 0)], ["MAIN", gun.call(J.main), Vector3.INF], ["SIDEARM", gun.call(J.side), Vector3.INF], ["GRENADES", "Stun" if J.mun == "stun" else "Explosive", Vector3.INF]]
+			_: E = [["PILOTING", "%s %.2fM" % [K.name, R.height], g.torso.global_transform * Vector3(0, 0.34, 0)], ["MAIN", gun.call(J.main), at_gun], ["SIDEARM", gun.call(J.side), Vector3.INF]]
+		for e: Array in E:
 			var q := c.unproject_position(e[2]) if e[2] != Vector3.INF else Vector2(0, 0); var s := String(e[1]).to_upper(); y = maxf(y, lerpf(q.y - 18.0, y, 0.25)); var x := W - 60.0 - maxf(Style.wide(F, s, 24), 60.0); put(Vector2(W - 46, y), e[0], 17, P.dim, 1.0); put(Vector2(W - 46, y + 24), s, 24, P.ink, 1.0, F)
 			if q.x > 0.0 and q.x < x - 30.0: var n := Vector2(clampf(q.x + absf(q.y - y - 16.0), q.x, x - 12.0), y + 16); draw_polyline(PackedVector2Array([Vector2(x, y + 16), n, q]), Style.soft(L, 0.8), 1.5, true); draw_rect(Rect2(q - Vector2(4, 4), Vector2(8, 8)), L, false, 2.0)
 			y += 66.0
@@ -144,10 +157,14 @@ func _stage() -> void: # a launch bay: the door is up
 	rig = RobotRig.new(); rig.calm = 1.0; stage.add_child(rig); redress()
 
 var _fade := 0.0
-var shown := {} # what the robot is wearing right now, tried on or bought
-func redress() -> void:
-	shown = Game.my_look()
-	rig.build(Game.my_look()); rig.hold(Game.data.loadout.main, Defs.SKINS[Game.data.skin])
+## Puts something on the robot; nothing at all puts it back the way it goes into a match.
+func redress(look := {}, id := "", sight := "", skin := {}) -> void:
+	shown = look if look.size() else Game.my_look(); var g: String = id if id != "" else Game.line.loadout.main; held = {id = g, sight = sight if sight != "" else Game.sight(g)}
+	rig.build(shown); rig.hold(g, skin if skin.size() else Game.my_skin(), {make = shown.kind, sight = held.sight})
+## Steps over to the other kind of robot, with everything that belongs to it.
+func become(kind: String) -> void:
+	if kind == Game.data.kind: return
+	Game.data.kind = kind; Game.save(); Sfx.play("start"); _hit = 1.0; redress(); _refresh()
 
 func _process(dt: float) -> void:
 	if _stale and tab == FRIENDS and not is_instance_valid(keypad): _stale = false; _refresh()
@@ -160,6 +177,7 @@ func _process(dt: float) -> void:
 		_fade = minf(1.0, _fade + dt * 2.6); _far.set_shader_parameter("turn", _fade)
 		if _fade >= 1.0: _far.set_shader_parameter("photo", _far.get_shader_parameter("photo2")); _far.set_shader_parameter("shift", _far.get_shader_parameter("shift2")); _far.set_shader_parameter("turn", 0.0); _fade = 0.0
 	_hit = move_toward(_hit, 0.0, dt * 2.0); (glass.material as ShaderMaterial).set_shader_parameter("hit", _hit if Game.data.set.feed else 0.0)
+	var d := lerpf(_cam.position.z, _eye[0], 1.0 - exp(-dt * 5.0)); _cam.position = Vector3(-0.295 * d, lerpf(_cam.position.y, _eye[1], 1.0 - exp(-dt * 5.0)), d)
 	rig.rotation.y = PI + 0.35 + sin(_t * 0.4) * 0.35 + _spin; rig.animate(dt, Vector3.ZERO, true, sin(_t * 0.7) * 0.05, false, 0.0)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -167,34 +185,29 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("tab_l"): open(posmod(tab - 1, TABS.size())); accept_event()
 	elif e.is_action_pressed("tab_r"): open(posmod(tab + 1, TABS.size())); accept_event()
 	elif e.is_action_pressed("ui_cancel") and tab != 0: open(0); accept_event()
+	elif e.is_action_pressed("kind"): become("anthro" if Game.data.kind == "xeno" else "xeno"); accept_event()
 	elif e.is_action_pressed("ui_down") or e.is_action_pressed("ui_up"): # nothing selected yet
 		if get_viewport().gui_get_focus_owner() == null: open(tab)
 
 func open(i: int, keep := -1) -> void:
 	if i != tab or keep < 0: Sfx.play("ui"); _hit = maxf(_hit, 0.30)
-	tab = i; Net.listen(i == FRIENDS); purse.text = "%s  LVL %02d  %d TOKENS" % [String(Game.data.callsign).to_upper(), Game.level(), Game.data.tokens]
+	tab = i; Net.listen(i == FRIENDS); purse.text = "%s  LVL %02d  %d TOKENS" % [String(Defs.KINDS[Game.data.kind].name).to_upper(), Game.level(), Game.line.tokens]; _eye = [2.7, 1.16] if i == LOADOUT else [3.52, 1.10]
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
 	note.text = ""
-	[_play, _loadout, _traits, _paint, _records, _settings, _friends][i].call()
+	[_play, _loadout, _chassis, _traits, _records, _settings, _friends][i].call()
 	if keep < 0: scroll.set_deferred("scroll_vertical", 0)
-	keys.text = "[A] SELECT  [B] BACK  [LB/RB] PAGE  [RIGHT STICK] TURN ROBOT" if Game.pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE"
-	var n := 0
-	for c in list.get_children():
-		if c is Button:
-			if keep < 0 or n == keep: _focus.call_deferred(c); break
-			n += 1
+	keys.text = "[A] SELECT  [B] BACK  [LB/RB] PAGE  [Y] ANTHRO/XENO  [R] TURN" if Game.pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE  [X] ANTHRO/XENO"
+	var all := buttons(); if all.size(): _focus.call_deferred(all[clampi(keep, 0, all.size() - 1)])
+
+## Everything on the page that can be selected, from the top.
+func buttons() -> Array: return list.find_children("*", "Button", true, false)
 
 func _focus(c: Control) -> void:
 	if is_instance_valid(c) and c.is_inside_tree(): c.grab_focus()
 
 func _refresh() -> void:
-	var n := 0; var at := 0
-	for c in list.get_children():
-		if c is Button:
-			if c.has_focus(): at = n
-			n += 1
-	open(tab, at)
+	open(tab, maxi(0, buttons().find(get_viewport().gui_get_focus_owner())))
 
 func _head(t: String) -> void:
 	var l := Label.new(); l.text = "── %s " % t.to_upper(); l.text += "─".repeat(maxi(0, 58 - l.text.length())); l.clip_text = true; l.add_theme_font_override("font", bold); l.add_theme_font_size_override("font_size", 19); l.add_theme_color_override("font_color", P.line); list.add_child(l)
@@ -279,7 +292,7 @@ func _name_row() -> void: _row("Your name", Game.data.callsign, "What the others
 
 func _players() -> void:
 	_head("PLAYERS  %d of %d" % [Net.people.size(), Net.MAX])
-	for p: Dictionary in Net.people: _row(p.name, "You" if p.id == Net.me else ("Host" if p.id == 1 else ("%d ms away" % Net.ping(p.id) if Net.hosting() else "")), "%s with the %s" % [Defs.BODIES[p.look.body].name, Defs.WEAPONS[p.loadout.main].name], func() -> void: pass)
+	for p: Dictionary in Net.people: _row(p.name, "You" if p.id == Net.me else ("Host" if p.id == 1 else ("%d ms away" % Net.ping(p.id) if Net.hosting() else "")), "%s with the %s" % [Defs.KINDS[p.look.kind].name, Defs.gun_name(p.loadout.main, p.look.kind)], func() -> void: pass)
 
 func _friends_host() -> void:
 	if Net.conn == null: return
@@ -306,58 +319,115 @@ func _friends_client() -> void:
 	if r.has("mode"): _head("MATCH"); _tell("%s, %s, %d bots, best of %d" % ["Free For All" if r.mode == 1 else "Red v Blue", "friends together" if r.get("pals", 0) == 0 else "friends split up", int(r.get("bots", 0)), int(r.get("rounds", 1))])
 	_name_row(); _row("Leave", "", "Back to the list of games.", Net.close)
 
+# ---------------------------------------------------------------- the armory and the chassis archive
+
+## Where a picture lies in tex/thumb_<kind>.res (dev/thumbs.gd): parts by row and column, guns, then sights and grenades.
+static func thumb(what: String, i: int, j := 0) -> Rect2:
+	match what:
+		"part": return Rect2(j * 256, i * 160, 256, 160)
+		"gun": return Rect2(i % 2 * 512, 640 + i / 2 * 128, 512, 128)
+	return Rect2(i * 160, 1152, 160, 128)
+const GUNS := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"]
+const SMALLS := ["iron", "dot", "holo", "scope", "explosive", "stun"]
+static func pictures(kind: String) -> Texture2D: var p := "res://tex/thumb_%s.res" % kind; return load(p) if ResourceLoader.exists(p) else null
+
+## One square of a table: a picture of the thing, its name, and how matters stand with it.
+class Cell extends Button:
+	var menu: Menu; var pic: Texture2D; var at := Rect2(); var cap := ""; var sub := ""; var tag := ""; var on := false; var own := true; var coats := []
+	func put(p: Vector2, s: String, k: int, col: Color, al := 0.0, room := 999.0, f: Font = null) -> void:
+		f = f if f else Style.font("-Semibold"); while k > 11 and Style.wide(f, s, k) > room: k -= 1
+		draw_string(f, p - Vector2(Style.wide(f, s, k) * al, 0), s, HORIZONTAL_ALIGNMENT_LEFT, -1, k, col)
+	func _draw() -> void:
+		var P := menu.P; var L: Color = P.line; var f := has_focus(); var r := Rect2(Vector2.ZERO, size); var foot := 20.0
+		draw_rect(r, Color(P.dark.lerp(L, 0.20 if f else (0.10 if on else 0.03)), 0.92)); for q in int(size.y / 4.0): draw_rect(Rect2(0, q * 4.0, size.x, 1.0), Color(0, 0, 0, 0.13)) # the lines of the screen
+		var room := Rect2(5, 5, size.x - 10, size.y - foot - 6); if sub != "": put(Vector2(8, 16), sub, 14, P.dim); room = room.grow_individual(0, -8, 0, 0)
+		if pic: var k := minf(room.size.x / at.size.x, room.size.y / at.size.y) * (1.06 if f else 1.0); draw_texture_rect_region(pic, Rect2(room.get_center() - at.size * k * 0.5, at.size * k), at, Color.WHITE if own else Color(0.50, 0.56, 0.62, 0.85))
+		if coats.size():
+			var w := room.size.x / 2.0; draw_rect(Rect2(room.position, Vector2(w * 1.35, room.size.y)), Color(coats[0])); draw_rect(Rect2(room.position + Vector2(w * 1.35, 0), Vector2(w * 0.65, room.size.y)), Color(coats[1])); if coats.size() > 2: draw_rect(Rect2(room.end - Vector2(12, room.size.y), Vector2(12, room.size.y)), Color(coats[2]))
+			if not own: draw_rect(room, Color(P.dark, 0.55))
+		if on: draw_rect(Rect2(0, size.y - foot, size.x, foot), L)
+		var ink: Color = P.dark if on else P.ink; var t := Style.wide(Style.font("-Semibold"), tag, 14) + 8.0 if tag != "" else 0.0
+		put(Vector2(7, size.y - 5), cap, 16, ink, 0.0, size.x - 14 - t, Style.font("-Bold")); if tag != "": put(Vector2(size.x - 7, size.y - 6), tag, 14, P.dark if on else P.pop, 1.0)
+		if f: draw_rect(r.grow(-1.5), P.ink, false, 3.0)
+		else: draw_rect(r.grow(-0.5), Style.soft(L, 0.9 if on else 0.28), false, 1.0)
+
+func _table(h: float) -> HBoxContainer: var t := HBoxContainer.new(); t.custom_minimum_size.y = h; t.add_theme_constant_override("separation", 4); list.add_child(t); return t
+func _cell(row: HBoxContainer, wide: float, cap: String, hint: String, press: Callable, look := Callable()) -> Cell:
+	var c := Cell.new(); c.menu = self; c.cap = cap.to_upper(); c.size_flags_horizontal = SIZE_EXPAND_FILL; c.size_flags_stretch_ratio = wide; for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: c.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	c.focus_entered.connect(func() -> void: note.text = hint; _note_t = 0.0; Sfx.play("ui", null, -8.0); if look.is_valid(): look.call())
+	c.gui_input.connect(func(e: InputEvent) -> void: if e is InputEventMouseMotion and e.relative.length() > 0.5 and not c.has_focus(): c.grab_focus())
+	c.pressed.connect(press); row.add_child(c); return c
+## How an item stands: what the cell says about it.
+func _stand(c: Cell, group: String, id: String, d: Dictionary, on: bool) -> void: c.own = Game.has_item(group, id, d); c.on = on; c.tag = "" if c.own else ("LOCKED" if d.has("ach") else "%d TKN" % d.cost)
+## Pays for something if that's still to be done. False: it stays in the shop.
+func _own(group: String, id: String, d: Dictionary) -> bool:
+	if Game.has_item(group, id, d): return true
+	if Game.buy(group, id, d): Sfx.play("buy"); return true
+	Sfx.play("deny"); note.text = "Unlock: %s." % Defs.ach_note(d.ach, Game.data.kind) if d.has("ach") else "Not enough tokens: this costs %d and this %s has %d." % [d.cost, Defs.KINDS[Game.data.kind].name, Game.line.tokens]; return false
+
+## The two kinds side by side. Each has a career of its own.
+func _kinds() -> void:
+	var t := _table(44)
+	for k: String in Defs.KINDS: var l: Dictionary = Game.data.lines[k]; var c := _cell(t, 1.0, Defs.KINDS[k].name, "%s. Its levels, tokens and parts are its own." % Defs.KINDS[k].note, become.bind(k), func() -> void: _eye = [3.52, 1.10]; redress()); c.on = k == Game.data.kind; c.sub = "LVL %02d  %d TOKENS" % [1 + int(l.xp / 1000), l.tokens]
+
 func _loadout() -> void:
-	var l: Dictionary = Game.data.loadout
-	for g: Array in [["MAIN WEAPON", "main", Defs.MAINS], ["SIDEARM", "side", Defs.SIDES]]:
-		_head(g[0])
-		for id: String in g[2]:
-			var w: Dictionary = Defs.WEAPONS[id]
-			_row(w.name, "Equipped" if l[g[1]] == id else "", "%s.  %d damage%s, %d a minute, %d in the magazine." % [w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func(): l[g[1]] = id; Game.save(); redress(); rig.hold(id, Defs.SKINS[Game.data.skin]); _refresh())
-	_head("MUNITION")
-	for id: String in Defs.MUNITIONS: _row(Defs.MUNITIONS[id], "Equipped" if l.mun == id else "", ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func(): l.mun = id; Game.save(); _refresh())
+	var kind: String = Game.data.kind; var l: Dictionary = Game.line.loadout; var T := pictures(kind); _kinds(); _head(Defs.KINDS[kind].arms)
+	for id: String in GUNS:
+		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var t := _table(84); var fitted := Game.sight(id)
+		var c := _cell(t, 3.3 if S.size() < 4 else 2.55, Defs.gun_name(id, kind), "%s.  %d damage%s, %d a minute, %d in the magazine." % [w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func() -> void: l[slot] = id; Game.save(); Sfx.play("pickup"); _refresh(), func() -> void: _eye = [2.5, 1.18]; redress({}, id))
+		c.sub = String(Defs.GUN_CLASS[id]).to_upper(); c.on = l[slot] == id; c.tag = ("MAIN" if slot == "main" else "SIDEARM") if c.on else ""; c.pic = T; c.at = thumb("gun", GUNS.find(id))
+		for s: String in ["iron", "dot", "holo", "scope"]:
+			if not s in S: continue
+			var d: Dictionary = Defs.SIGHTS[s]; var q := _cell(t, 1.0, d.name, "%s. For the %s." % [d.note, Defs.gun_name(id, kind)], func() -> void:
+				if _own("sight", "%s:%s" % [id, s], d): l.sights[id] = s; Game.save(); _refresh(), func() -> void: _eye = [1.75, 1.32]; redress({}, id, s))
+			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.pic = T; q.at = thumb("small", SMALLS.find(s))
+	_head("Grenades"); var g := _table(84)
+	for id: String in ["stun", "explosive"]: var c := _cell(g, 1.0, Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func() -> void: l.mun = id; Game.save(); Sfx.play("pickup"); _refresh()); c.on = l.mun == id; c.pic = T; c.at = thumb("small", SMALLS.find(id))
+	_swatches("Weapon finish", "skin", Defs.SKINS[kind], Game.line, "skin", 4)
+
+func _chassis() -> void:
+	var kind: String = Game.data.kind; var o: Dictionary = Game.line.look; var T := pictures(kind); _kinds()
+	const EYE := {"head": [1.45, 1.66], "torso": [2.0, 1.30], "arms": [2.2, 1.22], "legs": [2.3, 0.58]}
+	for s: String in Defs.SLOTS:
+		_head("%s variations" % s.trim_suffix("s")); var t := _table(88)
+		for q: String in Defs.SETS:
+			var d: Dictionary = Defs.SETS[q]; var c := _cell(t, 1.0, d.name, Defs.PART_NOTES[kind][s][q] + ".", func() -> void:
+				if _own(s, q, d): o[s] = q; Game.save(); redress(); _refresh(), func() -> void: var look := o.duplicate(); look[s] = q; _eye = EYE[s]; _try(look))
+			_stand(c, s, q, d, o[s] == q); c.pic = T; c.at = thumb("part", Defs.SLOTS.keys().find(s), Defs.SETS.keys().find(q))
+	_swatches("Paint", "paint", Defs.PAINTS[kind], o, "paint", 5)
+	_head("Lights"); _pick("Glow color", "In Red v Blue your lights show your team color.", o, "glow", Defs.GLOWS.keys(), Defs.GLOWS.keys().map(func(k): return k.capitalize()), redress)
+
+## Shows the robot in parts and paint that needn't have been paid for.
+func _try(o: Dictionary) -> void:
+	var c := Defs.coat(Game.data.kind, o.paint, o); _hit = maxf(_hit, 0.18); redress({kind = Game.data.kind, head = o.head, torso = o.torso, arms = o.arms, legs = o.legs, a = c[0], b = c[1], glow = Defs.GLOWS[o.glow]})
+
+func _swatches(title: String, group: String, items: Dictionary, o: Dictionary, k: String, per: int) -> void:
+	_head(title); var t: HBoxContainer; var n := 0
+	for id: String in items:
+		var d: Dictionary = items[id]; if n % per == 0: t = _table(56)
+		n += 1; var hint: String = "Unlock: %s." % Defs.ach_note(d.ach, Game.data.kind) if d.has("ach") else d.get("note", "On every plate you own" if group == "paint" else "On both guns") + "."
+		var c := _cell(t, 1.0, d.name, hint, func() -> void:
+			if _own(group, id, d): o[k] = id; Game.save(); redress(); _refresh(), func() -> void:
+			if group == "skin": _eye = [2.2, 1.20]; _hit = maxf(_hit, 0.18); redress({}, "", "", d)
+			else: var look := o.duplicate(); look[k] = id; _eye = [3.2, 1.10]; _try(look))
+		_stand(c, group, id, d, o[k] == id); var w: Array = Defs.COATS[Game.data.kind][Game.line.look.torso]; c.coats = [d.a if d.a != "" else w[0], d.b if d.b != "" else w[1]] + ([d.g] if d.has("g") else [])
+	while n % per: t.add_child(Control.new()); t.get_child(-1).size_flags_horizontal = SIZE_EXPAND_FILL; n += 1
 
 func _traits() -> void:
-	_head("Every 250 XP earns a token")
+	var l := Game.line; _head("%s: every 250 XP earns a token" % Defs.KINDS[Game.data.kind].name)
 	for id: String in Defs.TRAITS:
-		var t: Dictionary = Defs.TRAITS[id]; var n: int = Game.data.traits[id]; var cost := Defs.trait_cost(n)
+		var t: Dictionary = Defs.TRAITS[id]; var n: int = l.traits[id]; var cost := Defs.trait_cost(n)
 		_row(t.name, "%s%s   %s" % ["█ ".repeat(n), "░ ".repeat(Defs.TRAIT_MAX - n), "%d tokens" % cost if n < Defs.TRAIT_MAX else "Max"], t.note, func():
-			if n >= Defs.TRAIT_MAX or Game.data.tokens < cost: Sfx.play("deny"); note.text = "Fully upgraded." if n >= Defs.TRAIT_MAX else "Not enough tokens: this costs %d." % cost; return
-			Game.data.tokens -= cost; Game.data.traits[id] += 1; Game.save(); Sfx.play("buy"); _refresh())
+			if n >= Defs.TRAIT_MAX or l.tokens < cost: Sfx.play("deny"); note.text = "Fully upgraded." if n >= Defs.TRAIT_MAX else "Not enough tokens: this costs %d." % cost; return
+			l.tokens -= cost; l.traits[id] += 1; Game.save(); Sfx.play("buy"); _refresh())
 	_head("SOFTWARE TACTICS")
 	for id: String in Defs.TACTIC_ORDER:
-		var t: Dictionary = Defs.TACTICS[id]; _row(t.name, "%d bandwidth" % t.cost if Game.data.traits.software >= t.need else "Needs Software %d" % t.need, t.note, func(): pass)
-
-func _shop(title: String, group: String, items: Dictionary, holder: Dictionary, k: String) -> void:
-	_head(title)
-	for id: String in items:
-		var d: Dictionary = items[id]; var own := Game.has_item(group, id, d); var state := "Equipped" if holder[k] == id else ("" if own else ("Locked" if d.has("ach") else "%d tokens" % d.cost))
-		var hint: String = d.get("note", "") if own or not d.has("ach") else "Unlock: %s" % Defs.ACHIEVEMENTS[d.ach].note
-		var b := _row(d.name, state, hint, func():
-			if not Game.has_item(group, id, d):
-				if not Game.buy(group, id, d): Sfx.play("deny"); note.text = hint if d.has("ach") else "Not enough tokens: this costs %d." % d.cost; return
-				Sfx.play("buy")
-			if group == "body": holder.head = _head_with(id, holder)
-			holder[k] = id; Game.save(); redress(); _refresh())
-		b.focus_entered.connect(func(): # try it on
-			var look := Game.my_look(); var skin: Dictionary = Defs.SKINS[Game.data.skin]
-			if group == "body": look.head = _head_with(id, Game.data.look); look.body = id
-			elif group == "head": look.head = id
-			elif group == "paint": look.a = d.a; look.b = d.b
-			else: skin = d
-			_hit = maxf(_hit, 0.18)
-			shown = look; rig.build(look); rig.hold(Game.data.loadout.main, skin))
-
-## A body brings its own head along, unless the pilot has picked another one. The Xeno always comes as it was built.
-func _head_with(body: String, look: Dictionary) -> String: return Models.HEAD_FOR[body] if body == "xeno" or look.head == Models.HEAD_FOR.get(look.body, "") else String(look.head)
-
-func _paint() -> void:
-	_shop("HEAD", "head", Defs.HEADS, Game.data.look, "head"); _shop("BODY", "body", Defs.BODIES, Game.data.look, "body"); _shop("PAINT", "paint", Defs.PAINTS, Game.data.look, "paint"); _shop("WEAPON SKIN", "skin", Defs.SKINS, Game.data, "skin")
-	_head("LIGHTS"); _pick("Glow color", "In Red v Blue your lights show your team color.", Game.data.look, "glow", Defs.GLOWS.keys(), Defs.GLOWS.keys().map(func(k): return k.capitalize()), redress)
+		var t: Dictionary = Defs.TACTICS[id]; _row(t.name, "%d bandwidth" % t.cost if l.traits.software >= t.need else "Needs Software %d" % t.need, t.note, func(): pass)
 
 func _records() -> void:
-	_head("%d kills   %d pops   %d matches won" % [Game.stat("kills"), Game.stat("headshots"), Game.stat("wins")])
+	var k: String = Game.data.kind; _head("%s: %d kills   %d pops   %d matches won" % [Defs.KINDS[k].name, Game.stat("kills"), Game.stat("headshots"), Game.stat("wins")])
 	for id: String in Defs.ACHIEVEMENTS:
-		var a: Dictionary = Defs.ACHIEVEMENTS[id]; _row(a.name, "Done" if Game.data.done.has(id) else "%d / %d" % [mini(int(Game.stat(a.stat)), a.goal), a.goal], "%s.  Pays %d tokens." % [a.note, a.tokens], func(): pass)
+		var a: Dictionary = Defs.ACHIEVEMENTS[id]; _row(Defs.ach_name(id, k), "Done" if Game.line.done.has(id) else "%d / %d" % [mini(int(Game.stat(a.stat)), a.goal), a.goal], "%s.  Pays %d tokens." % [Defs.ach_note(id, k), a.tokens], func(): pass)
 
 func _settings() -> void:
 	var s: Dictionary = Game.data.set; var pct := func(a: Array): return a.map(func(v): return "%d%%" % roundi(v * 100))

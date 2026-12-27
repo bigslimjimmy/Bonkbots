@@ -63,7 +63,7 @@ const LEG := {
 const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6}
 const MAINS := ["rifle", "shotgun", "sniper", "lmg", "smg"]
 const SIDES := ["pistol", "magnum", "machpistol"]
-const MUNITIONS := {"explosive": "Explosive", "stun": "Stun"}
+const MUNITIONS := {"explosive": "Explosive grenade", "stun": "Stun grenade"}
 const MUN_START := 2
 const MUN_MAX := 4
 
@@ -104,65 +104,124 @@ const PICKUPS := {
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
 }
 
-## The archetypes. All human sized and on one skeleton (Models.RIG).
-const BODIES := {
-	"scout": {name = "Scout", role = "Recon", cost = 0, note = "Light frame, long aerials, first one there"},
-	"loader": {name = "Loader", role = "Breacher", cost = 0, note = "Warehouse stock. Doors are a suggestion"},
-	"infantry": {name = "Infantry", role = "Tactical", cost = 0, note = "Helmet, plates, pouches. The one in all the posters"},
-	"synth": {name = "Synthetic", role = "Infiltrator", cost = 0, ach = "ace", note = "Smooth white shell, two blue eyes, no small talk"},
-	"enforcer": {name = "Enforcer", role = "Shock", cost = 8, note = "Two metres of shoulder and a visor"},
-	"xeno": {name = "Xeno", role = "Off-world", cost = 0, note = "Built for this sport by somebody who had never seen a human. Same rules, more leg"},
+## The two kinds of robot. Each has its own experience, tokens, traits, records and shop, and nothing earned with one counts for the
+## other. Whatever one of them has, the other has too, at the same price: every table below holds both, key for key.
+const KINDS := {
+	"anthro": {name = "Anthrobot", arms = "MODULAR MILITARY ARMS", note = "Built by people, after people: two knees, ten fingers, spare parts everywhere"},
+	"xeno": {name = "Xenobot", arms = "BIOMECHANICAL ALIEN ARMS", note = "Grown for this sport by somebody who had never seen a human. Same rules, more leg"},
 }
-## What the bodies were called before round 6, for old saves.
-const OLD_BODIES := {"bulwark": "infantry", "vector": "scout", "relic": "loader", "wraith": "synth"}
-const HEADS := {
-	"recon": {name = "Recon", cost = 0, note = "Narrow face, two sharp eyes, aerials for miles"},
-	"cyclops": {name = "Cyclops", cost = 0, note = "One big lamp behind one thick pane"},
-	"helmet": {name = "Combat Helmet", cost = 0, note = "Ballistic shell over a full face mask"},
-	"mask": {name = "Porcelain Mask", cost = 0, note = "A calm white face that isn't one"},
-	"riot": {name = "Riot Visor", cost = 0, note = "Heavy brow, slanted visor, very little mercy"},
-	"sensor": {name = "M-09 Sensor", cost = 0, note = "Six lenses in an armored box, and a jaw that turns"},
-	"louver": {name = "Angular", cost = 0, note = "Folded plate, two slits to look through, one tall aerial"},
-	"tinker": {name = "Dual-Lens", cost = 0, note = "Two lenses that never matched, over a grille that hums"},
-	"visor": {name = "Visor Helmet", cost = 0, note = "Smooth shell with a slit visor and an ear for trouble"},
-	"mirror": {name = "Dome Helmet", cost = 0, note = "Black glass. You'll see yourself in it last"},
-	"garden": {name = "Greenhouse", cost = 0, note = "A clear dome with something growing in it"},
-	"xeno": {name = "Xeno Crest", cost = 0, note = "A long skull of black glass. Whatever is behind it is looking at you"},
+const SLOTS := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"}
+## Four sets of four parts for each kind. Parts of different sets go together, parts of different kinds don't. cost: tokens a part.
+const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost = 2}, "stealth": {name = "Stealth", cost = 4}, "proto": {name = "Prototype", cost = 6}}
+## The two coats of paint each set leaves the works in.
+const COATS := {
+	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"]},
+	"xeno": {"base": ["cabea4", "553473"], "scout": ["cfc8b6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"]},
 }
+const PART_NOTES := {
+	"anthro": {
+		"head": {"base": "Steel helmet, one wide visor, one aerial", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it"},
+		"torso": {"base": "Rolled plate over a ribbed suit, and a belt full of pouches", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window"},
+		"arms": {"base": "Round pauldrons and plain bracers", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside"},
+		"legs": {"base": "Thigh plates, knee caps, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions"}},
+	"xeno": {
+		"head": {"base": "A long crest of bone and one dark slit", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye"},
+		"torso": {"base": "Bare ribs under a back of overlapping plates", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside"},
+		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing"},
+		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath"}},
+}
+## Paints and weapon finishes. An empty colour leaves every part the way its set was built.
 const PAINTS := {
-	"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
-	"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
-	"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
-	"sunroom": {name = "Sunroom", a = "d6caac", b = "35584a", cost = 0},
-	"terrace": {name = "Terracotta", a = "c06a44", b = "e6d8b8", cost = 4},
-	"canopy": {name = "Canopy", a = "4c7340", b = "d8c48e", cost = 4},
-	"cobalt": {name = "Cobalt", a = "2f62d9", b = "d8dee8", cost = 4},
-	"rose": {name = "Rose Chrome", a = "e88fae", b = "4a2f45", cost = 4},
-	"toxic": {name = "Toxic", a = "b6e02c", b = "23262b", cost = 6},
-	"midnight": {name = "Midnight", a = "1c2233", b = "8a94a8", cost = 6},
-	"gold": {name = "Champion Gold", a = "e2b13c", b = "2a2320", cost = 0, ach = "champion"},
+	"anthro": {
+		"works": {name = "As Built", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
+		"guard": {name = "Violet Guard", a = "75608f", b = "4d5636", cost = 0},
+		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
+		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
+		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
+		"sunroom": {name = "Sunroom", a = "d6caac", b = "35584a", cost = 0},
+		"terrace": {name = "Terracotta", a = "c06a44", b = "e6d8b8", cost = 4},
+		"canopy": {name = "Canopy", a = "4c7340", b = "d8c48e", cost = 4},
+		"cobalt": {name = "Cobalt", a = "2f62d9", b = "d8dee8", cost = 4},
+		"rose": {name = "Rose Chrome", a = "e88fae", b = "4a2f45", cost = 4},
+		"toxic": {name = "Toxic", a = "b6e02c", b = "23262b", cost = 6},
+		"midnight": {name = "Midnight", a = "1c2233", b = "8a94a8", cost = 6},
+		"gold": {name = "Champion Gold", a = "e2b13c", b = "2a2320", cost = 0, ach = "champion"}},
+	"xeno": {
+		"works": {name = "As Grown", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
+		"guard": {name = "Brood Guard", a = "e3dccb", b = "7a5aa0", cost = 0},
+		"bone": {name = "Ivory", a = "ece4d2", b = "2c2438", cost = 0},
+		"signal": {name = "Ember Shell", a = "d9623a", b = "2b1c30", cost = 0},
+		"olive": {name = "Lichen", a = "7c8a5e", b = "28302a", cost = 0},
+		"sunroom": {name = "Nectar", a = "e0c48a", b = "6a3f5e", cost = 0},
+		"terrace": {name = "Coral", a = "cc7460", b = "f0dcc8", cost = 4},
+		"canopy": {name = "Moss Wing", a = "3c6a50", b = "c8b4e0", cost = 4},
+		"cobalt": {name = "Abyss", a = "274ba8", b = "bfe4ee", cost = 4},
+		"rose": {name = "Orchid", a = "c57acb", b = "3a2448", cost = 4},
+		"toxic": {name = "Venom", a = "9fe038", b = "2a1840", cost = 6},
+		"midnight": {name = "Eclipse", a = "1d1730", b = "8f7fc0", cost = 6},
+		"gold": {name = "Amber Queen", a = "dc9a2c", b = "2c1a10", cost = 0, ach = "champion"}},
 }
 const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "white": "f4f8ff", "crimson": "ff3040"}
 const SKINS := {
-	"factory": {name = "Solaris Olive", a = "5b664d", b = "34383a", g = "ff9a2e", cost = 0},
-	"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
-	"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
-	"arctic": {name = "Arctic", a = "e9f1f6", b = "8fa9ba", g = "7fe3ff", cost = 4},
-	"magma": {name = "Magma", a = "2a1512", b = "120a0a", g = "ff5a14", cost = 8},
-	"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
-	"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"},
+	"anthro": {
+		"factory": {name = "Solaris Olive", a = "5b664d", b = "34383a", g = "ff9a2e", cost = 0, note = "Tactical matte, straight from the works"},
+		"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
+		"desert": {name = "Desert Tan", a = "a08a62", b = "3a3428", g = "ffb45a", cost = 0},
+		"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
+		"arctic": {name = "Arctic", a = "e9f1f6", b = "8fa9ba", g = "7fe3ff", cost = 4},
+		"magma": {name = "Magma", a = "2a1512", b = "120a0a", g = "ff5a14", cost = 8},
+		"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
+		"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"}},
+	"xeno": {
+		"factory": {name = "Deep Purple", a = "5a3a86", b = "2a1c3e", g = "6a8cff", cost = 0, note = "The color they hatch in"},
+		"service": {name = "Ivory", a = "e6ddca", b = "5c3f86", g = "9a8cff", cost = 0},
+		"desert": {name = "Dune Shell", a = "c4a578", b = "4a3040", g = "ffc27a", cost = 0},
+		"hazard": {name = "Wasp", a = "e8b020", b = "221428", g = "ff8a2a", cost = 4},
+		"arctic": {name = "Frostbone", a = "dcebf2", b = "6f86b8", g = "8fe8ff", cost = 4},
+		"magma": {name = "Emberglass", a = "33121c", b = "14080e", g = "ff4a2a", cost = 8},
+		"void": {name = "Nebula", a = "141036", b = "3a1a5c", g = "c04bff", cost = 0, ach = "sharp"},
+		"gilded": {name = "Royal Jelly", a = "d99e34", b = "f2dfc0", g = "ffe9a0", cost = 0, ach = "hundred"}},
 }
+## Whatever lies about in the arena belongs to neither kind.
+const NEUTRAL := {a = "2c2e30", b = "1b1c1e", g = "6fd8ff"}
+
+## Every gun takes the same sights. mul: how much closer it brings things than the gun does by itself. up: how fast it comes to the eye.
+const SIGHTS := {
+	"iron": {name = "Iron", cost = 0, mul = 0.92, up = 1.25, note = "Nothing in the way, and the quickest to the eye"},
+	"dot": {name = "Dot", cost = 1, mul = 1.0, up = 1.0, note = "One lit dot. Where it is, the shot goes"},
+	"holo": {name = "Holo", cost = 2, mul = 1.14, up = 0.85, note = "A lit cross in a wide window. A little closer, a little slower"},
+	"scope": {name = "Scope", cost = 0, mul = 1.0, up = 0.9, note = "Four times closer. The sniper is born with it"},
+}
+static func sights(id: String) -> Array: return ["scope", "iron", "dot", "holo"] if id == "sniper" else (["iron", "dot", "holo"] if id in MAINS or id in SIDES else [])
+static func sight(id: String, want: Variant) -> String: var l := sights(id); return "" if l.is_empty() else (want if want is String and want in l else l[0])
+static func zoom(id: String, with: String) -> float:
+	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.get(with, SIGHTS.iron).mul)
+	return float(WEAPONS[id].zoom) * float(SIGHTS.get(with, {mul = 1.0}).mul)
+## What the Xenobots call the same guns.
+const XENO_GUNS := {"rifle": "XA-6 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}
+const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol"}
+static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String(WEAPONS[id].name)
 
 const ACHIEVEMENTS := {
-	"first": {name = "Hello, World", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
-	"ace": {name = "Unhandled Exception", note = "5 kills without being scrapped (unlocks the Synthetic)", stat = "best_streak", goal = 5, tokens = 3},
-	"sharp": {name = "Headless Mode", note = "25 headshot kills (unlocks Void skin)", stat = "headshots", goal = 25, tokens = 4},
-	"hundred": {name = "Garbage Collector", note = "100 kills (unlocks Gilded skin)", stat = "kills", goal = 100, tokens = 6},
-	"champion": {name = "Root Access", note = "Win 3 matches (unlocks Champion Gold paint)", stat = "wins", goal = 3, tokens = 6},
-	"airborne": {name = "Flight Mode", note = "10 kills while airborne", stat = "air_kills", goal = 10, tokens = 4},
-	"boom": {name = "Core Dump", note = "3 kills with self-destruct", stat = "sd_kills", goal = 3, tokens = 4},
-	"far": {name = "Long-Distance Call", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
+	"first": {name = "Hello, World", alien = "First Light", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
+	"ace": {name = "Unhandled Exception", alien = "Unbroken Shell", note = "5 kills without being scrapped", stat = "best_streak", goal = 5, tokens = 3},
+	"sharp": {name = "Headless Mode", alien = "Skull Collector", note = "25 headshot kills (unlocks the %s finish)", gives = ["SKINS", "void"], stat = "headshots", goal = 25, tokens = 4},
+	"hundred": {name = "Garbage Collector", alien = "Apex Predator", note = "100 kills (unlocks the %s finish)", gives = ["SKINS", "gilded"], stat = "kills", goal = 100, tokens = 6},
+	"champion": {name = "Root Access", alien = "Hive Mother", note = "Win 3 matches (unlocks %s paint)", gives = ["PAINTS", "gold"], stat = "wins", goal = 3, tokens = 6},
+	"airborne": {name = "Flight Mode", alien = "Pounce", note = "10 kills while airborne", stat = "air_kills", goal = 10, tokens = 4},
+	"boom": {name = "Core Dump", alien = "Burst Pod", note = "3 kills with self-destruct", stat = "sd_kills", goal = 3, tokens = 4},
+	"far": {name = "Long-Distance Call", alien = "Song Across The Void", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
 }
+static func ach_name(id: String, kind: String) -> String: return ACHIEVEMENTS[id].alien if kind == "xeno" else ACHIEVEMENTS[id].name
+static func ach_note(id: String, kind: String) -> String:
+	var a: Dictionary = ACHIEVEMENTS[id]; if not a.has("gives"): return a.note
+	return a.note % (SKINS if a.gives[0] == "SKINS" else PAINTS)[kind][a.gives[1]].name
+
+## Two lists of four colours, head to legs, for a look of this kind in this paint.
+static func coat(kind: String, paint: String, look: Dictionary) -> Array:
+	var p: Dictionary = PAINTS[kind].get(paint, PAINTS[kind].works); var a := []; var b := []
+	for s: String in SLOTS: var c: Array = COATS[kind][look[s]]; a.append(c[0] if p.a == "" else p.a); b.append(c[1] if p.b == "" else p.b)
+	return [a, b]
 
 ## The story the default playlist tells: the green valley, the jungle, the laboratories the plants took back, the river of fire, the spires by night, the burning worlds, and gardens above the clouds.
 const JOURNEY := [5, 7, 6, 1, 8, 4, 0]
@@ -230,11 +289,11 @@ const MAPS := [
 		meadow = {high = "92a472", straw = "c8b080", tall = 0.27, dry = 0.05, bloom = 0.12, sere = 0.15}, grass = {n = 9000, low = "1a300f", high = "c8d4a8", dry = 0.05}, trees = {n = 46, low = "142a0c", high = "dce8c0", bark = "a8987c", vines = 1.0, big = 1.7}, motes = {col = "fff0c0", size = 0.035, n = 90, drift = 0.5, fall = 0.03},
 		backs = [["rockarch", 5.9, 235.0, 30.0, 5.5, 0.0, 0.0], ["spire", 0.35, 225.0, 24.0, 6.5, 0.0, 0.0], ["spire", 5.4, 260.0, 24.0, 7.5, 0.0, 0.0], ["spire", 3.4, 215.0, 24.0, 6.0, 0.0, 0.0], ["rockarch", 2.5, 230.0, 30.0, 6.0, 0.0, 0.0], ["spire", 1.7, 220.0, 24.0, 6.5, 0.0, 0.0]]},
 	{id = "vesper", name = "VESPER SPIRES", kind = "terrain", style = "alien", note = "Nobody has met whoever built these. The lamps are still on.", grav = 19.0, seed = 47, size = 300.0, mesa = 8.0, plan = "vesper", sun_az = 40.0,
-		hue = 0.25, soil = [17, 6, 11, 10], strata = 0.85, vivid = 1.0, ground = ["b090c4", "8a6ca2", "cc9ccc"], patchy = 0.45, path_col = "a994c0", dirt = "5a4470", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["a99cb8", "4d4660", "40d0ff"], third = "7c6c94", cast = "95889f", growth = "5a4a78", sun = "cdbcff", sun_e = 2.0, sun_up = 40.0, amb = "8f7fc8", amb_e = 1.7, agx = 1.35,
-		sky = ["0b0a24", "8a5ea6", "5a2a80", "1c5a78"], rise = 0.36, stars = 1.6, arc = [128.0, 56.0, 0.0, 0.17, "f0d6a8"], air = 0.4, hud = "tech", moon = [-58.0, 30.0, 0.07, "e6dcf4", "PALE EYE"], moonlet = [-30.0, 44.0, 0.025, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0036, fog_col = "6d5296", aerial = 0.3, scatter_sun = 0.1, mist = [3.2, 0.10],
-		aurora = [[20.0, 900.0, 150.0, 420.0, 95.0, "48ffb0", "a040ff", 0.75], [-70.0, 980.0, 130.0, 460.0, 85.0, "5affa0", "ff4ad0", 0.6], [150.0, 940.0, 150.0, 440.0, 110.0, "40ffd0", "8a4aff", 0.6]],
+		hue = 0.25, soil = [17, 6, 11, 10], strata = 0.85, vivid = 1.0, ground = ["b08a9c", "8a687e", "dcbcd8"], patchy = 0.45, path_col = "b89cac", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["a99cb8", "4d4660", "40d0ff"], third = "7c6c94", cast = "95889f", growth = "5a4a78", sun = "cdbcff", sun_e = 2.0, sun_up = 40.0, amb = "a08cc8", amb_e = 2.1, agx = 1.35,
+		sky = ["080a24", "9a78cc", "5a2a80", "1c4a78"], rise = 0.42, stars = 1.6, arc = [128.0, 56.0, -0.02, 0.30, "b4a6a8"], air = 0.4, hud = "tech", moon = [-58.0, 30.0, 0.07, "e6dcf4", "PALE EYE"], moonlet = [-30.0, 44.0, 0.025, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0036, fog_col = "8468b4", aerial = 0.3, scatter_sun = 0.1, mist = [3.2, 0.10],
+		aurora = [[20.0, 900.0, 330.0, 520.0, 95.0, "48ffb0", "a040ff", 1.0], [-70.0, 980.0, 380.0, 560.0, 85.0, "5affa0", "ff4ad0", 0.9], [150.0, 940.0, 340.0, 540.0, 110.0, "40ffd0", "8a4aff", 0.9], [60.0, 1040.0, 520.0, 520.0, 70.0, "50ffc0", "d048ff", 0.7]],
 		kinds = ["cover", "saucer", "fins", "arch", "cover", "alley", "bunker", "cover", "tower"], scatter = "rock", pad = "octa", grade = [1.0, 1.12, 1.12], ivy = "a890d8",
-		plants = [["rosette", 340, 0.6, 1.6, "1c2450", "6a8ad8"], ["thorn", 380, 0.6, 1.4, "2a1c40", "b09ad8"], ["shroom", 10, 0.5, 1.2, "ffffff", "ffffff"], ["twist", 8, 0.5, 0.8, "2a1830", "a878d0", 0.75]], meadow = {high = "a48cc4", straw = "b89cd0", tall = 0.22, dry = 0.5, desert = 1.0, much = 0.14},
+		plants = [["rosette", 120, 0.6, 1.6, "1c2450", "6a8ad8"], ["shroom", 10, 0.5, 1.2, "ffffff", "ffffff"], ["twist", 8, 0.5, 0.8, "2a1830", "a878d0", 0.75]],
 		motes = {col = "a8e8ff", glow = 1.6, size = 0.035, n = 110, drift = 0.5, fall = -0.05}, backs = []},
 ]
 

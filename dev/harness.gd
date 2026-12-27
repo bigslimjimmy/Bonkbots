@@ -1,5 +1,6 @@
 extends Node
 ## Dev only: godot --path . -- --dev --sandbox [--map=N] [--mode=0|1] [--mallet=0|1|2] [--secs=S] [--shots=DIR] [--every=S] [--menu] [--speed=X] [--rounds=N] [--bots=N]
+const Look := preload("res://dev/look.gd")
 var a := {}
 var t := 0.0
 var shot := 0
@@ -25,13 +26,13 @@ func _ready() -> void:
 	var m := get_parent()
 	if a.has("menu"):
 		if a.has("place"): Game.data.rules.map = int(a.place)
-		if a.has("body"): Game.data.look.body = a.body; Game.data.look.head = Models.HEAD_FOR[a.body]; Game.data.look.paint = a.get("paint", Game.data.look.paint)
+		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
 		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
 		if a.has("press"): get_tree().create_timer(2.0).timeout.connect(func() -> void: # --press="Your name": presses that row
-			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.pressed.emit(); return
+			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or str(b.get("cap")) == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.pressed.emit(); return
 			print("RESULT ERROR no such row"))
 	else:
-		if a.has("body"): Game.data.look.body = a.body; Game.data.look.head = Models.HEAD_FOR[a.body]; Game.data.look.paint = a.get("paint", "bone")
+		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
 		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
 	next = float(a.get("first", "5"))
@@ -94,7 +95,7 @@ func _process(dt: float) -> void:
 	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
 		var ids := Array(String(a.get("guns", "rifle,shotgun,sniper,lmg,smg,pistol,magnum,machpistol,missile,minigun")).split(",")); var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
 		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
-		if pl.slots.has(pl.cur) and pl.slots[pl.cur].id != id: pl.slots[pl.cur].id = id; pl.slots[pl.cur].mag = Defs.WEAPONS[id].mag; pl.pilot.show_gun()
+		if pl.slots.has(pl.cur) and pl.slots[pl.cur].id != id: pl.slots[pl.cur] = {id = id, mag = Defs.WEAPONS[id].mag, res = 60, make = a.get("make", pl.build.kind), sight = Defs.sight(id, a.get("sight", "dot"))}; pl.pilot.show_gun()
 		pl.protect_t = 5.0; pl.pitch = 0.0; pl.pilot._zoom = not a.has("hip"); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
 		foe.global_position = pl.global_position + pl.view_dir() * float(a.get("foe", "13")) + pl.up * 0.1; foe.velocity = Vector3.ZERO
 		if a.has("rel"): var ks := str(a.rel).split_floats(","); pl.slots[pl.cur].mag = 0 if a.has("dry") else 3; pl.reload_t = pl.weapon().reload * (1.0 - (ks[mini(shot, ks.size() - 1)] if t > float(a.get("first", "5")) - 0.5 else 0.0)); pl.slots[pl.cur].id = ids[0] # stages of a reload, one a photograph
@@ -109,10 +110,26 @@ func _process(dt: float) -> void:
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
 	if a.has("hull") and g and g.state == "live" and t > 4.0: g.player.hull = g.player.hull_max * float(a.hull); g.player.shield = 0.0; g.player.hurt_t = 0.0 # hold the robot at so much of its hull
-	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno
+	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno:base
 		for r: Robot in g.robots:
-			if r != g.player: r.look_def.body = a.foes; r.look_def.head = Models.HEAD_FOR[a.foes]; r.build = Models.rig(a.foes); r._lie(false); r.rig.build(r.look_def); r.rig.hold(r.weapon_id(), r.skin)
+			if r != g.player: r.look_def.merge(Look.full(a.foes), true); r.build = Models.frame(r.look_def); r._lie(false); r.rig.build(r.look_def); r.arm()
 		a.erase("foes")
+	if a.has("stage") and g and g.state in ["intro", "live"]: # a posed picture: --stage=x,z,bearing,pitch  --cast=kind:set/paint,right,ahead,turn[,gun]|...   (metres from the player; turn 0 = facing the player)
+		var P := str(a.stage).split_floats(","); var pl: Robot = g.player; var A: Arena = g.arena; var stand := func(r: Robot, x: float, z: float) -> void:
+			var h := r._ray(Vector3(x, 90.0, z), Vector3(x, -60.0, z), 1); r.global_position = (h.position if h else Vector3(x, A.land.at(x, z), z)) + Vector3.UP * 0.03; r.velocity = Vector3.ZERO; r.reset_physics_interpolation()
+		if not has_meta("set"):
+			set_meta("set", true); stand.call(pl, P[0], P[1]); var C := str(a.get("cast", "")).split("|", false); var out := []
+			for r: Robot in g.robots:
+				r.brain = null; r.mv = Vector2.ZERO; r.fire = false
+				if r == pl: continue
+				if out.size() >= C.size(): r.global_position = Vector3(0, -400, 0); r.visible = false; continue
+				var q := C[out.size()].split(","); r.look_def.merge(Look.full(q[0].get_slice("/", 0), q[0].get_slice("/", 1) if "/" in q[0] else "works"), true); r.build = Models.frame(r.look_def); r.rig.build(r.look_def); r.arm(); if q.size() > 4: r.slots.main = {id = q[4], mag = 30, res = 90, make = r.look_def.kind, sight = "dot"}; r.cur = "main"; r.rig.hold(q[4], {}, {make = r.look_def.kind, sight = "dot"})
+				var f := Basis(Vector3.UP, deg_to_rad(P[2])); var at := pl.global_position + f * Vector3(float(q[1]), 0, -float(q[2])); stand.call(r, at.x, at.z); r.set_meta("turn", P[2] + 180.0 + float(q[3])); out.append(r)
+		if g.state == "live":
+			for r: Robot in g.robots:
+				var y: float = P[2] if r == pl else r.get_meta("turn", 0.0); r.aim_basis = Basis(Vector3.UP, deg_to_rad(y)); r.protect_t = 0.0; r.shield = r.shield_max if r.get("shield_max") else 100.0
+				if r == pl: r.protect_t = 5.0; r.hull = r.hull_max * float(a.get("hull", "1")); r.pilot.glitch = 0.0; r.pilot.hurts.clear(); r.pilot._shake = 0.0; r.pitch = deg_to_rad(P[3] if P.size() > 3 else 0.0); r.fire = a.has("shoot") and fmod(t, 0.5) < 0.3
+				elif r.visible: r.pitch = 0.0; r.fire = a.has("shoot") and fmod(t + r.idx * 0.37, 1.4) < 0.5
 	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
 		var v: Robot = g.robots[int(a.get("chase", "2"))]; a.erase("pop")
 		if v.alive: v.protect_t = 0.0; v.hull = 1.0; cam_hold = 2.0; v.hurt(50.0, g.player, "sniper", a.get("zone", "head"), -v.aim_basis.z * -1.0)
@@ -122,6 +139,7 @@ func _process(dt: float) -> void:
 		var A: Arena = g.arena; var s: Dictionary = A.spawns[(shot * 7 + int(a.fly)) % A.spawns.size()]; var look: Vector3 = s.pos + s.up.cross(Vector3(0.3, 0.2, 0.9)).normalized() * 9.0; var bd := 1e9
 		for q: Array in A._taken: var d: float = q[0].distance_to(s.pos); if q[1] > 3.0 and d > float(a.get("near", "9")) and d < bd and (q[0] - s.pos).normalized().dot(s.up) > -0.3: bd = d; look = q[0]
 		cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(look + s.up * float(a.get("tilt", "4")), s.up)
+		if a.has("say"): print("RESULT FLY %d at %s bearing %.0f" % [shot, s.pos.round(), rad_to_deg(atan2(-(look - s.pos).x, -(look - s.pos).z))])
 		if a.has("face"): var fd := A.sky_dir(float(a.face) + shot * float(a.get("turn", "0")), float(a.get("tilt", "8"))); cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(s.pos + s.up * float(a.get("up", "2.2")) + fd * 50.0, s.up)
 	cam_hold -= dt
 	if a.has("chase") and cam_hold <= 0.0 and g and g.state in ["intro", "live"]:

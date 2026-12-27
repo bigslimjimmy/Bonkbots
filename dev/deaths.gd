@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dev only: photographs how robots go, stage by stage from the side, like the damage sheet: one strip of five per sequence.
-## SHEET=<folder> [WHAT=core,head,leg,crawl,rise,limb,run,stairs] [BODY=infantry] [DIR=back|front|left] gs.sh 640x720 dev/deaths.gd
+## SHEET=<folder> [WHAT=core,head,leg,crawl,rise,limb,run,stairs] [BODY=anthro:base] [DIR=back|front|left] gs.sh 640x720 dev/deaths.gd
 const STAGES := { # seconds after the hit, then how far away and how high the camera looks
 	"core": [[0.12, 3.6, 1.0], [0.21, 3.9, 1.0], [0.42, 4.9, 0.9], [1.7, 5.3, 0.45], [6.2, 5.3, 0.45]],
 	"head": [[0.0, 2.2, 1.45], [0.10, 2.4, 1.5], [0.62, 4.2, 0.95], [1.62, 3.8, 0.6], [4.6, 4.2, 0.45]],
@@ -14,7 +14,7 @@ func env(n: String, d: String) -> String: return OS.get_environment(n) if OS.has
 func solid(size: Vector3, xf: Transform3D, col: String) -> void:
 	var b := StaticBody3D.new(); b.collision_layer = 1; var s := CollisionShape3D.new(); s.shape = BoxShape3D.new(); s.shape.size = size; b.add_child(s); var m := MeshInstance3D.new(); m.mesh = BoxMesh.new(); m.mesh.size = size; var mt := StandardMaterial3D.new(); mt.albedo_color = Color(col); mt.roughness = 0.85; m.material_override = mt; b.add_child(m); w.add_child(b); b.transform = xf
 func robot(body: String, gun: String) -> Node3D:
-	var rig: Node3D = load("res://src/rig.gd").new(); w.add_child(rig); rig.build({body = body, head = M.HEAD_FOR[body], a = "68705a", b = "34383a", glow = "ff8a30"}); rig.hold(gun); rig.live = true; return rig
+	var rig: Node3D = load("res://src/rig.gd").new(); w.add_child(rig); rig.build(load("res://dev/look.gd").full(body, "works", "ff8a30")); rig.hold(gun, {}, {make = body.get_slice(":", 0), sight = "dot"}); rig.live = true; return rig
 
 func go() -> void:
 	M = load("res://src/models.gd"); w = Node3D.new(); root.add_child(w); var e := Environment.new(); var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); pm.sky_top_color = Color("8f959b"); pm.sky_horizon_color = Color("e8eaec"); pm.ground_horizon_color = Color("c8c9ca"); pm.ground_bottom_color = Color("6f6d6a"); sk.sky_material = pm
@@ -32,7 +32,7 @@ func go() -> void:
 func look(d: float, h: float, at: Vector3) -> void: c.position = at + Vector3(d, 0.0, -d * 0.34) + Vector3(0, h + d * 0.10, 0); c.look_at(at + Vector3(0, h, 0))
 
 func sequence(what: String) -> void:
-	var rig := robot(env("BODY", "infantry"), "pistol" if what in ["crawl", "rise"] else "rifle"); var alive := what in ["crawl", "rise"]; var dir: Vector3 = {"back": Vector3(0.1, 0.0, 1), "front": Vector3(0, 0, -1), "left": Vector3(1, 0, 0.1), "right": Vector3(-1, 0, 0.2)}[env("DIR", "left" if what in ["crawl", "leg", "rise"] else "back")].normalized()
+	var rig := robot(env("BODY", "anthro:base"), "pistol" if what in ["crawl", "rise"] else "rifle"); var alive := what in ["crawl", "rise"]; var dir: Vector3 = {"back": Vector3(0.1, 0.0, 1), "front": Vector3(0, 0, -1), "left": Vector3(1, 0, 0.1), "right": Vector3(-1, 0, 0.2)}[env("DIR", "left" if what in ["crawl", "leg", "rise"] else "back")].normalized()
 	var run := Vector3(0, 0, -float(env("RUN", "3.5" if what in ["leg", "crawl"] else "0"))); look(3.7, 0.9, Vector3.ZERO)
 	for i in 40: await process_frame; rig.animate(0.016, run, true, 0.0, false, 0.0)
 	var shots: Array[Image] = []; var t := 0.0; var flat := 0.0; var lost := false; var gone := false; var at := Vector3.ZERO; var last := Time.get_ticks_usec(); var st: Array = STAGES[what]
@@ -67,7 +67,7 @@ func mid() -> Vector3: # follow what is left, halfway between the halves
 	var b: Object = fx.wrecks.bodies.back(); var p: Vector3 = (b.p[13] + b.p[14]) * 0.5; return Vector3(p.x, 0, p.z)
 
 func busy(what: String) -> void: # ten moments of what the arms do
-	var gun := env("GUN", "rifle"); var rig := robot(env("BODY", "infantry"), gun); var sp := float(env("SPEED", "0")); var v := Vector3(0, 0, -sp); var shots: Array[Image] = []; var len_ := {reload = 2.0, toss = 0.62, blow = 0.44, kick = 0.30, draw = 0.34}[what] as float; look(3.0, 1.05, Vector3.ZERO)
+	var gun := env("GUN", "rifle"); var rig := robot(env("BODY", "anthro:base"), gun); var sp := float(env("SPEED", "0")); var v := Vector3(0, 0, -sp); var shots: Array[Image] = []; var len_ := {reload = 2.0, toss = 0.62, blow = 0.44, kick = 0.30, draw = 0.34}[what] as float; look(3.0, 1.05, Vector3.ZERO)
 	for i in 70: await process_frame; rig.animate(1.0 / 60.0, v, true, 0.0, false, 0.0)
 	match what:
 		"toss": rig.toss()
@@ -81,7 +81,7 @@ func busy(what: String) -> void: # ten moments of what the arms do
 	save(shots, "%s_%s" % [what, env("NAME", "a")], 5); rig.queue_free()
 
 func gait(what: String) -> void: # ten moments of one stride, or of walking up steps
-	var rig := robot(env("BODY", "infantry"), env("GUN", "rifle")); rig.rush = env("RUSH", "") != ""; rig.easy = env("EASY", "") != ""; var sp := float(env("SPEED", "7.7")); var side := float(env("SIDE", "0")); var v := Vector3(sin(side), 0, -cos(side)) * sp; var shots: Array[Image] = []; var base := Vector3(0, 0, 8)
+	var rig := robot(env("BODY", "anthro:base"), env("GUN", "rifle")); rig.rush = env("RUSH", "") != ""; rig.easy = env("EASY", "") != ""; var sp := float(env("SPEED", "7.7")); var side := float(env("SIDE", "0")); var v := Vector3(sin(side), 0, -cos(side)) * sp; var shots: Array[Image] = []; var base := Vector3(0, 0, 8)
 	if what == "stairs": for i in 5: solid(Vector3(2.0, 0.22 * (i + 1), 0.36), Transform3D(Basis(), Vector3(0, 0.11 * (i + 1), 6.0 - i * 0.36)), "8f8a84")
 	if what == "slope": solid(Vector3(3, 0.4, 5), Transform3D(Basis(Vector3.RIGHT, 0.42), Vector3(0, 0.62, 5.2)), "8f8a84")
 	rig.position = base; look(3.9, 0.85, base); for i in 60: await process_frame; rig.animate(1.0 / 60.0, v if what == "run" else Vector3.ZERO, true, 0.0, false, 0.0)

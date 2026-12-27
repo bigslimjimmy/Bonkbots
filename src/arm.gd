@@ -52,9 +52,9 @@ func _init(is_left: bool) -> void:
 	for i in range(2, 17): set_bone_parent(i, 1 if (i - 2) % 3 == 0 else i - 1)
 	add_child(mesh); mesh.skin = sk; mesh.skeleton = NodePath(".."); mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mesh.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); mesh.lod_bias = 8.0
 
-func wear(body: String, a: Variant, b: Variant, g: Variant) -> void:
-	mesh.mesh = Models.part(body, "view_" + ("l" if left else "r")); if mesh.mesh == null: mesh.mesh = Models.part("infantry", "view_" + ("l" if left else "r"))
-	Models.dress(mesh, a, b, g, true); mesh.set_instance_shader_parameter("finish", Models.rig(body).finish)
+func wear(look: Dictionary) -> void:
+	var R := Models.frame(look); mesh.mesh = Models.part(R.kind, look.get("arms", "base"), "view_" + ("l" if left else "r")); if mesh.mesh == null: mesh.mesh = Models.part("anthro", "base", "view_" + ("l" if left else "r"))
+	Models.dress(mesh, look.a[2], look.b[2], look.glow, true); mesh.set_instance_shader_parameter("finish", R.finish[2])
 
 ## Puts the wrist at `hand`, both in this node's space, with the elbow hanging between it and the shoulder.
 func place(hand: Transform3D, shoulder: Vector3, pole: Vector3, dt: float, quick := 18.0) -> void:

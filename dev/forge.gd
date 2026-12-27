@@ -10,22 +10,26 @@ func go() -> void:
 	for a in OS.get_cmdline_user_args(): if not a.begins_with("--"): only = a
 	if "--atlas" in OS.get_cmdline_user_args(): busy = true; atlas.call_deferred(); return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://models"))
-	for body: String in Bots.BODIES:
-		put("%s_torso" % bot(body), func(): return Bots.torso(body))
-		if M.RIG[body].has("nape"): put("%s_neck" % bot(body), func(): return Bots.neckp(body))
-		for limb: String in M.LIMBS + (["meta"] if M.RIG[body].has("meta") else []):
-			for left: bool in [false, true]: put("%s_%s_%s" % [bot(body), limb, "l" if left else "r"], func(): var b = Callable(Bots, limb).call(body, left); return b.mirrored() if left else b)
-	for h: String in M.HEADS:
-		var id := bot("Head_" + h.capitalize()); if not want(id): continue
-		var e: Array = Bots.head(h); put(id, func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%s_glass.res" % id, ResourceSaver.FLAG_COMPRESS)
+	for kind: String in M.KINDS:
+		for set_: String in M.SETS:
+			var bot := "SK_Bot_%s%s_" % [kind.capitalize(), set_.capitalize()]
+			for what: String in ["torso", "head", "pelvis"] + (["neck"] if kind == "xeno" else []):
+				if not want(bot + what): continue
+				var e: Array = Bots.part(kind, set_, what); put(bot + what, func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%sglass.res" % bot, ResourceSaver.FLAG_COMPRESS)
+			for limb: String in M.LIMBS + (["meta"] if kind == "xeno" else []):
+				for left: bool in [false, true]: put("%s%s_%s" % [bot, limb, "l" if left else "r"], func(): var b = Bots.part(kind, set_, limb, left)[0]; return b.mirrored() if left else b)
 	for g: String in Guns.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
+	var Grown: GDScript = load("res://dev/forge_xguns.gd"); for g: String in Grown.LIST: put("SM_Weapon_Xeno_" + g.capitalize(), func(): return Grown.make(g))
+	var Sights: GDScript = load("res://dev/forge_sights.gd")
+	for kind: String in M.KINDS:
+		for s: String in Sights.LIST: put("SM_Sight_%s_%s" % [kind.capitalize(), s], func(): return Sights.sight(kind, s))
+		for g: String in ["stun", "explosive"]: put("SM_Grenade_%s_%s" % [kind.capitalize(), g.capitalize()], func(): return Sights.grenade(kind, g))
 	load("res://dev/forge_energy.gd").bake(put)
 	quit()
-func bot(body: String) -> String: return "SK_Bot_" + (body if body.contains("_") else body.capitalize())
 func want(n: String) -> bool: return only == "" or n.contains(only)
 func put(n: String, f: Callable) -> void:
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Loader") or n.contains("Enforcer") or n.contains("Cyclops") or n.contains("Xeno") else b.bake())
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") else b.bake())
 	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 
 class Sheet extends Control:

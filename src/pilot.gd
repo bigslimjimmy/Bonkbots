@@ -47,18 +47,19 @@ func on_spawn() -> void:
 	_zoom = false; _run = false; _help = null
 	cam.current = true; held.visible = true; hurts.clear(); _turn = Vector2.ZERO; glitch = 0.6; _eyeh = Robot.EYE; _kick = 0.0; _kick_v = 0.0; _shake = 0.0; show_gun(); _place(0.0)
 
-func show_gun() -> void: var id := r.weapon_id(); held.show_gun(); _window(id); _dip = 1.0; Energy.fit(gun, id, r.skin, true, r)
+func show_gun() -> void: var id := r.weapon_id(); held.show_gun(); _window(); _dip = 1.0; Energy.fit(gun, id, r.skin, true, r)
 
 ## The lit glass in a reflex sight.
 var glass: MeshInstance3D
-func _window(id: String) -> void:
+func _window() -> void:
 	if glass == null: glass = MeshInstance3D.new(); glass.mesh = QuadMesh.new(); glass.material_override = Parts.material("reticle"); glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; glass.sorting_offset = 10.0; gun.add_child(glass)
-	var g: Array = Models.GUNS[id].get("glass", []); glass.visible = g.size() > 0; if g.is_empty(): return
-	glass.position = Vector3(0, g[0], g[1]); (glass.mesh as QuadMesh).size = Vector2(g[2], g[3]) * 2.0; (glass.material_override as ShaderMaterial).set_shader_parameter("square", 0.0 if id == "rifle" else 1.0)
+	var g := Models.pane(r.gun_key(), r.sight()); glass.visible = g.size() > 0; if g.is_empty(): return
+	glass.position = Vector3(0, g[0], g[1]); (glass.mesh as QuadMesh).size = Vector2(g[2], g[3]) * 2.0
+	for k: Array in [["pane", g[4]], ["mark", g[5]], ["ink", Color(String(g[6]))]]: (glass.material_override as ShaderMaterial).set_shader_parameter(k[0], k[1])
 func through_glass() -> bool: return glass != null and glass.visible and _ads > 0.6
 
 func muzzle() -> Vector3:
-	return gun.global_transform * Vector3(0, Models.GUNS[r.weapon_id()].bore, Models.GUNS[r.weapon_id()].muz)
+	return gun.global_transform * Vector3(0, Models.GUNS[r.gun_key()].bore, Models.GUNS[r.gun_key()].muz)
 
 func kick(a: float) -> void: _kick_v += a * 0.55; held.shot(a); r.look(randf_range(-0.0028, 0.0028) * a, 0.0052 * a)
 func punch() -> void: held.strike()
@@ -76,7 +77,7 @@ func on_death() -> void: held.visible = false; glitch = 1.0; orbit = 0.0; Input.
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and r.alive and r.brain == null:
-		var s: float = 0.0017 * Game.data.set.mouse / lerpf(1.0, r.weapon().zoom, _ads)
+		var s: float = 0.0017 * Game.data.set.mouse / lerpf(1.0, r.zoom(), _ads)
 		r.look(-e.screen_relative.x * s, -e.screen_relative.y * s * (-1.0 if Game.data.set.invert else 1.0))
 
 func _process(dt: float) -> void:
@@ -130,7 +131,7 @@ func _stick_look(dt: float) -> void:
 	_slowt -= dt
 	if _slowt <= 0.0: _slowt = 0.06; _find_help()
 	var help := _aim_help(dt, m)
-	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.weapon().zoom, _ads)
+	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.zoom(), _ads)
 	var rate: float = [1000.0, 34.0, 16.0][int(Game.data.set.smooth)]
 	_turn = _turn.lerp(want, 1.0 - exp(-dt * rate * (1.6 if want.length() < _turn.length() else 1.0)))
 	if _turn.length() > 0.0005: r.look(-_turn.x * dt, -_turn.y * dt * 0.62 * (-1.0 if Game.data.set.invert else 1.0))
@@ -174,14 +175,14 @@ func _place(dt: float) -> void:
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0))
 	_dip = lerpf(_dip, 0.0, minf(1.0, dt * 9.0)); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0))
 	var zoomed := r.ads and r.cur != "mallet"
-	_ads = move_toward(_ads, 1.0 if zoomed else 0.0, dt * 9.0); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor else 0.0, dt * 6.0)
+	_ads = move_toward(_ads, 1.0 if zoomed else 0.0, dt * 9.0 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor else 0.0, dt * 6.0)
 	var speed := r.velocity.length(); var sh := _shake * _shake * 0.05
 	if r.on_floor: _bob += dt * speed * 1.37
 	var roll := r.wall_side * 0.16 - r.mv.x * 0.012 * (1.0 - _ads)
 	var b := r.aim_basis * Basis.from_euler(Vector3(r.pitch + _kick * 0.012, 0, 0)) * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), roll + randfn(0, sh)))
 	cam.global_transform = Transform3D(b.orthonormalized(), t.origin + r.up * (_eyeh - _dip * 0.02 - _drop * 0.34 - absf(sin(_bob)) * 0.035 * clampf(speed / 7.0, 0.0, 1.2) * (1.0 - _ads * 0.7)))
 	var base: float = Game.data.set.fov + clampf((speed - 8.5) * 1.1, 0.0, 11.0) * (1.0 - _ads)
-	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.weapon().zoom, _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
+	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.zoom(), _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
 	held.place(dt, cam.global_basis, cam.fov, _ads, _runp, _dip, _bob)
 
 func stepped(rise: float) -> void: _eyeh -= rise # the eye glides up a step instead of jumping

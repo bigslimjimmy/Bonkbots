@@ -11,6 +11,8 @@ var _clock := {}           # sender -> [offset, jitter] between its clock and ou
 var _ghosts := {}          # shells flying here that belong to someone else
 const DELAY := 55.0        # ms others are shown behind their real position, plus whatever the network wobbles
 static var guns: Array = ["mallet"] + Defs.WEAPONS.keys()
+static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits for the gun, one for who made it, two for the sight
+	var id := r.weapon_id(); return maxi(0, guns.find(id)) | (32 if r.gear().get("make", "") == "xeno" else 0) | (maxi(0, Defs.sights(id).find(r.sight())) << 6)
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
@@ -84,7 +86,7 @@ func _pack(to: int) -> PackedByteArray:
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
-		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = maxi(0, guns.find(r.weapon_id())); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
+		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
 		o += SIZE
 	return b
 
@@ -124,11 +126,11 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
-	var id: String = guns[clampi(s.gun, 0, guns.size() - 1)]
-	if id != r.weapon_id():
+	if s.gun != _pack_gun(r):
+		var id: String = guns[mini(s.gun & 31, guns.size() - 1)]
 		if id == "mallet": r.cur = "mallet"
-		else: r.cur = "main"; r.slots.main = {id = id, mag = 1, res = 0}
-		r.rig.hold(id, r.skin)
+		else: var ls := Defs.sights(id); r.cur = "main"; r.slots.main = {id = id, mag = 1, res = 0, make = "xeno" if s.gun & 32 else "anthro", sight = "" if ls.is_empty() else ls[mini(s.gun >> 6, ls.size() - 1)]}
+		r.arm()
 
 # ---------------------------------------------------------------- what happens
 
@@ -194,11 +196,11 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"gone": if g.host: _left(from)
 		"says": g.toast(String(a[0]).left(80), "", 3.0)
 
-func _gun_ok(d: Dictionary) -> bool: return d.get("id") is String and Defs.WEAPONS.has(d.id) and d.get("mag") is int and d.get("res") is int
+func _gun_ok(d: Dictionary) -> bool: return d.get("id") is String and Defs.WEAPONS.has(d.id) and d.get("mag") is int and d.get("res") is int and d.get("make", "") is String and d.get("sight", "") is String
 func _add(e: Array) -> void: if Defs.PICKUPS.has(e[1]) and (e[1] != "gun" or _gun_ok(e[4])): g._add_pickup(e[1], e[2], e[3], e[4], e[5], e[0])
 
 func _shot(r: Robot, id: String, ends: Array) -> void:
-	r.fired_t = 0.0; var tip := Vector3(0, Models.GUNS[id].bore, Models.GUNS[id].muz); var m: Vector3 = r.rig.gun.global_transform * tip; Sfx.shot(id, m, r.idx); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id); g.fx.case_out(r.rig.gun, id, r.velocity)
+	r.fired_t = 0.0; var gk: Dictionary = Models.GUNS[r.rig.gun_key if r.rig.holding == id else id]; var tip := Vector3(0, gk.bore, gk.muz); var m: Vector3 = r.rig.gun.global_transform * tip; Sfx.shot(id, m, r.idx); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id); g.fx.case_out(r.rig.gun, id, r.velocity)
 	for i in mini(ends.size(), 5):
 		if not ends[i] is Vector3 or not (ends[i] as Vector3).is_finite(): continue
 		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark

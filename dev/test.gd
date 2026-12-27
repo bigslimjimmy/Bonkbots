@@ -56,6 +56,37 @@ func _energy(g: Match, set_up: Callable) -> void:
 	await ticks(18); ok("gravity: then throws them off", [p, v, w].all(func(o: Robot) -> bool: return not o.alive or (o.chest() - mid).dot(o.velocity) > 0.0)); ok("gravity: only the other side is hurt", v.hull + v.shield < full[v] - 30.0 and p.hull + p.shield == full[p] and w.hull + w.shield == full[w], [v.hull + v.shield, p.hull + p.shield, w.hull + w.shield])
 	g.ffa = ffa; w.team = team; await ticks(60); p.energy = e; p.slots.main = {id = "rifle", mag = 32, res = 128}; p.rig.hold("rifle", p.skin); p.pilot.show_gun(); p.fire = false; p.wind = 0.0; p.ads = false
 
+## Anthrobots and Xenobots: two careers that share nothing, and two lists that match line for line.
+func _two_kinds(m: Node) -> void:
+	var K := Defs.KINDS.keys(); var A: Dictionary = Game.data.lines.anthro; var X: Dictionary = Game.data.lines.xeno
+	for t: Dictionary in [Defs.PAINTS, Defs.SKINS]: ok("both kinds have the same goods at the same prices", t.anthro.keys() == t.xeno.keys() and t.anthro.keys().all(func(q: String) -> bool: return t.anthro[q].cost == t.xeno[q].cost and t.anthro[q].get("ach") == t.xeno[q].get("ach")))
+	ok("every part has its counterpart", Defs.COATS.anthro.keys() == Defs.SETS.keys() and Defs.COATS.xeno.keys() == Defs.SETS.keys() and K.all(func(k: String) -> bool: return Defs.SLOTS.keys().all(func(s: String) -> bool: return Models.FRAME[k][s].keys() == Defs.SETS.keys() and Defs.PART_NOTES[k][s].keys() == Defs.SETS.keys())))
+	var bad_ := []; var tall := []
+	for k: String in K:
+		for s: String in Defs.SETS:
+			var P := Models.robot(Models.whole(k, s)); for w: String in P: if w != "glass" and (P[w].has(null) if P[w] is Array else P[w] == null): bad_.append("%s %s %s" % [k, s, w])
+			for q: String in ["view_l", "view_r"]: if Models.part(k, s, q) == null: bad_.append("%s %s %s" % [k, s, q])
+			for t: String in Defs.SETS: var h: float = Models.frame({kind = k, head = s, torso = t, arms = s, legs = s}).height; if h < 1.5 or h > 2.0: tall.append([k, s, t, h])
+		for id: String in Defs.MAINS + Defs.SIDES:
+			var key := Models.key(id, k); if Models.gun(key) == null or (k == "xeno") != key.begins_with("xeno_"): bad_.append("%s %s" % [k, id])
+			for s: String in Defs.sights(id): var g := MeshInstance3D.new(); Models.fit(g, key, s); if g.get_child_count() == 0 or g.get_children().any(func(q: Node) -> bool: return q.mesh == null): bad_.append("%s %s %s" % [k, id, s]); g.free()
+		for mu: String in Defs.MUNITIONS: if Models.grenade(k, mu) == null: bad_.append("%s %s" % [k, mu])
+	ok("every part, gun, sight and grenade has a model", bad_.is_empty(), bad_); ok("any four parts stand between 1.5 and 2 metres", tall.is_empty(), tall)
+	ok("every weapon has a model and hand positions", Models.GUNS.keys().all(func(q: String) -> bool: return Models.gun(q) != null and Holds.R.has(q) and Holds.L.has(q)))
+	Game.data.kind = "anthro"; var x0 := JSON.stringify(X); A.tokens = 50; m.menu.open(Menu.CHASSIS); await ticks(2)
+	var cell := func(cap: String) -> Button: return m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == cap)[0]
+	cell.call("STEALTH").pressed.emit(); await ticks(2); ok("a stealth head costs 4 tokens and goes on", A.tokens == 46 and A.look.head == "stealth" and A.owned.has("head:stealth"), A)
+	Game.add_xp(500); Game.bump("kills"); Game.check_achievements(); ok("the Xenobot gets none of it", JSON.stringify(X) == x0 and A.xp >= 500 and A.done.has("first"), X)
+	m.menu.become("xeno"); await ticks(3); ok("switching over shows the other career", Game.line == X and m.menu.rig.R.kind == "xeno" and m.menu.shown.head == "base", m.menu.shown); m.menu.open(Menu.LOADOUT); await ticks(2)
+	X.tokens = 1; var dots: Array = m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == "DOT"); dots[0].pressed.emit(); await ticks(2); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
+	dots = m.menu.buttons().filter(func(b: Button) -> bool: return b.cap == "HOLO"); dots[0].pressed.emit(); await ticks(2); ok("and not without tokens", Game.sight("rifle") == "dot")
+	ok("sights change how far a gun looks in", Defs.zoom("rifle", "holo") > Defs.zoom("rifle", "dot") and Defs.zoom("rifle", "dot") > Defs.zoom("rifle", "iron") and Defs.zoom("sniper", "scope") > 3.0 and Defs.zoom("sniper", "iron") < 3.0)
+	m.menu.become("anthro"); for l: Dictionary in [A, X]: l.merge(Game.fresh("anthro" if l == A else "xeno"), true)
+	# a save from before there were two kinds
+	var was := Game.data.duplicate(true); Game.data.v = 6; Game.data.merge({xp = 22369, tokens = 87, traits = {speed = 2, agility = 2}, owned = {"body:loader": true, "paint:midnight": true}, done = {ace = true, sharp = true}, stats = {kills = 140}, look = {body = "infantry", head = "louver", paint = "midnight", glow = "white"}, skin = "void", loadout = {main = "lmg", side = "pistol", mun = "stun"}}, true); Game._modernise(); A = Game.data.lines.anthro
+	ok("an old career moves into the Anthrobot", A.xp == 22369 and A.tokens == 87 and A.look.torso == "base" and A.look.paint == "midnight" and A.skin == "void" and A.loadout.main == "lmg" and A.traits.speed == 2 and A.owned.has("torso:proto") and A.owned.has("paint:midnight") and Game.sight("lmg") == "holo" and not Game.data.has("look"), A)
+	ok("and the Xenobot starts from nothing", Game.data.lines.xeno.xp == 0 and Game.data.lines.xeno.done.is_empty(), Game.data.lines.xeno); Game.data = was; Game.line.traits.speed = 1; Game.line.tokens = 0
+
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
@@ -63,15 +94,12 @@ func _ready() -> void:
 	# garage
 	m.to_menu(); await ticks(2)
 	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.list.get_child_count() > 0)
-	var t0: int = Game.data.tokens; m.menu.open(2); await get_tree().process_frame
-	var up_: Button = m.menu.list.get_child(1); up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.data.traits.speed == 1 and Game.data.tokens == t0 - 2, Game.data)
-	Game.data.tokens = 0; m.menu.open(2); await get_tree().process_frame; m.menu.list.get_child(1).pressed.emit(); ok("can't buy without tokens", Game.data.traits.speed == 1 and Game.data.tokens == 0)
-	ok("the Synthetic is locked at first", not Game.has_item("body", "synth", Defs.BODIES.synth)); ok("the Enforcer must be bought", not Game.has_item("body", "enforcer", Defs.BODIES.enforcer))
-	Game.data.look.body = "vector"; Game.data.owned["body:relic"] = true; Game._modernise(); ok("old bodies become archetypes", Game.data.look.body == "scout" and Game.data.owned.has("body:loader") and not Game.data.owned.has("body:relic"), Game.data.look); Game.data.owned.clear(); Game.data.look.body = "infantry"
-	ok("every archetype is human sized", Models.RIG.values().all(func(q: Dictionary) -> bool: return q.height >= 1.5 and q.height <= 2.0) and Models.RIG.keys().size() == 6 and Defs.BODIES.keys().all(func(b: String) -> bool: return Models.RIG.has(b) and Models.part(b, "torso") != null))
-	ok("every weapon has a model and hand positions", Defs.WEAPONS.keys().all(func(q: String) -> bool: return Models.GUNS.has(q) and Models.gun(q) != null))
-	Game.save(); Game.data.tokens = 99; Game._load(); ok("profile saves and loads", Game.data.tokens == 0 and Game.data.traits.speed == 1 and Game.data.loadout.main == "rifle")
-	Game.data.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}
+	var t0: int = Game.line.tokens; m.menu.open(Menu.UPGRADES); await get_tree().process_frame
+	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.line.traits.speed == 1 and Game.line.tokens == t0 - 2, Game.line)
+	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 1 and Game.line.tokens == 0)
+	await _two_kinds(m)
+	Game.save(); Game.line.tokens = 99; Game._load(); ok("profile saves and loads", Game.line.tokens == 0 and Game.line.traits.speed == 1 and Game.line.loadout.main == "rifle")
+	Game.line.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}
 	# menus with real controller events, including the duplicates Steam's desktop layout sends
 	Game.pad_dev = 6; Game.pad = true; Game.bind()
 	var btn := func(b: int, down: bool): var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = b; e.pressed = down; Input.parse_input_event(e)
@@ -94,14 +122,14 @@ func _ready() -> void:
 	ax.call(1, 1.0); await ticks(6); var w0: int = where.call(); await ticks(50); var w1: int = where.call(); ax.call(1, 0.0); await ticks(3); ok("held stick steps once, then repeats steadily", w0 == 2 and w1 >= 4 and w1 <= 7, [w0, w1])
 	btn.call(JOY_BUTTON_RIGHT_SHOULDER, true); await ticks(2); btn.call(JOY_BUTTON_RIGHT_SHOULDER, false); await ticks(4); ok("RB opens the next page once", m.menu.tab == 1, m.menu.tab)
 	btn.call(JOY_BUTTON_DPAD_DOWN, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_DOWN, false); await ticks(2); btn.call(JOY_BUTTON_A, true); keyb.call(KEY_ENTER, true); await ticks(2); btn.call(JOY_BUTTON_A, false); keyb.call(KEY_ENTER, false); await ticks(4)
-	ok("A equips the selected weapon", Game.data.loadout.main == "shotgun", Game.data.loadout.main); ok("selection stays put after equipping", where.call() == 1, where.call()); Game.data.loadout.main = "rifle"
+	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main); ok("selection stays put after equipping", where.call() == 1, where.call()); Game.line.loadout.main = "rifle"
 	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
 	# playing with friends
 	var cd := Net.to_code("203.0.113.77", 51234); var back := Net.from_code(Net.pretty(cd).to_lower()); ok("a code carries an address and survives lower case and dashes", cd.length() == 12 and back.get("ip") == "203.0.113.77" and back.get("port") == 51234, [cd, back])
 	var caught := 0; var tried := 0
 	for i in 12: for ch in "3KZ": if cd[i] != ch: tried += 1; var w := cd; w[i] = ch; caught += int(Net.from_code(w).is_empty() or Net.from_code(w).has("old"))
 	ok("nearly every mistyped letter is noticed", caught >= tried - 1, [caught, tried]); ok("nonsense isn't a code", Net.from_code("hello").is_empty() and Net.from_code("").is_empty())
-	var odd := Net.safe({name = "x".repeat(500), look = {body = "../../evil", head = 7, a = "red; drop"}, skin = [], loadout = "no", traits = {speed = 900, hax = 1}}); ok("a stranger's nonsense becomes a plain robot", odd.look.body == "infantry" and odd.look.head == "sensor" and odd.skin == "factory" and odd.loadout.main == "rifle" and odd.traits.speed == 5 and not odd.traits.has("hax") and odd.name.length() == 16, odd)
+	var odd := Net.safe({name = "x".repeat(500), look = {kind = "../../evil", head = 7, torso = "loader", a = "red; drop"}, skin = [], loadout = "no", traits = {speed = 900, hax = 1}}); ok("a stranger's nonsense becomes a plain robot", odd.look.kind == "anthro" and odd.look.head == "base" and odd.look.torso == "base" and odd.look.a.size() == 4 and odd.skin == "factory" and odd.loadout.main == "rifle" and odd.traits.speed == 5 and not odd.traits.has("hax") and odd.name.length() == 16, odd)
 	ok("a broken match setup is refused", Net.safe_pack({rules = 3}).is_empty() and Net.safe_pack({rules = {}, order = [99], roster = []}).is_empty())
 	for e: Array in [[2, 0, 6, [4, 4]], [2, 0, 0, [2, 2]], [2, 1, 0, [1, 1]], [3, 1, 4, [3, 4]], [4, 0, 10, [6, 6]]]:
 		var pk := Match.pack({mode = 0, bots = e[2], rounds = 3, map = 0, mallet = 0, diff = 1, pals = e[1]}, range(e[0]).map(func(i: int) -> Dictionary: var c: Dictionary = Net.card(); c.id = i + 1; return c)); var tm: Array = [0, 0]; for q: Dictionary in pk.roster: tm[q.team] += 1

@@ -1,40 +1,83 @@
 class_name Models
-## Robots and weapons. The meshes are modelled in dev/forge_bots.gd and dev/forge_guns.gd after the M-09 sheets and baked
+## Robots and weapons. The meshes are modelled in dev/forge_bots.gd, dev/forge_xeno.gd and dev/forge_guns.gd after the armory sheets and baked
 ## into models/; here they are only looked up and painted.
 
-const HEADS := ["recon", "cyclops", "helmet", "mask", "riot", "sensor", "louver", "tinker", "visor", "mirror", "garden", "xeno"]
-const HEAD_FOR := {"scout": "recon", "loader": "cyclops", "infantry": "helmet", "synth": "mask", "enforcer": "riot", "xeno": "xeno"}
-## One skeleton, six people. Metres. Everybody is between 1.5 and 2.0 tall. The rig, the hitboxes and dev/forge_bots.gd all
-## read this table. hips: height of the hip joints standing straight. hipw: hip joint to the middle. neck: neck joint above
-## the torso's origin, which sits 4 cm above the hips. aim: shoulder line above the torso's origin. shoulder: shoulder joint
-## to the middle. chin and belt: where the head and the core begin, for hits. core: how wide the core is.
-## The Xeno stoops and stands on its toes, so it has more: meta, the long bone between hock and toes; sole, how high the toe joint
-## sits; back, how far the hips are behind the middle; aimz and neckz, how far shoulders and neck joint are ahead of the torso's
-## origin; nape [height, z], the foot of the neck; heart, where the core burns; stoop, how much of everyone's hunch it adds; bow, how far it leans all the time.
+const KINDS := ["anthro", "xeno"]
+const SETS := ["base", "scout", "stealth", "proto"]
+const SLOTS := ["head", "torso", "arms", "legs"]
+## What a robot measures, part by part, in metres. Any four parts of one kind make a whole robot between 1.5 and 2.0 tall; frame() adds
+## them up. The rig, the hitboxes and the dev/forge scripts all read this table. legs: hips, the height of the hip joints standing straight;
+## hipw, hip joint to the middle; thigh and shin. torso: neck, the neck joint above the torso's origin, which sits 4 cm above the hips; aim,
+## the shoulder line above that origin; shoulder, shoulder joint to the middle; core, how wide the core is. Wide arms or legs push the joint out.
+## Xenobots stoop and stand on their toes, so they have more: meta, the long bone between hock and toes; sole, how high the toe joint sits;
+## back, how far the hips are behind the middle; aimz and neckz, how far shoulders and neck joint are ahead of the torso's origin; nape
+## [height, z], the foot of the neck; heart, where the core burns; stoop, how much of everyone's hunch it adds; bow, how far it leans all the time.
 ## finish: 0 satin machine paint, 1 flat military paint, 2 polished shell.
-const RIG := {
-	"scout": {height = 1.74, hips = 0.935, thigh = 0.425, shin = 0.425, hipw = 0.120, neck = 0.490, aim = 0.435, shoulder = 0.205, armu = 0.275, arml = 0.340, chin = 1.40, belt = 0.95, core = 0.20, finish = 0.0},
-	"loader": {height = 1.94, hips = 1.020, thigh = 0.455, shin = 0.470, hipw = 0.155, neck = 0.605, aim = 0.490, shoulder = 0.268, armu = 0.300, arml = 0.375, chin = 1.58, belt = 1.05, core = 0.27, finish = 0.0},
-	"infantry": {height = 1.84, hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.135, neck = 0.555, aim = 0.440, shoulder = 0.225, armu = 0.285, arml = 0.355, chin = 1.48, belt = 0.98, core = 0.235, finish = 1.0},
-	"synth": {height = 1.78, hips = 0.945, thigh = 0.430, shin = 0.435, hipw = 0.112, neck = 0.520, aim = 0.415, shoulder = 0.195, armu = 0.275, arml = 0.340, chin = 1.43, belt = 0.96, core = 0.19, finish = 2.0},
-	"enforcer": {height = 1.98, hips = 1.035, thigh = 0.460, shin = 0.475, hipw = 0.165, neck = 0.630, aim = 0.500, shoulder = 0.285, armu = 0.305, arml = 0.385, chin = 1.62, belt = 1.07, core = 0.29, finish = 0.4},
-	"xeno": {height = 1.99, hips = 1.010, thigh = 0.400, shin = 0.425, meta = 0.365, sole = 0.075, hipw = 0.135, neck = 0.665, neckz = -0.400, nape = [0.400, -0.130], aim = 0.300, aimz = -0.130, back = 0.300, stoop = 0.45, bow = 0.20, heart = Vector3(0, 0.300, -0.235), shoulder = 0.190, armu = 0.285, arml = 0.350, chin = 1.61, belt = 1.00, core = 0.22, finish = 2.0},
+## How much bigger or smaller than the base set each set of the Anthrobots is built.
+const SCALE := {"base": {torso = 1, arms = 1, legs = 1}, "scout": {torso = 0.95, arms = 0.95, legs = 0.965}, "stealth": {torso = 0.955, arms = 0.96, legs = 0.975}, "proto": {torso = 1.07, arms = 1.06, legs = 1.045}}
+const FRAME := {
+	"anthro": {
+		torso = {
+			"base": {neck = 0.5550, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
+			"scout": {neck = 0.5272, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
+			"stealth": {neck = 0.5300, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
+			"proto": {neck = 0.5939, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45}},
+		arms = {
+			"base": {armu = 0.2850, arml = 0.3550, shoulder = 0.2150, finish = 1.35},
+			"scout": {armu = 0.2707, arml = 0.3372, shoulder = 0.2042, finish = 1.5},
+			"stealth": {armu = 0.2736, arml = 0.3408, shoulder = 0.2064, finish = 1.7},
+			"proto": {armu = 0.3021, arml = 0.3763, shoulder = 0.2279, finish = 1.45}},
+		legs = {
+			"base": {hips = 0.9700, thigh = 0.4400, shin = 0.4350, hipw = 0.1320, finish = 1.35},
+			"scout": {hips = 0.9360, thigh = 0.4246, shin = 0.4198, hipw = 0.1274, finish = 1.5},
+			"stealth": {hips = 0.9457, thigh = 0.4290, shin = 0.4241, hipw = 0.1287, finish = 1.7},
+			"proto": {hips = 1.0136, thigh = 0.4598, shin = 0.4546, hipw = 0.1379, finish = 1.45}},
+		head = {"base": {finish = 1.35}, "scout": {finish = 1.5}, "stealth": {finish = 1.7}, "proto": {finish = 1.45}}},
+	"xeno": {
+		torso = {"base": XT, "scout": XT, "stealth": XT, "proto": XT},
+		arms = {"base": XA, "scout": XA, "stealth": XA, "proto": XA},
+		legs = {"base": XL, "scout": XL, "stealth": XL, "proto": XL},
+		head = {"base": {finish = 1.4}, "scout": {finish = 1.4}, "stealth": {finish = 2.0}, "proto": {finish = 1.2}}},
 }
+const XT := {neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], aim = 0.405, aimz = 0.0, back = 0.130, stoop = 0.40, bow = 0.16, heart = Vector3(0, 0.318, -0.170), shoulder = 0.222, hipw = 0.0, core = 0.225, jaw = 0.090, finish = 1.6}
+const XA := {armu = 0.285, arml = 0.350, shoulder = 0.215, finish = 1.6}
+const XL := {hips = 0.990, thigh = 0.400, shin = 0.385, meta = 0.345, sole = 0.078, hipw = 0.128, finish = 1.6}
 ## Every head is this tall above the neck joint, aerials apart, so any head on any body stands exactly `height`.
 const CROWN := 0.275
-static func rig(body: String) -> Dictionary: return RIG.get(body, RIG.infantry)
+static func whole(kind: String, set_ := "base") -> Dictionary: return {kind = kind, head = set_, torso = set_, arms = set_, legs = set_}
+static var _frames := {}
+static func frame(look: Dictionary) -> Dictionary:
+	var kind: String = look.get("kind", "anthro"); if not FRAME.has(kind): kind = "anthro"
+	var at := func(s: String) -> String: var q: String = str(look.get(s, "base")); return q if q in SETS else "base"
+	var id := " ".join([kind, at.call("head"), at.call("torso"), at.call("arms"), at.call("legs")]); if _frames.has(id): return _frames[id]
+	var F: Dictionary = FRAME[kind]; var R := {kind = kind, finish = []}; var P := {}
+	for s: String in SLOTS: P[s] = F[s][at.call(s)]; R.finish.append(P[s].finish)
+	for s: String in ["legs", "arms", "torso"]: for k: String in P[s]: if k != "finish": R[k] = P[s][k]
+	R.shoulder = maxf(P.torso.shoulder, P.arms.shoulder); R.hipw = maxf(P.torso.hipw, P.legs.hipw)
+	R.height = R.hips + 0.04 + R.neck + CROWN; R.chin = R.hips + 0.04 + R.neck - R.jaw; R.belt = R.hips + 0.010
+	_frames[id] = R; return R
 const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
-## Where the hands go, how high the eye looks through the sight, where the barrel ends and how high it sits.
-## glass: where the reflex sight's window is, and its half size. sling: butt and forend rings.
+## Where the hands go, where the barrel ends and how high it sits. sling: butt and forend rings. mount: where sights go: [height of the
+## rail, z of the rear iron, z of the front one, z of an optic, small: 1 for sights cut into a slide]. Guns without a mount bring their own:
+## sight, how high the eye looks through it; glass, where its window is, and its half size. The Xenobots' guns have the same names with
+## xeno_ in front, and are held, aimed and fired from the same places.
 const GUNS := {
-	"rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), sight = 0.1125, muz = -0.61, bore = 0.030, glass = [0.1125, -0.010, 0.0190, 0.0190], sling = [0.33, -0.38]},
-	"shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), sight = 0.1060, muz = -0.47, bore = 0.030, sling = [0.33, -0.32]},
-	"sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), sight = 0.1160, muz = -1.06, bore = 0.030, sling = [0.37, -0.40]},
-	"lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), sight = 0.1110, muz = -0.65, bore = 0.030, glass = [0.1080, -0.008, 0.0180, 0.0165], sling = [0.36, -0.40]},
-	"smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), sight = 0.0990, muz = -0.38, bore = 0.026, glass = [0.0975, -0.018, 0.0180, 0.0150]},
-	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), sight = 0.0500, muz = -0.135, bore = 0.030},
-	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), sight = 0.0640, muz = -0.355, bore = 0.033},
-	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), sight = 0.0500, muz = -0.19, bore = 0.030},
+	"rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), muz = -0.61, bore = 0.030, mount = [0.0695, 0.076, -0.360, -0.010, 0], sling = [0.33, -0.38]},
+	"shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), muz = -0.47, bore = 0.030, mount = [0.0695, 0.076, -0.300, -0.010, 0], sling = [0.33, -0.32]},
+	"sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), muz = -1.06, bore = 0.030, mount = [0.0595, 0.090, -0.395, 0.000, 0], sling = [0.37, -0.40]},
+	"lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), muz = -0.65, bore = 0.030, mount = [0.0695, 0.080, -0.385, 0.000, 0], sling = [0.36, -0.40]},
+	"smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), muz = -0.38, bore = 0.026, mount = [0.0610, 0.066, -0.270, -0.010, 0]},
+	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0460, 0.050, -0.111, 0.026, 1]},
+	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.355, bore = 0.033, mount = [0.0560, 0.028, -0.325, -0.030, 1]},
+	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), muz = -0.19, bore = 0.030, mount = [0.0460, 0.050, -0.116, 0.026, 1]},
+	"xeno_rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), muz = -0.61, bore = 0.030, mount = [0.0780, 0.070, -0.330, -0.020, 0]},
+	"xeno_shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), muz = -0.47, bore = 0.030, mount = [0.0800, 0.070, -0.290, -0.010, 0]},
+	"xeno_sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), muz = -1.06, bore = 0.030, mount = [0.0660, 0.080, -0.380, 0.000, 0]},
+	"xeno_lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), muz = -0.65, bore = 0.030, mount = [0.0800, 0.070, -0.360, 0.000, 0]},
+	"xeno_smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), muz = -0.38, bore = 0.026, mount = [0.0680, 0.060, -0.250, -0.010, 0]},
+	"xeno_pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0500, 0.046, -0.100, 0.020, 1]},
+	"xeno_magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.278, bore = 0.033, mount = [0.0640, 0.034, -0.247, -0.010, 1]},
+	"xeno_machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), muz = -0.19, bore = 0.030, mount = [0.0500, 0.046, -0.110, 0.020, 1]},
 	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
 	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
 	"coil": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.050, -0.240), sight = 0.1275, muz = -0.648, bore = 0.030, glass = [0.1275, -0.020, 0.0188, 0.0188]},
@@ -45,19 +88,62 @@ const GUNS := {
 	"mallet": {grip = Vector3(0, 0.0, 0.10), fore = Vector3(0, 0.0, -0.17), sight = 0.1, muz = -0.9, bore = 0.0},
 }
 
+## The sights themselves, one of each for either kind. up: from the rail to the line of sight. glass: [height over the rail, z, half width,
+## half height]. pane: 0 round, 1 square, 2 a shield. mark: 0 a dot, 1 a cross in a ring, 2 three claws. On a slide everything is smaller.
+const SIGHT := {
+	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0190, 0.0190], pane = 0, mark = 0, ink = "7dff5a"}, "holo": {up = 0.0420, glass = [0.0400, -0.010, 0.0185, 0.0165], pane = 1, mark = 1, ink = "7dff5a"}, "scope": {up = 0.0565}},
+	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0155, 0.0200], pane = 0, mark = 0, ink = "5affd0"}, "holo": {up = 0.0430, glass = [0.0430, -0.004, 0.0195, 0.0190], pane = 2, mark = 2, ink = "5affd0"}, "scope": {up = 0.0565}},
+}
+const SMALL := 0.62      # how much smaller an optic is on a slide
+const SMALL_IRON := 0.0085
+## The model of a gun: `make` is the kind of robot it was built for.
+static func key(id: String, make := "") -> String: return "xeno_" + id if make == "xeno" and GUNS.has("xeno_" + id) else id
+static func kind_of(gun_key: String) -> String: return "xeno" if gun_key.begins_with("xeno_") else "anthro"
+## Where the eye looks along a gun with this sight.
+static func eye(gun_key: String, with: String) -> float:
+	var g: Dictionary = GUNS[gun_key]; if not g.has("mount"): return g.sight
+	var m: Array = g.mount; if m[4] and with == "iron": return m[0] + SMALL_IRON
+	return m[0] + float(SIGHT[kind_of(gun_key)].get(with, SIGHT.anthro.iron).up) * (SMALL if m[4] else 1.0)
+## The window of its optic: [y, z, half width, half height, pane, mark, ink], or nothing.
+static func pane(gun_key: String, with: String) -> Array:
+	var g: Dictionary = GUNS[gun_key]; if g.has("glass"): return g.glass + [0 if gun_key == "coil" else 1, 1, "ff851f"]
+	if not g.has("mount"): return []
+	var e: Dictionary = SIGHT[kind_of(gun_key)].get(with, {}); if not e.has("glass"): return []
+	var k: float = SMALL if g.mount[4] else 1.0; return [g.mount[0] + e.glass[0] * k, g.mount[3] + e.glass[1] * k, e.glass[2] * k, e.glass[3] * k, e.pane, e.mark, e.ink]
+## Bolts a sight on: up to two meshes under the gun, called sight0 and sight1. A slide carries them along, see slide().
+static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := false) -> void:
+	var g: Dictionary = GUNS.get(gun_key, {}); var P := []; gun_.set_instance_shader_parameter("finish", 1.6 if kind_of(gun_key) == "xeno" else 0.6) # hide is polished, paint is flat
+	if g.has("mount") and with != "":
+		var m: Array = g.mount; var n := "SM_Sight_%s_" % kind_of(gun_key).capitalize(); var k: float = SMALL if m[4] else 1.0
+		if with == "iron": var s := "Notch" if m[4] else "Iron"; P = [[n + s, Vector3(0, m[0], m[1]), 1.0], [n + s + "_front", Vector3(0, m[0], m[2]), 1.0]]
+		else: P = [[n + with.capitalize(), Vector3(0, m[0], m[3]), k]]
+	for i in 2:
+		var q: MeshInstance3D = gun_.get_node_or_null("sight%d" % i)
+		if i >= P.size():
+			if q: q.visible = false
+			continue
+		if q == null: q = MeshInstance3D.new(); q.name = "sight%d" % i; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; gun_.add_child(q)
+		q.visible = true; q.mesh = mesh(P[i][0]); q.position = P[i][1]; q.scale = Vector3.ONE * P[i][2]; q.set_meta("z", P[i][1].z); q.lod_bias = gun_.lod_bias; q.visibility_range_end = 0.0 if view else 24.0
+		q.material_override = gun_.material_override; for c: String in ["paint_a", "paint_b", "glow_c", "team_c", "finish"]: q.set_instance_shader_parameter(c, gun_.get_instance_shader_parameter(c))
+static func slide(gun_: MeshInstance3D, gun_key: String, z: float) -> void:
+	if not (GUNS[gun_key].get("mount", [0, 0, 0, 0, 0])[4] and gun_key.trim_prefix("xeno_") != "magnum"): return
+	for i in 2: var q: Node3D = gun_.get_node_or_null("sight%d" % i); if q: q.position.z = float(q.get_meta("z")) + z
+
 static var _got := {}
 static func mesh(id: String) -> ArrayMesh:
 	if not _got.has(id): _got[id] = load("res://models/%s.res" % id) if ResourceLoader.exists("res://models/%s.res" % id) else null
 	return _got[id]
-## File names: SK_Bot_<Archetype>_<part>, SK_Bot_Head_<Head>, SM_Weapon_<Type>. 1 unit is 1 metre, forward is -Z.
-static func part(body: String, what: String) -> ArrayMesh: return mesh("SK_Bot_%s_%s" % [body.capitalize(), what])
-static func gun(id: String) -> ArrayMesh: return mesh("SM_Weapon_" + id.capitalize())
+## File names: SK_Bot_<Kind><Set>_<part>, SM_Weapon_<Type>, SM_Sight_<Kind>_<Sight>, SM_Grenade_<Kind>_<Type>. 1 unit is 1 metre, forward is -Z.
+static func part(kind: String, set_: String, what: String) -> ArrayMesh: return mesh("SK_Bot_%s%s_%s" % [kind.capitalize(), set_.capitalize(), what])
+static func gun(gun_key: String) -> ArrayMesh: return mesh("SM_Weapon_" + "_".join(Array(gun_key.split("_")).map(func(s: String) -> String: return s.capitalize())))
+static func grenade(kind: String, what: String) -> ArrayMesh: return mesh("SM_Grenade_%s_%s" % [kind.capitalize(), what.capitalize()])
 ## Everything a robot of this look is made of, by part name. Limbs are [left, right].
 static func robot(look: Dictionary) -> Dictionary:
-	var body: String = look.body; var h: String = look.get("head", ""); if not h in HEADS: h = HEAD_FOR.get(body, "sensor")
-	var out := {torso = part(body, "torso"), head = part("head", h.capitalize()), glass = part("head", h.capitalize() + "_glass")}
-	if RIG.get(body, {}).has("meta"): out.neck = part(body, "neck"); out.meta = [part(body, "meta_l"), part(body, "meta_r")]
-	for l: String in LIMBS: out[l] = [part(body, l + "_l"), part(body, l + "_r")]
+	var k: String = frame(look).kind; var at := func(s: String) -> String: var q: String = str(look.get(s, "base")); return q if q in SETS else "base"
+	var out := {torso = part(k, at.call("torso"), "torso"), head = part(k, at.call("head"), "head"), glass = part(k, at.call("head"), "glass")}
+	if k == "xeno": out.neck = part(k, at.call("torso"), "neck"); out.meta = [part(k, at.call("legs"), "meta_l"), part(k, at.call("legs"), "meta_r")]
+	out.pelvis = part(k, at.call("legs"), "pelvis")
+	for l: String in LIMBS: var s: String = at.call("arms" if l.begins_with("arm") else "legs"); out[l] = [part(k, s, l + "_l"), part(k, s, l + "_r")]
 	return out
 
 ## Paint for one mesh: two coats and the colour of its lights.

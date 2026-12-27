@@ -41,6 +41,17 @@ void fragment() {
 		col = COLOR.rgb * mix(vec3(1.10, 1.0, 1.03), vec3(0.52, 0.66, 0.76), smoothstep(0.40, 0.62, bd) * (K == 24 ? 0.95 : 0.35)) * (0.80 + 0.28 * str + 0.14 * fine) * (0.86 + 0.5 * dot(c.rgb, vec3(0.34)));
 		if (K == 25) { vec2 g = UV2 * S / vec2(3.6, 2.6); g.x += 0.5 * mod(floor(g.y), 2.0) + 0.15 * sin(floor(g.y) * 2.3); float one = fract(sin(dot(floor(g), vec2(12.98, 78.23))) * 43758.5); vec2 f = abs(fract(g) - 0.5); float px = fwidth(g.x) + fwidth(g.y); float seam = smoothstep(0.488 - px * 0.5, 0.5, max(f.x * 1.004, f.y)) * (1.0 - smoothstep(0.25, 0.7, px)); col *= (0.88 + 0.24 * one) * (1.0 - 0.55 * seam); }
 		float stain = smoothstep(0.50, 0.78, tnoise(sh * S * vec3(1.6, 0.09, 1.6) + 4.0)) * step(abs(mn.y), 0.75); col *= 1.0 - 0.34 * stain; r = 0.44 + 0.26 * fine + 0.12 * stain; met = 0.0; nn *= 0.30; col += vec3(0.10, 0.09, 0.14) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0) * COLOR.rgb; }
+	float open_ = 0.0;
+	if (K == 27) { // hull of the spires: one skin of dull lilac metal, long seams that follow the sweep, rubbed pink where the dust blows; UV2 = metres to the open side, angle round the blade
+		float near = smoothstep(150.0, 30.0, -VERTEX.z), fine = tnoise(sh * 2.1), w1 = tnoise(vec3(mp.x * 0.10, mp.y * 0.035, mp.z * 0.10)), str = tnoise(vec3(mp.x * 0.9 + mp.y * 0.12, mp.y * 0.11, mp.z * 0.9)), grain = tnoise(vec3(mp.x * 5.0 + mp.y * 0.5, mp.y * 0.55, mp.z * 5.0));
+		col = COLOR.rgb * 0.56 * mix(vec3(0.78, 0.90, 1.12), vec3(1.16, 1.02, 1.04), w1) * (0.70 + 0.44 * str + 0.16 * grain); col = mix(col, vec3(0.25, 0.125, 0.175), smoothstep(0.55, 0.80, str * 0.75 + w1 * 0.30) * 0.55 * (0.5 + 0.8 * grain));
+		float g = mp.y * 0.060 + mp.x * 0.055 + 0.55 * sin(mp.y * 0.050 + mp.x * 0.06) + mn.z * 0.06; float pg = fwidth(g), tg = abs(fract(g) - 0.5); float seam = smoothstep(0.0060 + pg, 0.0020, 0.5 - tg) * step(pg, 0.4);
+		float h = mp.x * 0.115 - mp.y * 0.012 + 0.6 * sin(mp.y * 0.038 + 1.0); float ph = fwidth(h), th = abs(fract(h) - 0.5); seam = max(seam, smoothstep(0.0060 + ph, 0.0020, 0.5 - th) * step(ph, 0.3) * 0.8); col *= 0.92 + 0.16 * fract(sin(floor(g) * 78.2 + floor(h) * 3.7) * 437.5); col *= 1.0 - 0.72 * seam; col += vec3(0.07, 0.07, 0.10) * smoothstep(0.016, 0.010, 0.5 - tg) * (1.0 - seam) * near;
+		r = 0.42 + 0.22 * fine + 0.10 * seam; met = 0.30; nn *= 0.25; c.a = 1.0 - 0.6 * seam; col += vec3(0.08, 0.08, 0.14) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+		float pe = fwidth(UV2.x); open_ = smoothstep(pe + 0.02, -pe - 0.02, UV2.x) * step(-0.5, -W.y * 0.0); float rim = smoothstep(0.55 + pe, 0.45, abs(UV2.x - 0.20) * 1.6) * (1.0 - open_); col = mix(col, COLOR.rgb * 0.50, rim * 0.8);
+		if (open_ > 0.0) { // the open side: ribs, conduits, and here and there a lamp somebody left on
+			vec2 q = vec2(mp.x * 2.2 + 0.4 * sin(mp.y * 0.30), mp.y * 0.95); float px = fwidth(q.x) + fwidth(q.y), one = fract(sin(dot(floor(q * vec2(1.0, 0.5)), vec2(12.98, 78.23))) * 43758.5), k2 = 1.0 - smoothstep(0.3, 0.9, px); vec2 f = abs(fract(q) - 0.5);
+			vec3 in_ = vec3(0.060, 0.060, 0.098) * (0.55 + 1.2 * one * k2 + 0.35 * tnoise(sh * 1.3)); in_ *= mix(1.0, 0.35 + 0.65 * smoothstep(0.5, 0.36, max(f.x, f.y)), k2); in_ += vec3(0.055, 0.065, 0.120) * smoothstep(0.16, 0.06, abs(fract(mp.x * 0.8 + 0.3 * sin(mp.y * 0.21)) - 0.5)) + vec3(0.05, 0.06, 0.11) * smoothstep(0.12, 0.04, abs(fract(mp.y * 0.192 + 0.5 + 0.02 * sin(mp.x)) - 0.5)); col = mix(col, in_, open_); } }
 	if (K == 26) { col = COLOR.rgb * (0.28 + 2.1 * dot(c.rgb, vec3(0.34))) * (0.62 + 0.76 * tnoise(sh * 1.7)) * mix(vec3(0.82, 1.0, 0.86), vec3(1.18, 1.0, 0.66), tnoise(sh * 0.33 + 5.0)); r = 0.95; met = 0.0; }
 	float big = tnoise(sh * (big_ > 3.0 ? 0.05 : 0.45)), up = mn.y;
 	if (K == 3) { col = pearl(clamp(dot(NORMAL, VIEW), 0.0, 1.0), col); r *= 0.8; }
@@ -60,5 +71,6 @@ void fragment() {
 	float lit = step(0.01, COLOR.a);
 	ALBEDO = mix(col, COLOR.rgb * 0.3, lit); METALLIC = met * (1.0 - lit); ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.55;
 	NORMAL = K == 4 ? normalize((VIEW_MATRIX * vec4(normalize(W + dn * 1.1), 0.0)).xyz) : bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
-	EMISSION = COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
+	vec3 lamps = vec3(0.0); if (open_ > 0.0) { vec2 g = vec2(mp.x * 0.95, mp.y * 1.35); vec2 id = floor(g), f = fract(g) - 0.5; float one = fract(sin(dot(id, vec2(41.3, 17.7))) * 9341.7), px = fwidth(g.y); lamps = open_ * mix(vec3(0.40, 0.75, 1.0), vec3(0.80, 0.72, 1.0), fract(one * 7.0)) * step(0.93, one) * smoothstep(0.07 + px, 0.05, abs(f.y)) * smoothstep(0.30, 0.24, abs(f.x)) * 1.3 / (1.0 + px * 4.0); }
+	EMISSION = lamps + COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
 }
