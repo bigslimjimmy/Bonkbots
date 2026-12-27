@@ -185,7 +185,7 @@ func _process(dt: float) -> void:
 		if _fade >= 1.0: _far.set_shader_parameter("photo", _far.get_shader_parameter("photo2")); _far.set_shader_parameter("shift", _far.get_shader_parameter("shift2")); _far.set_shader_parameter("turn", 0.0); _fade = 0.0
 	_hit = move_toward(_hit, 0.0, dt * 2.0); (glass.material as ShaderMaterial).set_shader_parameter("hit", _hit if Game.data.set.feed else 0.0)
 	var d := lerpf(_cam.position.z, _eye[0], 1.0 - exp(-dt * 5.0)); _cam.position = Vector3(-0.295 * d, lerpf(_cam.position.y, _eye[1], 1.0 - exp(-dt * 5.0)), d)
-	rig.rotation.y = PI + 0.35 + sin(_t * 0.4) * 0.35 + _spin; rig.animate(dt, Vector3.ZERO, true, sin(_t * 0.7) * 0.05, false, 0.0)
+	rig.rotation.y = PI - 0.50 + sin(_t * 0.4) * 0.10 + _spin; rig.animate(dt, Vector3.ZERO, true, sin(_t * 0.7) * 0.05, false, 0.0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if is_instance_valid(keypad): return
