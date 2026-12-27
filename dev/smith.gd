@@ -566,3 +566,41 @@ static func spot(V: Array, q: Array, x := 0.0, y := 0.0, lift := 0.0, mid := Vec
 	var a := pick(V, q[0]); var b := pick(V, q[1]); var c_ := pick(V, q[2]); var d := pick(V, q[3 % q.size()]); x = x * 0.5 + 0.5; y = y * 0.5 + 0.5
 	var p := a.lerp(b, x).lerp(d.lerp(c_, x), y); var n_ := (c_ - a).cross(d - b).normalized(); if n_.dot(p - mid) < 0.0: n_ = -n_
 	return face(p + n_ * lift, n_)
+## Cut from plate: any outline in (z, y), hollows and holes and all, `w` to each side (a number, or a Callable that takes the point), with a
+## rounded edge `bev` wide. Corners may carry their own radius as a third number, else they get `r`.
+static func rounded(P: Array, r := 0.004, step := 0.38, least := 0.0) -> Array: # least: for the corners that stick out
+	var o := []; var n := P.size(); var way := -1.0 if Geometry2D.is_polygon_clockwise(PackedVector2Array(P.map(func(e: Variant) -> Vector2: return Vector2(e.x, e.y)))) else 1.0
+	for i in n:
+		var p := Vector2(P[i].x, P[i].y); var a := Vector2(P[i - 1].x, P[i - 1].y) - p; var c := Vector2(P[(i + 1) % n].x, P[(i + 1) % n].y) - p; var rr: float = P[i].z if P[i] is Vector3 else r; if (-a).cross(c) * way * signf(least) > 0.0: rr = maxf(rr, absf(least))
+		var turn_ := PI - absf(a.angle_to(c)); var k := minf(rr * tan(turn_ / 2.0), minf(a.length(), c.length()) * 0.47); if k < 0.0003 or turn_ < 0.05: o.append(p); continue
+		var q0 := p + a.normalized() * k; var q1 := p + c.normalized() * k; var m := maxi(2, int(ceilf(turn_ / step)))
+		for j in m + 1: var t := j / float(m); o.append(q0.lerp(p, t).lerp(p.lerp(q1, t), t))
+	return o
+func cut(P: Array, w: Variant, m: Array, bev := 0.003, holes := [], r := 0.004, xf := Transform3D.IDENTITY, steps := 2) -> void:
+	var rim: Array = edge(m); var loops := []; var wide: Callable = w if w is Callable else func(_p: Vector2) -> float: return w
+	for h in holes.size() + 1:
+		var O := rounded(P if h == 0 else holes[h - 1], r, 0.38, bev * (1.04 if h == 0 else -1.04)); if Geometry2D.is_polygon_clockwise(PackedVector2Array(O)) == (h == 0): O.reverse()
+		var N := []; var I := []; var n := O.size()
+		for i in n:
+			var e0: Vector2 = (O[i] - O[i - 1]).normalized(); var e1: Vector2 = (O[(i + 1) % n] - O[i]).normalized(); var n0 := Vector2(e0.y, -e0.x); var nn := (n0 + Vector2(e1.y, -e1.x)).normalized(); N.append(nn); I.append(nn / maxf(0.55, nn.dot(n0)))
+		for pass_ in 3: for i in n: var k := (i + 1) % n; var a: Vector2 = O[i] - I[i] * bev; var c_: Vector2 = O[k] - I[k] * bev; if (c_ - a).dot(O[k] - O[i]) < 0.0: var t := (a + c_) / 2.0; I[i] = (O[i] - t) / bev; I[k] = (O[k] - t) / bev # where the edge is wider than the corner is round
+		var R := []
+		for g: float in [-1.0, 1.0]:
+			for j in steps + 1:
+				var f := j / float(steps) * PI / 2.0; var ring := []; for i in n: var q: Vector2 = O[i] - I[i] * bev * (1.0 - cos(f)); ring.append([Vector3(g * (wide.call(O[i]) - bev * (1.0 - sin(f))), q.y, q.x), Vector3(g * sin(f), N[i].y * cos(f), N[i].x * cos(f)), q])
+				R.append(ring)
+			for j in steps:
+				var a: Array = R[R.size() - steps - 1 + j]; var c_: Array = R[R.size() - steps + j]
+				for i in n: var k := (i + 1) % n; emit([a[i][0], a[k][0], c_[k][0], c_[i][0]], [a[i][1], a[k][1], c_[k][1], c_[i][1]], a[i][1] + c_[k][1], rim, xf)
+		for i in n: var k := (i + 1) % n; var a: Array = R[0]; var c_: Array = R[steps + 1]; emit([a[i][0], a[k][0], c_[k][0], c_[i][0]], [a[i][1], a[k][1], c_[k][1], c_[i][1]], a[i][1] + a[k][1], m, xf)
+		loops.append([R[steps], R[steps * 2 + 1]])
+	for s in 2:
+		var L: Array = loops[0][s].duplicate()
+		for h in range(1, loops.size()):
+			var H: Array = loops[h][s]; var bi := 0; var bj := 0; var best := INF
+			for i in L.size(): for j in H.size(): var d: float = (L[i][2] as Vector2).distance_squared_to(H[j][2]); if d < best: best = d; bi = i; bj = j
+			L = L.slice(0, bi + 1) + H.slice(bj) + H.slice(0, bj + 1) + L.slice(bi)
+		for i in range(L.size() - 1, -1, -1): if (L[i][2] as Vector2).distance_squared_to(L[i - 1][2]) < 1e-12: L.remove_at(i)
+		var x := Vector3(-1.0 if s == 0 else 1.0, 0, 0); var T_ := Geometry2D.triangulate_polygon(PackedVector2Array(L.map(func(e: Array) -> Vector2: return e[2]))); if T_.is_empty(): T_ = Geometry2D.triangulate_delaunay(PackedVector2Array(L.map(func(e: Array) -> Vector2: return e[2])))
+		if T_.is_empty(): push_error("cut: no faces, %s" % str(P[0]))
+		for i in range(0, T_.size(), 3): emit([L[T_[i]][0], L[T_[i + 1]][0], L[T_[i + 2]][0]], [x, x, x], x, m, xf)

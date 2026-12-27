@@ -11,7 +11,7 @@ const HIP := {"": [Vector3(0.126, -0.128, -0.430), Vector3(0.010, 0.085, 0.0)], 
 ## How far in front of the eye the weapon's middle is held when aiming.
 const AIM := {"rifle": -0.325, "lmg": -0.350, "smg": -0.350, "shotgun": -0.370, "sniper": -0.340, "coil": -0.360, "pulse": -0.380, "thermal": -0.380, "chrono": -0.390, "gravity": -0.410}
 const HEFT := {"pistol": 0.45, "machpistol": 0.45, "magnum": 0.65, "smg": 0.7, "rifle": 1.0, "shotgun": 1.1, "sniper": 1.35, "lmg": 1.5, "missile": 1.8, "minigun": 2.2, "mallet": 1.4, "coil": 1.4, "thermal": 1.4, "chrono": 1.3, "gravity": 1.2}
-const TRAVEL := {"pistol": 0.034, "machpistol": 0.034, "rifle": 0.026, "shotgun": 0.028, "smg": 0.034, "lmg": 0.026, "sniper": 0.072}
+const TRAVEL := {"pistol": 0.034, "machpistol": 0.034, "magnum": 0.042, "rifle": 0.026, "shotgun": 0.028, "smg": 0.034, "lmg": 0.026, "sniper": 0.072}
 
 var r: Robot
 var hand := Node3D.new()
@@ -102,12 +102,14 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	hand.position = pos + _p; hand.rotation = rot + _q
 	hand.visible = not (r.sight() == "scope" and aim > 0.75); arms[0].visible = hand.visible; arms[1].visible = hand.visible
 	# the bolt runs back in a flash and home a little slower
-	_shot_t += dt; var tr: float = TRAVEL.get(id, 0.0)
+	_shot_t += dt; var tr: float = TRAVEL.get(id, 0.0); var pump: bool = key == "shotgun"; if pump: tr = 0.072 # the hand goes with it
 	if tr > 0.0:
 		var c := _shot_t; if id == "sniper": _bolt = _s(0.22, 0.42, c) * (1.0 - _s(0.55, 0.75, c)) if busy == 0.0 else _bolt * exp(-dt * 20.0)
+		elif pump: _bolt = _s(0.16, 0.27, c) * (1.0 - _s(0.33, 0.47, c)) if busy == 0.0 else _bolt * exp(-dt * 20.0)
 		else: _bolt = clampf(1.0 - (c - 0.018) / 0.055, 0.0, 1.0)
-		if TRAVEL.has(id) and r.slots.has(r.cur) and r.slots[r.cur].mag == 0 and id != "sniper": _bolt = maxf(_bolt, 0.92) if not (busy > 0.0 and _said >= 3) else _bolt
+		if not pump and TRAVEL.has(id) and r.slots.has(r.cur) and r.slots[r.cur].mag == 0 and id != "sniper": _bolt = maxf(_bolt, 0.92) if not (busy > 0.0 and _said >= 3) else _bolt
 		gun.set_instance_shader_parameter("bolt", _bolt * tr); Models.slide(gun, key, _bolt * tr)
+		if pump and busy < 0.5: L.origin.z += _bolt * tr
 	# hands
 	var worn := Vector4(0.0, 0.05 + 0.40 * clampf(1.0 - r.hull / maxf(r.hull_max, 1.0), 0.0, 1.0), 0.0, 0.31); for a: Arm in arms: a.mesh.set_instance_shader_parameter("state", worn)
 	var G := hand.transform; var RH := G * _at(Holds.R[key]); var LH := G * L

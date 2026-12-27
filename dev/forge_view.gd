@@ -140,10 +140,10 @@ func forearm(kind: String, set_: String, left: bool) -> RefCounted:
 
 # ---------------------------------------------------------------- how they hold things
 ## Axis of the grip, trigger, and the forend, per weapon. post: held like a pistol grip. fore: from below. top: a carrying handle.
-const TRIG := {"rifle": 0.022, "shotgun": 0.026, "sniper": 0.040, "lmg": 0.026, "smg": -0.002, "pistol": -0.010, "machpistol": -0.010, "magnum": -0.006, "missile": 0.006, "minigun": 0.060, "coil": 0.030, "pulse": 0.032, "thermal": 0.028, "chrono": 0.040, "gravity": 0.030}
-const LEFT := {"missile": "post", "machpistol": "post", "gravity": "fore", "pistol": "cup", "magnum": "cup"}
-const MAG := {"rifle": [Vector3(0, -0.128, -0.086), 0.20], "shotgun": [Vector3(0, -0.092, -0.066), 0.08], "sniper": [Vector3(0, -0.090, -0.051), 0.0], "lmg": [Vector3(0, -0.130, -0.066), 0.0], "smg": [Vector3(0, -0.128, -0.100), 0.24], "pistol": [Vector3(0, -0.150, 0.080), 0.22], "machpistol": [Vector3(0, -0.170, 0.076), 0.24], "magnum": [Vector3(0, 0.010, -0.030), 0.0]}
-const XMAG := {"xeno_rifle": [Vector3(0, -0.052, -0.078), 0.0], "xeno_shotgun": [Vector3(0, -0.062, -0.066), 0.0], "xeno_sniper": [Vector3(0, -0.066, -0.050), 0.0], "xeno_smg": [Vector3(0, -0.056, -0.088), 0.0], "xeno_pistol": [Vector3(0, -0.112, 0.068), 0.26], "xeno_machpistol": [Vector3(0, -0.170, 0.084), 0.34], "xeno_magnum": [Vector3(0, -0.026, -0.082), 0.0]}
+const TRIG := {"rifle": 0.041, "shotgun": 0.041, "sniper": 0.050, "lmg": 0.042, "smg": 0.013, "xeno_rifle": 0.031, "xeno_shotgun": 0.054, "xeno_sniper": 0.033, "xeno_lmg": 0.034, "xeno_smg": 0.002, "xeno_pistol": -0.006, "xeno_machpistol": -0.015, "xeno_magnum": -0.016, "pistol": -0.010, "machpistol": -0.010, "magnum": -0.014, "missile": 0.006, "minigun": 0.060, "coil": 0.030, "pulse": 0.032, "thermal": 0.028, "chrono": 0.040, "gravity": 0.030}
+const LEFT := {"missile": "post", "smg": "post", "machpistol": "cup", "gravity": "fore", "pistol": "cup", "magnum": "cup"}
+const MAG := {"rifle": [Vector3(0, -0.118, -0.082), 0.19], "shotgun": [Vector3(0, -0.020, -0.020), 0.0], "sniper": [Vector3(0, -0.076, -0.067), 0.03], "lmg": [Vector3(0, -0.130, -0.066), 0.0], "smg": [Vector3(0, -0.130, -0.110), 0.20], "pistol": [Vector3(0, -0.130, 0.072), 0.22], "machpistol": [Vector3(0, -0.150, 0.072), 0.22], "magnum": [Vector3(0, -0.150, 0.082), 0.24]}
+const XMAG := {"xeno_rifle": [Vector3(0, -0.028, -0.102), 0.0], "xeno_shotgun": [Vector3(0, -0.044, -0.074), 0.0], "xeno_sniper": [Vector3(0, -0.060, -0.085), 0.0], "xeno_smg": [Vector3(0, -0.027, -0.133), 0.0], "xeno_pistol": [Vector3(0, -0.100, 0.045), 0.12], "xeno_machpistol": [Vector3(0, -0.075, -0.075), -0.30], "xeno_magnum": [Vector3(0, -0.112, 0.045), 0.12]}
 var tri: TriangleMesh
 func hit(a: Vector3, d: Vector3) -> bool: var h := tri.intersect_segment(a, a + d); return not h.is_empty()
 func frame(back: Vector3, z: Vector3, left: bool) -> Basis: # the hand's axes in the gun's space
@@ -215,8 +215,8 @@ func holds() -> void:
 			var lb := frame(v(-1, -0.15, 0), v(0, 0, 1), true); var l1 := seize(lb, v(0, 0, -0.17), true, [v(0.6, 0.7, -0.2), v(0.5, -0.4, -0.5)]); ls += "\t%s = %s,\n" % [own, txt(l1[0], l1[1])]; continue
 		var lean := lean_of(m, g.grip); var down := v(0, -1, lean).normalized(); var behind := v(0, lean, 1).normalized(); print("    lean %.2f" % lean)
 		var back := X * cos(0.42) + behind * sin(0.42); var r := seize(frame(back, down, false), g.grip + down * 0.004, false, [v(-0.93, 0.02, -0.36), v(-0.30, 0.55, 0.78)], true)
-		trigger(r[0], r[1], v(0.001, -0.026, TRIG.get(id, g.grip.z - 0.07))); out += "\t%s = %s,\n" % [own, txt(r[0], r[1])]
-		var how: String = LEFT.get(id, "fore"); var l := []
+		trigger(r[0], r[1], v(0.001, -0.026, TRIG.get(own, TRIG.get(id, g.grip.z - 0.07)))); out += "\t%s = %s,\n" % [own, txt(r[0], r[1])]
+		var how: String = LEFT.get(own, LEFT.get(id, "fore")); var l := []
 		match how:
 			"fore": l = seize(frame(v(0.16, -0.98, 0.0), v(0.52, -0.16, 0.84), true), v(-0.02, -0.095, -0.165) if id == "minigun" else g.fore, true, [v(-0.10, 0.50, -0.86), v(-0.96, 0.10, 0.10)])
 			"post": l = seize(frame(v(-0.90, 0, 0.42), v(0, -1, 0.06), true), g.fore, true, [v(0.80, 0.05, -0.55), v(0.35, 0.50, 0.80)])
@@ -226,7 +226,7 @@ func holds() -> void:
 				l = seize(frame(v(-0.93, -0.10, 0.34), v(0, -1, 0.30), true), g.grip + v(0, -0.018, -0.010), true, [v(0.10, 0.30, -0.95), v(-0.95, 0.30, 0.0)])
 		ls += "\t%s = %s,\n" % [own, txt(l[0], l[1])]
 		if MAG.has(id):
-			tri = m.generate_triangle_mesh(); var q: Array = XMAG.get(own, MAG[id]); var a := v(0, -1, -q[1]).normalized(); var h: Array = seize(frame(v(-0.90, 0, -0.42), a, true), q[0], true, [v(0.75, 0.10, 0.65), v(0.30, 0.60, 0.70)]) if id != "lmg" else seize(frame(v(-0.35, -0.93, 0.0), v(0.35, 0, 1), true), v(0, -0.172, -0.066) if own == id else v(0, -0.134, -0.090), true, [v(-0.2, 0.75, -0.6), v(-0.9, -0.1, -0.2)])
+			tri = m.generate_triangle_mesh(); var q: Array = XMAG.get(own, MAG[id]); var a := v(0, -1, -q[1]).normalized(); var h: Array = seize(frame(v(-0.90, 0, -0.42), a, true), q[0], true, [v(0.75, 0.10, 0.65), v(0.30, 0.60, 0.70)]) if id != "lmg" else seize(frame(v(-0.35, -0.93, 0.0), v(0.35, 0, 1), true), v(0, -0.148, -0.0755) if own == id else v(0, -0.150, -0.068), true, [v(-0.2, 0.75, -0.6), v(-0.9, -0.1, -0.2)])
 			ms += "\t%s = %s,\n" % [own, txt(h[0], h[1])]
 	out += "}\nconst L := {\n" + ls + "}\n## The left hand on the magazine.\nconst M := {\n" + ms + "}\n"
 	var fl := FileAccess.open("res://src/holds.gd", FileAccess.WRITE); fl.store_string(out); fl.close(); print("HOLDS written")

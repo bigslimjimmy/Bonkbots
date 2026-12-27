@@ -18,7 +18,8 @@ func go() -> void:
 				var e: Array = Bots.part(kind, set_, what); put(bot + what, func(): return e[0]); if e[1]: ResourceSaver.save(e[1].done(), "res://models/%sglass.res" % bot, ResourceSaver.FLAG_COMPRESS)
 			for limb: String in M.LIMBS + (["meta"] if kind == "xeno" else []):
 				for left: bool in [false, true]: put("%s%s_%s" % [bot, limb, "l" if left else "r"], func(): var b = Bots.part(kind, set_, limb, left)[0]; return b.mirrored() if left else b)
-	for g: String in Guns.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
+	var Arms: GDScript = load("res://dev/forge_arms.gd"); for g: String in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Arms.make(g))
+	for g: String in Guns.LIST: if not g in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
 	var Grown: GDScript = load("res://dev/forge_xguns.gd"); for g: String in Grown.LIST: put("SM_Weapon_Xeno_" + g.capitalize(), func(): return Grown.make(g))
 	var Sights: GDScript = load("res://dev/forge_sights.gd")
 	for kind: String in M.KINDS:
@@ -29,8 +30,14 @@ func go() -> void:
 func want(n: String) -> bool: return only == "" or n.contains(only)
 func put(n: String, f: Callable) -> void:
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = b.finish(0.05, 0.05) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") else b.bake())
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = (b.finish(0.05, 0.05) if not n.begins_with("SM_Weapon_Xeno") else thin(b.finish(0.05, 0.05), 24000 if k > 60000 else 15000)) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") else b.bake())
 	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
+
+## What is grown has far more triangles than it needs where it is smooth: this keeps about `most` of them.
+func thin(m: ArrayMesh, most: int) -> ArrayMesh:
+	var A := m.surface_get_arrays(0); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, A); im.generate_lods(20.0, 0.0, []); var best: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	for i in im.get_surface_lod_count(0): var I: PackedInt32Array = im.get_surface_lod_indices(0, i); print("   ", I.size() / 3, "  ", im.get_surface_lod_size(0, i)); if best.size() / 3 > most * 1.5 and I.size() / 3 > most * 0.5: best = I
+	A[Mesh.ARRAY_INDEX] = best; var a := ArrayMesh.new(); a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A); var st := SurfaceTool.new(); st.create_from(a, 0); st.deindex(); st.index(); st.optimize_indices_for_cache(); var o := ImporterMesh.new(); o.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); o.generate_lods(40.0, 25.0, []); return o.get_mesh()
 
 class Sheet extends Control:
 	var T: Array; var f := FontFile.new() # kept: a font freed before the frame is drawn leaves white boxes

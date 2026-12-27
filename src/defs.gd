@@ -164,7 +164,7 @@ const PAINTS := {
 const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "white": "f4f8ff", "crimson": "ff3040"}
 const SKINS := {
 	"anthro": {
-		"factory": {name = "Solaris Olive", a = "5b664d", b = "34383a", g = "ff9a2e", cost = 0, note = "Tactical matte, straight from the works"},
+		"factory": {name = "Field Olive", a = "686a53", b = "43545d", g = "ff9a2e", cost = 0, note = "Tactical matte, straight from the works"},
 		"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
 		"desert": {name = "Desert Tan", a = "a08a62", b = "3a3428", g = "ffb45a", cost = 0},
 		"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
@@ -173,8 +173,8 @@ const SKINS := {
 		"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
 		"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"}},
 	"xeno": {
-		"factory": {name = "Deep Purple", a = "5a3a86", b = "2a1c3e", g = "6a8cff", cost = 0, note = "The color they hatch in"},
-		"service": {name = "Ivory", a = "e6ddca", b = "5c3f86", g = "9a8cff", cost = 0},
+		"factory": {name = "Bone", a = "e2dcd0", b = "5a4a6e", g = "7a74ff", cost = 0, note = "The color they hatch in"},
+		"service": {name = "Deep Purple", a = "5a3a86", b = "2a1c3e", g = "9a8cff", cost = 0},
 		"desert": {name = "Dune Shell", a = "c4a578", b = "4a3040", g = "ffc27a", cost = 0},
 		"hazard": {name = "Wasp", a = "e8b020", b = "221428", g = "ff8a2a", cost = 4},
 		"arctic": {name = "Frostbone", a = "dcebf2", b = "6f86b8", g = "8fe8ff", cost = 4},

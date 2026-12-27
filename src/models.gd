@@ -62,22 +62,22 @@ const LIMBS := ["armu", "arml", "legu", "legl", "foot"]
 ## sight, how high the eye looks through it; glass, where its window is, and its half size. The Xenobots' guns have the same names with
 ## xeno_ in front, and are held, aimed and fired from the same places.
 const GUNS := {
-	"rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), muz = -0.61, bore = 0.030, mount = [0.0695, 0.076, -0.360, -0.010, 0], sling = [0.33, -0.38]},
-	"shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), muz = -0.47, bore = 0.030, mount = [0.0695, 0.076, -0.300, -0.010, 0], sling = [0.33, -0.32]},
-	"sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), muz = -1.06, bore = 0.030, mount = [0.0595, 0.090, -0.395, 0.000, 0], sling = [0.37, -0.40]},
-	"lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), muz = -0.65, bore = 0.030, mount = [0.0695, 0.080, -0.385, 0.000, 0], sling = [0.36, -0.40]},
-	"smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), muz = -0.38, bore = 0.026, mount = [0.0610, 0.066, -0.270, -0.010, 0]},
-	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0460, 0.050, -0.111, 0.026, 1]},
-	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.355, bore = 0.033, mount = [0.0560, 0.028, -0.325, -0.030, 1]},
-	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), muz = -0.19, bore = 0.030, mount = [0.0460, 0.050, -0.116, 0.026, 1]},
-	"xeno_rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.020, -0.255), muz = -0.61, bore = 0.030, mount = [0.0780, 0.070, -0.330, -0.020, 0]},
-	"xeno_shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.075, -0.270), muz = -0.47, bore = 0.030, mount = [0.0800, 0.070, -0.290, -0.010, 0]},
-	"xeno_sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), muz = -1.06, bore = 0.030, mount = [0.0660, 0.080, -0.380, 0.000, 0]},
-	"xeno_lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.046, -0.290), muz = -0.65, bore = 0.030, mount = [0.0800, 0.070, -0.360, 0.000, 0]},
-	"xeno_smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.016, -0.210), muz = -0.38, bore = 0.026, mount = [0.0680, 0.060, -0.250, -0.010, 0]},
-	"xeno_pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0500, 0.046, -0.100, 0.020, 1]},
-	"xeno_magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.278, bore = 0.033, mount = [0.0640, 0.034, -0.247, -0.010, 1]},
-	"xeno_machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.040, -0.088), muz = -0.19, bore = 0.030, mount = [0.0500, 0.046, -0.110, 0.020, 1]},
+	"rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.022, -0.255), muz = -0.61, bore = 0.030, mount = [0.0695, 0.096, -0.402, -0.010, 0], sling = [0.33, -0.40]},
+	"shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.048, -0.245), muz = -0.47, bore = 0.030, mount = [0.0615, 0.056, -0.425, -0.010, 0], sling = [0.32, -0.40]},
+	"sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.018, -0.300), muz = -0.92, bore = 0.030, mount = [0.0595, 0.060, -0.440, -0.020, 0], sling = [0.36, -0.40]},
+	"lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.074, -0.225), muz = -0.65, bore = 0.030, mount = [0.0695, 0.082, -0.433, 0.000, 0], sling = [0.36, -0.40]},
+	"smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.050, -0.240), muz = -0.38, bore = 0.026, mount = [0.0610, 0.086, -0.284, -0.010, 0]},
+	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0480, 0.052, -0.114, 0.026, 1]},
+	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.20, bore = 0.033, mount = [0.0590, 0.052, -0.178, 0.010, 1]},
+	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.075, 0.055), muz = -0.19, bore = 0.030, mount = [0.0480, 0.052, -0.114, 0.026, 1]},
+	"xeno_rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.088, -0.235), muz = -0.61, bore = 0.030, mount = [0.0906, 0.018, -0.098, -0.030, 0]},
+	"xeno_shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.086, -0.250), muz = -0.475, bore = 0.026, mount = [0.0876, 0.050, -0.040, 0.004, 0]},
+	"xeno_sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.087, -0.250), muz = -0.94, bore = 0.030, mount = [0.0806, 0.040, -0.116, -0.030, 0]},
+	"xeno_lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.101, -0.265), muz = -0.65, bore = 0.030, mount = [0.0886, 0.066, -0.098, -0.015, 0]},
+	"xeno_smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.082, -0.232), muz = -0.38, bore = 0.026, mount = [0.0806, -0.016, -0.126, -0.066, 0]},
+	"xeno_pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.137, bore = 0.030, mount = [0.0606, 0.038, -0.101, 0.024, 1]},
+	"xeno_magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.240, bore = 0.033, mount = [0.0906, 0.022, -0.191, 0.000, 1]},
+	"xeno_machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.075, 0.055), muz = -0.19, bore = 0.030, mount = [0.0606, 0.038, -0.109, 0.024, 1]},
 	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
 	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
 	"coil": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.050, -0.240), sight = 0.1275, muz = -0.648, bore = 0.030, glass = [0.1275, -0.020, 0.0188, 0.0188]},
@@ -126,7 +126,7 @@ static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := fal
 		q.visible = true; q.mesh = mesh(P[i][0]); q.position = P[i][1]; q.scale = Vector3.ONE * P[i][2]; q.set_meta("z", P[i][1].z); q.lod_bias = gun_.lod_bias; q.visibility_range_end = 0.0 if view else 24.0
 		q.material_override = gun_.material_override; for c: String in ["paint_a", "paint_b", "glow_c", "team_c", "finish"]: q.set_instance_shader_parameter(c, gun_.get_instance_shader_parameter(c))
 static func slide(gun_: MeshInstance3D, gun_key: String, z: float) -> void:
-	if not (GUNS[gun_key].get("mount", [0, 0, 0, 0, 0])[4] and gun_key.trim_prefix("xeno_") != "magnum"): return
+	if not (GUNS[gun_key].get("mount", [0, 0, 0, 0, 0])[4] and gun_key != "xeno_magnum"): return
 	for i in 2: var q: Node3D = gun_.get_node_or_null("sight%d" % i); if q: q.position.z = float(q.get_meta("z")) + z
 
 static var _got := {}

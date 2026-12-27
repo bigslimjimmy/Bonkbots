@@ -197,11 +197,11 @@ func _carry(G: Dictionary, s: float, amp: float) -> Vector3:
 	# the left hand
 	var T := gun.transform; var hand: Vector3 = T * (G.fore as Vector3); var m := Vector4.ZERO
 	if small and r > 0.0: var f := 0.5 + 0.5 * s; hand = hand.lerp(Vector3(-0.29, -0.50, 0.12).lerp(Vector3(-0.15, -0.20, -0.36), f) + Vector3(0.0, -0.05 * sin(f * PI), 0.0), r)
-	if small and e > 0.0 and holding != "machpistol": hand = hand.lerp(T * (G.fore as Vector3) + Vector3(-0.02, 0.0, 0.0), e)
+	if small and e > 0.0: hand = hand.lerp(T * (G.fore as Vector3) + Vector3(-0.02, 0.0, 0.0), e)
 	if loading >= 0.0 and loading < 1.0:
 		var k := loading
-		if Holds.M.has(holding): # out with the old one, down to the belt, up with the next
-			var M: Dictionary = Holds.M[holding]; var grab: Vector3 = (M.o as Vector3) - Basis(M.q as Quaternion).y * 0.075; var at := T * grab; var belt := Vector3(-0.21, -0.53, -0.04); var away := smoothstep(0.15, 0.36, k) * (1.0 - smoothstep(0.42, 0.62, k)); var seat := smoothstep(0.14, 0.18, k) * (1.0 - smoothstep(0.62, 0.68, k)) * 0.045
+		if Holds.M.has(gun_key): # out with the old one, down to the belt, up with the next
+			var M: Dictionary = Holds.M[gun_key]; var grab: Vector3 = (M.o as Vector3) - Basis(M.q as Quaternion).y * 0.075; var at := T * grab; var belt := Vector3(-0.21, -0.53, -0.04); var away := smoothstep(0.15, 0.36, k) * (1.0 - smoothstep(0.42, 0.62, k)); var seat := smoothstep(0.14, 0.18, k) * (1.0 - smoothstep(0.62, 0.68, k)) * 0.045
 			var to := at.lerp(belt, away) + Vector3(-0.07, 0.0, -0.05) * sin(away * PI) - T.basis.y * seat
 			if k > 0.14 and k < 0.70: var off := T.affine_inverse() * to - grab; var a := 0.35 * away; m = Vector4(off.x, off.y - (cos(a) - 1.0) * grab.y + sin(a) * grab.z, off.z - sin(a) * grab.y - (cos(a) - 1.0) * grab.z, a)
 			hand = hand.lerp(to, smoothstep(0.02, 0.12, k) * (1.0 - smoothstep(0.72, 0.84 if not dry else 0.78, k)))

@@ -35,9 +35,16 @@ void mech_glass(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, 
 	float f = clamp(dot(N, V), 0.0, 1.0), w = vnoise(vec3(u2 * vec2(70.0, 38.0) + vec2(0.0, -TIME * 0.9), TIME * 0.7)), q = vnoise(vec3(u2 * 150.0 + vec2(TIME * 0.6, TIME * 0.8), 4.0));
 	lit = tone_ * (0.10 + f * f * (0.35 + 0.95 * w)) + (tone_ * 0.45 + 0.55) * pow(f, 5.0) * smoothstep(0.45, 0.95, w * 0.7 + q * 0.4) * 0.75; col = tone_ * 0.05; r = 0.08;
 }
+// A small galaxy in a bubble: the same code with a roughness under 0.07. u2 runs from -1 to 1 across it.
+void mech_star(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, out vec3 lit) {
+	float d = length(u2), a = atan(u2.y, u2.x) + d * 3.2 - TIME * 0.35, n = vnoise(vec3(u2 * 2.6 + vec2(TIME * 0.05, 0.0), TIME * 0.16)), m = vnoise(vec3(u2 * 7.0 - vec2(0.0, TIME * 0.09), 7.0));
+	float arm = pow(0.5 + 0.5 * sin(a * 2.0 + n * 5.0), 2.2) * smoothstep(1.05, 0.15, d), core = exp(-d * d * (9.0 - 3.0 * n)), thread = smoothstep(0.075, 0.0, abs(n - 0.5 - 0.10 * sin(a * 3.0))) * smoothstep(0.98, 0.3, d);
+	vec3 deep = tone_ * vec3(0.62, 0.30, 0.95), hot = mix(tone_, vec3(1.0, 0.92, 1.0), 0.62); float back = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+	lit = deep * (0.12 + 0.30 * m) + deep * arm * 0.85 + mix(tone_, hot, 0.5) * thread * (0.35 + 0.8 * m) + hot * core * 0.95 + tone_ * smoothstep(0.80, 0.90, vnoise(vec3(u2 * 16.0, 3.0))) * 0.8 + tone_ * back * back * 0.35; lit *= mix(1.0, 0.35, smoothstep(0.80, 1.0, d)); col = deep * 0.06; r = 0.07;
+}
 void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
 	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = unmoved(uv.x) - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
-	if (code_ == 15) { mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
+	if (code_ == 15) { if (uv.y < 0.07) mech_star(tone_ * lamp, u2, N, V, col, r, lit); else mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3 && !painted) { lit = tone_ * lamp; col = tone_ * 0.04; r = 0.10; met = 0.0; return; } // a lamp behind clear glass
 	if (met > 0.4 && r < 0.2 && !painted) return; // lenses, piston rods and solar cells are wiped clean
 	vec2 s = (sten ? u2 * vec2(0.6, 0.15) : u2) + state.w * 3.7; vec2 t = s / 0.42 + 0.137;
@@ -45,6 +52,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 	float a = vnoise2(s * 7.0), b = vnoise2(s * 26.0 + 7.0), flake = clamp((0.44 - g.g) * 3.0, 0.0, 1.0), grain = g.a * 0.6 + c.a * 0.4 - 0.42, hurt = state.y;
 	float edge = (code_ & 4) != 0 && pal != 3 ? 1.0 : 0.0, hollow = clamp((1.0 - ao) * 1.35, 0.0, 1.0), dirt = smoothstep(0.34, 1.0, hollow + (b - 0.5) * 0.55);
 	if (painted) {
+		float own = met; // gunmetal is a paint too, but it shines through
 		float cloth = step(0.9, r), shell = clamp(finish - 1.0, 0.0, 1.0) * (1.0 - cloth), flat_ = clamp(1.0 - abs(finish - 1.0), 0.0, 1.0);
 		col = mix(col * mix(0.34, 1.02, c.g) * (0.84 + 0.24 * a), col * 0.93, shell * 0.85); col = mix(col, vec3(dot(col, vec3(0.30, 0.59, 0.11))) * vec3(1.04, 1.0, 0.93), (0.10 + 0.22 * smoothstep(0.35, 0.75, b * 0.5 + a * 0.5)) * (1.0 - shell)); // sun and use bleach it in patches
 		// use, from the paint down: dulled, scratched, through to primer, through to steel
@@ -53,7 +61,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 		vec2 k = vec2(s.x + s.y * 0.45, s.y - s.x * 0.45); float nick = smoothstep(0.026, 0.004, abs(vnoise2(k * vec2(40.0, 6.0)) - 0.5)) * smoothstep(0.60, 0.80, vnoise2(s * 8.0 + 21.0) + hurt * 0.25) * bare * (1.0 - 0.6 * shell);
 		if (sten) { float ink = texture(stencil, u2).r * smoothstep(0.95, 0.55, flake * 0.6 + b * 0.6); col = mix(col, dot(tone_, vec3(0.33)) > 0.16 ? vec3(0.035) : vec3(0.52, 0.47, 0.34), ink * 0.88); }
 		col = mix(col, mix(vec3(0.105, 0.082, 0.068), col * 0.40, 0.45), prime * 0.85); vec3 steel = vec3(0.34, 0.33, 0.315) * (0.95 + 0.6 * grain); col = mix(col, steel * 0.8, nick * 0.8); col = mix(col, steel, chip);
-		met = max(chip * 0.92, nick * 0.75); r = mix(mix(r - 0.06, r + 0.13, flat_), 0.25, shell) + (a - 0.5) * 0.14 + grain * 0.22 * (1.0 - 0.6 * shell); // satin 0.45 to 0.65, flat 0.65 to 0.85, shell 0.18 to 0.35
+		met = max(own, max(chip * 0.92, nick * 0.75)); r = mix(mix(r - 0.06, r + 0.13, flat_), 0.25, shell) + (a - 0.5) * 0.14 + grain * 0.22 * (1.0 - 0.6 * shell); // satin 0.45 to 0.65, flat 0.65 to 0.85, shell 0.18 to 0.35
 		r = mix(r, 0.82, prime * 0.8); r = mix(r, 0.33 - grain * 0.3, max(chip, nick * 0.8));
 		nn = bump(N, P, t, (n.xy * 2.0 - 1.0) * mix(0.7, 0.05, shell) + vec2(nick, -nick) * 0.5 + vec2(prime - chip) * 0.12 + vec2(grain, -grain) * cloth * 0.6);
 		col = mix(col, vec3(0.075, 0.058, 0.041) * (1.0 + grain), dirt * mix(0.74, 0.30, shell)); r = mix(r, 0.94, dirt * 0.75); float grime = smoothstep(0.50, 0.78, vnoise2(s * vec2(5.0, 3.0) + 40.0) * 0.62 + flake * 0.34 + hollow * 0.3) * (1.0 - 0.8 * shell); col = mix(col, vec3(0.085, 0.068, 0.050), grime * 0.32); r = mix(r, 0.86, grime * 0.6); met *= 1.0 - dirt * 0.7;
