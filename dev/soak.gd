@@ -2,9 +2,10 @@ extends Node
 ## Dev only: tries to break the arenas. Robots are thrown as high as the game can throw them, run into every edge at full
 ## speed, and (with --cruel) put at absurd or broken positions. Nothing may freeze, end up outside, or stop being a number.
 ## godot --headless --fixed-fps 60 --path . -- --sandbox --soak [--map=N] [--secs=60] [--cruel] [--seed=1] [--calm]
+## --peace: nobody sees anybody, and each is timed from the bottom of the hole to the top, then put back.
 ## --calm leaves them alone and counts where they go, how often they get stuck and how many they bonk.
 var g: Match
-var opt := {map = "0", secs = "60", seed = "1", cruel = false, calm = false}
+var opt := {map = "0", secs = "60", seed = "1", cruel = false, calm = false, peace = false}
 var worst := 0.0; var worst_at := ""; var t := 0.0; var last := 0; var bad := 0; var voids := 0; var top := 0.0; var far := 0.0; var n := 0
 var stage := ""
 var was_dead := {}
@@ -57,12 +58,44 @@ func _physics_process(dt: float) -> void:
 			var h: Vector3 = r.velocity - r.up * r.velocity.dot(r.up); if h.length() < 20.0 and n % 20 == 0: r.velocity += f_or(flat) * 24.0
 
 func _watch(r: Robot, dt: float) -> void:
+	if opt.peace: _climb(r, dt)
+	if g.arena.rim > 0.0: _rim(r)
 	if not r.alive: since.erase(r); return
 	var k := int(floorf((r.global_position.y + 0.5) / 4.5)); high[k] = high.get(k, 0.0) + dt; var s: Array = since.get(r, [r.global_position, 0.0]); s[1] += dt
 	if r.global_position.distance_to(s[0]) > 1.2 or r.mv.length() < 0.3: s = [r.global_position, 0.0]
 	if s[1] > 2.5: var at := Vector3i((r.global_position / 2.0).round()) * 2; stuck[at] = stuck.get(at, 0) + 1; s[1] = 0.0
 	since[r] = s
+var trace := {}; var shown := 0
+var up_t := {}; var outs := []; var tries := {}; var onto := {}; var now_at := {}
+func _climb(r: Robot, dt: float) -> void:
+	if r.brain == null or not r.alive: return
+	r.brain._scan = 9.0; r.brain.target = null; r.brain.visible_ = false; r.brain._lost = 99.0; up_t[r] = up_t.get(r, 0.0) + dt; var goal: Vector3 = r.brain.goal; if goal.y < 17.0: var top_: Array = g.arena.places.filter(func(q: Dictionary) -> bool: return q.pos.y > 17.0); r.brain.goal = top_.pick_random().pos; r.brain.goal_t = 60.0
+	var l: Dictionary = r.brain._way_up; var k := "%s>%s%s" % [Vector3i(l.foot.round()), Vector3i(l.to.round()), " hook" if l.has("hook") else ""] if l.size() else ""
+	var was: Array = now_at.get(r, ["", false]); var air: bool = not r.on_floor and l.size() > 0 and r.brain._off_wall
+	if air and not was[1]: tries[k] = tries.get(k, 0) + 1; was = [k, true]
+	if r.on_floor and was[1]:
+		var e := String(was[0]).get_slice(">", 1); if e != "": var y: float = str_to_var("Vector3i" + e.replace(" hook", "")).y; onto[was[0]] = onto.get(was[0], 0) + (1 if r.global_position.y > y - 0.8 else 0)
+		was = ["", false]
+	now_at[r] = was
+	if OS.has_environment("TRACE") and k.begins_with(OS.get_environment("TRACE")) and not r.on_floor: trace[r] = trace.get(r, "") + "  (%.1f %.1f %.1f; %.1f)%s" % [r.global_position.x, r.global_position.y, r.global_position.z, r.velocity.y, "*" if r.brain._off_wall else ""]
+	elif trace.has(r): if String(trace[r]).length() > 60 and shown < 8: shown += 1; var q := String(trace[r]).split("  ", false); print("CALM ended %.1f %.1f %.1f: %s" % [r.global_position.x, r.global_position.y, r.global_position.z, " ".join(range(0, q.size(), 6).map(func(i: int) -> String: return q[i])).left(420)])
+	if r.on_floor: trace.erase(r)
+	if r.global_position.y > 17.6 and r.on_floor: outs.append(up_t[r]); up_t[r] = 0.0; now_at.erase(r); r.spawn(g.arena.spawns.pick_random()); r.brain.reset()
+	elif up_t[r] > 60.0: print("CALM gave up at %s, leap %s, mv %s" % [r.global_position, k, r.mv]); up_t[r] = 0.0; now_at.erase(r); r.spawn(g.arena.spawns.pick_random()); r.brain.reset()
+var lives := {}; var fate := {}
+## Below or up top when it died, and who fell back in.
+func _rim(r: Robot) -> void:
+	var s: int = lives.get(r, 0); var up_: bool = r.global_position.y > g.arena.rim - 1.0; var now := (2 if up_ else 1) if r.alive else 0
+	if now == s: return
+	var k := ""
+	if now == 0: k = "died up top" if s == 2 else "died below"
+	elif s == 1: k = "got out"
+	elif s == 2: k = "went back down"
+	if k != "": fate[k] = fate.get(k, 0) + 1
+	lives[r] = now
 func _tell() -> void:
+	if fate.size(): print("CALM ", fate)
+	if opt.peace: outs.sort(); print("CALM out %d times, best %.1f s, half within %.1f s, nine in ten within %.1f s" % [outs.size(), outs[0], outs[outs.size() / 2], outs[outs.size() * 9 / 10]] if outs.size() else "CALM nobody got out"); for k in tries: print("CALM leap %-36s %d tries, %d made it" % [k, tries[k], onto.get(k, 0)])
 	var ks := high.keys(); ks.sort(); var sum := 0.0; for k in ks: sum += high[k]
 	print("CALM where: %s" % "  ".join(ks.map(func(k: int) -> String: return "%d: %.0f%%" % [k, high[k] * 100.0 / sum]))); var places := stuck.keys(); places.sort_custom(func(x, y): return stuck[x] > stuck[y]); var n_ := 0; for p in places: n_ += stuck[p]
 	print("CALM stuck %d times in %.0f robot minutes: %s" % [n_, sum / 60.0, places.slice(0, 14).map(func(p): return "%s x%d" % [p, stuck[p]])]); print("CALM bonks: %d" % g.robots.reduce(func(q: int, r: Robot) -> int: return q + int(r.get("kills") if r.get("kills") != null else 0), 0)); high.clear(); stuck.clear(); since.clear()

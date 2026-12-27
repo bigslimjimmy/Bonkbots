@@ -37,13 +37,19 @@ var _push := 0.0            # following a mate's grenade in
 var _had_shield := true
 var _mark := Vector3.ZERO
 var _markt := 0.0
+var _way_up := {}           # the wall jump it is busy with, until it lands
+var _off_wall := false
+var _brawl := 0.0           # seconds it would rather fight than climb out of the hole
 var _own := randf_range(0.85, 1.15) # nobody is exactly average
 const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0, "missile": 26.0, "minigun": 17.0, "coil": 36.0, "pulse": 9.0, "thermal": 22.0, "chrono": 24.0, "gravity": 22.0}
 
 const STEADY := {"sniper": 0.45, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time
 
 func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
-func reset() -> void: target = null; visible_ = false; goal_t = 0.0; memo = {}; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+func reset() -> void: target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+## Still down where everybody starts, with somewhere better to be.
+func _below() -> bool: return _under(r.global_position)
+func _under(p: Vector3) -> bool: return r.arena.rim > 0.0 and p.y < r.arena.rim - 1.0
 func _pick(k: String) -> float: return randf_range(T[k][0], T[k][1]) * _own
 
 func hit_by(who: Robot) -> void:
@@ -52,13 +58,20 @@ func hit_by(who: Robot) -> void:
 
 func think(dt: float) -> void:
 	r.fire = r.fire and r.cur == "mallet"; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
-	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _lost += dt
+	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _brawl -= dt; _lost += dt
 	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around()
 	var fight := target != null and visible_ and _wait <= 0.0
 	seen_t = seen_t + dt if fight else 0.0
 	var want := {dir = Vector3.ZERO, face = Vector3.ZERO}
-	if fight and _back <= 0.0: _fight(dt, want)
+	var out := _below() and _brawl <= 0.0; if out and r.protect_t > 0.1: fight = false # nobody can touch it until it fires: up, quick
+	if out and _under(goal): _new_goal()
+	if fight and (_back <= 0.0 or out):
+		_fight(dt, want)
+		if out and not (r.cur == "mallet" and visible_ and target.global_position.distance_to(r.global_position) < 5.0): want.dir = r.arena.nav_dir(r.global_position, goal, r.up, memo) * (0.75 if firing else 1.0) # shoots on the way
 	else: _roam(want)
+	if r.on_floor: _way_up = memo.get("leap", {}) if not fight or out or absf(target.global_position.y - r.global_position.y) > 3.0 else {}; _off_wall = false
+	if _way_up.size() and r.on_floor and absf(_way_up.foot.y - r.global_position.y) > 2.0: _way_up = {}; memo = {} # fell off, start over
+	if _way_up.size(): _leap(dt, want)
 	r.alert = 2 if fight and (firing or _tell > 0.0) else (1 if visible_ or _lost < 3.0 else 0)
 	_drive(dt, want.dir, want.face)
 
@@ -144,12 +157,13 @@ func _find_cover() -> bool:
 # ---------------------------------------------------------------- getting about
 
 func _roam(out: Dictionary) -> void:
-	var pos := r.global_position
-	if _back > 0.0:
+	var pos := r.global_position; var up_first := _below() and _brawl <= 0.0
+	if _back > 0.0 and not up_first:
 		goal = _cover; if pos.distance_to(goal) < 3.0: _back = minf(_back, 0.6)
 	else:
-		if goal_t <= 0.0 or pos.distance_to(goal) < 2.5: _new_goal()
-		if _lost < 5.0 and target and target.alive: goal = _seen_at if _lost > 0.4 and pos.distance_to(_seen_at) > 3.0 else target.global_position # where it was last
+		if (goal_t <= 0.0 and not up_first) or pos.distance_to(goal) < 2.5: _new_goal()
+		if up_first or (target and target.alive and _under(target.global_position) and not _below()): pass # out first; and nobody goes back down for one robot
+		elif _lost < 5.0 and target and target.alive: goal = _seen_at if _lost > 0.4 and pos.distance_to(_seen_at) > 3.0 else target.global_position # where it was last
 		elif _hunt and target and target.alive: goal = target.global_position
 	out.dir = r.arena.nav_dir(pos, _way_round(goal, pos.distance_to(goal)) if _back <= 0.0 else goal, r.up, memo); out.face = out.dir
 	if visible_ and target and _wait > 0.0 and _lost > 90.0: out.face = target.chest() - r.eye()
@@ -162,10 +176,27 @@ func _roam(out: Dictionary) -> void:
 	if r.on_floor and randf() < 0.004: r.slide = true
 	if r.hull < r.hull_max * 0.7 and r.band >= 45.0 and _act <= 0.0: _act = 2.0; if randf() < T.tricks: r.tactic = 1; r.use_tactic()
 
+## Out of a hole: back to the wall, up, off it, and over the edge across the way.
+func _leap(dt: float, out: Dictionary) -> void:
+	var l := _way_up; var pos := r.global_position; var gap: Vector3 = l.foot - pos; gap.y = 0.0; var over: Vector3 = l.to - pos; over.y = 0.0
+	memo.until = maxi(memo.until, Time.get_ticks_msec() + 600); _markt = maxf(0.0, _markt - dt * 0.7); r.sprint = false; r.fire = false; r.ads = false; r.slide = false; _turnt = 0.0
+	if r.on_floor:
+		if gap.length() > 0.55: out.dir = gap; out.face = gap if gap.length() > 1.6 else l.n
+		else:
+			out.dir = -l.n * 0.3; out.face = l.n; if r.view_dir().dot(l.n) > 0.55: r.jump = true
+	else:
+		var vup := r.velocity.y
+		if not _off_wall:
+			if r.velocity.dot(l.n) > 2.0: _off_wall = true
+			elif vup < 2.2: r.jump = true
+		if r._flung and l.has("hook"): over = l.land - pos; over.y = 0.0; _off_wall = true
+		out.dir = over.limit_length(1.0) if _off_wall else -l.n * 0.3; out.face = over if over.length() > 0.4 else l.n
+
 func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	var pos := r.global_position
 	if dir.length() > 0.05:
-		var k := minf(1.0, dir.length()); dir = _steer(dir.normalized())
+		var k := minf(1.0, dir.length()); dir = _steer(dir.normalized()) if _way_up.is_empty() else dir.normalized()
+		if r.arena.rim > 0.0 and not _below() and _way_up.is_empty(): dir = _mind_the_gap(dir)
 		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if face.length() > 0.05:
@@ -207,7 +238,8 @@ func _pick_side_for(o: Robot) -> void: target = o; _pick_side()
 
 func _new_goal() -> void:
 	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.cur == "mallet" else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
-	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind != "scrap")
+	if _below(): var top: Array = r.arena.places.filter(func(q: Dictionary) -> bool: return not _under(q.pos)); goal = top.pick_random().pos; return
+	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind != "scrap" and not _under(p.pos))
 	if not _hunt and spots.size():
 		spots.sort_custom(func(a, b): return a.pos.distance_squared_to(r.global_position) < b.pos.distance_squared_to(r.global_position))
 		goal = spots[randi() % mini(5, spots.size())].pos
@@ -230,6 +262,15 @@ func _extras(dist: float) -> void:
 	elif sw >= 2: r.tactic = 3
 	else: r.tactic = 0
 	r.use_tactic()
+
+## Somebody who climbed out of a hole doesn't step back into it while busy with something else.
+func _mind_the_gap(d: Vector3) -> Vector3:
+	var p := r.global_position + r.up * 0.6; var ahead := 1.2 + r.velocity.length() * 0.28
+	for a: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]:
+		var q := d.rotated(r.up, a); if r._ray(p + q * ahead, p + q * ahead - r.up * 5.5) and (absf(a) > 2.0 or r._ray(p + q * 1.0, p + q * 1.0 - r.up * 5.5)):
+			if a != 0.0: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
+			return q
+	return d
 
 func _steer(d: Vector3) -> Vector3:
 	var up := r.up; var p := r.global_position

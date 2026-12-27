@@ -89,6 +89,7 @@ var _fire_was := false
 var _flash := 0.0
 var _wall_n := Vector3.ZERO
 var _wall_t := 0.0
+var _leapt := 0.0          # seconds since a wall jump, counting down: until then it catches any ledge it flies at
 var _vdown := 0.0
 var _flung := false          # thrown by a launch pad: plain ballistic flight until landing
 var _heavy := 0.0           # seconds of slowed footing after a hard landing
@@ -158,7 +159,7 @@ func spawn(spot: Dictionary) -> void:
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
 	_flung = false; home = -1; _whole()
 	slow_t = 0.0; energy = Energy.new(self)
-	sd_fuse = -1.0; protect_t = 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
+	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
 	rig.visible = pilot == null; arm(); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
 	if pilot: pilot.on_spawn()
@@ -214,7 +215,7 @@ func _physics_process(dt: float) -> void:
 	if not alive: return
 	if not mine: game.link.follow(self, dt); return
 	if not _sound(): return
-	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
+	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_leapt", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
 	hurt_t += dt; fired_t += dt; _legs(dt)
 	slow_t = maxf(0.0, slow_t - dt)
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
@@ -309,10 +310,17 @@ func _move(dt: float) -> void:
 					wallrun -= dt; wall_side = s
 					vup = maxf(vup, -0.8) - g.dot(up) * dt * 0.8; hv -= h.normal * 2.0 * dt
 				break
-		if mv.y > 0.3 and _climb <= 0.0 and vup < 4.0 and stun_t <= 0.0: # haul up onto a ledge
-			var f := -aim_basis.z; var foot := global_position
+		if _wall_t <= 0.0: # a wall at your back will do for a jump
+			var h := _ray(global_position + up, global_position + up + aim_basis.z * 0.95)
+			if h and absf(h.normal.dot(up)) < 0.4: _wall_n = h.normal; _wall_t = 0.05
+		var flying := _leapt > 0.0 and wish.length() > 0.3
+		if (mv.y > 0.3 or flying) and _climb <= 0.0 and vup < 4.0 and stun_t <= 0.0: # haul up onto a ledge
+			var f := wish.normalized() if flying else -aim_basis.z; var foot := global_position
 			var face := _ray(foot + up * 0.5, foot + up * 0.5 + f * 0.95)
 			if not face: face = _ray(foot + up * 1.3, foot + up * 1.3 + f * 0.95)
+			if not face and flying: # a ledge can be no thicker than a plank
+				var edge := _ray(foot + f * 0.95 + up * (float(M.climb) + 0.3), foot + f * 0.95 + up * 0.3)
+				if edge and edge.normal.dot(up) > 0.75 and not _ray(edge.position + up * 0.25 - f * 0.95, edge.position + up * 0.25): face = {normal = -f, position = edge.position}
 			if face and absf(face.normal.dot(up)) < 0.45:
 				var top := _ray(foot + f * 1.05 + up * (float(M.climb) + 0.3), foot + f * 1.05 + up * 0.3)
 				if top and top.normal.dot(up) > 0.75 and not _ray(foot + up * 1.0, foot + up * (float(M.climb) + 0.4)):
@@ -325,7 +333,7 @@ func _move(dt: float) -> void:
 			vup = jv; _coyote = 0.0; _jbuf = 0.0; on_floor = false; sliding = 0.0; _say("jump", global_position, -15.0, 0.9)
 		elif _wall_t > 0.0:
 			var into := hv.dot(_wall_n); hv += _wall_n * (5.5 - minf(into, 0.0)); vup = jv
-			_wall_t = 0.0; _jbuf = 0.0; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -13.0, 1.1)
+			_wall_t = 0.0; _jbuf = 0.0; _leapt = 1.3; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -13.0, 1.1)
 			if pilot: pilot.walljump_t = 1.5
 	if jump_t > 0.0 and jump_held and not on_floor: vup = minf(vup - g.dot(up) * dt + 9.0 * dt, maxf(vup, 7.0))
 	if lunge_t > 0.0 and is_instance_valid(lunge_at) and lunge_at.alive: # carried into the punch
@@ -354,7 +362,8 @@ func _move(dt: float) -> void:
 		var p := arena.pad_at(global_position)
 		if p:
 			velocity = p.vel; on_floor = false; _coyote = 0.0; _padcool = 9.0; _flung = true; global_position += p.up * 0.3
-			_say("pad", global_position, -8.0); _ring(p.pos, 3.5, Color(arena.cfg.build[2]), 0.3)
+			if p.has("hook"): _say("pad", global_position, -11.0, 0.7); _say("land", global_position, -8.0, 1.5)
+			else: _say("pad", global_position, -8.0); _ring(p.pos, 3.5, Color(arena.cfg.build[2]), 0.3)
 
 func _step_up(dt: float) -> void: # kerbs, plinths and rubble up to knee height don't stop a run
 	var run := velocity - up * velocity.dot(up)

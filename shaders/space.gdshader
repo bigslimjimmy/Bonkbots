@@ -9,7 +9,7 @@ uniform vec4 moon = vec4(0.0); uniform vec3 moon_col : source_color = vec3(1.0);
 uniform vec4 giant = vec4(0.0); uniform vec3 giant_col : source_color = vec3(1.0); uniform float tilt = 0.45;
 uniform vec4 moonlet = vec4(0.0); uniform vec3 moonlet_col : source_color = vec3(1.0);
 uniform vec4 sun_a = vec4(0.0); uniform vec3 sun_a_col : source_color = vec3(1.0); uniform vec4 sun_b = vec4(0.0); uniform vec3 sun_b_col : source_color = vec3(1.0); // worlds with suns one can look at
-uniform float glare = 1.0; uniform float veil_amt = 0.55; uniform float body = 0.0; // how solid the moons look by day
+uniform float glare = 1.0; uniform float veil_amt = 0.55; uniform float body = 0.0; uniform float lift = 1.0; // how solid the moons look by day
  uniform float air = 1.0; // how much sky lies in front of them
 // A photographed sky (upper half, 2:1 strip). photo_u is where its sun sits, so it can be turned to match the light.
 uniform sampler2D photo : filter_linear, repeat_enable, hint_default_black; uniform float photo_on = 0.0; uniform float photo_u = 0.6; uniform float photo_gain = 1.0; uniform vec3 photo_tint : source_color = vec3(1.0); uniform vec3 floor_col : source_color = vec3(0.2);
@@ -50,7 +50,7 @@ void sky() {
 		vec3 q4 = d * 420.0; float s4 = h3(floor(q4) + 5.0); c += vec3(1.0, 0.86, 0.92) * step(1.0 - 0.055 * arm * smoothstep(0.35, 0.65, f), s4) * smoothstep(0.55, 0.1, length(fract(q4) - 0.5)) * (0.2 + 0.7 * fract(s4 * 911.0)); }
 	vec3 q = d * 170.0; float s = h3(floor(q)); c += vec3(0.85, 0.92, 1.0) * (flat_world > 0.5 ? smoothstep(0.12, 0.6, d.y) : 1.0) * step(0.9965, s) * smoothstep(0.45, 0.0, length(fract(q) - 0.5)) * stars * 2.0;
 	if (stars > 1.5) { vec3 q3 = d * 330.0; float s3 = h3(floor(q3)); c += mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.84, 0.92), fract(s3 * 977.0)) * smoothstep(0.16, 0.55, d.y) * step(0.9915, s3) * smoothstep(0.50, 0.05, length(fract(q3) - 0.5)) * (0.25 + 1.2 * fract(s3 * 5371.0)); }
-	vec3 sd = LIGHT0_DIRECTION; float sun = max(dot(d, sd), 0.0), veil = 0.0;
+	c *= lift; vec3 sd = LIGHT0_DIRECTION; float sun = max(dot(d, sd), 0.0), veil = 0.0;
 	if (photo_on > 0.5) { float el = asin(clamp(d.y, 0.0, 1.0)); vec2 pu = vec2((atan(d.x, -d.z) - atan(sd.x, -sd.z)) / 6.2831853 + photo_u, 1.0 - el / 1.5707963); vec3 ph = textureLod(photo, vec2(pu.x, clamp(pu.y, 0.002, 0.997)), 0.0).rgb * photo_gain * photo_tint; float thick = smoothstep(0.52, 0.92, ph.r / max(ph.b, 0.001)), lum = dot(ph, vec3(0.30, 0.50, 0.20));
 		c = mix(ph, mix(mix(horizon, zenith, pow(y, rise)) * (0.82 + 0.30 * lum), cloud_col * clamp(0.16 + 1.05 * lum, 0.0, 1.35), thick * 0.88 * smoothstep(0.0, 0.14, d.y)) + LIGHT0_COLOR * pow(sun, 24.0) * 0.16, paint); veil = smoothstep(0.62, 0.98, c.r / max(c.b, 0.001)) * smoothstep(0.02, 0.25, d.y);
 		if (flat_world > 0.5) c = mix(c, horizon * 0.9, exp(-max(d.y, 0.0) * 16.0) * 0.55);

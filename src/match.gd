@@ -113,7 +113,7 @@ func begin_play() -> void:
 func _spawn_for(r: Robot) -> Dictionary:
 	var best := {}; var bs := -1e9
 	for i in 14:
-		var s := arena.random_spot(); var near := 1e9; var friend := 1e9
+		var s: Dictionary = arena.spawns.pick_random(); var near := 1e9; var friend := 1e9
 		for o: Robot in robots:
 			if o == r or not o.alive: continue
 			var d: float = o.global_position.distance_to(s.pos)

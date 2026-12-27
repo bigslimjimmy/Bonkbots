@@ -5,6 +5,7 @@ class_name Facade
 const G := Vector2(28, 0.0); const ON := Vector2(29, 0.0); const FAR := Vector2(30, 0.0)
 const STEEL := Kit.STEEL; const CLEAN := Kit.CLEAN; const DECK := Kit.DECK; const CONC := Kit.CONC; const FLOOR := Kit.FLOOR; const RUST := Kit.RUST; const IRON := Kit.IRON
 const I := Transform3D.IDENTITY
+const PALE := Vector2(31, 0.0); const DUST := Vector2(32, 0.0)
 const T := 4.5; const SOLAR := "10203c"
 
 static func has(what: String) -> bool: return what.begins_with("city_")
@@ -21,6 +22,10 @@ static func solid(rec: Dictionary, what: String, v: int) -> void:
 		"city_dome": Built.cone(rec, Vector3.ZERO, [[0.0, 2.7], [1.2, 2.55], [2.2, 1.8], [2.9, 0.4]])
 		"city_turret": Built.drum(rec, Vector3.ZERO, 0.95, 3.2); Built.drum(rec, Vector3(0, 3.1, 0), 1.5, 0.18); Built.cone(rec, Vector3.ZERO, [[3.2, 1.0], [4.0, 0.8], [4.4, 0.1]])
 		"city_jars": Built.drum(rec, Vector3(-0.3, 0, 0), 0.55, 1.1); Built.drum(rec, Vector3(0.7, 0, 0.3), 0.42, 0.8)
+		"city_ledge": Built.box(rec, Vector3(0, -0.15, 0.875), Vector3(3.96, 0.30, 1.75))
+		"city_silo": Built.drum(rec, Vector3.ZERO, 4.55, 14.0); Built.drum(rec, Vector3(0, 13.7, 0), 5.5, 0.6); Built.cone(rec, Vector3.ZERO, [[14.3, 4.5], [16.2, 3.4], [17.4, 0.5]])
+		"city_wall": Built.box(rec, Vector3(0, 0.55, 0), Vector3([3.9, 2.6][v], 1.1, 0.50))
+		"city_spoil": Built.cone(rec, Vector3.ZERO, [[0.0, 2.9], [0.8, 1.9], [1.5, 0.9], [1.8, 0.2]])
 		"city_curb": Built.box(rec, Vector3(0, 0.16, -0.14), Vector3(4.0, 0.36, 0.28))
 		"city_door": for s in [-1, 1]: Built.box(rec, Vector3(s * 1.72, 1.65, 0.14), Vector3(0.56, 3.3, 0.28))
 		"city_sill": Built.box(rec, Vector3(0, 0.42, 0.14), Vector3(4.0, 0.84, 0.28)); for s in [-1, 1]: Built.box(rec, Vector3(s * 1.82, 2.0, 0.14), Vector3(0.36, 2.6, 0.28))
@@ -37,8 +42,8 @@ static func solid(rec: Dictionary, what: String, v: int) -> void:
 		"city_vent": Built.box(rec, Vector3(0, 0.75, 0), Vector3(2.2, 1.5, 1.6))
 		"city_hut": Built.box(rec, Vector3(0, 1.35, 0), Vector3(2.6, 2.7, 2.4))
 
-const FLUSH := ["city_in", "city_shop", "city_flat", "city_road", "city_tile", "city_roof", "city_lid"] # these cast no shadow of their own: City has plain boxes for that
-const WIDE := {"tower": 3.2, "dome": 2.7, "turret": 1.0} # things too big to stand in the middle of a cell
+const FLUSH := ["city_in", "city_shop", "city_flat", "city_road", "city_tile", "city_roof", "city_lid", "city_dirt", "city_hewn0", "city_hewn1", "city_hewn2", "city_hewn3"] # these cast no shadow of their own: City has plain boxes for that
+const WIDE := {"tower": 3.2, "dome": 2.7, "turret": 1.0, "silo": 4.6, "spoil": 2.4} # things too big to stand in the middle of a cell
 const CRATES := [[[Vector3(-0.55, 0, 0), Vector3(1.3, 1.2, 1.3), 0.12], [Vector3(0.85, 0, 0.25), Vector3(1.1, 0.95, 1.1), -0.35], [Vector3(-0.40, 1.2, 0.05), Vector3(1.05, 0.9, 1.05), 0.42]],
 	[[Vector3(0, 0, 0), Vector3(2.4, 1.15, 1.1), 0.06], [Vector3(0.5, 1.15, 0), Vector3(1.0, 0.8, 0.9), -0.2]]]
 
@@ -241,6 +246,7 @@ static func flat(k: Kit, v: int) -> void:
 
 static func shop(k: Kit, v: int) -> void:
 	if k.finish == "cut": cut(k, v, true); return
+	if k.finish == "clay": clay(k, v, true); return
 	bones(k, true); var c := k.main; var F := k.face; var r := k.rng; var stripe: Color = Parts.solid(["b5452f", "2f6f6a", "c08a2c", "7a3a6a"][r.randi() % 4])
 	match v:
 		0: # shutter, down
@@ -293,6 +299,7 @@ static func inner(k: Kit, v: int) -> void:
 		3: planter(k, 0, 1.45, 0.22, 2.6, 0.5); bar(k, Vector3(0, 3.0, 0.20), Vector3(2.4, 0.06, 0.16), t); bar(k, Vector3(0, 2.96, 0.20), Vector3(2.2, 0.03, 0.09), lamp("ff9ae0", 1.1), ON, 0.0)
 
 static func door(k: Kit, sill: bool) -> void: # an opening in the outer wall, seen from both sides
+	if k.finish == "cut": portal(k); return
 	var c := k.main; var F := k.face; var t := k.trim; var h := T - 0.34; var hole: Array = [-1.64, 1.64, 0.84, 3.3] if sill else [-1.44, 1.44, 0.0, 3.3]
 	wall(k, [hole], k.shade(c, 1.05), CONC, 0.0, 0.0, h) # inside face, then the outer one
 	var n := k.base.v.size(); for q in n: k.base.v[q].z += 0.28
@@ -319,6 +326,14 @@ static func tile(k: Kit, v: int) -> void:
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(k.trim, 0.7), FLOOR, up)
 	for i in 4: for j in 4: k.base.plate(i - 1.5, j - 1.5, 0.97, 0.97, 0.070, 0.014, k.vary(k.shade(k.main.lerp(k.trim, 0.25) if (i + j) % 2 else k.trim.lerp(k.extra, 0.35), 0.62 if (i + j) % 2 else 0.9), 0.08), FLOOR if v == 0 else CLEAN, up)
 
+## Open ground: dust, and flags where somebody bothered.
+static func yard(k: Kit, v: int) -> void:
+	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); var r := k.rng; k.base.plate(0, 0, 4, 4, 0.0, 0.0, Parts.solid(DUSTY), DUST, up)
+	if v < 2: for q in [7, 4][v]: k.base.plate(-1.33 + (q % 3) * 1.33 + r.randf_range(-0.1, 0.1), -1.3 + (q / 3) * 1.3 + r.randf_range(-0.1, 0.1), r.randf_range(0.85, 1.22), r.randf_range(0.85, 1.18), r.randf_range(0.045, 0.065), 0.03, k.vary(Parts.solid("a8949c"), 0.09), Kit.SLAB, up)
+	for q in 4: var s := r.randf_range(0.05, 0.16); bar(k, Vector3(r.randf_range(-1.9, 1.9), s * 0.2, r.randf_range(-1.9, 1.9)), Vector3(s * 1.3, s * 0.7, s), k.vary(Parts.solid("a4909a"), 0.1), PALE, 0.01, Vector3(0, r.randf() * TAU, 0))
+	if v == 2: for q in 5: var s := r.randf_range(0.2, 0.36); k.grow([2, 12][q % 2], Vector3(r.randf_range(-1.7, 1.7), s * 0.42, r.randf_range(-1.7, 1.7)), s, s, Basis(Vector3.UP, r.randf() * TAU), 0.6)
+const DUSTY := "a892a2"
+
 static func paving(k: Kit, v: int, c: Color) -> void: # big flags, worn round at the edges
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(c, 0.55), Kit.EARTH, up); var r := k.rng; var y := -2.0
 	while y < 1.99:
@@ -332,9 +347,9 @@ static func paving(k: Kit, v: int, c: Color) -> void: # big flags, worn round at
 	if v == 2: for q in 7: var s := r.randf_range(0.2, 0.4); k.grow([2, 12][q % 2], Vector3(r.randf_range(-1.9, 1.9), s * 0.42, r.randf_range(-1.9, 1.9)), s, s, Basis(Vector3.UP, r.randf() * TAU), 0.6)
 
 static func roof(k: Kit, v: int) -> void:
-	if k.finish == "cut": paving(k, v, k.shade(k.main, 1.02)); return
+	if k.finish == "cut": yard(k, v); return
 	if k.finish == "clay":
-		var g := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(k.main, 1.08), k.face, g); if v == 1: tube(k, [Vector3(-2, 0.03, 0), Vector3(2, 0.03, 0)], 0.04, k.trim, Kit.BARK, 6, 1)
+		var g := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(k.main, 0.84), k.face, g); if v == 1: tube(k, [Vector3(-2, 0.03, 0), Vector3(2, 0.03, 0)], 0.04, k.trim, Kit.BARK, 6, 1)
 		return
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(Parts.solid("6a6c6a"), 0.9), CONC, up)
 	match v:
@@ -357,7 +372,15 @@ static func deck(k: Kit, v: int) -> void: # runs along z; beams on both long sid
 	if v == 2: for q in 4: k.decal(8, q - 1.5, 1.72, 1.0, 0.45, up, Color(0.9, 0.9, 0.9), 0.024)
 
 static func lid(k: Kit, v: int) -> void: # the ceiling of the room below, measured from the floor above
-	if k.finish in ["cut", "clay"]:
+	if k.finish == "cut": # rock, held up by props somebody hopes are enough
+		var r := k.rng; var Q := []
+		for j in 6:
+			var row := []; for i in 6: row.append(Vector3(i * 0.8 - 2.0, -0.34 - (r.randf() * 0.24 if i in [1, 2, 3, 4] and j in [1, 2, 3, 4] else 0.10), j * 0.8 - 2.0))
+			Q.append(row)
+		for j in 5: for i in 5: var c := k.vary(Parts.solid("bfaea8"), 0.10); k.base.tri(Q[j][i], Q[j][i + 1], Q[j + 1][i + 1], Vector3(0, 9, 0), I, c, PALE); k.base.tri(Q[j][i], Q[j + 1][i + 1], Q[j + 1][i], Vector3(0, 9, 0), I, c, PALE)
+		for z: float in [-1.0, 1.0]: bar(k, Vector3(0, -0.62, z), Vector3(4.0, 0.24, 0.26), k.vary(Parts.solid("8a6040"), 0.2), Kit.BARK, 0.02)
+		return
+	if k.finish == "clay":
 		Built.cube(k.base, I, Vector3(0, -0.30, 0), Vector3(4, 0.08, 4), Parts.solid("e4d2be"), Vector2(22, 0)); for q in 5: tube(k, [Vector3(-2, -0.44, q * 0.8 - 1.6), Vector3(2, -0.44, q * 0.8 - 1.6)], 0.10, k.vary(k.trim, 0.2), Kit.BARK, 8, 1)
 		if v == 0: bar(k, Vector3(0, -0.80, 0), Vector3(0.02, 0.6, 0.02), k.trim, STEEL, 0.0); k.base.loft([[-0.30, 0.14, 0.14, 0.05], [-0.12, 0.24, 0.24, 0.08], [0.12, 0.24, 0.24, 0.08], [0.28, 0.10, 0.10, 0.04]], lamp("ffc27a", 1.5), ON, Transform3D(Basis(), Vector3(0, -1.15, 0))); bar(k, Vector3(0, -0.85, 0), Vector3(0.26, 0.05, 0.26), k.trim, STEEL, 0.0)
 		return
@@ -387,7 +410,10 @@ static func parapet(k: Kit) -> void:
 static func lip(k: Kit) -> void:
 	if k.finish == "timber": bar(k, Vector3(0, -0.16, -0.05), Vector3(4.0, 0.30, 0.14), k.shade(k.trim, 1.15), Kit.BARK, 0.02); return
 	bar(k, Vector3(0, -0.10, -0.03), Vector3(4.0, 0.24, 0.06), k.trim, STEEL, 0.0); for q in 4: k.decal(8, q - 1.5, -0.10, 1.0, 0.44, I, Color.WHITE, 0.006)
-static func curb(k: Kit) -> void: bar(k, Vector3(0, 0.12, -0.14), Vector3(4.0, 0.42, 0.28), k.shade(k.main, 0.95), k.face, 0.03); bar(k, Vector3(0, 0.35, -0.14), Vector3(4.0, 0.05, 0.36), k.trim, STEEL, 0.01)
+static func curb(k: Kit) -> void:
+	if k.finish == "clay": # the roof is one slab, and hangs over
+		var c := k.shade(k.main, 1.10); bar(k, Vector3(0, 0.12, 0.10), Vector3(5.5, 0.44, 1.30), c, k.face, 0.07); bar(k, Vector3(0, 0.36, 0.10), Vector3(5.3, 0.07, 1.10), k.shade(c, 1.06), k.face, 0.03); return
+	bar(k, Vector3(0, 0.12, -0.14), Vector3(4.0, 0.42, 0.28), k.shade(k.main, 0.95), k.face, 0.03); bar(k, Vector3(0, 0.35, -0.14), Vector3(4.0, 0.05, 0.36), k.trim, STEEL, 0.01)
 
 static func stair(k: Kit) -> void: # two cells long, climbs towards +z
 	var t := k.trim; var n := 25
@@ -410,6 +436,27 @@ static func thing(k: Kit, what: String, v: int) -> void:
 			for q in 10: var a := q * TAU / 10.0; var f := Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 3.06, 0, cos(a) * 3.06)); k.bx(k.base, f, Vector3(0, 13.95, 0.0), Vector3(0.9, 0.34, 0.12), lamp("ffcf8a", 1.2), ON, 0.0); if q % 2 == v % 2: for y: float in [3.2, 6.4, 9.6]: window(k, Transform3D(f.basis, Vector3(sin(a) * 3.10, y + (q % 4) * 0.4, cos(a) * 3.10)), 0.55, 1.5)
 			for q in 2: tube(k, [Vector3(0.3 + q * 0.5, 16.2, 0), Vector3(0.3 + q * 0.5, 19.6 - q * 1.2, 0)], 0.045, t, STEEL, 6, 1); bar(k, Vector3(0.3, 19.65, 0), Vector3(0.16, 0.16, 0.16), lamp("ff4a3a", 2.5), ON, 0.0)
 			for y: float in [2.2, 11.6]: turn(k, Vector3.ZERO, [[y - 0.10, 3.0], [y - 0.09, 3.24], [y + 0.09, 3.22], [y + 0.10, 3.0]], k.shade(k.extra, 1.05), F, 32)
+		"city_silo": # the big one: staves of clay under a brim and a cap, and two aerials
+			var c := k.main; for q in 30: # it was painted once, and the sun got at it
+				var a := q * TAU / 30.0; var f := Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 4.30, 0, cos(a) * 4.30)); k.bx(k.base, f, Vector3(0, 6.7, 0), Vector3(0.94, 13.4, 0.34), k.vary(c.lerp(k.extra, [0.0, 0.10, 0.85, 0.25, 0.0, 0.62][(q * 7 + q / 5) % 6]), 0.04), F, 0.05)
+			turn(k, Vector3.ZERO, [[0.0, 4.95], [0.55, 4.90], [0.62, 4.5]], k.shade(c, 0.92), F, 36); for y: float in [4.5, 9.0]: turn(k, Vector3.ZERO, [[y - 0.13, 4.3], [y - 0.12, 4.64], [y + 0.12, 4.62], [y + 0.13, 4.3]], k.shade(c, 1.06), F, 36)
+			turn(k, Vector3.ZERO, [[13.3, 4.4], [13.42, 5.62], [13.72, 5.70], [13.86, 5.5], [13.9, 4.6]], k.shade(c, 1.12), F, 36); turn(k, Vector3.ZERO, [[13.85, 4.55], [14.30, 4.50], [14.34, 4.95], [14.56, 4.95], [14.62, 4.4]], k.shade(c, 1.02), F, 36)
+			k.base.soft = true; turn(k, Vector3.ZERO, [[14.55, 4.45], [15.3, 4.25], [16.1, 3.55], [16.8, 2.4], [17.2, 1.2], [17.35, 0.05]], k.shade(k.extra, 1.12), F, 36); k.base.soft = false
+			for s in [-1, 1]: k.base.sweep([Vector3(s * 3.7, 15.5, 0.0), Vector3(s * 4.35, 15.62, 0.0)], 0.62, k.shade(c, 1.1), F, I, 16, 1); k.base.sweep([Vector3(s * 4.30, 15.61, 0.0), Vector3(s * 4.40, 15.63, 0.0)], 0.44, lamp("ffcf8a", 1.1), ON, I, 16, 1)
+			for q in 12: var a := q * TAU / 12.0; k.bx(k.base, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 4.50, 14.08, cos(a) * 4.50)), Vector3.ZERO, Vector3(0.8, 0.22, 0.14), lamp("ffcf8a", 1.1), ON, 0.0)
+			for q in 4: for y: float in [2.0, 6.0, 10.4]: var a := q * PI * 0.5 + y * 0.12; window(k, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 4.50, y, cos(a) * 4.50)), 0.62, 1.7)
+			for q in 2: tube(k, [Vector3(-0.2 + q * 0.7, 17.1, 0), Vector3(-0.2 + q * 0.7, 21.4 - q * 1.5, 0)], 0.055, t, STEEL, 6, 1)
+			bar(k, Vector3(-0.2, 21.45, 0), Vector3(0.18, 0.18, 0.18), lamp("ff4a3a", 2.5), ON, 0.0)
+		"city_wall": # knee high to a house, chest high to a robot
+			var L: float = [3.9, 2.6][v]; bar(k, Vector3(0, 0.50, 0), Vector3(L, 1.0, 0.44), k.vary(k.main), F, 0.08); bar(k, Vector3(0, 1.04, 0), Vector3(L + 0.1, 0.14, 0.58), k.shade(k.main, 1.10), F, 0.05); for q in 3: bar(k, Vector3((q - 1) * L * 0.33, 0.55, 0), Vector3(0.34, 0.34, 0.47), k.shade(k.main, 0.55), F, 0.0); if v == 1: jar(k, Vector3(-L * 0.5 - 0.4, 0, 0.1), 0.8, 0.32)
+		"city_spoil": # what came out of the hole
+			var P := []
+			for j in 7:
+				var row := []; var h: float = [-0.05, 0.42, 0.95, 1.38, 1.66, 1.80, 1.84][j]; var q: float = [3.3, 2.75, 2.15, 1.6, 1.05, 0.5, 0.02][j]
+				for i in 18: var a := (i + 0.5 * (j % 2)) * TAU / 18.0; row.append(Vector3(cos(a), 0, sin(a) * 0.86) * q * (1.0 + 0.10 * sin(a * 2.0 + 0.8) + 0.05 * sin(a * 3.0 + j * 0.8) + r.randf_range(-0.025, 0.025)) + Vector3(0.25 * h, h + (r.randf_range(-0.05, 0.05) if j else 0.0), 0.12 * h))
+				row.append(row[0]); P.append(row)
+			for j in 6: for i in 18: var c := k.vary(Parts.solid("b8a2a4"), 0.02); Built.quad(k.base, P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i], Vector3(0, 0, 0), c, DUST)
+			for q in 34: var a := r.randf() * TAU; var d := r.randf_range(0.6, 3.6); var s := r.randf_range(0.16, 0.52); bar(k, Vector3(cos(a) * d, maxf(0.0, 1.80 - d * 0.60) + s * 0.1, sin(a) * d), Vector3(s * 1.2, s * 0.7, s), k.vary(Parts.solid(STRATA[r.randi() % 8]), 0.1), PALE, 0.05, Vector3(r.randf(), r.randf() * TAU, r.randf()))
 		"city_dome":
 			var c := k.main; turn(k, Vector3.ZERO, [[0.0, 2.85], [0.4, 2.85], [0.42, 2.70]], k.shade(c, 1.1), F, 30); k.base.soft = true; turn(k, Vector3.ZERO, [[0.40, 2.70], [1.1, 2.62], [1.8, 2.25], [2.4, 1.55], [2.75, 0.7], [2.86, 0.03]], k.shade(k.extra if v else c, 1.05), F, 30); k.base.soft = false; turn(k, Vector3(0, 2.8, 0), [[0.0, 0.35], [0.4, 0.35], [0.42, 0.46], [0.5, 0.46], [0.9, 0.02]], k.shade(c, 1.1), F, 14)
 			for q in 8: var a := q * TAU / 8.0; k.bx(k.base, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 2.62, 0.95, cos(a) * 2.62)), Vector3.ZERO, Vector3(0.36, 0.50, 0.14), lamp("ffcf8a", 0.9), ON, 0.02)
@@ -457,6 +504,106 @@ static func thing(k: Kit, what: String, v: int) -> void:
 ## A light under a ceiling or a walkway.
 static func bulb(k: Kit) -> void: bar(k, Vector3(0, -0.02, 0), Vector3(1.5, 0.10, 0.26), k.trim, STEEL, 0.02); bar(k, Vector3(0, -0.085, 0), Vector3(1.36, 0.05, 0.16), off(k.lit, 1.9), ON, 0.0); for s in [-1, 1]: bar(k, Vector3(s * 0.72, -0.07, 0), Vector3(0.05, 0.12, 0.24), k.trim, STEEL, 0.0)
 
+# ---------------------------------------------------------------- a hole in the ground
+
+const STRATA := ["d9cdc4", "c6b0a6", "e6d9cc", "b79f98", "dcb698", "cfc2bd", "a88f8c", "e0c4b0"]
+static var _beds: Array = [] # layers of the rock: [from, to, how far they stand out, colour]
+static func beds() -> Array:
+	if _beds.is_empty():
+		var r := RandomNumberGenerator.new(); r.seed = 19; var y := 0.0; var last := -1
+		while y < 40.0:
+			var h: float = [0.22, 0.38, 0.60, 0.95, 1.30][r.randi() % 5]; var q := r.randi() % STRATA.size(); q = (q + 3) % STRATA.size() if q == last else q
+			_beds.append([y, y + h, r.randf_range(0.02, 0.22) if h > 0.3 else r.randf_range(0.0, 0.05), q]); last = q; y += h
+	return _beds
+
+## Rock as it was cut: layers that run on round the shaft from piece to piece, storey by storey.
+static func hewn(k: Kit, l: int, v: int) -> void:
+	var r := k.rng; var y0 := l * T; var xs := []; for i in 8: xs.append(-2.0 + i * 4.0 / 7.0 + (r.randf_range(-0.16, 0.16) if i > 0 and i < 7 else 0.0))
+	var line := func(y: float) -> Array:
+		var o := []; for i in 8: o.append(y + (r.randf_range(-0.07, 0.07) if i > 0 and i < 7 and y > 0.05 and y < T - 0.05 else 0.0))
+		return o
+	var low: Array = line.call(0.0); var was := -1.0
+	for e: Array in beds():
+		if e[1] <= y0 + 0.001 or e[0] >= y0 + T - 0.001: continue
+		var top: Array = line.call(minf(T, float(e[1]) - y0)); var d := []; for i in 8: d.append(float(e[2]) + (r.randf_range(-0.04, 0.09) if i > 0 and i < 7 else 0.0))
+		var c := Parts.solid(STRATA[e[3]]).lerp(k.main, 0.30)
+		for i in 7:
+			var a := Vector3(xs[i], low[i], d[i]); var b := Vector3(xs[i + 1], low[i + 1], d[i + 1]); var p := Vector3(xs[i + 1], top[i + 1], d[i + 1]); var q := Vector3(xs[i], top[i], d[i]); var t := k.vary(c, 0.07)
+			Built.quad(k.base, a, b, p, q, Vector3(0, (a.y + p.y) * 0.5, -9), t, PALE)
+			Built.quad(k.base, Vector3(a.x, a.y, -0.02), Vector3(b.x, b.y, -0.02), b, a, Vector3(0, a.y + 9.0, 0), k.shade(t, 0.7), PALE); Built.quad(k.base, Vector3(q.x, q.y, -0.02), Vector3(p.x, p.y, -0.02), p, q, Vector3(0, q.y - 9.0, 0), k.shade(t, 1.05), PALE)
+		for i: int in [0, 7]: Built.quad(k.base, Vector3(xs[i], low[i], -0.02), Vector3(xs[i], low[i], d[i]), Vector3(xs[i], top[i], d[i]), Vector3(xs[i], top[i], -0.02), Vector3(0, low[i], 0), c, PALE)
+		low = top
+	match v: # what the diggers left
+		1: for q in 5: var p := Vector3(r.randf_range(-1.6, 1.6), r.randf_range(0.7, 3.9), 0.17); bar(k, p, Vector3(0.05, r.randf_range(0.5, 1.1), 0.05), k.shade(k.main, 0.62), PALE, 0.0, Vector3(0, 0, r.randf_range(-0.5, 0.5))) # strokes of a pick
+		2: Wild.creeper(k, Vector3(r.randf_range(-1.2, 1.2), 4.1, 0.20), r.randf_range(0.6, 1.2), Vector3.BACK, 0.45)
+		3: for q in 3: Wild.creeper(k, Vector3(r.randf_range(-1.5, 1.5), r.randf_range(2.6, 4.2), 0.20), r.randf_range(0.8, 1.9), Vector3.BACK, 0.5)
+		4: for q in 7: var w := r.randf_range(0.3, 1.0); bar(k, Vector3(r.randf_range(-1.4, 1.4), r.randf_range(0.4, 4.0), 0.10), Vector3(w, r.randf_range(0.16, 0.42), r.randf_range(0.14, 0.34)), k.vary(Parts.solid(STRATA[r.randi() % 8]).lerp(k.main, 0.3), 0.08), PALE, 0.06, Vector3(r.randf_range(-0.2, 0.2), r.randf_range(-0.2, 0.2), r.randf_range(-0.12, 0.12))) # lumps the pick went round
+	if l == 3: # the collar at the top
+		for q in 5: bar(k, Vector3(-1.6 + q * 0.8, T - 0.28, 0.10), Vector3(0.77, 0.54, 0.42), k.vary(k.shade(k.main, 0.92), 0.10), Kit.SLAB, 0.05)
+		for q in 4: bar(k, Vector3(-1.5 + q * 1.0, T - 0.80, 0.08), Vector3(0.97, 0.46, 0.34), k.vary(k.shade(k.main, 0.84), 0.10), Kit.SLAB, 0.05)
+		if v in [0, 3]: for q in 4: Wild.creeper(k, Vector3(r.randf_range(-1.8, 1.8), T + 0.05, 0.36), r.randf_range(1.2, 3.0), Vector3.BACK, 0.6)
+
+## A way into the rock: two posts and a beam, and the wall round them.
+static func portal(k: Kit) -> void:
+	var c := Parts.solid(STRATA[0]).lerp(k.main, 0.4); var wood := Parts.solid("8a6040"); var h := T
+	for s: float in [1.0, -1.0]: # both faces
+		var n := k.base.v.size(); wall(k, [[-1.44, 1.44, 0.0, 3.3]], k.shade(c, 0.96), PALE, 0.0 if s < 0.0 else 0.30, 0.0, h)
+		for i in range(n, k.base.v.size()):
+			var p := k.base.v[i]
+			if s > 0.0: k.base.v[i].z += 0.28
+			else: k.base.v[i] = Vector3(-p.x, p.y, -0.02); k.base.n[i] = Vector3(-k.base.n[i].x, k.base.n[i].y, -k.base.n[i].z)
+	for s in [-1, 1]: bar(k, Vector3(s * 1.50, 1.65, 0.13), Vector3(0.26, 3.3, 0.52), k.vary(wood, 0.15), Kit.BARK, 0.02); bar(k, Vector3(s * 1.15, 2.95, 0.13), Vector3(0.16, 0.95, 0.20), k.vary(wood, 0.15), Kit.BARK, 0.02, Vector3(0, 0, s * -0.80)); bar(k, Vector3(s * 1.5, 0.05, 0.13), Vector3(0.46, 0.12, 0.62), Parts.solid("a89a92"), Kit.SLAB, 0.03)
+	bar(k, Vector3(0, 3.42, 0.13), Vector3(3.7, 0.28, 0.56), k.vary(wood, 0.15), Kit.BARK, 0.02); for q in 4: bar(k, Vector3(-1.4 + q * 0.95, 3.86 + k.rng.randf_range(-0.05, 0.05), 0.13), Vector3(0.9, 0.44, 0.50), k.vary(k.shade(c, 0.9), 0.12), PALE, 0.06)
+	bar(k, Vector3(0, 3.24, -0.13), Vector3(0.44, 0.07, 0.10), lamp("ffc27a", 1.7), ON, 0.0); bar(k, Vector3(0, 3.24, 0.39), Vector3(0.44, 0.07, 0.10), lamp("ffc27a", 1.7), ON, 0.0)
+
+static func dirt(k: Kit, v: int) -> void: # trodden floor of the diggings
+	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); var r := k.rng; var c := Parts.solid("b8a094"); k.base.plate(0, 0, 4, 4, 0.0, 0.0, c, DUST, up)
+	for q in 5 + v * 3: var s := r.randf_range(0.10, 0.34); bar(k, Vector3(r.randf_range(-1.9, 1.9), s * 0.16, r.randf_range(-1.9, 1.9)), Vector3(s * 1.3, s * 0.6, s), k.vary(Parts.solid(STRATA[r.randi() % 8]), 0.1), PALE, 0.03, Vector3(r.randf_range(-0.2, 0.2), r.randf() * TAU, r.randf_range(-0.2, 0.2)))
+	if v == 1: for q in 5: bar(k, Vector3(-0.9 + q * 0.42, 0.03, r.randf_range(-0.2, 0.2)), Vector3(0.36, 0.06, 3.6), k.vary(Parts.solid("9a7450"), 0.2), Kit.BARK, 0.01, Vector3(0, r.randf_range(-0.02, 0.02), 0)) # duckboards
+	if v == 2: for q in 3: k.base.plate(r.randf_range(-1.1, 1.1), r.randf_range(-1.1, 1.1), r.randf_range(0.9, 1.5), r.randf_range(0.8, 1.2), 0.03, 0.02, k.vary(Parts.solid(STRATA[0]), 0.1), Kit.SLAB, up)
+
+## Three planks on two brackets, a ledge to stand on. The wall is behind it, the drop at +z.
+static func ledge(k: Kit, v: int) -> void:
+	var r := k.rng; var wood := Parts.solid("a87a50"); var dark := Parts.solid("7a5236")
+	for q in 5: bar(k, Vector3(r.randf_range(-0.05, 0.05), -0.05, 0.18 + q * 0.345), Vector3(3.94 - r.randf() * 0.14, 0.10, 0.32), k.vary(wood, 0.18), Kit.BARK, 0.015)
+	bar(k, Vector3(0, -0.20, 1.60), Vector3(3.9, 0.20, 0.18), k.vary(dark, 0.1), Kit.BARK, 0.02); bar(k, Vector3(0, -0.05, 1.765), Vector3(3.9, 0.09, 0.03), Parts.solid("d8a030"), CLEAN, 0.0) # a painted edge, to be seen from below
+	for s: float in [-1.45, 1.45]:
+		bar(k, Vector3(s, -0.21, 0.84), Vector3(0.20, 0.22, 1.68), dark, Kit.BARK, 0.02); bar(k, Vector3(s, -1.18, 0.24), Vector3(0.22, 2.3, 0.18), dark, Kit.BARK, 0.02)
+		k.base.sweep([Vector3(s, -2.05, 0.30), Vector3(s, -0.32, 1.52)], 0.095, k.vary(dark, 0.1), Kit.BARK, I, 7, 1); k.base.sweep([Vector3(s, -1.10, 0.28), Vector3(s, -0.32, 0.86)], 0.06, k.vary(dark, 0.1), Kit.BARK, I, 7, 1)
+		for y: float in [-0.35, -1.95]: bar(k, Vector3(s, y, 0.28), Vector3(0.32, 0.12, 0.16), Parts.solid("4a443e"), RUST, 0.01); k.det.bolt(Vector3(s, y, 0.37), 0.04, Parts.solid("8a8078"), STEEL, I)
+	if v == 1: tube(k, [Vector3(0.9, -0.02, 1.5), Vector3(1.0, -0.5, 1.78), Vector3(0.95, -1.4, 1.80)], 0.025, Parts.solid("c8b090"), Kit.BARK, 5, 4, k.det)
+	if v == 2: jar(k, Vector3(-1.6, 0.0, 0.42), 0.5, 0.18)
+
+## What hangs in the shaft and stands at its mouth: the hoist, painted arrows where the wall jumps start, pipes, lamps.
+static func shaft(y: City) -> void:
+	var wood := Parts.solid("7a5236"); var iron := Parts.solid("4a443e")
+	for op: Array in y.P.ops:
+		if not op[0] in ["hook", "mark", "pipe", "lantern"]: continue
+		var k := Kit.new(y.a._theme("cut"), 3)
+		if op[0] == "hook":
+			var p := y.at(op[1], op[2], op[3]); var w: float = op[6]; var f := Transform3D(Basis(Vector3(-w, 0, 0), Vector3.UP, Vector3(0, 0, -w)), Vector3(p.x, y.R * y.T, p.z)); var L := y.R * y.T - p.y; var far := 4.0 # x runs out over the hole from the rim
+			for z: float in [-0.42, 0.42]:
+				k.bx(k.base, f, Vector3(-far - 1.6, 1.45, z), Vector3(0.24, 2.9, 0.24), wood, Kit.BARK, 0.02); k.bx(k.base, f, Vector3(-far + 0.6, 2.75, z), Vector3(7.2, 0.22, 0.20), wood, Kit.BARK, 0.02); Built.strut(k.base, f * Vector3(-far - 1.5, 0.9, z), f * Vector3(-1.6, 2.68, z), 0.16, wood); Built.strut(k.base, f * Vector3(-far - 4.2, 0.0, z), f * Vector3(-far - 1.7, 2.7, z), 0.16, wood)
+				k.bx(k.base, f, Vector3(-far - 1.6, 0.10, z), Vector3(0.7, 0.24, 0.5), Parts.solid("a89a92"), Kit.SLAB, 0.04)
+			y.a._hit(_boxed(Vector3(0.9, 2.9, 1.2)), f * Transform3D(Basis(), Vector3(-far - 1.6, 1.45, 0)))
+			k.base.sweep([Vector3(-far - 3.0, 0.72, -0.75), Vector3(-far - 3.0, 0.72, 0.75)], 0.34, k.shade(wood, 1.2), Kit.BARK, f, 14, 1); for z: float in [-0.75, 0.75]: k.base.sweep([Vector3(-far - 3.0, 0.72, z - 0.04), Vector3(-far - 3.0, 0.72, z + 0.04)], 0.52, iron, RUST, f, 16, 1); k.bx(k.base, f, Vector3(-far - 3.0, 0.36, z * 1.15), Vector3(0.5, 0.72, 0.10), wood, Kit.BARK, 0.02)
+			k.base.sweep([Vector3(0, 2.72, -0.10), Vector3(0, 2.72, 0.10)], 0.30, iron, RUST, f, 16, 1); k.base.sweep([Vector3(-far - 3.0, 1.05, 0), Vector3(-0.1, 3.0, 0)], 0.028, Parts.solid("2c2622"), STEEL, f, 5, 1); k.base.sweep([Vector3(0, 2.7, 0), Vector3(0, -L + 0.55, 0)], 0.030, Parts.solid("2c2622"), STEEL, f, 5, 1)
+			var at := Vector3(0, -L, 0); k.bx(k.base, f, at + Vector3(0, 0.52, 0), Vector3(0.26, 0.34, 0.20), Parts.solid("d8a030"), CLEAN, 0.04) # the block, the hook and the ring one grabs
+			k.base.sweep([at + Vector3(0, 0.38, 0), at + Vector3(0, 0.18, 0), at + Vector3(0.16, 0.02, 0), at + Vector3(0.10, -0.18, 0), at + Vector3(-0.10, -0.16, 0), at + Vector3(-0.17, 0.0, 0)], [0.055, 0.06, 0.06, 0.055, 0.045, 0.02], iron, STEEL, f, 8, 5)
+			var ring := []; for q in 21: ring.append(at + Vector3(0.0, -0.52, 0) + Vector3(cos(q * TAU / 20.0) * 0.36, sin(q * TAU / 20.0) * 0.36, 0))
+			k.base.sweep(ring, 0.045, lamp("ffb84a", 1.5), ON, f, 7, 1)
+			y.glow_at(f * (at + Vector3(0, -0.5, 0)), Color("ffb84a"), 1.6, 9.0)
+		elif op[0] == "mark": # chevrons, each a little fainter: ["mark", height in storeys, x, z, side]
+			var w: Vector2i = City.SIDES[op[4]]; var f := Transform3D(City.turned(-w), y.at(op[1], op[2], op[3]) + Vector3(w.x, 0, w.y) * 2.0)
+			for q in 3: for s: float in [-1.0, 1.0]: k.bx(k.base, f, Vector3(s * 0.27, 1.0 + q * 0.52, 0.27), Vector3(0.72, 0.17, 0.02), Parts.solid("e8a83a").lerp(k.main, q * 0.22), CLEAN, 0.0, Vector3(0, 0, -s * 0.62))
+		elif op[0] == "pipe": # up a corner of the shaft, for the water there wasn't: ["pipe", x, z, dx, dz]
+			for q in 2: var x := y.at(0, op[1], op[2]) + Vector3(op[3] * (1.66 - q * 0.26), 0, op[4] * (1.66 + q * 0.02)); var c: Color = [Parts.solid("8a4a34"), Parts.solid("6a6a60")][q]; var top := y.R * y.T + 0.9; k.base.sweep([x, x + Vector3.UP * top], [0.11, 0.07][q], c, RUST, I, 10, 1); for h in int(top / 2.2): k.base.sweep([x + Vector3.UP * (1.0 + h * 2.2), x + Vector3.UP * (1.16 + h * 2.2)], [0.15, 0.10][q], k.shade(c, 0.7), RUST, I, 10, 1)
+		elif op[0] == "lantern": # on a bracket: ["lantern", height in storeys, x, z, side]
+			var w: Vector2i = City.SIDES[op[4]]; var f := Transform3D(City.turned(-w), y.at(op[1], op[2], op[3]) + Vector3(w.x, 0, w.y) * 2.0); k.bx(k.base, f, Vector3(0, 2.75, 0.34), Vector3(0.06, 0.06, 0.60), iron, STEEL, 0.0); k.bx(k.base, f, Vector3(0, 2.62, 0.22), Vector3(0.05, 0.30, 0.05), iron, STEEL, 0.0, Vector3(0.8, 0, 0))
+			k.bx(k.base, f, Vector3(0, 2.40, 0.58), Vector3(0.22, 0.34, 0.22), lamp("ffc27a", 1.9), ON, 0.02); for h: float in [2.20, 2.60]: k.bx(k.base, f, Vector3(0, h, 0.58), Vector3(0.30, 0.06, 0.30), iron, STEEL, 0.01); if op.size() > 5: y.glow_at(f * Vector3(0, 2.3, 0.9), Color("ffc07a"), op[5], 8.5)
+		y.a._show(k, I, "")
+static func _boxed(s: Vector3) -> BoxShape3D: var b := BoxShape3D.new(); b.size = s; return b
+
 ## Neon: a board that sticks out over the street with the words on both sides. what: words, storey, x, z, side the wall is on, shape, colour.
 static func sign(y: City, op: Array) -> void:
 	var words: String = op[1]; var w: Vector2i = City.SIDES[op[5]]; var tone := Color(op[7]); var glow := tone.srgb_to_linear() * 2.2; glow.a = 1.0; var tall: bool = op[6] == "tall"; var k := Kit.new(y.a.cfg, hash(words)); var out_ := Vector3(-w.x, 0, -w.y); var f := Transform3D(Basis(out_, Vector3.UP, out_.cross(Vector3.UP)), y.at(op[2], op[3], op[4]) - out_ * 2.0)
@@ -471,7 +618,10 @@ static func sign(y: City, op: Array) -> void:
 	y.glow_at(f * (mid + Vector3(s.x * 0.5 + 0.5, 0, 0)), tone, 1.7, 10.0)
 
 static func draw(k: Kit, what: String, v: int) -> void:
+	if what.begins_with("city_hewn"): hewn(k, int(what.right(1)), v); return
 	match what:
+		"city_dirt": dirt(k, v)
+		"city_ledge": ledge(k, v)
 		"city_flat": flat(k, v)
 		"city_shop": shop(k, v)
 		"city_in": inner(k, v)
@@ -496,7 +646,7 @@ static func draw(k: Kit, what: String, v: int) -> void:
 ## Cables from house to house with little lamps on them.
 static func lines(y: City) -> void:
 	var r := RandomNumberGenerator.new(); r.seed = y.a.cfg.seed + 5; var b := Parts.Builder.new(); var tones: Array = y.P.get("bulbs", ["ffb86a", "ffd8a0", "ff7a9a", "6ad8ff"]); var made := 0
-	for l in range(1, y.L + 1):
+	for l in range(maxi(1, y.R), y.L + 1):
 		for z in y.H:
 			for x in y.W:
 				for w: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -527,8 +677,8 @@ static func hang(y: City, op: Array) -> void:
 ## The ground the hole was dug in, and the town going on in the distance.
 static func plain(y: City) -> void:
 	if not y.P.has("rim"): return
-	var h: float = int(y.P.rim) * y.T; var b := Parts.Builder.new(); var k := Kit.new(y.a._theme("cut"), 21); var X := y.W * 2.0; var Z := y.H * 2.0; var F := 900.0; var c := k.shade(k.main, 0.95)
-	for e: Array in [[-F, -F, F, -Z], [-F, Z, F, F], [-F, -Z, -X, Z], [X, -Z, F, Z]]: Built.quad(b, Vector3(e[0], h - 0.02, e[1]), Vector3(e[2], h - 0.02, e[1]), Vector3(e[2], h - 0.02, e[3]), Vector3(e[0], h - 0.02, e[3]), Vector3(0, -99, 0), c, Kit.EARTH)
+	var h: float = int(y.P.rim) * y.T; var b := Parts.Builder.new(); var k := Kit.new(y.a._theme("cut"), 21); var X := y.W * 2.0; var Z := y.H * 2.0; var F := 900.0; var c := Parts.solid(DUSTY)
+	for e: Array in [[-F, -F, F, -Z], [-F, Z, F, F], [-F, -Z, -X, Z], [X, -Z, F, Z]]: Built.quad(b, Vector3(e[0], h - 0.02, e[1]), Vector3(e[2], h - 0.02, e[1]), Vector3(e[2], h - 0.02, e[3]), Vector3(e[0], h - 0.02, e[3]), Vector3(0, -99, 0), c, DUST)
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = y.a._build_mat("cut"); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; y.a.add_child(mi)
 	var r := RandomNumberGenerator.new(); r.seed = 8
 	for q in 34:

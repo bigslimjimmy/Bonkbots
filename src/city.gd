@@ -20,6 +20,11 @@ var flights: Array = [] # stairs: [storey, cell, way]
 var ids: Dictionary = {} # path points by storey and cell
 var lit: Array = []     # where lamps hang already
 var bare: Dictionary = {} # edges left without a railing: [storey, cell, way]
+var R := 0              # the storey the ground is on, where the arena starts at the bottom of a hole
+var holes: Dictionary = {} # cells of a room without a floor: nothing stands between them and the rest of it
+var perch: Dictionary = {} # braced ledges: [storey, cell, side its wall is on] -> path point
+var leaps: Dictionary = {} # path steps that take a wall jump: (from, to) -> {foot, n, to}
+const OUT := 1.75       # how far a ledge sticks out
 
 func _init(arena: Arena) -> void: a = arena
 func ix(c: Vector2i) -> int: return c.y * W + c.x
@@ -34,7 +39,7 @@ static func turned(w: Vector2i) -> Basis: return Basis(Vector3.UP, atan2(w.x, w.
 # ---------------------------------------------------------------- reading the plan
 
 func build() -> void:
-	P = Plans.ALL[a.cfg.plan]; W = P.size[0]; H = P.size[1]; L = P.size[2]; T = P.get("tall", 4.5)
+	P = Plans.ALL[a.cfg.plan]; W = P.size[0]; H = P.size[1]; L = P.size[2]; T = P.get("tall", 4.5); R = P.get("rim", 0)
 	for l in L + 1:
 		var r := PackedByteArray(); r.resize(W * H); r.fill(0); rock.append(r); on.append(r.duplicate())
 	coat.resize(W * H); coat.fill(P.coats[0])
@@ -42,10 +47,11 @@ func build() -> void:
 	for c in W * H: # the ground, and every roof
 		var q := Vector2i(c % W, c / W)
 		if rock[0][c] == 0 and on[0][c] == AIR: on[0][c] = STREET
-		for l in range(1, L + 1): if (rock[l - 1][c] == 1 or on[l - 1][c] == ROOM) and (l == L or rock[l][c] == 0) and on[l][c] == AIR and not q.x in [0, W - 1] and not q.y in [0, H - 1]: on[l][c] = ROOF
+		for l in range(1, L + 1): if (rock[l - 1][c] == 1 or on[l - 1][c] == ROOM) and (l == L or rock[l][c] == 0) and on[l][c] == AIR and not holes.has([l, q]) and not q.x in [0, W - 1] and not q.y in [0, H - 1]: on[l][c] = ROOF
 	a.half = Vector2(W, H) * C * 0.5; a.limit = maxf(W, H) * C; a.roof = L * T + float(P.get("sky", 12.0))
-	_shapes(); _faces(); _floors(); _paths(); _launchers(); _things(); _spots(); _lamps(); _rain()
-	Facade.lines(self); Facade.skyline(self); Facade.plain(self)
+	_shapes(); _faces(); _floors(); _paths(); _launchers(); _climbs(); _things(); _spots(); _lamps(); _rain()
+	Facade.lines(self); if R > 0: Facade.shaft(self)
+	Facade.skyline(self); Facade.plain(self)
 
 func _each(op: Array, from: int, f: Callable) -> void: # x0, z0, x1, z1 starting at op[from]
 	for z in range(op[from + 1], op[from + 3] + 1): for x in range(op[from], op[from + 2] + 1): if x >= 0 and z >= 0 and x < W and z < H: f.call(z * W + x)
@@ -61,6 +67,8 @@ func _op(op: Array) -> void:
 			var w: Vector2i = SIDES[op[4]]; var c := Vector2i(op[2], op[3]); flights.append([op[1], c, w])
 			for q: Vector2i in [c, c + w]: on[op[1]][ix(q)] = STAIR; rock[op[1]][ix(q)] = 0; on[op[1] + 1][ix(q)] = AIR; rock[op[1] + 1][ix(q)] = 0
 		"bare": bare[[op[1], Vector2i(op[2], op[3])]] = true
+		"hole": for l in range(op[1], op[2] + 1): rock[l][ix(Vector2i(op[3], op[4]))] = 0; on[l][ix(Vector2i(op[3], op[4]))] = AIR; holes[[l, Vector2i(op[3], op[4])]] = true
+		"ledge": perch[[op[1], Vector2i(op[2], op[3]), SIDES[op[4]]]] = -1
 
 # ---------------------------------------------------------------- what is solid
 
@@ -121,11 +129,12 @@ func _faces() -> void:
 				var n := c + w; var b := turned(-w); var off := Vector3(0, 0, -C * 0.5)
 				if inside(n) and rock[l][ix(n)] == 1:
 					var th: String = coat_at(l, ix(n))
-					if room: put("city_in", l, c, b, off, th, 4)
-					elif l == 0: put("city_shop", l, c, b, off, th, 7)
+					if l < R: put("city_hewn%d" % l, l, c, b, off, th, 5)
+					elif room: put("city_in", l, c, b, off, th, 4)
+					elif l == R: put("city_shop", l, c, b, off, th, 7)
 					else: put("city_flat", l, c, b, off, th, 8)
-				elif room and inside(n) and on[l][ix(n)] != ROOM: # out of doors: a doorway where there is something to step onto, a window where there is not
-					put("city_door" if on[l][ix(n)] != AIR and on[l][ix(n)] != STAIR else "city_sill", l, c, b, off, coat_at(l, i), 2)
+				elif room and inside(n) and on[l][ix(n)] != ROOM and not holes.has([l, n]): # out of doors: a doorway where there is something to step onto, a window where there is not
+					put("city_door" if perch.has([l, n, -w]) or (on[l][ix(n)] != AIR and on[l][ix(n)] != STAIR) else "city_sill", l, c, b, off, coat_at(l, i), 2)
 
 func edge_open(l: int, c: Vector2i, w: Vector2i) -> bool: # a drop with nothing in the way
 	var n := c + w
@@ -142,10 +151,11 @@ func _floors() -> void:
 				put("city_roof", l, c, Basis(), Vector3.ZERO, th, 3)
 				for w: Vector2i in WAYS: if not inside(c + w): put("city_parapet", l, c, turned(w), Vector3(0, 0, C * 0.5), th, 1)
 			if k == AIR or k == STAIR:
-				if k == STAIR and (l == 0): put("city_road", l, c, Basis(), Vector3.ZERO, "", 3)
+				if k == STAIR and l == R: put("city_road" if R == 0 else "city_roof", l, c, Basis(), Vector3.ZERO, "" if R == 0 else th, 3)
 				continue
 			var turn := Basis(Vector3.UP, (hash([l, c]) % 4) * PI * 0.5)
-			match k:
+			if l < R and k != ROOF: put("city_dirt", l, c, turn, Vector3.ZERO, th, 4)
+			else: match k:
 				STREET: put("city_road", l, c, turn, Vector3.ZERO, "", 3)
 				ROOM: put("city_tile", l, c, turn, Vector3.ZERO, th, 2)
 				ROOF: put("city_roof", l, c, turn, Vector3.ZERO, th, 3)
@@ -154,10 +164,11 @@ func _floors() -> void:
 			for w: Vector2i in WAYS:
 				var n := c + w; var b := turned(w); var off := Vector3(0, 0, C * 0.5)
 				if k == DECK and l > 0 and solid(l - 1, n): put("city_brace", l, c, turned(-w), Vector3(0, 0, -C * 0.5), "", 1)
-				if not edge_open(l, c, w): continue
+				if not edge_open(l, c, w) or perch.has([l, n, -w]): continue
 				if k == DECK: put("city_rail" if railed(l, c, w) else "city_lip", l, c, b, off, "", 2)
 				elif k == ROOF: put("city_curb", l, c, b, off, th, 1)
 	for f: Array in flights: put("city_stair", f[0], f[1], turned(f[2]), Vector3(0, 0, -C * 0.5), "", 1)
+	for e: Array in perch: put("city_ledge", e[0], e[1], turned(-e[2]), Vector3(0, 0, -C * 0.5), "", 3)
 
 # ---------------------------------------------------------------- getting about
 
@@ -190,6 +201,37 @@ func _paths() -> void:
 		if ids.has([l, c - w]): g.connect_points(ids[[l, c - w]], ids[[l, c]])
 		if ids.has([l + 1, c + w * 2]): g.connect_points(ids[[l, c + w]], ids[[l + 1, c + w * 2]])
 
+## Ledges, and the wall jumps that lead from one to the next: back to a wall, up, off it, and across to what is on the other side.
+func _climbs() -> void:
+	var g := a.grid; var n := g.get_point_count()
+	for e: Array in perch: perch[e] = n; g.add_point(n, pos(e[0], e[1]) + Vector3(e[2].x, 0, e[2].y) * (C - OUT) * 0.5); n += 1
+	for e: Array in perch:
+		var l: int = e[0]; var c: Vector2i = e[1]; var w: Vector2i = e[2]; var i: int = perch[e]; var along := Vector2i(w.y, w.x).abs()
+		if perch.has([l, c + along, w]): g.connect_points(i, perch[[l, c + along, w]])
+		if ids.has([l, c + w]): g.connect_points(i, ids[[l, c + w]])
+		for s: int in [-1, 1]: if ids.has([l, c + along * s]): g.connect_points(i, ids[[l, c + along * s]])
+		for q in range(l - 1, -1, -1): # or drop
+			if perch.has([q, c, w]): g.connect_points(i, perch[[q, c, w]], false); break
+			if ids.has([q, c]): g.connect_points(i, ids[[q, c]], false); break
+	if R <= 0: return
+	for l in range(1, R + 1):
+		for x in W * H:
+			var c := Vector2i(x % W, x / W); if rock[l][x] == 1 or on[l][x] != AIR: continue
+			for w: Vector2i in WAYS:
+				var to: int = perch.get([l, c, w], -1); var far := to >= 0
+				if to < 0 and holes.has([l, c]): to = ids.get([l, c + w], -1) # over the edge of a floor, in a chimney
+				if to < 0: continue
+				var f := c; var k := 1; while not solid(l - 1, f - w) and k < 4: f -= w; k += 1
+				var from: int = perch.get([l - 1, f, -w], ids.get([l - 1, f], -1)); if k > 2 or from < 0 or (k > 1 and not far): continue
+				var wall := pos(l - 1, f) - Vector3(w.x, 0, w.y) * (C * 0.5 - 0.62); g.connect_points(from, to, false); leaps[Vector2i(from, to)] = {foot = wall, n = Vector3(w.x, 0, w.y), to = g.get_point_position(to)}
+	for op: Array in P.ops: # a hook on a line, that a winch pulls up: ["hook", height in storeys, x, z, cell it throws you to]
+		if op[0] != "hook": continue
+		var p := at(op[1], op[2], op[3]); var to := pos(R, Vector2i(op[4], op[5])); var flat := to - p; flat.y = 0.0; var rise := to.y + 2.6 - (p.y - 2.0); var vy := sqrt(2.0 * a.grav * rise); var t := vy / a.grav + sqrt(2.0 * 2.6 / a.grav)
+		a.pads.append({pos = p, up = Vector3.UP, vel = flat / t + Vector3.UP * vy, land = to, hook = true})
+		for e: Array in perch:
+			var w: Vector2i = e[2]; var s := pos(e[0], e[1]) + Vector3(w.x, 0, w.y) * (C * 0.5 - 0.62); var d := p - s; var way := Vector3(-w.x, 0, -w.y)
+			if solid(e[0], e[1] + w) and d.y > 3.5 and d.y < 6.0 and d.dot(way) > 1.5 and absf(d.dot(way.cross(Vector3.UP))) < 3.0: var j: int = ids[[R, Vector2i(op[4], op[5])]]; g.connect_points(perch[e], j, false); leaps[Vector2i(perch[e], j)] = {foot = s, n = way, to = p, land = to, hook = true}
+
 ## Is a robot flying through p in the way of anything?
 func _blocked(p: Vector3, floor_from: float) -> bool:
 	for dx: float in [-0.55, 0.55]:
@@ -219,17 +261,21 @@ func _things() -> void:
 	for op: Array in P.ops:
 		match op[0]:
 			"thing":
-				var c := Vector2i(roundi(op[3]), roundi(op[4])); full[[op[2], c]] = true; a._taken.append([at(op[2], op[3], op[4]), 1.4]); a._structure("city_" + op[1], Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), at(op[2], op[3], op[4])), coat_at(op[2] - (1 if stands(op[2], c) == ROOF else 0), ix(c)), 2); var wide: float = Facade.WIDE.get(op[1], 0.0)
+				var c := Vector2i(roundi(op[3]), roundi(op[4])); full[[op[2], c]] = true; a._taken.append([at(op[2], op[3], op[4]), 1.4]); a._structure("city_" + op[1], Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), at(op[2], op[3], op[4])), coat_at(op[2] - (1 if stands(op[2], c) == ROOF else 0), ix(c)) if op.size() < 7 else String(op[6]), 2); var wide: float = Facade.WIDE.get(op[1], 0.0)
 				for k: Array in ids: if wide > 0.0 and k[0] == op[2] and pos(k[0], k[1]).distance_to(at(op[2], op[3], op[4])) < wide + 0.9: a.grid.set_point_disabled(ids[k], true); full[k] = true
 				if ids.has([op[2], c]): a.grid.set_point_weight_scale(ids[[op[2], c]], 2.5)
 			"heavy": a.heavy_spots.append({pos = at(op[1], op[2], op[3]) + Vector3.UP * 0.2, up = Vector3.UP}); full[[op[1], Vector2i(op[2], op[3])]] = true
 
 func _spots() -> void:
-	var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed; var all := ids.keys().filter(func(k: Array) -> bool: return not full.has(k) and stands(k[0], k[1]) != STAIR and (k[0] < int(P.get("rim", 99)) or hash(k) % 4 == 0)) # most of it happens down in the hole
+	var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed; var all := ids.keys().filter(func(k: Array) -> bool: return not full.has(k) and stands(k[0], k[1]) != STAIR)
 	for i in range(all.size() - 1, 0, -1): var j := r.randi() % (i + 1); var t: Array = all[i]; all[i] = all[j]; all[j] = t
+	if R > 0: # everybody starts at the bottom, and most of what is worth having is not there
+		var top := all.filter(func(k: Array) -> bool: return k[0] >= R); var low := all.filter(func(k: Array) -> bool: return k[0] == 0); a.rim = R * T; a.places.append_array((top + low.slice(0, top.size() / 8)).map(func(k: Array) -> Dictionary: return {pos = pos(k[0], k[1]), up = Vector3.UP}))
+		for k: Array in low: a.spawns.append({pos = pos(k[0], k[1]) + Vector3.UP * 0.3, up = Vector3.UP})
+		all = low.slice(0, 8) + top.slice(0, 40)
 	for i in all.size():
 		var p := pos(all[i][0], all[i][1])
-		if i < 90: a.spawns.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
+		if i < 90 and R == 0: a.spawns.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
 		if i < 48: a.item_spots.append({pos = p + Vector3.UP * 0.2, up = Vector3.UP})
 
 ## Lamps: the signs first, then under ceilings and walkways wherever it would be dark.
@@ -279,6 +325,7 @@ func report() -> Array:
 	for k: Array in ids:
 		if g.is_point_disabled(ids[k]): continue
 		if not into.has(ids[k]) or not out.has(ids[k]): bad.append("%d:%s,%s%s" % [k[0], k[1].x, k[1].y, "" if into.has(ids[k]) else " cut off"])
+	for e: Array in perch: if not into.has(perch[e]) or not out.has(perch[e]): bad.append("ledge %d:%s,%s%s" % [e[0], e[1].x, e[1].y, "" if into.has(perch[e]) else " cut off"])
 	return bad
 func show_plan() -> String:
 	var s := ""

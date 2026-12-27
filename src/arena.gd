@@ -12,6 +12,8 @@ var hop: Array = []
 var pads: Array = []        # {pos, vel}
 var spawns: Array = []      # {pos, up}
 var item_spots: Array = []
+var places: Array = []      # where bots like to go, when that is not where everybody starts
+var rim := 0.0              # and how high that is
 var heavy_spots: Array = []
 var limit := 400.0
 var half := Vector2(400, 400) # flat worlds: the fence, measured from the middle
@@ -54,7 +56,7 @@ func setup(c: Dictionary) -> void:
 	_show(_loose, Transform3D.IDENTITY, "")
 	if not kind in ["halls", "stack"]: _backdrop()
 	_motes()
-	for p: Dictionary in pads: _pad_visual(p)
+	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
 
 # ---------------------------------------------------------------- questions
 
@@ -104,7 +106,7 @@ func contain(p: Vector3, v: Vector3) -> Array:
 
 func pad_at(p: Vector3) -> Dictionary:
 	for d: Dictionary in pads:
-		if p.distance_squared_to(d.pos) < 3.6: return d
+		if (p + Vector3.UP * 2.0 if d.has("hook") else p).distance_squared_to(d.pos) < 3.6: return d
 	return {}
 
 ## World direction to walk from a to b. `memo` holds the caller's cached path.
@@ -123,10 +125,12 @@ func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
 			var now := Time.get_ticks_msec()
 			if not memo.has("path") or now > memo.until or b.distance_to(memo.goal) > 14.0:
 				var from := grid.get_closest_point(a.limit_length(2000.0)); var to := grid.get_closest_point(b.limit_length(2000.0)); memo.path = grid.get_point_path(from, to, true) if from >= 0 and to >= 0 else PackedVector3Array()
+				if city and city.leaps.size(): memo.ids = grid.get_id_path(from, to, true) if from >= 0 and to >= 0 else PackedInt64Array()
 				memo.goal = b; memo.step = 1; memo.until = now + 2500
 			var path: PackedVector3Array = memo.path
 			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < (2.6 if kind != "stack" else 1.3) and (kind != "stack" or absf(path[memo.step].y - a.y) < 2.4): memo.step += 1
 			if memo.step < path.size(): goal = path[memo.step]
+			if memo.has("ids"): memo.leap = city.leaps.get(Vector2i(memo.ids[memo.step - 1], memo.ids[memo.step]), {}) if memo.step < path.size() else {}
 	var d := goal - a
 	d -= up * d.dot(up)
 	return d.normalized() if d.length() > 0.05 else Vector3.ZERO
@@ -143,6 +147,7 @@ func fingerprint() -> int:
 	return hash(l)
 
 func random_spot() -> Dictionary:
+	if places.size(): return places[randi() % places.size()]
 	return spawns[randi() % spawns.size()]
 
 # ---------------------------------------------------------------- scenery
@@ -169,7 +174,7 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["deep", 0.0], ["paint", 0.0], ["glare", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["deep", 0.0], ["paint", 0.0], ["glare", 1.0], ["lift", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
