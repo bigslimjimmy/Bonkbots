@@ -1,6 +1,6 @@
 shader_type sky;
 uniform vec3 zenith : source_color; uniform vec3 horizon : source_color; uniform vec3 neb_a : source_color; uniform vec3 neb_b : source_color;
-uniform float stars = 1.0; uniform float flat_world = 0.0; uniform float rise = 0.45; uniform float clouds = 0.0; uniform vec3 cloud_col : source_color = vec3(1.0);
+uniform float stars = 1.0; uniform float flat_world = 0.0; uniform float rise = 0.45; uniform float deep = 0.0; uniform float clouds = 0.0; uniform vec3 cloud_col : source_color = vec3(1.0);
 uniform vec4 arc = vec4(0.0); uniform float arc_w = 0.0; uniform float arc_solid = 0.0; uniform vec3 arc_col : source_color = vec3(1.0); // the ring of the world we stand on: its axis, where it begins, how wide
 uniform float paint = 0.0; // photographed clouds, coloured from this world's own palette
 uniform float ring = 0.0; // 1 = the world's own ring arches overhead, 2 = the same, broken and burning
@@ -40,7 +40,7 @@ vec3 cratered(vec3 p, vec3 L, vec3 col, float seed, int depth) {
 }
 void sky() {
 	vec3 d = EYEDIR; float y = max(d.y, 0.0);
-	vec3 c = mix(horizon, zenith, flat_world > 0.5 ? pow(y, rise) : fbm(d * 1.5 + 9.0));
+	vec3 c = mix(horizon, zenith, flat_world > 0.5 ? mix(pow(y, rise), smoothstep(0.30, 0.84, pow(y, rise)), deep) : fbm(d * 1.5 + 9.0));
 	float n = fbm(d * 2.2 + 2.0), m = fbm(d * 3.1 + 11.0), amt = flat_world > 0.5 ? 0.45 * smoothstep(0.02, 0.4, d.y) : 0.75;
 	c += (neb_a * pow(smoothstep(0.42, 0.85, n), 1.6) + neb_b * pow(smoothstep(0.45, 0.9, m), 1.5)) * amt * (1.0 - clouds * 0.7);
 	vec3 q = d * 170.0; float s = h3(floor(q)); c += vec3(0.85, 0.92, 1.0) * (flat_world > 0.5 ? smoothstep(0.12, 0.6, d.y) : 1.0) * step(0.9965, s) * smoothstep(0.45, 0.0, length(fract(q) - 0.5)) * stars * 2.0;

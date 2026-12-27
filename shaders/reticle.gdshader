@@ -29,5 +29,6 @@ void fragment() {
 		m += line(l - 2.05, w) * 0.55 * step(0.42, s);
 	}
 	m = clamp(m, 0.0, 1.0); float edge = pane == 1 ? 0.0 : smoothstep(0.72, 1.0, rim); float glare = smoothstep(0.35, 0.0, abs(p.x * 0.6 + p.y - 0.75)) * 0.10;
-	ALBEDO = mix(coat.rgb * (0.35 + 0.5 * edge) + glare, ink.rgb * 1.8, m); ALPHA = clamp(max(m, 0.07 + edge * 0.38 + glare * 0.6), 0.0, 1.0);
+	vec3 coat_ = pane == 1 ? vec3(0.30, 0.66, 0.78) * (0.55 + 0.45 * smoothstep(-0.4, 1.0, p.y)) : coat.rgb; float film = pane == 1 ? 0.15 + 0.10 * smoothstep(0.86, 1.0, max(abs(p.x), abs(p.y))) : 0.07;
+	ALBEDO = mix(coat_ * (0.35 + 0.5 * edge) + glare, ink.rgb * 1.8, m); ALPHA = clamp(max(m, film + edge * 0.38 + glare * 0.6), 0.0, 1.0);
 }

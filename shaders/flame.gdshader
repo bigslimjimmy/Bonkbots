@@ -12,5 +12,5 @@ void vertex() {
 }
 void fragment() {
 	float v = floor(shot.x); vec2 uv = star < 0.5 ? vec2(UV.y, UV.x) : UV; float g = texture(tex, (vec2(mod(v, 4.0), star) + 0.01 + uv * 0.98) / vec2(4.0, 2.0)).g; g *= star < 0.5 ? 1.0 - 0.75 * look_ * look_ : 0.35 + 0.65 * look_; g *= 1.0 - shot.y * 0.8;
-	ALBEDO = hue * g * 2.4 + mix(hue, vec3(1.0), 0.45) * g * g * 5.0;
+	ALBEDO = hue * g * 2.4 + mix(hue, vec3(1.0), hue.b > 0.9 ? 0.26 : 0.45) * g * g * 5.0;
 }

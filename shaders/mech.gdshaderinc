@@ -55,6 +55,8 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 		float own = met; // gunmetal is a paint too, but it shines through
 		float cloth = step(0.9, r), shell = clamp(finish - 1.0, 0.0, 1.0) * (1.0 - cloth), flat_ = clamp(1.0 - abs(finish - 1.0), 0.0, 1.0);
 		col = mix(col * mix(0.34, 1.02, c.g) * (0.84 + 0.24 * a), col * 0.93, shell * 0.85); col = mix(col, vec3(dot(col, vec3(0.30, 0.59, 0.11))) * vec3(1.04, 1.0, 0.93), (0.10 + 0.22 * smoothstep(0.35, 0.75, b * 0.5 + a * 0.5)) * (1.0 - shell)); // sun and use bleach it in patches
+		float pore = smoothstep(0.50, 0.80, vnoise2(s * 58.0) * 0.55 + flake * 0.45), vein = smoothstep(0.030, 0.0, abs(vnoise2(s * vec2(5.0, 9.0) + 11.0) - 0.5)) * smoothstep(0.45, 0.75, a); // bone is never one colour
+		col *= mix(vec3(1.0), mix(vec3(0.74, 0.70, 0.66), vec3(1.06, 1.04, 1.02), smoothstep(0.15, 0.75, a * 0.7 + b * 0.3)) * (1.0 - 0.26 * pore) * (1.0 - 0.30 * vein), shell);
 		// use, from the paint down: dulled, scratched, through to primer, through to steel
 		float use = (flake - 0.5) * 0.45 + (a - 0.5) * 0.85 + (b - 0.5) * 0.35 + hurt * 0.45 - shell * 0.30, bare = (1.0 - cloth) * (sten ? 0.0 : 1.0);
 		float chip = max(edge * smoothstep(0.20, 0.27, use), smoothstep(0.60, 0.65, use)) * bare, prime = max(edge * smoothstep(0.08, 0.20, use), smoothstep(0.54, 0.61, use)) * bare;
@@ -64,7 +66,7 @@ void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, 
 		met = max(own, max(chip * 0.92, nick * 0.75)); r = mix(mix(r - 0.06, r + 0.13, flat_), 0.25, shell) + (a - 0.5) * 0.14 + grain * 0.22 * (1.0 - 0.6 * shell); // satin 0.45 to 0.65, flat 0.65 to 0.85, shell 0.18 to 0.35
 		r = mix(r, 0.82, prime * 0.8); r = mix(r, 0.33 - grain * 0.3, max(chip, nick * 0.8));
 		nn = bump(N, P, t, (n.xy * 2.0 - 1.0) * mix(0.7, 0.05, shell) + vec2(nick, -nick) * 0.5 + vec2(prime - chip) * 0.12 + vec2(grain, -grain) * cloth * 0.6);
-		col = mix(col, vec3(0.075, 0.058, 0.041) * (1.0 + grain), dirt * mix(0.74, 0.30, shell)); r = mix(r, 0.94, dirt * 0.75); float grime = smoothstep(0.50, 0.78, vnoise2(s * vec2(5.0, 3.0) + 40.0) * 0.62 + flake * 0.34 + hollow * 0.3) * (1.0 - 0.8 * shell); col = mix(col, vec3(0.085, 0.068, 0.050), grime * 0.32); r = mix(r, 0.86, grime * 0.6); met *= 1.0 - dirt * 0.7;
+		col = mix(col, vec3(0.075, 0.058, 0.041) * (1.0 + grain), dirt * mix(0.74, 0.66, shell)); r = mix(r, 0.94, dirt * 0.75); float grime = smoothstep(0.50, 0.78, vnoise2(s * vec2(5.0, 3.0) + 40.0) * 0.62 + flake * 0.34 + hollow * 0.3) * (1.0 - 0.8 * shell); col = mix(col, vec3(0.085, 0.068, 0.050), grime * 0.32); r = mix(r, 0.86, grime * 0.6); met *= 1.0 - dirt * 0.7;
 	} else if (met > 0.4) { // bare metal, 0.3 to 0.6: rubbed bright on its edges, oily where nobody wipes
 		float w = edge * smoothstep(0.30, 0.70, a * 0.6 + flake * 0.5); col = col * (0.40 + 0.80 * c.g) + vec3(0.20, 0.195, 0.185) * w; r = r + grain * 0.42 + (b - 0.5) * 0.10 - w * 0.12;
 		float oil = smoothstep(0.25, 0.85, hollow + (a - 0.5) * 0.6); col = mix(col, col * vec3(0.42, 0.36, 0.28), oil * 0.8); r = mix(r, 0.26 + 0.22 * b, oil * 0.7); nn = bump(N, P, t, (n.xy * 2.0 - 1.0) * 1.5 + vec2(grain, -grain) * 0.10);

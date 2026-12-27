@@ -91,7 +91,7 @@ const GUNS := {
 ## The sights themselves, one of each for either kind. up: from the rail to the line of sight. glass: [height over the rail, z, half width,
 ## half height]. pane: 0 round, 1 square, 2 a shield. mark: 0 a dot, 1 a cross in a ring, 2 three claws. On a slide everything is smaller.
 const SIGHT := {
-	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0190, 0.0190], pane = 0, mark = 0, ink = "7dff5a"}, "holo": {up = 0.0420, glass = [0.0400, -0.010, 0.0185, 0.0165], pane = 1, mark = 1, ink = "7dff5a"}, "scope": {up = 0.0565}},
+	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0190, 0.0190], pane = 0, mark = 0, ink = "7dff5a"}, "holo": {up = 0.0440, glass = [0.0440, -0.010, 0.0172, 0.0146], pane = 1, mark = 1, ink = "ff5a44"}, "scope": {up = 0.0565}},
 	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0435, 0.000, 0.0155, 0.0200], pane = 0, mark = 0, ink = "5affd0"}, "holo": {up = 0.0430, glass = [0.0430, -0.004, 0.0195, 0.0190], pane = 2, mark = 2, ink = "5affd0"}, "scope": {up = 0.0565}},
 }
 const SMALL := 0.62      # how much smaller an optic is on a slide

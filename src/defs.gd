@@ -2,7 +2,7 @@ class_name Defs
 ## All tunable game data lives here.
 
 const WEAPONS := {
-	"rifle": {name = "AR-6 Solaris", slot = "main", dmg = 13.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.6, spread = 0.45, ads = 0.22, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
+	"rifle": {name = "AN-04 Carbine", slot = "main", dmg = 13.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.6, spread = 0.45, ads = 0.22, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
 	"shotgun": {name = "C-14 Breacher", slot = "main", dmg = 11.0, rpm = 85.0, mag = 7, reserve = 35, reload = 2.0, spread = 4.0, ads = 3.6, kick = 3.2, falloff = 13.0, auto = true, pellets = 9, head = 1.25, zoom = 1.3, move = 1.03, note = "Two blasts up close"},
 	"sniper": {name = "LR-9 Longwave", slot = "main", dmg = 80.0, rpm = 50.0, mag = 5, reserve = 25, reload = 2.4, spread = 1.1, ads = 0.0, kick = 3.8, falloff = 900.0, auto = false, pellets = 1, head = 2.25, zoom = 4.0, move = 0.96, note = "Planet to planet"},
 	"lmg": {name = "H-24 Heavy", slot = "main", dmg = 14.0, rpm = 540.0, mag = 90, reserve = 270, reload = 3.4, spread = 1.0, ads = 0.65, kick = 0.6, falloff = 80.0, auto = true, pellets = 1, head = 1.4, zoom = 1.5, move = 0.92, note = "Heavy, but never empty"},
@@ -116,7 +116,7 @@ const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost
 ## The two coats of paint each set leaves the works in.
 const COATS := {
 	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"]},
-	"xeno": {"base": ["cabea4", "553473"], "scout": ["cfc8b6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"]},
+	"xeno": {"base": ["b8ac92", "553473"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"]},
 }
 const PART_NOTES := {
 	"anthro": {
@@ -134,7 +134,7 @@ const PART_NOTES := {
 const PAINTS := {
 	"anthro": {
 		"works": {name = "As Built", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
-		"guard": {name = "Violet Guard", a = "75608f", b = "4d5636", cost = 0},
+		"guard": {name = "Violet Guard", a = "664a8a", b = "4d5636", cost = 0},
 		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
 		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
 		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
@@ -173,7 +173,7 @@ const SKINS := {
 		"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
 		"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"}},
 	"xeno": {
-		"factory": {name = "Bone", a = "e2dcd0", b = "5a4a6e", g = "7a74ff", cost = 0, note = "The color they hatch in"},
+		"factory": {name = "Bone", a = "b5ad9f", b = "453758", g = "9a5cff", cost = 0, note = "The color they hatch in"},
 		"service": {name = "Deep Purple", a = "5a3a86", b = "2a1c3e", g = "9a8cff", cost = 0},
 		"desert": {name = "Dune Shell", a = "c4a578", b = "4a3040", g = "ffc27a", cost = 0},
 		"hazard": {name = "Wasp", a = "e8b020", b = "221428", g = "ff8a2a", cost = 4},
@@ -198,7 +198,7 @@ static func zoom(id: String, with: String) -> float:
 	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.get(with, SIGHTS.iron).mul)
 	return float(WEAPONS[id].zoom) * float(SIGHTS.get(with, {mul = 1.0}).mul)
 ## What the Xenobots call the same guns.
-const XENO_GUNS := {"rifle": "XA-6 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}
+const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}
 const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol"}
 static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String(WEAPONS[id].name)
 
@@ -289,10 +289,10 @@ const MAPS := [
 		meadow = {high = "92a472", straw = "c8b080", tall = 0.27, dry = 0.05, bloom = 0.12, sere = 0.15}, grass = {n = 9000, low = "1a300f", high = "c8d4a8", dry = 0.05}, trees = {n = 46, low = "142a0c", high = "dce8c0", bark = "a8987c", vines = 1.0, big = 1.7}, motes = {col = "fff0c0", size = 0.035, n = 90, drift = 0.5, fall = 0.03},
 		backs = [["rockarch", 5.9, 235.0, 30.0, 5.5, 0.0, 0.0], ["spire", 0.35, 225.0, 24.0, 6.5, 0.0, 0.0], ["spire", 5.4, 260.0, 24.0, 7.5, 0.0, 0.0], ["spire", 3.4, 215.0, 24.0, 6.0, 0.0, 0.0], ["rockarch", 2.5, 230.0, 30.0, 6.0, 0.0, 0.0], ["spire", 1.7, 220.0, 24.0, 6.5, 0.0, 0.0]]},
 	{id = "vesper", name = "VESPER SPIRES", kind = "terrain", style = "alien", note = "Nobody has met whoever built these. The lamps are still on.", grav = 19.0, seed = 47, size = 300.0, mesa = 11.0, plan = "vesper", sun_az = 128.0,
-		hue = 0.06, soil = [4, 17, 11, 4], strata = 0.85, vivid = 1.0, ground = ["bd98a4", "96758a", "cda6b0"], patchy = 0.40, path_col = "c0a0a8", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["a99cb8", "4d4660", "40d0ff"], third = "7c6c94", cast = "95889f", growth = "5a4a78", sun = "f2e2ff", sun_e = 2.6, sun_up = 36.0, amb = "9084bc", amb_e = 1.55, agx = 1.35,
-		sky = ["04051a", "8c68bc", "40207a", "143c78"], rise = 0.20, stars = 3.4, arc = [82.8, 59.0, -0.350, 0.180, "bfa694", 0.8], air = 0.15, glare = 0.25, hud = "tech", moon = [-174.0, 12.0, 0.030, "e6dcf4", "PALE EYE"], moonlet = [-111.0, 28.0, 0.020, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0017, fog_col = "8c78bc", aerial = 0.25, scatter_sun = 0.1, mist = [2.6, 0.14],
+		hue = 0.06, soil = [4, 17, 11, 4], strata = 0.85, vivid = 1.0, ground = ["bd98a4", "96758a", "cda6b0"], patchy = 0.40, path_col = "c0a0a8", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["8e8cb2", "453f5c", "40d0ff"], third = "6c6290", cast = "8a80a0", growth = "5a4a78", sun = "f2e2ff", sun_e = 2.6, sun_up = 36.0, amb = "8a80bc", amb_e = 1.35, agx = 1.45,
+		sky = ["03041a", "a686d2", "3a1c70", "123468"], rise = 0.20, deep = 1.0, stars = 3.4, arc = [82.8, 59.0, -0.350, 0.180, "a89a94", 0.75], air = 0.15, glare = 0.25, hud = "tech", moon = [-174.0, 12.0, 0.030, "e6dcf4", "PALE EYE"], moonlet = [-111.0, 28.0, 0.020, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0017, fog_col = "a48ed2", aerial = 0.25, scatter_sun = 0.1, mist = [2.6, 0.14],
 		aurora = [[-30.0, 900.0, 225.0, 580.0, 64.0, "48ffb8", "a040ff", 1.5], [6.0, 1010.0, 330.0, 540.0, 50.0, "8a6aff", "ff4ad0", 0.8], [150.0, 940.0, 340.0, 540.0, 110.0, "40ffd0", "8a4aff", 0.9], [80.0, 1040.0, 420.0, 520.0, 60.0, "50ffc0", "d048ff", 0.7]],
-		kinds = ["horn_e", "horn_t", "cover", "horn_e", "horn_t", "horn_e", "horn_t"], scatter = "rock", pad = "octa", grade = [1.0, 1.12, 1.12], ivy = "a890d8",
+		kinds = ["horn_e", "horn_t", "cover", "horn_e", "horn_t", "horn_e", "horn_t"], scatter = "rock", pad = "octa", grade = [1.0, 1.18, 1.12], ivy = "a890d8",
 		plants = [["rosette", 60, 0.5, 1.2, "1c2450", "6a8ad8"]],
 		motes = {col = "a8e8ff", glow = 1.6, size = 0.035, n = 110, drift = 0.5, fall = -0.05}, backs = []},
 ]

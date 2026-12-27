@@ -167,7 +167,7 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["paint", 0.0], ["glare", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["deep", 0.0], ["paint", 0.0], ["glare", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue

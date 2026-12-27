@@ -386,6 +386,17 @@ def shot(id, ch, own):
 	return fade(hp(clip(o[:int(sec * SR)], drive), 30), 0.06)
 def own(id): st = R.getstate(); l = shot(id, 0, True); R.setstate(st); r = shot(id, 1, True); k = 0.97 / max(peak(l), peak(r)); return [gain(l, k), gain(r, k)]
 def world(id): return norm(shot(id, 0, False), 0.97)
+XENO = {"rifle": (2300, 170, 0.15, 58), "smg": (2900, 260, 0.10, 84), "lmg": (1650, 120, 0.19, 50), "shotgun": (1150, 66, 0.32, 40), "sniper": (3700, 60, 0.50, 34), "pistol": (2600, 215, 0.14, 66), "magnum": (1450, 80, 0.28, 42), "machpistol": (3250, 300, 0.09, 92)}
+def alien(id, ch, own):
+	"""The Xenobots' own: the same weight behind it, with the powder taken out and a falling cry of current put in. One throat, two notes that beat."""
+	f0, f1, t, buzz = XENO[id]; a = shot(id, ch, own); a = gain(lp(a, 1500), 0.62); v = R.uniform(0.95, 1.05); L = min(len(a) / SR, t * 3.2)
+	def cry(k): return lambda s: (f1 + (f0 - f1) * math.exp(-s * 5.2 / t)) * v * k
+	x = tone(L, cry(1.0), 0, saw); y = tone(L, cry(1.507)); z = tone(L, cry(0.5)); m = [0.30 * p + 0.42 * q + 0.62 * r for p, q, r in zip(x, y, z)]
+	m = [s * (0.72 + 0.28 * math.sin(TAU * buzz * i / SR)) for i, s in enumerate(m)]; m = decay(lp(m, 5200), t * 2.0, 0.0008)
+	add(a, m, 0.85); add(a, arc(min(L, 0.16), 120), 0.30, 0.004); add(a, blast(0.0004), 0.5); add(a, decay(tone(L, lambda s: 44 + 120 * math.exp(-s * 26)), t * 1.6), 0.55)
+	return fade(clip(a, 1.7), 0.04)
+def x_own(id): st = R.getstate(); l = alien(id, 0, True); R.setstate(st); r = alien(id, 1, True); k = 0.97 / max(peak(l), peak(r)); return [gain(l, k), gain(r, k)]
+def x_world(id): return norm(alien(id, 0, False), 0.97)
 def far(heavy):
 	"""The same shot from the next hill: the mid take, with the edge taken off by the air."""
 	m = (AKM + MNM) if heavy else (W9M + K9M); q = m[SHOT * 2 % len(m)]; sec = 1.7 if heavy else 1.1; a = squash(echo(*q, sec, SHOT % 2, 0.80 if heavy else 0.92), 0.36, 0.06); add(a, lp(cut(*q, 0.08, SHOT % 2, 0.80 if heavy else 0.92), 1800), 0.8); a = lp(lp(hp(a, 45), 1500 if heavy else 2100), 3200); add(a, decay(tone(0.3, lambda x: 48 + 50 * math.exp(-x * 20)), 0.24, 0.004), 0.5 if heavy else 0.25)
@@ -460,6 +471,7 @@ def two(f, *k):
 GUNS_OLD = {"rifle": g_rifle, "smg": g_smg, "lmg": g_lmg, "shotgun": g_shotgun, "sniper": g_sniper, "pistol": g_pistol, "magnum": g_magnum, "machpistol": g_machpistol, "minigun": g_minigun}
 ALL = {}
 for g_ in ARMS: ALL[g_] = [lambda g_=g_: world(g_), 4]; ALL["my_" + g_] = [lambda g_=g_: own(g_), 4]
+for g_ in XENO: ALL["x_" + g_] = [lambda g_=g_: x_world(g_), 3]; ALL["my_x_" + g_] = [lambda g_=g_: x_own(g_), 3]
 ALL["far_light"] = [lambda: far(False), 3]; ALL["far_heavy"] = [lambda: far(True), 3]
 ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom, 3], "boom_far": [r_boom_far, 2], "core": [r_core, 3],
 	"step_earth": [lambda: tread("earth"), 5], "step_stone": [lambda: tread("stone"), 5], "step_metal": [lambda: tread("metal"), 5], "step_snow": [lambda: tread("snow"), 5], "land": [r_land, 2], "jump": [jump, 2], "servo": [lambda: norm(servo(R.uniform(0.18, 0.28), R.uniform(180, 300), R.uniform(300, 520)), 0.5), 4],

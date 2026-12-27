@@ -114,9 +114,10 @@ func _below(p: Vector3) -> Array:
 	var d := g.normalized(); var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p - d * 0.05, p + d * 9.0, 1)); return [g, p.distance_to(h.position) if h else 90.0]
 
 ## A round hits scenery. d: the way it was going.
-func hit(p: Vector3, n: Vector3, d: Vector3, id: String, small := false) -> void:
+func hit(p: Vector3, n: Vector3, d: Vector3, id: String, small := false, alien := false) -> void:
 	if not p.is_finite() or not n.is_finite() or n.length_squared() < 0.5: return
 	var s := arena.surface(p, n); Sfx.lands(s[0], p, float({"sniper": 1.7, "magnum": 1.35, "lmg": 1.15}.get(id, 1.0)), small); var k: float = {"sniper": 1.7, "magnum": 1.35, "shotgun": 0.75, "lmg": 1.15, "minigun": 1.0, "pistol": 0.8, "smg": 0.75, "machpistol": 0.7}.get(id, 1.0); var off := (n * 1.1 + d.bounce(n)).normalized(); var g := arena.gravity_at(p); var c: Color = s[1]
+	if alien: _splash(p, n, off, k, small)
 	match s[0]:
 		"metal":
 			cloud.shower(p, off, 5 if small else int(11 * k), 15.0, 0.42, 0.42, Color("ffb868"), g * 0.6, 2.5, 0.005); cloud.mark(p, n, randf_range(0.10, 0.14) * k, Cloud.METAL)
@@ -128,24 +129,38 @@ func hit(p: Vector3, n: Vector3, d: Vector3, id: String, small := false) -> void
 			cloud.puff(p, n, 0.10, randf_range(0.55, 0.85) * k, randf_range(0.35, 0.55), Color(c.r, c.g, c.b, 0.85), Cloud.FAN); cloud.shower(p, off, 2 if small else 4, 11.0, 0.45, 0.22, Color("ffc890"), g * 0.6, 2.5, 0.004); cloud.mark(p, n, randf_range(0.13, 0.20) * k, Cloud.STONE)
 			if not small: cloud.puff(p + n * 0.08, n * 1.6 + _any() * 0.3, 0.12, 0.85 * k, 1.1, Color(c.r, c.g, c.b, 0.36)); wrecks.shards(p + n * 0.05, off * 3.4, 2, 0.0, 1.8, 0.35)
 
+## What a Xenobot's gun throws leaves light behind where it lands.
+const VIOLET := Color("b45cff")
+func _splash(p: Vector3, n: Vector3, off: Vector3, k: float, small: bool) -> void:
+	cloud.shower(p, off, 4 if small else 9, 8.0, 0.7, 0.34, Color("d9a4ff"), Vector3.ZERO, 90.0, 0.006); cloud.puff(p + n * 0.04, n * 0.5, 0.08, 0.55 * k, 0.22, Color(0.62, 0.26, 1.0, 0.85), Cloud.EMBER)
+	if not small: light(p + n * 0.25, VIOLET, 2.4, 4.0, 0.12)
+
 ## A round hits a robot: paint, sparks and a wisp of smoke.
-func strike(p: Vector3, n: Vector3, d: Vector3, small := false) -> void:
+func strike(p: Vector3, n: Vector3, d: Vector3, small := false, alien := false) -> void:
 	if not p.is_finite() or not n.is_finite(): return
 	Sfx.clank(p, small)
-	var off := (n + d.bounce(n) * 0.6).normalized() if n.length_squared() > 0.5 else -d; cloud.shower(p, off, 5 if small else 13, 12.0, 0.5, 0.40, Color("ffb35c"), arena.gravity_at(p) * 0.6, 1.6, 0.006)
+	var off := (n + d.bounce(n) * 0.6).normalized() if n.length_squared() > 0.5 else -d
+	if alien: _splash(p, off, off, 0.8, small)
+	cloud.shower(p, off, 5 if small else 13, 12.0, 0.5, 0.40, Color("ffb35c"), arena.gravity_at(p) * 0.6, 1.6, 0.006)
 	if not small: cloud.puff(p + off * 0.04, off * 1.4, 0.06, 0.45, 0.45, Color(0.35, 0.34, 0.33, 0.4)); cloud.puff(p, off * 0.6, 0.10, 0.34, 0.13, Color(0.5, 0.4, 0.3, 0.8), Cloud.FIRE)
 
 ## The round itself, seen as a streak on its way, and what the longest rifle leaves in the air.
-func tracer(a: Vector3, b: Vector3, c: Color, id: String) -> void:
+func tracer(a: Vector3, b: Vector3, c: Color, id: String, alien := false) -> void:
 	var l := a.distance_to(b); if not (l > 1.0 and l < 5000.0): return
 	Sfx.passes(a, b)
+	if alien: # a bolt of light, and the line it burns in the air
+		var w: float = {"sniper": 2.0, "magnum": 1.5, "lmg": 1.2, "shotgun": 0.7, "smg": 0.8, "machpistol": 0.75, "pistol": 0.9}.get(id, 1.0); var v := 420.0 if id == "sniper" else 230.0; var u := (b - a) / l
+		cloud.spark(a, u * v, l / v, Color("d79bff"), 0.026 * w, Vector3.ZERO, 90.0, 0.01, 3.2 / v); cloud.spark(a, u * v, l / v, Color("fff2ff"), 0.010 * w, Vector3.ZERO, 90.0, 0.01, 2.6 / v)
+		ribbon(a, a + u * minf(l, 60.0), Color(0.70, 0.34, 1.0, 0.55), 0.030 * w, 0.40 if id == "sniper" else 0.075, 0.03 + 0.05 * w); return
 	var fast := 620.0 if id == "sniper" else 340.0; cloud.spark(a, (b - a) / l * fast, l / fast, c, 0.020 if id == "sniper" else 0.011, Vector3.ZERO, 90.0, 0.01, (9.0 if id == "sniper" else 4.5) / fast)
 	if id == "sniper": beam(a, b, Color(c.r, c.g, c.b, 0.16), 0.016, 0.5)
 
 const FLAME := {"rifle": [0.44, 0.17], "smg": [0.30, 0.13], "lmg": [0.58, 0.22], "shotgun": [0.62, 0.34], "sniper": [0.85, 0.34], "pistol": [0.26, 0.13], "magnum": [0.48, 0.25], "machpistol": [0.26, 0.12], "minigun": [0.50, 0.21], "missile": [0.95, 0.55]}
+const FIRE_A := Color(1.0, 0.55, 0.22)
+const FIRE_X := Color(0.60, 0.16, 1.0)
 static var _flame_mesh: ArrayMesh
 ## Fire at the end of the barrel, for three frames. gun: the node that carries it, at: the muzzle in its space.
-func muzzle(gun: Node3D, at: Vector3, dir: Vector3, id: String, mine := false) -> void:
+func muzzle(gun: Node3D, at: Vector3, dir: Vector3, id: String, mine := false, alien := false) -> void:
 	if not FLAME.has(id) or not gun.is_inside_tree(): return
 	var f: MeshInstance3D = gun.get_meta("flame") if gun.has_meta("flame") else null
 	if f == null:
@@ -155,11 +170,13 @@ func muzzle(gun: Node3D, at: Vector3, dir: Vector3, id: String, mine := false) -
 			_flame_mesh = st.commit(); _flame_mesh.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)
 		if not _m.has("flame"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/flame.gdshader"); m.set_shader_parameter("tex", load("res://tex/flame.res")); m.render_priority = 4; _m.flame = m
 		f = MeshInstance3D.new(); f.mesh = _flame_mesh; f.material_override = _m.flame; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; f.set_meta("part", true); gun.add_child(f); gun.set_meta("flame", f)
-	var s: Array = FLAME[id]; var k := randf_range(0.8, 1.2); f.position = at; f.visible = true; f.set_instance_shader_parameter("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k)); f.set_meta("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k))
-	_flames.append([f, 0.055, 0.055]); var p := gun.global_transform * at; light(p + dir * 0.25, Color("ffb466"), 3.2 if mine else 2.6, 7.5, 0.055)
+	var s: Array = FLAME[id]; var k := randf_range(0.8, 1.2); f.position = at; f.visible = true; f.set_instance_shader_parameter("hue", FIRE_X if alien else FIRE_A); k *= 1.45 if alien else 1.25
+	f.set_instance_shader_parameter("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k * 1.35)); f.set_meta("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k * 1.35))
+	_flames.append([f, 0.055, 0.055]); var p := gun.global_transform * at; light(p + dir * 0.25, VIOLET if alien else Color("ffb466"), 3.2 if mine else 2.6, 7.5, 0.055)
+	if alien: cloud.shower(p + dir * 0.05, dir, 5, 5.0, 0.55, 0.20, Color("e0b0ff"), Vector3.ZERO, 90.0, 0.004); return
 	var w: float = s[1]; cloud.puff(p + dir * 0.10, dir * randf_range(1.5, 3.0) + _any() * 0.25, w * 0.5, w * randf_range(2.2, 3.4), randf_range(0.45, 0.8), Color(0.62, 0.60, 0.58, 0.16 if mine else 0.24), Cloud.SMOKE, arena.gravity_at(p) * -0.02, 3.0)
 
-const CASE := {"rifle": [0.045, 0.011], "smg": [0.024, 0.011], "lmg": [0.050, 0.013], "sniper": [0.085, 0.018], "pistol": [0.022, 0.011], "machpistol": [0.022, 0.011], "shotgun": [0.065, 0.021]}
+const CASE := {"rifle": [0.045, 0.011], "smg": [0.024, 0.011], "lmg": [0.050, 0.013], "sniper": [0.085, 0.018], "pistol": [0.022, 0.011], "magnum": [0.034, 0.014], "machpistol": [0.022, 0.011], "shotgun": [0.065, 0.021]}
 func case_out(gun: Node3D, id: String, v: Vector3) -> void:
 	if not CASE.has(id): return
 	var X := gun.global_transform.orthonormalized(); var p := X * Vector3(0.035, 0.030, 0.03); var b := _below(p); var s: Array = CASE[id]

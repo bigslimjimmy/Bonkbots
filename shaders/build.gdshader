@@ -44,7 +44,7 @@ void fragment() {
 	float open_ = 0.0;
 	if (K == 27) { // hull of the spires: one skin of dull lilac metal, long seams that follow the sweep, rubbed pink where the dust blows; UV2 = metres to the open side, angle round the blade
 		float near = smoothstep(150.0, 30.0, -VERTEX.z), fine = tnoise(sh * 2.1), w1 = tnoise(vec3(mp.x * 0.10, mp.y * 0.035, mp.z * 0.10)), str = tnoise(vec3(mp.x * 0.9 + mp.y * 0.12, mp.y * 0.11, mp.z * 0.9)), grain = tnoise(vec3(mp.x * 5.0 + mp.y * 0.5, mp.y * 0.55, mp.z * 5.0));
-		col = COLOR.rgb * 0.56 * mix(vec3(0.78, 0.90, 1.12), vec3(1.16, 1.02, 1.04), w1) * (0.70 + 0.44 * str + 0.16 * grain); col = mix(col, vec3(0.25, 0.125, 0.175), smoothstep(0.55, 0.80, str * 0.75 + w1 * 0.30) * 0.55 * (0.5 + 0.8 * grain));
+		col = COLOR.rgb * 0.36 * mix(vec3(0.76, 0.90, 1.16), vec3(1.16, 1.02, 1.04), w1) * (0.60 + 0.62 * str + 0.20 * grain); col = mix(col, vec3(0.25, 0.125, 0.175), smoothstep(0.55, 0.80, str * 0.75 + w1 * 0.30) * 0.55 * (0.5 + 0.8 * grain));
 		float g = mp.y * 0.060 + mp.x * 0.055 + 0.55 * sin(mp.y * 0.050 + mp.x * 0.06) + mn.z * 0.06; float pg = fwidth(g), tg = abs(fract(g) - 0.5); float seam = smoothstep(0.0060 + pg, 0.0020, 0.5 - tg) * step(pg, 0.4);
 		float h = mp.x * 0.115 - mp.y * 0.012 + 0.6 * sin(mp.y * 0.038 + 1.0); float ph = fwidth(h), th = abs(fract(h) - 0.5); seam = max(seam, smoothstep(0.0060 + ph, 0.0020, 0.5 - th) * step(ph, 0.3) * 0.8); col *= 0.92 + 0.16 * fract(sin(floor(g) * 78.2 + floor(h) * 3.7) * 437.5); col *= 1.0 - 0.72 * seam; col += vec3(0.07, 0.07, 0.10) * smoothstep(0.016, 0.010, 0.5 - tg) * (1.0 - seam) * near;
 		r = 0.42 + 0.22 * fine + 0.10 * seam; met = 0.30; nn *= 0.25; c.a = 1.0 - 0.6 * seam; col += vec3(0.08, 0.08, 0.14) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);

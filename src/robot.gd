@@ -421,9 +421,10 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
 	var from := eye(); var dir := view_dir(); var id: String = s.id
 	var held: Node3D = pilot.gun if pilot else rig.gun; var gk: Dictionary = Models.GUNS[gun_key()]; var tip := Vector3(0, gk.bore, gk.muz); var muzzle: Vector3 = held.global_transform * tip
-	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)))
-	else: Sfx.shot(id, muzzle, idx)
-	game.fx.muzzle(held, tip, dir, id, pilot != null); game.fx.case_out(held, id, velocity)
+	var alien := gun_key().begins_with("xeno_")
+	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)), alien)
+	else: Sfx.shot(id, muzzle, idx, alien)
+	game.fx.muzzle(held, tip, dir, id, pilot != null, alien); if not alien: game.fx.case_out(held, id, velocity)
 	if id == "missile":
 		game.launch("missile", from + dir * 0.7, dir * 46.0, self)
 	else:
@@ -445,10 +446,10 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 						amt *= w.head if z == "head" else (1.0 if z == "core" else 0.85)
 						var t: Dictionary = tally.get_or_add(r, {amt = 0.0, n = {}, z = z}); t.amt += amt; t.n[z] = t.n.get(z, 0) + 1
 						if t.n[z] > t.n.get(t.z, 0): t.z = z
-						game.fx.strike(end, h.normal, d, i > 3)
-				elif h.collider.collision_layer == 1: game.fx.hit(end, h.normal, d, id, i > 3)
+						game.fx.strike(end, h.normal, d, i > 3, alien)
+				elif h.collider.collision_layer == 1: game.fx.hit(end, h.normal, d, id, i > 3, alien)
 				else: game.fx.sparks(end, h.normal, Color("63e6ff"))
-			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id)
+			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id, alien)
 		game.tell("shot", [idx, id, ends], false)
 		for r: Robot in tally: r.hurt(tally[r].amt, self, id, tally[r].z, dir)
 	bloom = minf(3.0, bloom + float(w.kick) * (0.5 - lvl("strength") * 0.05))
@@ -457,7 +458,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 
 func _tracer(id: String) -> Color:
 	if id == "sniper": return Color("9be8ff")
-	return Color(Defs.TEAM_COL[team]).lerp(Color.WHITE, 0.35) if not game.ffa else Color("ffd28a")
+	return Color("ffb45e")
 
 ## Which part a shot travelling along dir would pass through.
 func zone_at(hit: Vector3, dir: Vector3) -> String:

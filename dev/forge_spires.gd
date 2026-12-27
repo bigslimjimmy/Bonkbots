@@ -55,7 +55,8 @@ func make(k: String, cell: float, tail: String) -> void:
 const LENSES := {
 	"m": {cell = 0.55, lens = [[2.6, 24.0, 5.0, 2.2], [7.6, 17.5, 4.2, 1.5], [11.4, 11.5, 4.4, 1.3]], drum = [[-3.0, 3.0, 20.5], [5.0, 8.0, 14.6], [9.0, 12.0, 9.2]], stalk = []},
 	"s": {cell = 0.34, lens = [[1.7, 13.4, 4.2, 1.7], [5.4, 6.2, 1.5, 0.8]], drum = [[-2.5, 2.0, 11.2], [4.5, 5.8, 4.9]], stalk = [], ramp = [Vector3(-18.0, -0.55, 0), Vector3(-7.0, 4.15, 0), 2.1, 0.42]},
-	"t": {cell = 0.13, lens = [[1.95, 3.1, 0.42, 0.75]], drum = [], stalk = [[-0.6, 1.5, 0.55, 1.5]]}}
+	"t": {cell = 0.13, lens = [[1.95, 3.1, 0.42, 0.75]], drum = [], stalk = [[-0.6, 1.5, 0.55, 1.5]]},
+	"f": {cell = 0.12, lens = [[0.0, 2.9, 0.26, 0.50], [-0.42, 1.25, 0.20, 0.42]], drum = [[-0.62, 0.0, 0.70]], stalk = []}} # hangs in the air over the rift
 var E: Dictionary
 func _lens(p: Vector3, l: Array) -> float:
 	var r := Vector2(p.x, p.z).length(); var up: float = l[2]; var dn: float = l[3]; var R: float = l[1]; var a := (R * R + up * up) / (2.0 * up); var b := (R * R + dn * dn) / (2.0 * dn); var y: float = p.y - float(l[0])

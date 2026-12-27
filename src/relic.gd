@@ -449,7 +449,7 @@ static func solid(rec: Dictionary, what: String) -> void:
 
 static func draw(k: Kit, what: String) -> void:
 	match what.get_slice("_", 0):
-		"horn": k.whole = load("res://models/SM_Horn_%s.res" % what.get_slice("_", 1)); k.lamps.append([({"a": Vector3(-4, 8, -6), "b": Vector3(-3, 7, -5), "c": Vector3(-3, 8, -6), "d": Vector3(-3, 7, -5), "e": Vector3(-0.8, 1.6, -1.6), "s": Vector3(0, 1.2, -12.6)} as Dictionary).get(what.get_slice("_", 1), Vector3(0, 3, 0)), 0.5 if what in ["horn_e", "horn_t"] else 0.9])
+		"horn": k.whole = load("res://models/SM_Horn_%s.res" % what.get_slice("_", 1)); k.lamps.append([({"a": Vector3(-4, 8, -6), "b": Vector3(-3, 7, -5), "c": Vector3(-3, 8, -6), "d": Vector3(-3, 7, -5), "e": Vector3(-0.8, 1.6, -1.6), "s": Vector3(0, 1.2, -12.6), "f": Vector3(0, -1.3, 0)} as Dictionary).get(what.get_slice("_", 1), Vector3(0, 3, 0)), 0.5 if what in ["horn_e", "horn_t"] else 0.9])
 		"monolith": _monolith(k, what)
 		"haunch": _haunch(k, Built.bridge(what))
 		"ledge": _ledge(k)

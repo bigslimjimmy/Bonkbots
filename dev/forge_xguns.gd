@@ -119,12 +119,12 @@ static func ellipse(b, xf: Transform3D, r: Vector3, m: Array, nu := 18, nv := 7)
 		b.emit(q.map(func(w: Vector3) -> Vector3: return w * r), q.map(func(w: Vector3) -> Vector3: return (w / r).normalized()), q[0] + q[2], m, xf, q.map(func(w: Vector3) -> Vector2: return Vector2(w.x, w.y)))
 static func almond(l: float, h: float, e := 0.85, n := 26) -> Array: return range(n).map(func(i: int) -> Vector2: var a := i * TAU / n; var s := cos(a); return u(s * l, signf(sin(a)) * h * pow(maxf(0.0, 1.0 - s * s), e)))
 ## Lit glass in a pit, with a dark rim. Same numbers as the pit.
-static func eye(b, p: Piece, x: float, y: float, l: float, h: float, tilt: float, deep: float, m := ORB, e := 0.85, rim := 0.0019) -> void:
+static func eye(b, p: Piece, x: float, y: float, l: float, h: float, tilt: float, deep: float, m := ORB, e := 0.85, rim := 0.0026) -> void:
 	for g: float in GG:
 		var L := []
-		for q: Vector2 in almond(l * 1.02, h * 1.04, e): var w := u(x, y) + q.rotated(deg_to_rad(tilt)); L.append(p.M.p3(g * (p.rise(w) + 0.0002), w))
+		for q: Vector2 in almond(l * 1.03, h * 1.07, e): var w := u(x, y) + q.rotated(deg_to_rad(tilt)); L.append(p.M.p3(g * (p.rise(w) + 0.0002), w))
 		L.append(L[0]); L.append(L[1]); if rim > 0.0: b.sweep(L, range(L.size()).map(func(_i: int) -> float: return rim), RIM[0], RIM[1], I, 7, 2)
-		var o := u(x, y); var dir := (p.M.p3(0, o + Vector2.RIGHT.rotated(deg_to_rad(tilt)) * l) - p.M.p3(0, o)); var hy := absf(p.M.at(o + u(0, h)).y - p.M.at(o - u(0, h)).y) * 0.5; var z := X * g; var xx := dir.normalized() * g; ellipse(b, Transform3D(Basis(xx, z.cross(xx), z), p.M.p3(g * (p.rise(o) - deep * 0.92), o)), v(dir.length() * 0.90, hy * 0.90, deep * 1.02), m)
+		var o := u(x, y); var dir := (p.M.p3(0, o + Vector2.RIGHT.rotated(deg_to_rad(tilt)) * l) - p.M.p3(0, o)); var hy := absf(p.M.at(o + u(0, h)).y - p.M.at(o - u(0, h)).y) * 0.5; var z := X * g; var xx := dir.normalized() * g; ellipse(b, Transform3D(Basis(xx, z.cross(xx), z), p.M.p3(g * (p.rise(o) - deep * 0.92), o)), v(dir.length() * 1.0, hy * 1.0, deep * 1.06), m)
 static func hoop(b, M: Map, P: Array, r: Variant, m: Array, segs := 10, flat := 1.0) -> void: var L := P.map(func(q: Vector2) -> Vector3: return M.p3(0.0, q)); b.sweep(L, r if r is Array else L.map(func(_e: Vector3) -> float: return r), m[0], m[1], I, segs, 4, flat)
 static func trigger(b, M: Map, q: Vector2, l := 0.024) -> void: var p := M.p3(0, q); b.wire([p, p + v(0, -l * 0.45, -0.006), p + v(0, -l, -0.001)], [0.0046, 0.0040, 0.0020], S, 8, 3)
 static func ribs(b, p: Piece, x0: float, x1: float, n: int, y0: float, y1: float, lean: float, r: float, m: Array) -> void: # raised bands round the belly of a forend
@@ -141,15 +141,16 @@ static func pad(b, y: float, z0: float, z1: float, w := 0.0095) -> void: # a lev
 static func horn(b, P: Array, R: Array, m: Array, segs := 12, flat := 1.0) -> void: b.sweep(P, R, m[0], m[1], I, segs, 4, flat)
 
 # ---------------------------------------------------------------- the rack
-static func _rifle(b) -> void: # XA-6 Marrow
+static func _rifle(b) -> void: # XN-04 Marrow
 	var M := Map.new([90, 0.350, 422, 0.105, 1215, -0.610, 142, 0.030, 1600, 1200])
 	var flesh := grown(b, M, [u(84, 100), u(130, 92), u(200, 118), u(300, 122), u(440, 128), u(560, 130), u(700, 140), u(760, 184), u(690, 222), u(690, 246), u(640, 272), u(580, 300), u(520, 346), u(468, 358), u(410, 340), u(340, 300), u(270, 262), u(205, 258), u(150, 274), u(112, 268), u(102, 240), u(108, 180)],
 		[[u(282, 200), u(300, 176), u(350, 166), u(402, 176), u(410, 204), u(394, 238), u(360, 264), u(328, 268), u(298, 246)], [u(450, 258), u(478, 232), u(484, 196), u(508, 178), u(560, 184), u(582, 206), u(582, 230), u(570, 268), u(543, 300), u(500, 322), u(455, 324), u(440, 296)]],
 		[[90, 0.0185], [160, 0.0165], [280, 0.0150], [440, 0.0165], [600, 0.0190]], 0.0150, B, [["seam", [u(140, 104), u(150, 180), u(134, 264)], 0.0030, 0.0022]])
 	var bone := grown(b, M, [u(128, 90), u(180, 90), u(250, 103), u(340, 105), u(390, 95), u(450, 69), u(520, 51), u(600, 49), u(700, 57), u(850, 73), u(1000, 88), Vector3(1156, 108, 0), u(1140, 120), u(1060, 124), u(980, 138), u(948, 160), u(968, 174), u(1050, 185), Vector3(1166, 186, 0), u(1150, 202), u(1100, 213), u(1000, 228), u(960, 224), u(920, 197), u(870, 187), u(770, 187), u(716, 196), u(694, 216), u(676, 246), u(648, 252), u(626, 236), u(610, 208), u(580, 188), u(520, 166), u(440, 148), u(300, 142), u(215, 146), u(165, 130)], [],
 		[[130, 0.0170], [260, 0.0165], [380, 0.0210], [480, 0.0270], [620, 0.0290], [760, 0.0260], [900, 0.0210], [1050, 0.0140], [1160, 0.0080]], 0.0190, A,
-		[["pit", 588, 122, 100, 36, 11, 0.0085], ["pit", 738, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 810, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 882, 130, 34, 17, 62, 0.0045, 0.6], ["pit", 652, 212, 33, 33, 0, 0.0100, 0.5], ["seam", [u(440, 72), u(478, 120), u(540, 160), u(620, 176), u(700, 170), u(740, 186)], 0.0032, 0.0022], ["seam", [u(690, 58), u(712, 100), u(702, 150), u(740, 186)], 0.0030, 0.0020]])
-	eye(b, bone, 588, 122, 100, 36, 11, 0.0085); for e: Array in [[738, 127, 40, 19], [810, 127, 40, 19], [882, 130, 34, 17]]: eye(b, bone, e[0], e[1], e[2], e[3], 62, 0.0036, ORB, 0.6, 0.0015)
+		[["pit", 588, 122, 100, 36, 11, 0.0085], ["pit", 738, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 810, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 882, 130, 34, 17, 62, 0.0045, 0.6], ["pit", 652, 212, 33, 33, 0, 0.0100, 0.5], ["seam", [u(440, 72), u(478, 120), u(540, 160), u(620, 176), u(700, 170), u(740, 186)], 0.0032, 0.0022], ["seam", [u(690, 58), u(712, 100), u(702, 150), u(740, 186)], 0.0030, 0.0020], ["seam", [u(168, 94), u(196, 116), u(300, 122), u(396, 120), u(470, 136)], 0.0030, 0.0020], ["seam", [u(330, 105), u(346, 121), u(340, 141)], 0.0030, 0.0020], ["seam", [u(470, 66), u(520, 78), u(640, 74), u(700, 82)], 0.0028, 0.0018], ["pit", 416, 106, 42, 9, -20, 0.0055, 0.6], ["pit", 250, 132, 46, 6, 2, 0.0040, 0.6]])
+	for w: Array in [[416, 106, 42, 9, -20, 0.0045], [250, 132, 46, 6, 2, 0.0030]]: eye(b, bone, w[0], w[1], w[2], w[3], w[4], w[5], CELL, 0.6, 0.0019)
+	eye(b, bone, 588, 122, 100, 36, 11, 0.0085); for e: Array in [[738, 127, 40, 19], [810, 127, 40, 19], [882, 130, 34, 17]]: eye(b, bone, e[0], e[1], e[2], e[3], 62, 0.0036, ORB, 0.6, 0.0020)
 	var o := M.p3(0, u(652, 212)); for g: float in GG: b.hoop(o + X * g * 0.0225, X, 0.0268, 0.0042, 0.0070, RIM, 24, 0.0016)
 	var q: int = b.v.size(); for g: float in GG: ellipse(b, b.face(o + X * g * 0.0050, X * g), v(0.0236, 0.0236, 0.0215), ORB, 24, 9); b.hoop(o, X, 0.0236, 0.004, 0.0110, RIM, 24, 0.0014)
 	b.ball_(o, 0.0120, CELL, 1.0, 12, 6)

@@ -39,7 +39,7 @@ func parts(kind: String, set_: String, left: bool) -> Dictionary:
 	if kind == "xeno": return bones(set_)
 	out[0] = forearm(kind, set_, left); out[1] = palm(plate, plate2, left)
 	for f in 4:
-		for j in 3: var b = S.new(); phalanx(b, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j, plate if j == 0 else plate2, left and f == 0 and j == 0); out[2 + f * 3 + j] = b
+		for j in 3: var b = S.new(); phalanx(b, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j, plate, left and f == 0 and j == 0); out[2 + f * 3 + j] = b
 	for j in 3: var b = S.new(); thumb(b, j, plate); out[14 + j] = b
 	return out
 
@@ -90,7 +90,7 @@ func thumb(b, j: int, m: Array) -> void:
 		b.ball_(Vector3.ZERO, r * 1.22, S.D2, 1.0, 16, 9); b.cyl(v(0, 0, 0), v(0, -l, 0), r * 0.74, S.D, 12)
 		var ring := func(y: float, k: float) -> Array: return [v(-r * 0.4 * k, y, -r * 1.02 * k), v(r * 0.62 * k, y, -r * 1.02 * k), v(r * 1.16 * k, y, -r * 0.52 * k), v(r * 1.16 * k, y, r * 0.52 * k), v(r * 0.62 * k, y, r * 1.02 * k), v(-r * 0.4 * k, y, r * 1.02 * k)]
 		b.hull(ring.call(-r * 0.86, 0.84) + ring.call(-r * 1.25, 1.0) + ring.call(-l + r * 1.10, 0.98) + ring.call(-l + r * 0.80, 0.84), m, 0.0012); b.cap(v(r * 1.16, -l * 0.52, 0), X, r * 0.26, S.D2)
-	else: phalanx(b, l, r, j, m if j == 1 else S.A2)
+	else: phalanx(b, l, r, j, m)
 
 ## Palm and the back of the hand, wrist at the origin.
 func palm(m: Array, m2: Array, _left: bool) -> RefCounted:
@@ -115,27 +115,53 @@ func palm(m: Array, m2: Array, _left: bool) -> RefCounted:
 	b.blk(v(-0.0135, -0.080, -0.002), v(0.006, 0.018, 0.078), S.K, 0.0020); b.ball_(R.THUMB, 0.0172, S.D, 1.0, 18, 10); b.hoop(R.THUMB + v(0.002, 0.004, -0.001), v(0.2, 0.6, 0.5).normalized(), 0.0168, 0.0036, 0.007, S.D2, 18, 0.0010)
 	return b
 
-## Forearm, wrist at the origin, elbow up +y. The plates are the ones the others see; the pilot also gets the solar strip and the little screen.
-func forearm(kind: String, set_: String, left: bool) -> RefCounted:
-	var S := Smith; var b = S.new(); var w := 0.257; Bots.fore(b, kind, set_, w, left); var slim := kind == "xeno" or set_ == "stealth"; for i in b.v.size(): b.v[i] += v(0, R.FORE, 0)
+## Forearm, wrist at the origin, elbow up +y, as in the pictures: a rounded shell with a rail along the top, and a broad cuff over a ribbed neck.
+## The set changes how it is finished, not how it is held.
+const CUT := {"base": 0.94, "scout": 0.88, "stealth": 0.87, "proto": 1.0}
+func forearm(_kind: String, set_: String, _left: bool) -> RefCounted:
+	var S := Smith; var b = S.new(); var k: float = CUT[set_]; var sq := 2.2 if set_ == "stealth" else 2.7
 	for g: float in [-1.0, 1.0]: # fork of the wrist
-		b.hull([v(-0.0125, 0.030, g * 0.0235), v(0.0125, 0.030, g * 0.0235), v(-0.0125, 0.030, g * 0.0305), v(0.0125, 0.030, g * 0.0305), v(-0.0120, 0.0, g * 0.0235), v(0.0120, 0.0, g * 0.0235), v(-0.0110, 0.0, g * 0.0295), v(0.0110, 0.0, g * 0.0295), v(-0.006, -0.0125, g * 0.0235), v(0.006, -0.0125, g * 0.0235), v(-0.0055, -0.0120, g * 0.0285), v(0.0055, -0.0120, g * 0.0285)], S.A2 if not slim else S.D2, 0.0016)
+		b.hull([v(-0.0125, 0.030, g * 0.0235), v(0.0125, 0.030, g * 0.0235), v(-0.0125, 0.030, g * 0.0305), v(0.0125, 0.030, g * 0.0305), v(-0.0120, 0.0, g * 0.0235), v(0.0120, 0.0, g * 0.0235), v(-0.0110, 0.0, g * 0.0295), v(0.0110, 0.0, g * 0.0295), v(-0.006, -0.0125, g * 0.0235), v(0.006, -0.0125, g * 0.0235), v(-0.0055, -0.0120, g * 0.0285), v(0.0055, -0.0120, g * 0.0285)], S.D2, 0.0016)
 		b.cyl(v(0, 0, g * 0.0285), v(0, 0, g * 0.0325), 0.0100, S.D, 18, 0.0010); b.cap(v(0, 0, g * 0.0322), Z * g, 0.0056, S.S)
-	Bots.boot(b, v(0, 0.036, 0), v(0, 0.014, 0), 0.0250, 0.0205, 3); b.hoop(v(0, 0.034, 0), Y, 0.0325, 0.010, 0.008, S.D2, 24, 0.0016)
-	b.ram(v(0.0205, 0.052, 0.012), v(0.0135, 0.004, 0.010), 0.0044, 0.5); b.ram(v(0.0205, 0.052, -0.012), v(0.0135, 0.004, -0.010), 0.0044, 0.5)
-	# what the pilot sees of it, lying on whatever the plates are shaped like: cells along the inside, a small readout, seams and screws
-	var tm: TriangleMesh = b.done().generate_triangle_mesh(); var spot := func(q: Vector3, y0: float, y1: float) -> Transform3D:
-		q = q.normalized(); var P := []
-		for y: float in [y0, y1]: var h: Dictionary = tm.intersect_ray(q * 0.3 + Y * y, -q); P.append(h.position if h else q * 0.045 + Y * y)
-		var up: Vector3 = (P[1] - P[0]).normalized(); var o := (q - up * q.dot(up)).normalized(); return Transform3D(Basis(up.cross(o), up, o), (P[0] + P[1]) / 2.0)
-	var in_ := v(-1.0, 0, -0.42); var f: Transform3D = spot.call(in_, 0.098, 0.205); var k := 0.80 if slim else 1.0
-	b.ext([u(-0.0250, -0.060), u(0.0250, -0.060), u(0.0290, -0.050), u(0.0290, 0.050), u(0.0220, 0.062), u(-0.0220, 0.062), u(-0.0290, 0.050), u(-0.0290, -0.050)].map(func(q: Vector2) -> Vector2: return u(q.x * k, q.y)), -0.012, 0.0050, S.A2, 0.0020, f, 0.95)
-	b.solar(f * b.at(v(0, 0.004, 0.0045)), 0.036 * k, 0.086, 3, 7); for g: float in [-1.0, 1.0]: b.cap(f * v(g * 0.019 * k, -0.0530, 0.0050), f.basis.z, 0.0030, S.D2)
-	b.sten(15, f * v(0, -0.0500, 0.0046), f.basis.z, 0.026, f.basis.x)
-	var s: Transform3D = spot.call(v(-1.0, 0, 0.62), 0.052, 0.086)
-	b.ext(b.rect(0, 0, 0.034 * k, 0.040, 0.005), -0.010, 0.0060, S.D, 0.0018, s, 0.94); b.ext(b.rect(0, 0.001, 0.025 * k, 0.029, 0.002), 0.0050, 0.0064, S.L, 0.0004, s)
-	for i in 4: b.ext(b.rect((-0.0035 if i % 2 else 0.0) * k, 0.0098 - i * 0.0058, (0.012 if i % 2 else 0.019) * k, 0.0020), 0.0062, 0.0068, S.G, 0.0, s)
-	for g: float in [-1.0, 1.0]: b.cyl(s * v(g * 0.0085 * k, -0.0166, 0.0055), s * v(g * 0.0085 * k, -0.0166, 0.0076), 0.0024, S.D2, 10, 0.0005)
+	# the neck: four fat ribs of rubber that run into the cuff
+	Bots.boot(b, v(0, 0.030, 0), v(0, 0.012, 0), 0.0245, 0.0200, 2); for i in 4: b.hoop(v(0, 0.036 + i * 0.0105, 0), Y, 0.0250 + i * (0.0400 * k - 0.0250) / 3.0, 0.012, 0.0098, S.K if i % 2 == 0 else S.D2, 28, 0.0034)
+	# the shell
+	var sh = S.Soft.new([[0.080, 0.0385 * k, -0.0430 * k, 0.0430 * k, sq], [0.110, 0.0435 * k, -0.0490 * k, 0.0490 * k, sq], [0.150, 0.0490 * k, -0.0560 * k, 0.0560 * k, sq], [0.205, 0.0540 * k, -0.0620 * k, 0.0630 * k, sq], [0.255, 0.0530 * k, -0.0610 * k, 0.0630 * k, sq], [0.285, 0.0470 * k, -0.0540 * k, 0.0570 * k, sq]])
+	b.body(sh, [0.080, 0.110, 0.150, 0.205, 0.255, 0.285], 24, S.D2); var hide: Array = S.A
+	b.shell(sh, [[0.096, -0.5, 0.5], [0.110, -0.5, 0.5], [0.130, -0.5, 0.5], [0.152, -0.5, 0.5], [0.176, -0.5, 0.5], [0.192, -0.5, 0.5]], 44, 0.0040, hide, 0.006, Transform3D.IDENTITY, 0.0020)
+	b.shell(sh, [[0.1955, -0.5, 0.5], [0.215, -0.5, 0.5], [0.240, -0.5, 0.5], [0.262, -0.5, 0.5], [0.276, -0.5, 0.5]], 44, 0.0040, hide, 0.006, Transform3D.IDENTITY, 0.0020)
+	# the cuff: a thick band with a rounded lip, open to the hand
+	var cu = S.Soft.new([[0.044, 0.0465 * k, -0.0520 * k, 0.0520 * k, sq + 0.3], [0.056, 0.0490 * k, -0.0545 * k, 0.0545 * k, sq + 0.3], [0.078, 0.0500 * k, -0.0560 * k, 0.0560 * k, sq + 0.3], [0.098, 0.0480 * k, -0.0545 * k, 0.0545 * k, sq + 0.3]])
+	b.shell(cu, [[0.046, -0.5, 0.5], [0.053, -0.5, 0.5], [0.066, -0.5, 0.5], [0.082, -0.5, 0.5], [0.094, -0.5, 0.5]], 48, 0.0050, S.A, 0.011, Transform3D.IDENTITY, 0.0032)
+	b.shell(cu, [[0.0958, -0.5, 0.5], [0.0975, -0.5, 0.5]], 40, 0.0006, S.K, 0.004, Transform3D.IDENTITY, 0.0004)
+	# lines pressed into it: a tab in the cuff, a hatch in the shell, a split down the side
+	var line := func(q: Object, P: Array, t: float, w: float) -> void:
+		var L := []
+		for i in P.size() - 1:
+			var n := maxi(2, int(((P[i + 1] as Vector2) - (P[i] as Vector2)).length() * 60.0) + 2); for j in n: var e: Vector2 = (P[i] as Vector2).lerp(P[i + 1], j / float(n)); L.append(q.at(e.x, e.y) + q.out(e.x, e.y) * t)
+		var z: Vector2 = P[-1]; L.append(q.at(z.x, z.y) + q.out(z.x, z.y) * t); b.sweep(L, L.map(func(_e: Vector3) -> float: return w), S.D2[0], S.D2[1], Transform3D.IDENTITY, 5, 1)
+	for c: float in [-0.27, 0.16]:
+		line.call(cu, [u(c - 0.050, 0.0475), u(c - 0.050, 0.066), u(c - 0.036, 0.073), u(c + 0.030, 0.073), u(c + 0.044, 0.066), u(c + 0.044, 0.0475)], 0.0049, 0.0011)
+		line.call(sh, [u(c - 0.045, 0.104), u(c - 0.045, 0.124), u(c - 0.034, 0.130), u(c + 0.040, 0.130), u(c + 0.040, 0.104), u(c - 0.045, 0.104)], 0.0039, 0.0010)
+	if set_ != "stealth": line.call(sh, [u(-0.300, 0.130), u(-0.300, 0.158), u(-0.200, 0.168), u(-0.150, 0.190)], 0.0039, 0.0010); line.call(sh, [u(-0.225, 0.198), u(-0.225, 0.230), u(-0.280, 0.240), u(-0.280, 0.270)], 0.0039, 0.0010)
+	for e: Array in [[-0.318, 0.0610], [-0.222, 0.0610], [-0.235, 0.1170]]: var o: Transform3D = Bots._on(b, cu if e[1] < 0.09 else sh, e[0], e[1], 0.0049 if e[1] < 0.09 else 0.0039); b.cap(o.origin, o.basis.z, 0.0022, S.D2)
+	# the rail: a raised strip from the cuff to the elbow, along what the pilot sees as the upper edge
+	var strip: Array = S.A2
+	for c: float in [-0.415, 0.085]:
+		b.shell(sh, [[0.1000, c - 0.040, c + 0.040], [0.1060, c - 0.048, c + 0.048], [0.150, c - 0.050, c + 0.050], [0.196, c - 0.050, c + 0.050], [0.222, c - 0.060, c + 0.060]], 10, 0.0085, strip, 0.007, Transform3D.IDENTITY, 0.0024)
+		b.shell(sh, [[0.2250, c - 0.074, c + 0.074], [0.2320, c - 0.082, c + 0.082], [0.262, c - 0.080, c + 0.080], [0.276, c - 0.066, c + 0.066]], 12, 0.0115, S.A if set_ != "stealth" else strip, 0.009, Transform3D.IDENTITY, 0.0028)
+		for y: float in [0.114, 0.188]: var o: Transform3D = Bots._on(b, sh, c, y, 0.0085); b.cap(o.origin, o.basis.z, 0.0026, S.D2)
+	var t_: Transform3D = Bots._on(b, sh, -0.18, 0.150, 0.0042); b.paint(b.rect(0, 0, 0.0050, 0.0190), S.C, t_, 0.0004); b.sten(15, (Bots._on(b, sh, -0.205, 0.215, 0.0043) as Transform3D).origin, sh.out(-0.205, 0.215), 0.026)
+	match set_:
+		"scout": # a range finder let into the cuff
+			var o: Transform3D = Bots._on(b, cu, -0.20, 0.070, 0.0040); b.turn([[0.0, 0.0125], [0.0060, 0.0125], [0.0078, 0.0105], [0.0050, 0.0088], [0.0050, 0.0]], S.D2, b.along(o.origin, o * v(0, 0, 1)), 24, 0.0008); b.turn([[0.0052, 0.0], [0.0052, 0.0060], [0.0058, 0.0040], [0.0062, 0.0]].map(func(q: Array) -> Array: return q), S.G, b.along(o.origin, o * v(0, 0, 1)), 18, 0.0)
+		"stealth": # one line of light along the side
+			line.call(sh, [u(-0.255, 0.112), u(-0.255, 0.182)], 0.0038, 0.0013); line.call(sh, [u(-0.255, 0.202), u(-0.255, 0.262)], 0.0038, 0.0013)
+		"proto": # its wiring runs outside, clipped down
+			for i in 3:
+				var L := []; for j in 9: var y := lerpf(0.106, 0.276, j / 8.0); var c := -0.150 + i * 0.026; L.append(sh.at(c, y) + sh.out(c, y) * (0.0080 + 0.0016 * sin(j * 1.9 + i)))
+				b.wire(L, 0.0044, [S.mt("7a2a26", 0.0, 0.45), S.K, S.H][i], 8, 3)
+			for y: float in [0.122, 0.180, 0.240]: b.shell(sh, [[y - 0.005, -0.185, -0.065], [y + 0.005, -0.185, -0.065]], 10, 0.0145, S.D, 0.012, Transform3D.IDENTITY, 0.0014)
 	return b
 
 # ---------------------------------------------------------------- how they hold things

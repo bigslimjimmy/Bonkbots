@@ -129,7 +129,7 @@ func _process(dt: float) -> void:
 		if g.state == "live":
 			for r: Robot in g.robots:
 				var y: float = P[2] if r == pl else r.get_meta("turn", 0.0); r.aim_basis = Basis(Vector3.UP, deg_to_rad(y)); r.protect_t = 0.0; r.shield = r.shield_max if r.get("shield_max") else 100.0
-				if r == pl: r.protect_t = 5.0; r.hull = r.hull_max * float(a.get("hull", "1")); r.pilot.glitch = 0.0; r.pilot.hurts.clear(); r.pilot._shake = 0.0; r.pitch = deg_to_rad(P[3] if P.size() > 3 else 0.0); r.fire = a.has("shoot") and fmod(t, 0.5) < 0.3
+				if r == pl: r.protect_t = 5.0; r.hull = r.hull_max * float(a.get("hull", "1")); r.pilot.glitch = 0.0; r.pilot.hurts.clear(); r.pilot._shake = 0.0; r.pitch = deg_to_rad(P[3] if P.size() > 3 else 0.0); _trigger(a.has("shoot") and fmod(t, 0.5) < 0.3)
 				elif r.visible: r.pitch = 0.0; r.fire = a.has("shoot") and fmod(t + r.idx * 0.37, 1.4) < 0.5
 	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
 		var v: Robot = g.robots[int(a.get("chase", "2"))]; a.erase("pop")
@@ -148,7 +148,7 @@ func _process(dt: float) -> void:
 		if not cam: cam = Camera3D.new(); add_child(cam); cam.fov = 55
 		cam.current = true; get_parent().hud.visible = false; get_parent().feed.visible = false
 		var b := r.aim_basis; cam.global_transform = Transform3D(Basis(), r.chest() + (-b.z * 2.6 + b.x * 1.6 + b.y * 0.5) if a.get("side", "0") == "0" else r.chest() + b.z * 3.4 + b.x * 0.9 + b.y * 0.8).looking_at(r.chest(), b.y)
-	if a.has("shots") and t >= next:
+	if a.has("shots") and t >= next and not (a.has("shoot") and a.has("stage") and g and g.player.fired_t > 0.02 and t < next + 2.0): # a posed shot waits for the flash
 		next = t + float(a.get("every", "4")); await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s_%02d.png" % [a.shots, a.get("name", "s"), shot]); shot += 1
 	if t >= float(a.get("secs", "30")) or (g and g.state == "done"):
@@ -212,3 +212,7 @@ func _same(dir: String, gm: ShaderMaterial, fm: ShaderMaterial) -> void:
 			out.append("%d values differ (most %d)" % [n, most])
 		print("RESULT SAME wear %.2f hit %.1f: old/old %s, old/new %s" % [w.x, w.y, out[0], out[1]])
 	get_tree().quit()
+
+func _trigger(on: bool) -> void:
+	if on: Input.action_press("fire")
+	elif Input.is_action_pressed("fire"): Input.action_release("fire")

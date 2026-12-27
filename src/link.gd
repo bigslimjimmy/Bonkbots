@@ -200,9 +200,10 @@ func _gun_ok(d: Dictionary) -> bool: return d.get("id") is String and Defs.WEAPO
 func _add(e: Array) -> void: if Defs.PICKUPS.has(e[1]) and (e[1] != "gun" or _gun_ok(e[4])): g._add_pickup(e[1], e[2], e[3], e[4], e[5], e[0])
 
 func _shot(r: Robot, id: String, ends: Array) -> void:
-	r.fired_t = 0.0; var gk: Dictionary = Models.GUNS[r.rig.gun_key if r.rig.holding == id else id]; var tip := Vector3(0, gk.bore, gk.muz); var m: Vector3 = r.rig.gun.global_transform * tip; Sfx.shot(id, m, r.idx); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id); g.fx.case_out(r.rig.gun, id, r.velocity)
+	r.fired_t = 0.0; var gk: Dictionary = Models.GUNS[r.rig.gun_key if r.rig.holding == id else id]; var tip := Vector3(0, gk.bore, gk.muz); var m: Vector3 = r.rig.gun.global_transform * tip; var alien: bool = r.rig.holding == id and str(r.rig.gun_key).begins_with("xeno_")
+	Sfx.shot(id, m, r.idx, alien); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id, false, alien); if not alien: g.fx.case_out(r.rig.gun, id, r.velocity)
 	for i in mini(ends.size(), 5):
 		if not ends[i] is Vector3 or not (ends[i] as Vector3).is_finite(): continue
-		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
-		if h and h.collider is Robot: g.fx.strike(ends[i], h.normal, d, i > 2)
-		elif h: g.fx.hit(ends[i], h.normal, d, id, i > 2)
+		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id, alien); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
+		if h and h.collider is Robot: g.fx.strike(ends[i], h.normal, d, i > 2, alien)
+		elif h: g.fx.hit(ends[i], h.normal, d, id, i > 2, alien)

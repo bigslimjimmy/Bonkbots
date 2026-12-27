@@ -134,14 +134,15 @@ var _run := 0                # own shots in this burst
 var _run_t := 0.0
 
 ## The pilot's own weapon: in both ears, and the hills answer when the burst is over. left: how full the magazine still is.
-func mine(id: String, left := 1.0) -> void:
-	if not bank.has("my_" + id): play(id, null, float(LOUD.get(id, -4.0))); return
-	_io = (_io + 1) % _own.size(); var p := _own[_io]; p.stream = _take("my_" + id); p.volume_db = float(LOUD.get(id, -6.0)); p.pitch_scale = randf_range(0.985, 1.015); p.play()
+func mine(id: String, left := 1.0, alien := false) -> void:
+	var n := "x_" + id if alien and bank.has("my_x_" + id) else id
+	if not bank.has("my_" + n): play(id, null, float(LOUD.get(id, -4.0))); return
+	_io = (_io + 1) % _own.size(); var p := _own[_io]; p.stream = _take("my_" + n); p.volume_db = float(LOUD.get(id, -6.0)) - (3.5 if alien else 0.0); p.pitch_scale = randf_range(0.985, 1.015); p.play()
 	_run = _run + 1 if _run_t > 0.0 else 1; _run_t = 0.17
 	if left < 0.2 and left > 0.0 and not id in BIG: play("empty", null, -13.0, 1.25) # the magazine sounds hollow
 
 ## Somebody else's. key: who, so that where the sound gets through is not worked out afresh for every round.
-func shot(id: String, pos: Vector3, key := -1) -> void:
+func shot(id: String, pos: Vector3, key := -1, alien := false) -> void:
 	var c := _camera()
 	if c == null or not pos.is_finite() or not bank.has(id): return
 	var d := c.global_position.distance_to(pos)
@@ -149,8 +150,8 @@ func shot(id: String, pos: Vector3, key := -1) -> void:
 	var h: Array = _heard.get(key, []); var now := Time.get_ticks_msec()
 	if h.is_empty() or now - int(h[0]) > 130 or key < 0: h = [now, hears(pos)]; _heard[key] = h
 	var way: Array = h[1]; if way[0] != "Edge": way = [way[0], pos, way[2]]
-	var db: float = float(LOUD.get(id, -4.0)) - 3.0; var k := smoothstep(28.0, 95.0, d); var wait := d / SPEED if d > 10.0 else 0.0
-	if k < 0.97: var v := db + linear_to_db(cos(k * PI * 0.5)); _soon(wait, id, way, v)
+	var db: float = float(LOUD.get(id, -4.0)) - (6.5 if alien else 3.0); var k := smoothstep(28.0, 95.0, d); var wait := d / SPEED if d > 10.0 else 0.0
+	if k < 0.97: var v := db + linear_to_db(cos(k * PI * 0.5)); _soon(wait, "x_" + id if alien and bank.has("x_" + id) else id, way, v)
 	if k > 0.04 and way[0] == "Effects": var v := db + 5.0 + linear_to_db(sin(k * PI * 0.5)); _soon(wait, "far_heavy" if id in BIG else "far_light", way, v)
 
 func _soon(wait: float, id: String, way: Array, db: float, pitch := 1.0) -> void:
