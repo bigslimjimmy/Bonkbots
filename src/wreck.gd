@@ -39,6 +39,7 @@ class Body:
 	var fa := PackedFloat32Array()
 	var holder: Node3D
 	var torso: MeshInstance3D
+	var pads: Array[MeshInstance3D] = [] # over the shoulder joints
 	var lower: MeshInstance3D      # the other half, once there is one
 	var head: MeshInstance3D
 	var head0 := Transform3D()     # the head against the torso
@@ -98,7 +99,8 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	if rig.stem: b.stem = _copy(rig.stem, b); b.stem.reparent(b.torso)
 	if rig.pelvis: b.pelvis = _copy(rig.pelvis, b); b.pelvis.reparent(b.torso)
 	for i in 2:
-		var upper := _copy(rig.arms[i][0], b); if rig.pads: _copy(rig.pads[i], b).reparent(upper)
+		var upper := _copy(rig.arms[i][0], b)
+		if rig.pads: b.pads.append(_copy(rig.pads[i], b))
 		b.bones.append([upper, SL + i, EL + i]); b.bones.append([_copy(rig.arms[i][1], b), EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
 		if b.short != i:
 			var shin := _shank(rig, i, b); b.bones.append([shin, KL + i, AL + i])
@@ -387,6 +389,7 @@ func _hang(b: Body) -> void:
 		if d.length_squared() < 0.5: continue
 		if was.dot(d) > -0.999 and was.dot(d) < 0.999999: B = Basis(Quaternion(was, d)) * B
 		n.global_transform = Transform3D(B.orthonormalized(), p[e[1]])
+	for i in b.pads.size(): b.pads[i].global_transform = Transform3D(b.torso.global_basis.orthonormalized() * RobotRig.lie((b.torso.global_basis.inverse() * (p[EL + i] - p[SL + i])).normalized()), p[SL + i])
 	for e: Array in b.feet: # the long bone hangs as it did, but never through the floor
 		if b.short == e[3] or b.gt[AL + int(e[3])] != 1: continue
 		var m: MeshInstance3D = e[0]; var X: Transform3D = (e[1] as Node3D).global_transform * (e[2] as Transform3D); var n := b.gn[AL + int(e[3])]; var d := -X.basis.y; var M: float = R.meta; var least := (0.055 - (X.origin - b.g[AL + int(e[3])]).dot(n)) / M

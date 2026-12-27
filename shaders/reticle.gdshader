@@ -6,9 +6,10 @@ uniform vec4 coat : source_color = vec4(0.25, 0.85, 0.55, 1.0);
 uniform int pane = 0;         // 0 round, 1 square
 uniform int mark = 1;         // 0 one dot, 1 a cross in a ring, 2 a star of four points
 uniform float size = 0.022;   // angular radius of the ring
-varying vec3 pos; varying vec3 ahead; varying vec3 right; varying vec3 top;
+varying vec3 pos; varying vec3 ahead; varying vec3 right; varying vec3 top; varying flat vec2 stray;
 void vertex() {
 	pos = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz; ahead = -normalize(MODELVIEW_MATRIX[2].xyz); right = normalize(MODELVIEW_MATRIX[0].xyz); top = normalize(MODELVIEW_MATRIX[1].xyz);
+	vec3 mid = normalize(MODELVIEW_MATRIX[3].xyz); vec2 o = vec2(dot(mid, right), dot(mid, top)) / max(dot(mid, ahead), 0.001); stray = o * smoothstep(0.07, 0.16, length(o)); // carried at the hip, the mark sits in the middle of the glass
 	POSITION = PROJECTION_MATRIX * vec4(pos, 1.0); POSITION.z = mix(POSITION.z, POSITION.w, 0.88);
 }
 float line(float d, float w) { float a = fwidth(d); return 1.0 - smoothstep(w - a * 0.5, w + a, abs(d)); }
@@ -16,7 +17,7 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0; float r = length(p), rim; // 1 at the edge of the glass
 	rim = pane == 0 ? r : 0.0;
 	float inside = pane == 1 ? 1.0 : 1.0 - smoothstep(0.96, 1.0, rim); if (inside <= 0.0) { discard; }
-	vec3 d = normalize(pos); vec2 q = vec2(dot(d, right), dot(d, top)) / max(dot(d, ahead), 0.001) / size; float l = length(q), w = 0.035, m; vec2 a = abs(q);
+	vec3 d = normalize(pos); vec2 q = vec2(dot(d, right), dot(d, top)) / max(dot(d, ahead), 0.001) - stray; q /= size; float l = length(q), w = 0.035, m; vec2 a = abs(q);
 	if (mark == 0) m = 1.0 - smoothstep(0.13, 0.22, l);
 	else if (mark == 1) {
 		m = line(l - 1.0, w * 1.5) * 0.95 + (1.0 - smoothstep(0.10, 0.17, l));

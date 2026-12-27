@@ -97,6 +97,9 @@ func _process(dt: float) -> void:
 	if _state.z <= 0.0: set_process(false); return
 	_state.z = maxf(0.0, _state.z - dt * 9.0); _tell("state", _state)
 
+## How a shoulder plate lies when the arm under it points along d, both in the chest's space: it gives way, but less than half as far.
+static func lie(d: Vector3) -> Basis: return Basis(Quaternion().slerp(Quaternion(Vector3.DOWN, d), 0.45)) if d.y < 0.999 and d.length_squared() > 0.5 else Basis()
+
 ## Bends one arm so its hand closes on a point given in the aim node's space.
 func _reach(i: int, to: Vector3, elbow: Vector3) -> void:
 	var U: float = R.armu; var L: float = R.arml
@@ -371,7 +374,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		var at := (hips.transform * torso.transform * aim.transform).affine_inverse() * claw; fore = (gun.transform * G.fore).lerp(at, smoothstep(0.1, 0.65, crawl)); out = out.lerp(Vector3(-1.0, 0.35, 0.3), crawl)
 		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
 	_reach(1, gun.transform * G.grip, elbow); _reach(0, fore, out)
-	for i in pads.size(): pads[i].basis = Basis(Quaternion().slerp(Quaternion(Vector3.DOWN, (aim.basis * arms[i][0].basis * Vector3.DOWN).normalized()), 0.45))
+	for i in pads.size(): pads[i].basis = lie((aim.basis * arms[i][0].basis * Vector3.DOWN).normalized())
 	if stem: head.basis = stem.basis.orthonormalized().transposed() * head.basis.orthonormalized()
 
 ## Flat out: chest propped on the arms, hips dragging, rocking with every pull.

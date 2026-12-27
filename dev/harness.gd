@@ -95,7 +95,7 @@ func _process(dt: float) -> void:
 	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
 		var ids := Array(String(a.get("guns", "rifle,shotgun,sniper,lmg,smg,pistol,magnum,machpistol,missile,minigun")).split(",")); var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
 		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
-		if pl.slots.has(pl.cur) and pl.slots[pl.cur].id != id: pl.slots[pl.cur] = {id = id, mag = Defs.WEAPONS[id].mag, res = 60, make = a.get("make", pl.build.kind), sight = Defs.sight(id, a.get("sight", "dot"))}; pl.pilot.show_gun()
+		if pl.slots.has(pl.cur) and (pl.slots[pl.cur].id != id or pl.slots[pl.cur].get("sight") != Defs.sight(id, a.get("sight", "dot")) or pl.slots[pl.cur].get("make") != a.get("make", pl.build.kind)): pl.slots[pl.cur] = {id = id, mag = Defs.WEAPONS[id].mag, res = 60, make = a.get("make", pl.build.kind), sight = Defs.sight(id, a.get("sight", "dot"))}; pl.pilot.show_gun()
 		pl.protect_t = 5.0; pl.pitch = 0.0; pl.pilot._zoom = not a.has("hip"); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
 		foe.global_position = pl.global_position + pl.view_dir() * float(a.get("foe", "13")) + pl.up * 0.1; foe.velocity = Vector3.ZERO
 		if a.has("rel"): var ks := str(a.rel).split_floats(","); pl.slots[pl.cur].mag = 0 if a.has("dry") else 3; pl.reload_t = pl.weapon().reload * (1.0 - (ks[mini(shot, ks.size() - 1)] if t > float(a.get("first", "5")) - 0.5 else 0.0)); pl.slots[pl.cur].id = ids[0] # stages of a reload, one a photograph
