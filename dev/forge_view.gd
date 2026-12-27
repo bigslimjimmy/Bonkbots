@@ -46,24 +46,46 @@ func parts(kind: String, set_: String, left: bool) -> Dictionary:
 ## A Xenobot's: bone over gristle, sinew between, a claw on every finger.
 func bones(set_: String) -> Dictionary:
 	var Q: GDScript = load("res://dev/forge_xeno.gd"); var grown := set_ == "proto"; var m: Array = Q.B if grown else Q.A; var out := {}; var lit: Array = Q.VIOLET if grown else Q.B
-	var a = Smith.new(); Q.fore(a, 0.257, set_); a.move(v(0, R.FORE, 0)); a.ball_(v(0, 0.004, 0), 0.0215, Q.RING, 1.0, 20, 11); for i in 2: a.hoop(v(0, 0.018 + i * 0.012, 0), Y, 0.0235 + i * 0.003, 0.008, 0.008, [Q.HIDE, Q.RING][i], 24, 0.003)
-	var tm: TriangleMesh = a.done().generate_triangle_mesh(); var q := v(-1.0, 0, -0.30).normalized() # what the pilot sees of it: a slit of light in the bone
-	var h: Dictionary = tm.intersect_ray(q * 0.3 + Y * 0.140, -q); if h: Q.pit(a, a.face(h.position + q * 0.0004, q), 0.0095, 0.0400, Q.VIOLET if set_ != "stealth" else Q.B, m)
-	out[0] = a
+	out[0] = limb(Q, set_, m, Q.VIOLET)
 	var p = Smith.new(); var S = Q.soft([[-0.0960, 0.0085, -0.0420, 0.0420, 2.6, 0.001], [-0.0840, 0.0130, -0.0465, 0.0465, 2.7, 0.0], [-0.0500, 0.0150, -0.0405, 0.0405, 2.6, -0.001], [-0.0200, 0.0140, -0.0270, 0.0270, 2.4, -0.001], [-0.0020, 0.0110, -0.0180, 0.0180, 2.2, 0.0]])
 	p.body(S, [-0.0960, -0.0900, -0.0840, -0.0670, -0.0500, -0.0350, -0.0200, -0.0100, -0.0020], 24, Q.HIDE); p.shell(S, [[-0.0820, 0.06, 0.44], [-0.0700, 0.01, 0.49], [-0.0480, -0.02, 0.52], [-0.0280, 0.00, 0.50], [-0.0130, 0.06, 0.44]], 18, 0.0028, m, 0.005, Transform3D.IDENTITY, 0.0020)
+	p.shell(S, [[-0.0740, 0.62, 0.89], [-0.0640, 0.58, 0.93], [-0.0450, 0.56, 0.94], [-0.0280, 0.58, 0.92], [-0.0150, 0.63, 0.87]], 14, 0.0022, m, 0.004, Transform3D.IDENTITY, 0.0016) # and one on the inside
 	Q.pit(p, Q.on(p, S, 0.25, -0.0460, 0.0032), 0.0105, 0.0190, lit, Q.B2 if grown else Q.RING); for g: float in [-1.0, 1.0]: Q.pit(p, Q.on(p, S, 0.25 + g * 0.135, -0.0560, 0.0032), 0.0042, 0.0110, Q.HIDE, m)
 	for i in 4: # what pulls each finger, and its knuckle
 		var k: Vector3 = R.KNUCKLE[i]; Q.horn(p, [v(0.0120, -0.0640, k.z * 0.82), v(0.0142, -0.0760, k.z * 0.94), k + v(0.0050, 0.0060, 0)], [0.0045, 0.0078, 0.0070], m, 10); p.ball_(k, 0.0112, Q.RING, 1.0, 14, 8)
 	p.ball_(R.THUMB, 0.0165, Q.HIDE, 1.0, 16, 9); Q.horn(p, [v(0.002, -0.014, -0.016), R.THUMB + v(0.008, 0.012, 0.002), R.THUMB + v(0.007, -0.004, 0.0)], [0.0070, 0.0095, 0.0060], m, 10); p.blk(v(-0.0135, -0.062, 0.004), v(0.006, 0.040, 0.062), Q.HIDE, 0.0024); p.paint(p.rect(0, 0, 0.0040, 0.0120), Q.C, Q.on(p, S, 0.19, -0.0240, 0.0030), 0.0005); out[1] = p
-	for f in 4: for j in 3: var b = Smith.new(); joint(b, Q, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j == 2, m); out[2 + f * 3 + j] = b
-	for j in 3: var b = Smith.new(); joint(b, Q, R.THUMB_BONE[j], R.THUMB_THICK[j], j == 2, m); out[14 + j] = b
+	for f in 4: for j in 3: var b = Smith.new(); joint(b, Q, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j == 2, m, j < 2); out[2 + f * 3 + j] = b
+	for j in 3: var b = Smith.new(); joint(b, Q, R.THUMB_BONE[j], R.THUMB_THICK[j], j == 2, m, j == 1); out[14 + j] = b
 	return out
-func joint(b, Q: GDScript, l: float, r: float, tip: bool, m: Array) -> void:
-	b.ball_(Vector3.ZERO, r * 0.98, Q.RING, 1.0, 14, 8); Q.horn(b, [v(0, 0, 0), v(0, -l * 0.5, 0), v(-r * 0.1, -l * (0.75 if tip else 1.0), 0)], [r * 0.80, r * 0.72, r * 0.70], Q.HIDE, 11)
-	if tip: Q.horn(b, [v(r * 0.10, -r * 0.55, 0), v(r * 0.20, -l * 0.55, 0), v(r * 0.02, -l * 0.95, 0), v(-r * 0.62, -l - r * 1.15, 0)], [r * 0.80, r * 0.92, r * 0.62, r * 0.06], Q.CLAW, 13, 0.92); return
-	Q.horn(b, [v(r * 0.26, -r * 0.62, 0), v(r * 0.34, -l * 0.42, 0), v(r * 0.26, -l + r * 0.72, 0)], [r * 0.66, r * 0.94, r * 0.70], m, 13)
-	b.blk(v(-r * 0.80, -l * 0.5, 0), v(r * 0.36, l * 0.46, r * 0.95), Q.HIDE, 0.0010)
+## Its forearm: two long bones with sinew between them and something alight in it, and a round hinge at the wrist.
+func limb(Q: GDScript, set_: String, m: Array, lit: Array) -> RefCounted:
+	var a = Smith.new(); var S = Q.soft([[0.012, 0.0225, -0.0235, 0.0235, 2.2, 0.0], [0.030, 0.0300, -0.0315, 0.0315, 2.2, 0.001], [0.052, 0.0285, -0.0300, 0.0300, 2.2, 0.002], [0.095, 0.0320, -0.0350, 0.0350, 2.2, 0.003], [0.160, 0.0385, -0.0420, 0.0440, 2.2, 0.004], [0.212, 0.0430, -0.0480, 0.0560, 2.2, 0.004], [0.250, 0.0380, -0.0360, 0.0560, 2.2, 0.002], [0.281, 0.0260, -0.0140, 0.0460, 2.1, 0.0]])
+	var C = Q.soft([[0.004, 0.0165, -0.0170, 0.0170, 2.0, 0.0], [0.060, 0.0210, -0.0235, 0.0235, 2.0, 0.002], [0.160, 0.0290, -0.0330, 0.0340, 2.0, 0.003], [0.230, 0.0320, -0.0340, 0.0440, 2.0, 0.003], [0.278, 0.0200, -0.0100, 0.0360, 2.0, 0.0]]); a.body(C, [0.004, 0.030, 0.060, 0.100, 0.160, 0.210, 0.250, 0.278], 20, Q.HIDE)
+	var slim := set_ == "scout"; var o := 0.022 if slim else 0.0
+	a.shell(S, [[0.016, 0.835, 1.215], [0.026, 0.810 + o, 1.250], [0.060, 0.800 + o, 1.268], [0.120, 0.795 + o, 1.272], [0.180, 0.800 + o, 1.265], [0.232, 0.830, 1.235], [0.262, 0.870, 1.180]], 20, 0.0046, m, 0.006, Transform3D.IDENTITY, 0.0026)
+	a.shell(S, [[0.026, 0.330, 0.612], [0.038, 0.312, 0.640 - o], [0.090, 0.306, 0.652 - o], [0.150, 0.308, 0.650 - o], [0.205, 0.322, 0.630 - o], [0.236, 0.350, 0.600]], 16, 0.0046, m, 0.006, Transform3D.IDENTITY, 0.0026)
+	for k: Array in [[0.655, 0.0034, Q.HIDE], [0.690, 0.0030, Q.RING], [0.755, 0.0030, Q.RING], [0.792, 0.0034, Q.HIDE], [0.290, 0.0034, Q.RING]]: # cords, and between them what lights it from inside
+		var P := []; for i in 9: var y := lerpf(0.018, 0.246, i / 8.0); var w: float = k[0] + 0.012 * sin(i * 1.7 + k[0] * 40.0); P.append(C.at(w, y) + C.out(w, y) * 0.0012)
+		Q.horn(a, P, P.map(func(_e: Vector3) -> float: return k[1]), k[2], 7)
+	var L := []; for i in 11: var y := lerpf(0.034, 0.218, i / 10.0); var w := 0.722 + 0.007 * sin(i * 2.1); L.append(C.at(w, y) + C.out(w, y) * 0.0026)
+	Q.horn(a, L, L.map(func(p: Vector3) -> float: return 0.0066 * pow(sin(clampf((p.y - 0.026) / 0.200, 0.05, 0.95) * PI), 0.6)), Q.HIDE if set_ == "stealth" else lit, 8)
+	for i in 4: # nicks where the glow comes through the outer bone, near the elbow
+		if set_ != "stealth": Q.pit(a, Q.on(a, S, 0.905 + i * 0.004, 0.176 + i * 0.0145, 0.0052), 0.0032, 0.0120 - i * 0.0012, lit, Q.RING)
+	if set_ == "proto": for i in 4: var P := []; for t in 6: var g := 0.86 + i * 0.10 + t * 0.03; var y := lerpf(0.240, 0.040, t / 5.0); P.append(S.at(g, y) + S.out(g, y) * 0.0060); if t == 5: Q.horn(a, P, [0.0050, 0.0062, 0.0060, 0.0054, 0.0046, 0.0024], Q.B2, 8)
+	Q.horn(a, [v(0.004, 0.215, 0.044), v(0.004, 0.265, 0.062), v(0.003, 0.321, 0.086), v(0.002, 0.377, 0.122)], [0.0230, 0.0210, 0.0135, 0.0012], Q.CLAW if grown_(set_) else m, 14, 0.62)
+	# the wrist: a ball in a socket, and a round cap over its pin
+	a.ball_(v(0, 0.002, 0), 0.0195, Q.RING, 1.0, 20, 11); a.hoop(v(0, 0.0135, 0), Y, 0.0225, 0.0060, 0.0075, Q.HIDE, 24, 0.0022)
+	for g: float in [-1.0, 1.0]: a.cyl(v(g * 0.012, 0.001, 0), v(g * 0.0225, 0.001, 0), 0.0142, Q.HIDE, 22, 0.0018); a.hoop(v(g * 0.0226, 0.001, 0), X, 0.0118, 0.0034, 0.0034, Q.RING, 24, 0.0009); a.ball_(v(g * 0.0205, 0.001, 0), 0.0062, Q.JET, 1.0, 12, 7)
+	return a
+static func grown_(s: String) -> bool: return s == "proto"
+func joint(b, Q: GDScript, l: float, r: float, tip: bool, m: Array, gem := false) -> void: # a long plate from joint to joint, square at the ends; the hinge shows between them
+	b.ball_(Vector3.ZERO, r * 0.86, Q.RING, 1.0, 14, 8); Q.horn(b, [v(0, 0, 0), v(0, -l * 0.5, 0), v(-r * 0.1, -l * (0.75 if tip else 1.0), 0)], [r * 0.74, r * 0.68, r * 0.66], Q.HIDE, 11)
+	for g: float in [-1.0, 1.0]: b.cyl(v(0, 0, g * r * 0.60), v(0, 0, g * r * 0.94), r * 0.46, Q.HIDE, 12, r * 0.08)
+	if tip: Q.horn(b, [v(r * 0.12, -r * 0.42, 0), v(r * 0.24, -l * 0.42, 0), v(r * 0.10, -l * 0.92, 0), v(-r * 0.70, -l - r * 1.35, 0)], [r * 0.86, r * 0.95, r * 0.62, r * 0.05], m, 14, 0.94); return
+	var T = Q.soft([[-l + r * 0.42, r * 0.94, -r * 0.98, r * 0.98, 2.7, r * 0.10], [-l * 0.62, r * 0.86, -r * 0.90, r * 0.90, 2.6, r * 0.16], [-r * 0.95, r * 1.00, -r * 1.04, r * 1.04, 2.7, r * 0.14], [-r * 0.30, r * 0.90, -r * 0.94, r * 0.94, 2.6, r * 0.10]])
+	b.shell(T, [[-l + r * 0.46, -0.04, 0.54], [-l * 0.62, -0.09, 0.59], [-r * 0.95, -0.09, 0.59], [-r * 0.36, -0.02, 0.52]], 14, r * 0.16, m, r * 0.30, Transform3D.IDENTITY, r * 0.14)
+	b.blk(v(-r * 0.72, -l * 0.5, 0), v(r * 0.40, l * 0.50, r * 1.05), Q.HIDE, 0.0010)
+	if gem: b.ext(Q.man().ring(1.0, 16).map(func(p: Vector2) -> Vector2: return u(p.x * r * 0.74, p.y * r * 0.92)), -0.003, r * 0.10, Q.HIDE, 0.0006, b.face(v(r * 0.98, r * 0.04, 0), X)); Q.pit(b, b.face(v(r * 1.00, r * 0.04, 0), X), r * 0.56, r * 0.72, Smith.mt("52307e", 0.30, 0.14), Q.HIDE, 0.85)
 
 ## One finger bone: hinge, core, plate on the back, rubber on the inside.
 func phalanx(b, l: float, r: float, j: int, m: Array, _chip := false) -> void:

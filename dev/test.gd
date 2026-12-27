@@ -153,7 +153,7 @@ func _ready() -> void:
 	g.clock = 0.01; await ticks(4); ok("round goes live", g.state == "live")
 	for r: Robot in g.robots: r.protect_t = 0.0
 	await ticks(60); ok("player lands on the ground", p.on_floor)
-	ok("starts with 2 munitions, full guns", p.mun == 2 and p.slots.main.mag == 32 and p.slots.main.res == 160)
+	ok("starts with 2 munitions, full guns", p.mun >= 2 and p.slots.main.mag == 32 and p.slots.main.res >= 160) # more if it lands on a pickup
 	var stick := func(axis: int, v: float): var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = axis; e.axis_value = v; Input.parse_input_event(e)
 	for e: Array in [["stick forward", 1, -1.0, Vector3(0, 0, -1)], ["stick back", 1, 1.0, Vector3(0, 0, 1)], ["stick left", 0, -1.0, Vector3(-1, 0, 0)], ["stick right", 0, 1.0, Vector3(1, 0, 0)]]:
 		p.global_position += p.up * 30.0; p.velocity = Vector3.ZERO; await ticks(2); stick.call(e[1], e[2]); await ticks(25); var got: Vector3 = p.aim_basis.inverse() * p.velocity; stick.call(e[1], 0.0); await ticks(3)

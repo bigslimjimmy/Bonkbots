@@ -40,17 +40,18 @@ static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k
 
 func show_gun() -> void:
 	var id := r.weapon_id(); if id != _id: _bolt = 0.0; _shot_t = 9.0; _said = 0; _full = 0.0
-	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); Models.skin(gun, r.skin if Models.kind_of(key) == "xeno" else oiled(r.skin), true); Models.fit(gun, key, r.sight(), true); _worn(); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
+	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); Models.skin(gun, grown(r.skin) if Models.kind_of(key) == "xeno" else oiled(r.skin), true); Models.fit(gun, key, r.sight(), true); _worn(); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
 	arms[1].want = _pose(Holds.R[key]); arms[1].now = arms[1].want; arms[0].want = _pose(Holds.L[key])
 
 ## A gun that has been carried: satin, and rubbed bright along its edges.
 func _worn() -> void:
 	_flip = gun.get_node_or_null("sight1") if r.sight() in ["dot", "holo"] and Models.kind_of(key) == "anthro" else null; if _flip and not _flip.visible: _flip = null
 	if Models.kind_of(key) != "anthro": gun.set_instance_shader_parameter("state", Vector4.ZERO); return
-	for m: Node in [gun, gun.get_node_or_null("sight0"), gun.get_node_or_null("sight1")]: if m: m.set_instance_shader_parameter("state", Vector4(0.0, 0.24, 0.0, 0.47)); m.set_instance_shader_parameter("finish", 0.15)
+	for m: Node in [gun, gun.get_node_or_null("sight0"), gun.get_node_or_null("sight1")]: if m: m.set_instance_shader_parameter("state", Vector4(0.0, 0.17, 0.0, 0.47)); m.set_instance_shader_parameter("finish", 1.75 if Models.kind_of(key) == "xeno" else 0.15)
 var _flip: Node3D
 ## Up close, and out in the sun, gunmetal has to be darker than on the shelf to look like itself.
 static func oiled(s: Dictionary) -> Dictionary: return {a = _deep(s.a, 0.62), b = _deep(s.b, 0.40), g = s.g}
+static func grown(s: Dictionary) -> Dictionary: var a := _deep(s.a, 1.12); var b := _deep(s.b, 0.26); return {a = Color(a.r, a.g * 0.995, a.b * 0.955), b = Color(b.r * 1.12, b.g * 0.96, b.b * 0.86), g = s.g} # and sinew browner
 static func _deep(c: Variant, k: float) -> Color: var q := Color(c).srgb_to_linear(); return Color(q.r * k, q.g * k, q.b * k).linear_to_srgb()
 func shot(a: float) -> void:
 	var k := lerpf(1.0, 0.50, _aim); _pv.z += (0.30 + a * 0.62) * k; _pv.y += a * 0.10 * k; _qv += Vector3(0.35 + a * 1.55, randf_range(-0.55, 0.55) * a, randf_range(-0.9, 0.9) * a) * k; _shot_t = 0.0

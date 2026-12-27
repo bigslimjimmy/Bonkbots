@@ -62,7 +62,7 @@ static func tube_gun(h: Hud, _r: Robot, g: Dictionary) -> void:
 	if g.bonk: h.text(Vector2(0, 4), "BONK BONK", 36, P.hot, 0, h.bold)
 	elif g.wait: h.text(Vector2(0, 2), g.how, 34, P.pop, 0, h.bold); Style.cells(h, Vector2(0, 11), Vector2(236, 5), g.frac, P.pop, 20)
 	else: x += h.text(Vector2(0, 4), "AMMO: ", 34, P.line, 0, h.bold); x += h.text(Vector2(x, 4), "%02d" % g.mag, 34, col, 0, h.bold); x += h.text(Vector2(x, 4), " / ", 34, P.line, 0, h.bold); h.text(Vector2(x, 4), g.rest, 34, col, 0, h.bold)
-	h.text(Vector2(0, -36), g.nm + " // " + ("BONK" if g.bonk else ("AUTO" if g.auto else "SEMI")), 14, h.INK, 0, h.bold); if g.other != "": h.text(Vector2(250, -70), "[%s] %s" % [h.key("swap"), g.other], 14, h.DIM, 2)
+	h.text(Vector2(0, -36), g.nm + (" // " + g.mode if g.mode != "" else ""), 14, h.INK, 0, h.bold); if g.other != "": h.text(Vector2(250, -70), "[%s] %s" % [h.key("swap"), g.other], 14, h.DIM, 2)
 	h.draw_set_transform(Vector2.ZERO)
 
 ## The marks in the middle: four hollow bars round a square on the monitor.

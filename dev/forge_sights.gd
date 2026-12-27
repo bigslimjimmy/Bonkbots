@@ -71,12 +71,12 @@ static func rim(b, path: Callable, z: float, deep: float, thin: float, m: Array,
 	P[n] = P[0]; b.sweep(P, R, m[0], m[1], I, 12, 1, thin / deep)
 static func oval(cy: float, rx: float, ry: float) -> Callable: return func(t: float) -> Vector2: return u(sin(t * TAU) * rx, cy - cos(t * TAU) * ry)
 ## All three are one saddle of bone across the gun's back, as on the sheet: two legs, and between them whatever is looked through.
-static func saddle(b, top: Array, holes := [], z := 0.0) -> void: # top: the right half of its upper outline, from the leg up to the middle
+static func saddle(b, top: Array, holes := [], z := 0.0, thick := 0.0082) -> void: # top: the right half of its upper outline, from the leg up to the middle
 	var P := []; var half := bend([u(0, 0.0045), u(0.0090, 0.0032), u(0.0160, -0.0030), u(0.0195, -0.0110), u(0.0208, -0.0170)]) + [v(0.0268, -0.0174, 0.0008)] + bend([u(0.0272, -0.0110)] + top)
 	for q: Vector3 in half: P.append(q)
 	for i in range(half.size() - 1, 0, -1): if absf(half[i].x) > 0.0001: P.append(v(-half[i].x, half[i].y, half[i].z))
-	b.cut(P, 0.0082, A, 0.0021, holes, 0.0004, Transform3D(Basis(F, Y, X), v(0, 0, z)), 4)
-	for g: float in GG: b.ext([u(-0.0005, -0.0042), u(0.0008, -0.0010), u(0.0003, 0.0046), u(-0.0010, 0.0006)], -0.002, 0.0002, HORN, 0.0, b.at(v(g * 0.0226, 0.0050, z + 0.0083), v(0, 0, g * 0.22))) # an old crack in either leg
+	b.cut(P, thick, A, minf(0.0021, thick * 0.28), holes, 0.0004, Transform3D(Basis(F, Y, X), v(0, 0, z)), 4)
+	for g: float in GG: b.ext([u(-0.0005, -0.0042), u(0.0008, -0.0010), u(0.0003, 0.0046), u(-0.0010, 0.0006)], -0.002, 0.0002, HORN, 0.0, b.at(v(g * 0.0226, 0.0050, z + thick + 0.0001), v(0, 0, g * 0.22))) # an old crack in either leg
 	b.sweep([v(0, 0.0005, z + 0.020), v(0, 0.0040, z + 0.010), v(0, 0.0040, z - 0.010), v(0, 0.0005, z - 0.022)], [0.0060, 0.0165, 0.0165, 0.0040], B[0], B[1], I, 14, 3, 0.36)
 static func arc(cy: float, r: float, from: float, to: float, n: int) -> Array: return range(n + 1).map(func(i: int) -> Vector2: var a := deg_to_rad(lerpf(from, to, i / float(n))); return u(sin(a) * r, cy + cos(a) * r)) # degrees from straight up
 static func bend(P: Array, step := 0.0026) -> Array: # a smooth line through these points, as corners for cut()
@@ -96,14 +96,13 @@ static func _xeno_notch(b) -> void: # the small claw on a pistol's back
 	for g: float in GG: horn(b, [v(g * 0.0030, 0.0005, 0.001), v(g * 0.0072, 0.0030, 0.0), v(g * 0.0080, 0.0078, -0.0005), v(g * 0.0058, 0.0136, -0.002)], [0.0026, 0.0025, 0.0020, 0.0003], A, 10, 0.75); b.ball_(v(g * 0.0076, 0.0070, 0.0020), 0.0008, ICE, 1.0, 8, 5)
 static func _xeno_notch_front(b) -> void: horn(b, [v(0, 0.0, 0.010), v(0, 0.0036, 0.006), v(0, 0.0074, 0.001), v(0, 0.0082, -0.0008)], [0.0032, 0.0026, 0.0014, 0.0008], A, 10, 0.8); b.ball_(v(0, 0.0080, 0.0006), 0.0013, ICE, 1.0, 9, 5)
 static func _xeno_dot(b) -> void: # a round eye in a ring of black gristle
-	saddle(b, [u(0.0250, 0.0060), u(0.0243, 0.0240)] + arc(0.0435, 0.0242, 88.0, 0.0, 12), [arc(0.0435, 0.0184, 0.0, 348.0, 29).map(func(p: Vector2) -> Vector3: return v(p.x, p.y, 0.0003))])
-	b.hoop(v(0, 0.0435, 0.0006), Z, 0.0190, 0.0036, 0.0150, HORN, 30, 0.0012); b.hoop(v(0, 0.0435, 0.0050), Z, 0.0164, 0.0016, 0.0050, K, 30, 0.0005); b.hoop(v(0, 0.0435, 0.0086), Z, 0.0186, 0.0009, 0.0010, D2, 30, 0.0)
-	for g: float in GG: b.ball_(v(g * 0.0205, 0.0190, 0.0076), 0.0016, VIOLET, 1.0, 10, 5)
+	saddle(b, [u(0.0232, 0.0050), u(0.0208, 0.0120), u(0.0222, 0.0240)] + arc(0.0365, 0.0230, 88.0, 0.0, 12), [arc(0.0365, 0.0184, 0.0, 348.0, 29).map(func(p: Vector2) -> Vector3: return v(p.x, p.y, 0.0003))], 0.0, 0.0060)
+	b.hoop(v(0, 0.0365, 0.0006), Z, 0.0190, 0.0036, 0.0126, HORN, 30, 0.0012); b.hoop(v(0, 0.0365, 0.0040), Z, 0.0164, 0.0016, 0.0050, K, 30, 0.0005); b.hoop(v(0, 0.0365, 0.0070), Z, 0.0186, 0.0009, 0.0010, D2, 30, 0.0)
+	for g: float in GG: b.ball_(v(g * 0.0192, 0.0128, 0.0056), 0.0015, VIOLET, 1.0, 10, 5)
 static func _xeno_holo(b) -> void: # a square eye with soft corners, and a lit gland under it
-	saddle(b, [u(0.0252, 0.0060), u(0.0240, 0.0220), u(0.0240, 0.0440), u(0.0232, 0.0590), u(0.0205, 0.0645), u(0.0150, 0.0664), u(0, 0.0668)], [[v(-0.0180, 0.0262, 0.005), v(0.0180, 0.0262, 0.005), v(0.0176, 0.0604, 0.006), v(-0.0176, 0.0604, 0.006)]])
-	b.cut([v(-0.0184, 0.0258, 0.005), v(0.0184, 0.0258, 0.005), v(0.0180, 0.0608, 0.006), v(-0.0180, 0.0608, 0.006)], 0.0075, HORN, 0.0010, [[v(-0.0160, 0.0282, 0.004), v(0.0160, 0.0282, 0.004), v(0.0156, 0.0584, 0.005), v(-0.0156, 0.0584, 0.005)]], 0.004, Transform3D(Basis(F, Y, X), v(0, 0, 0.0004)), 2)
-	b.cut([v(-0.0130, 0.0092, 0.003), v(0.0130, 0.0092, 0.003), v(0.0112, 0.0212, 0.004), v(-0.0112, 0.0212, 0.004)], 0.0030, B, 0.0012, [], 0.004, Transform3D(Basis(F, Y, X), v(0, 0, 0.0074)), 2)
-	b.ext(b.rect(0, 0.0160, 0.0076, 0.0040, 0.0010), 0.0, 0.0008, GREEN, 0.0003, b.at(v(0, 0, 0.0103))); for g: float in GG: b.wire([v(g * 0.0125, 0.0120, 0.0098), v(g * 0.0190, 0.0165, 0.0086), v(g * 0.0206, 0.0260, 0.0084)], 0.0013, B, 7, 3)
+	saddle(b, [u(0.0232, 0.0050), u(0.0206, 0.0130), u(0.0212, 0.0220), u(0.0220, 0.0320), u(0.0220, 0.0430), u(0.0210, 0.0525), u(0.0176, 0.0566), u(0.0110, 0.0578), u(0, 0.0582)], [[v(-0.0174, 0.0184, 0.006), v(0.0174, 0.0184, 0.006), v(0.0170, 0.0530, 0.007), v(-0.0170, 0.0530, 0.007)]], 0.0, 0.0056)
+	b.cut([v(-0.0178, 0.0180, 0.006), v(0.0178, 0.0180, 0.006), v(0.0174, 0.0534, 0.007), v(-0.0174, 0.0534, 0.007)], 0.0062, HORN, 0.0008, [[v(-0.0160, 0.0202, 0.005), v(0.0160, 0.0202, 0.005), v(0.0156, 0.0504, 0.006), v(-0.0156, 0.0504, 0.006)]], 0.004, Transform3D(Basis(F, Y, X), v(0, 0, 0.0004)), 2)
+	b.ext(b.rect(0, 0.0118, 0.0070, 0.0030, 0.0010), 0.0, 0.0008, GREEN, 0.0003, b.at(v(0, 0, 0.0060)))
 static func _xeno_scope(b) -> void: # a long skull with an eye at either end
 	var P := [v(0, 0.0565, 0.132), v(0, 0.0565, 0.110), v(0, 0.0565, 0.060), v(0, 0.0570, 0.010), v(0, 0.0575, -0.060), v(0, 0.0565, -0.130), v(0, 0.0565, -0.184), v(0, 0.0565, -0.206)]
 	b.sweep(P, [0.0225, 0.0235, 0.0175, 0.0205, 0.0235, 0.0265, 0.0300, 0.0285], B[0], B[1], I, 22, 4)
