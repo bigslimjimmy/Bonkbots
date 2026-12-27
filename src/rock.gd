@@ -27,17 +27,37 @@ static func lump(b: Parts.Builder, r: RandomNumberGenerator, m: int, size: Vecto
 		for k in 3: var key := Vector3i((V[I[t * 3 + k]] * 500.0).round()); N[key] = N.get(key, Vector3.ZERO) + g
 	for i in I: var p := V[i]; var n: Vector3 = (N[Vector3i((p * 500.0).round())] as Vector3).normalized(); b.v.append(at + turn * p); b.n.append(turn * n); b.c.append(Color(0.96 + 0.16 * nz.get_noise_3dv(p * 2.0), 0.0, clampf(0.62 + 0.42 * p.y / size.y, 0.3, 1.0), 0.0)); b.uv.append(Vector2.ZERO); b.uv2.append(Vector2.ZERO)
 
+## One broken plate of rock, a metre from the middle to the rim: a flat top, a chipped lip, a sheer edge that draws in underneath. Its top lies at y = 0.
+static func plate(b: Parts.Builder, r: RandomNumberGenerator, thick: float, far: Parts.Builder) -> void:
+	var P := []; var n := 33; var rows := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]; var nz := FastNoiseLite.new(); nz.seed = r.randi() % 9999; nz.frequency = 1.6; var notch := 0.0; var long := r.randf_range(0.78, 1.0)
+	for k in 9: var a := (k + r.randf_range(-0.3, 0.3)) * TAU / 9.0; P.append([Vector2(cos(a), sin(a)), r.randf_range(0.80, 1.0)])
+	for i in n:
+		var a := (i + r.randf_range(-0.28, 0.28)) * TAU / n; var d := Vector2(cos(a), sin(a)); var s := 0.0
+		for e: Array in P: var k: float = d.dot(e[0]) / float(e[1]); if k > 0.0: s = maxf(s, k)
+		if r.randf() < 0.34: notch = r.randf_range(0.0, 0.10)
+		var q := d / s * (1.0 - notch); q.y *= long; var v := Vector3(q.x, 0, q.y); var j := r.randf_range(-0.012, 0.012); var hang := r.randf_range(0.80, 0.93)
+		rows[0].append(v * 0.55 + Vector3.UP * 0.014 * nz.get_noise_2d(q.x, q.y)); rows[1].append(v * 0.965 + Vector3.UP * (j * 0.4)); rows[2].append(v + Vector3.UP * (j - thick * 0.13)); rows[3].append(v * r.randf_range(0.965, 1.0) - Vector3.UP * thick * r.randf_range(0.52, 0.70)); rows[4].append(v * hang - Vector3.UP * thick)
+	var tri := func(b_: Parts.Builder, p: Vector3, q: Vector3, s: Vector3, up_: bool, lo: float, hi: float) -> void:
+		var g := Vector3.UP if up_ else (s - p).cross(q - p).normalized(); var shade := 0.94 + 0.12 * nz.get_noise_3dv(p * 1.3)
+		for v: Vector3 in [p, q, s]: b_.v.append(v); b_.n.append(g); b_.c.append(Color(shade, 0.0, 1.0 if up_ else lerpf(lo, hi, clampf(1.0 + v.y / thick, 0.0, 1.0)), 0.0)); b_.uv.append(Vector2.ZERO); b_.uv2.append(Vector2.ZERO)
+	for i in n:
+		var j := (i + 1) % n; tri.call(b, Vector3.ZERO, rows[0][i], rows[0][j], true, 1.0, 1.0)
+		for k in 4: tri.call(b, rows[k][i], rows[k + 1][i], rows[k + 1][j], k == 0, 0.25, 0.95); tri.call(b, rows[k][i], rows[k + 1][j], rows[k][j], k == 0, 0.25, 0.95)
+	for i in range(0, n, 3): var j := (i + 3) % n; tri.call(far, Vector3.ZERO, rows[1][i], rows[1][j], true, 1.0, 1.0); tri.call(far, rows[1][i], rows[4][i], rows[4][j], false, 0.25, 0.95); tri.call(far, rows[1][i], rows[4][j], rows[1][j], false, 0.25, 0.95)
+
 static var _shapes := {} # [mesh, {size: hull}] per design, the same for every arena
 static func design(what: String, v: int) -> Array:
 	var key := "%s%d" % [what, v]
 	if not _shapes.has(key):
-		var r := RandomNumberGenerator.new(); r.seed = hash(key); var b := Parts.Builder.new(); var h := PackedVector3Array()
+		var r := RandomNumberGenerator.new(); r.seed = hash(key); var b := Parts.Builder.new(); var h := PackedVector3Array(); var far := Parts.Builder.new()
 		match what:
 			"boulder": lump(b, r, 7, Vector3(1.0, r.randf_range(0.62, 0.95), r.randf_range(0.75, 0.95)), 6)
 			"ledge": lump(b, r, 10, Vector3(2.3, r.randf_range(0.8, 1.15), r.randf_range(1.3, 1.7)), 3, 3.0)
 			"rubble": for k in 9: var s := 0.07 + 0.24 * pow(r.randf(), 2.2); lump(b, r, 2, Vector3(s, s * 0.6, s * 0.8), 3, 0.0, Vector3(r.randfn() * 0.65, s * 0.22, r.randfn() * 0.65), Basis(Vector3.UP, r.randf() * TAU))
-		if what != "rubble": for i in range(0, b.v.size(), 7): h.append(b.v[i])
-		_shapes[key] = [b.done_lod(), h, {}]
+			"block": lump(b, r, 9, Vector3(1.0, r.randf_range(0.50, 0.66), r.randf_range(0.34, 0.46)), 1 + v % 3)
+			"plate": plate(b, r, [0.10, 0.13, 0.17, 0.12, 0.15, 0.20][v % 6], far)
+		if what != "rubble": for i in range(0, b.v.size(), 7 if what != "plate" else 3): h.append(b.v[i])
+		_shapes[key] = [b.done_far(far, 0.022) if what == "plate" else b.done_lod(), h, {}]
 	return _shapes[key]
 
 static func hull(what: String, v: int, s: float) -> ConvexPolygonShape3D:
@@ -51,7 +71,9 @@ static func strew(a: Arena, much := 1.0) -> void:
 	for t: Array in a._taken:
 		var q: Vector3 = t[0]; var R: float = float(t[1]) + 0.6
 		for cx in range(floori((q.x - R) / 3.0), floori((q.x + R) / 3.0) + 1): for cz in range(floori((q.z - R) / 3.0), floori((q.z + R) / 3.0) + 1): busy[Vector2i(cx, cz)] = true
+	var broken := float(a.cfg.get("slabs", 0.0)) > 0.0
 	var put := func(what: String, vs: int, p: Vector3, s: float, sink: float, turn: Basis) -> void:
+		if broken and what == "boulder": what = "block"; s *= 1.15 # nothing here has been rolled round by water
 		var v := r.randi() % vs; var x := Transform3D(turn, p - Vector3.UP * sink * s); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s))
 		if what != "rubble":
 			a._hit(hull(what, v, s), x)
@@ -82,7 +104,47 @@ static func strew(a: Arena, much := 1.0) -> void:
 			elif p.y > wet:
 				if u < 0.012 * much and free.call(2.2): put.call("boulder", 5, p, SIZES[r.randi_range(0, 3)], 0.2, yaw * Basis(Vector3.RIGHT, r.randf_range(-0.4, 0.4)))
 				elif u < 0.05 * much: put.call("rubble", 3, p, r.randf_range(0.6, 1.3), 0.02, yaw)
-	for k: String in piles: var what := k.get_slice("/", 0); a._multi(design(what, int(k.get_slice("/", 1)))[0], a._ground_mat(), piles[k], {"rubble": 42.0, "boulder": 150.0}.get(what, 330.0), what != "rubble")
+	for k: String in piles: var what := k.get_slice("/", 0); a._multi(design(what, int(k.get_slice("/", 1)))[0], a._ground_mat(), piles[k], {"rubble": 42.0, "boulder": 150.0, "block": 150.0}.get(what, 330.0), what != "rubble")
+
+## Bare rock breaking off in courses: steps of flat plates along every rim, low stacks of them in the open, broken lumps of wall standing on some.
+static func terrace(a: Arena) -> void:
+	var much: float = a.cfg.get("slabs", 0.0); if much <= 0.0: return
+	var L := a.land; var g := L.g; var W := L.W; var st := L.step; var r := RandomNumberGenerator.new(); r.seed = int(a.cfg.seed) * 31 + 7; var piles := {}; var busy := {}
+	for t: Array in a._taken:
+		var q: Vector3 = t[0]; var R: float = float(t[1]) + 0.3
+		for cx in range(floori((q.x - R) / 2.0), floori((q.x + R) / 2.0) + 1): for cz in range(floori((q.z - R) / 2.0), floori((q.z + R) / 2.0) + 1): busy[Vector2i(cx, cz)] = true
+	var free := func(p: Vector3, R: float) -> bool: # nothing standing here and no track underneath
+		if busy.has(Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))): return false
+		for k in 8: if L.worn(p.x + cos(k * TAU / 8) * R, p.z + sin(k * TAU / 8) * R) > 0.05 or busy.has(Vector2i(floori((p.x + cos(k * TAU / 8) * R) / 2.0), floori((p.z + sin(k * TAU / 8) * R) / 2.0))): return false
+		return true
+	var put := func(what: String, vs: int, p: Vector3, s: float, turn: Basis) -> void:
+		var v := r.randi() % vs; var x := Transform3D(turn, p); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s)); a._hit(hull(what, v, s), x)
+	var spin := func() -> Basis: return Basis.from_euler(Vector3(r.randf_range(-0.03, 0.03), r.randf() * TAU, r.randf_range(-0.03, 0.03)))
+	var near := 5
+	for z in range(near, W - near, 2):
+		for x in range(near, W - near, 2):
+			var i := z * W + x; if L.track[i] > 0.6: continue
+			var on := L.track[i] > 0.02; var gx := (g[i + 2].y - g[i - 2].y) / (4.0 * st); var gz := (g[i + 2 * W].y - g[i - 2 * W].y) / (4.0 * st); var slope := Vector2(gx, gz).length(); var p := g[i] + Vector3(r.randf_range(-0.6, 0.6), 0, r.randf_range(-0.6, 0.6)); p.y = L.at(p.x, p.z)
+			if slope > 0.25:
+				var o := -Vector3(gx, 0, gz).normalized(); var out := p + o * 3.0; var back := p - o * 2.4; if p.y - L.at(out.x, out.z) < 1.5 or absf(L.at(back.x, back.z) - p.y) > 1.15 or r.randf() > 0.85 * much: continue
+				var y := maxf(p.y, L.at(back.x, back.z)) + r.randf_range(0.08, 0.16); var side := Vector3(-o.z, 0, o.x)
+				if on or not free.call(p, 2.0): # beside a track: only where it runs level, and never in the way
+					if busy.has(Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))) or absf(L.at(p.x + side.x * 2.4, p.z + side.z * 2.4) - p.y) > 0.4 or absf(L.at(p.x - side.x * 2.4, p.z - side.z * 2.4) - p.y) > 0.4: continue
+					y = maxf(p.y, L.at(back.x, back.z)) + 0.06; on = true
+				for k in 3 + r.randi() % 2:
+					var s := r.randf_range(2.1, 3.3); var c := p + o * (0.2 + k * r.randf_range(0.65, 1.0)) + side * r.randf_range(-1.1, 1.1); c.y = y - k * r.randf_range(0.30, 0.42); put.call("plate", 6, c, s, spin.call())
+				if r.randf() < 0.16 and not on: put.call("block", 5, Vector3(p.x, y + 0.42, p.z) - o * 0.9, r.randf_range(1.0, 1.5), Basis(Vector3.UP, atan2(o.x, o.z) + r.randf_range(-0.5, 0.5)))
+				busy[Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))] = true
+			elif not on and r.randf() < 0.075 * much and free.call(p, 3.8):
+				var c := p; var s := r.randf_range(2.8, 3.8); var y := p.y; for k in 6: y = maxf(y, L.at(p.x + cos(k * TAU / 6) * s * 0.7, p.z + sin(k * TAU / 6) * s * 0.7))
+				if y - p.y > 0.5: continue
+				y += 0.12
+				for k in 1 + r.randi() % 3: put.call("plate", 6, Vector3(c.x, y + k * 0.32, c.z), s, spin.call()); c += Vector3(r.randf_range(-0.7, 0.7), 0, r.randf_range(-0.7, 0.7)); s *= r.randf_range(0.62, 0.80)
+				if r.randf() < 0.30: var yaw := r.randf() * TAU; put.call("block", 5, p + Vector3(cos(yaw), 0, sin(yaw)) * 3.6 + Vector3.UP * 0.35, r.randf_range(1.0, 1.6), Basis(Vector3.UP, yaw + PI / 2 + r.randf_range(-0.4, 0.4)))
+				a._taken.append([p, 3.4]); for cx in range(-2, 3): for cz in range(-2, 3): busy[Vector2i(floori(p.x / 2.0) + cx, floori(p.z / 2.0) + cz)] = true
+	var sum := 0
+	for k: String in piles: sum += piles[k].size(); a._multi(design(k.get_slice("/", 0), int(k.get_slice("/", 1)))[0], a._ground_mat(), piles[k], 210.0, true)
+	if OS.has_environment("SLABS"): push_warning("SLABS %d %s" % [sum, piles.keys()])
 
 ## A natural arch: [kind, x, z, bearing, scale, height of the ground].
 static func arch(a: Arena, q: Array, solid := true) -> void:

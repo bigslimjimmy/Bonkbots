@@ -7,6 +7,7 @@ uniform float l_top = 5.0; uniform float l_mix = 6.0; uniform float l_cliff = 4.
 uniform vec3 t_top : source_color = vec3(1.0); uniform vec3 t_mix : source_color = vec3(1.0); uniform vec3 t_cliff : source_color = vec3(1.0); uniform vec3 t_path : source_color = vec3(1.0);
 uniform float strata = 0.0; uniform float ledge = 0.0; uniform vec3 ledge_col : source_color = vec3(0.3, 0.42, 0.14); uniform float hue = 0.2; uniform float patchy = 0.5; uniform float wet = 0.0; uniform float wet_y = -99.0; uniform float lava_y = -99.0; uniform float vivid = 1.0; uniform float sere = 0.0; // 0 grey, 1 as photographed
 uniform vec3 vein : source_color = vec3(1.0, 0.4, 0.1); uniform float vein_power = 0.0;
+uniform float slabs = 0.0; uniform sampler2D tex_k : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable; // bare rock in broken plates: how much, and tex/cracks.res
 instance uniform vec3 core = vec3(0.0);
 varying vec3 wp; varying vec3 wn; varying vec3 wu;
 void vertex() { // COLOR: brightness, path, open sky
@@ -44,6 +45,16 @@ void fragment() {
 		vec2 fp = vec2(atan(wp.y, wp.x) * 56.0, wp.z); fp += (vec2(tnoise(wp * 0.03), tnoise(wp * 0.03 + 40.0)) - 0.5) * 14.0; vec2 fc = fp / vec2(24.0, 17.0); fc.x += 0.5 * mod(floor(fc.y), 2.0); vec2 fi = floor(fc), ff = abs(fract(fc) - 0.5); float hf = fract(sin(dot(fi, vec2(12.9898, 78.233))) * 43758.5453), hg = fract(hf * 57.31);
 		float on = step(0.46, hf) * smoothstep(0.50, 0.44, max(ff.x, ff.y)) * far * (1.0 - cliff) * (1.0 - path) * (1.0 - mx * 0.7); float row = 0.5 + 0.5 * sin((hg > 0.5 ? fp.x : fp.y) * 3.4); row = mix(row, 0.5, clamp(fwidth(fp.x + fp.y) * 1.2, 0.0, 1.0));
 		vec3 crop = hg < 0.3 ? vec3(0.150, 0.170, 0.052) : (hg < 0.62 ? vec3(0.075, 0.115, 0.035) : vec3(0.235, 0.195, 0.085)); col = mix(col, crop * (0.62 + 0.62 * row) * (0.8 + 0.4 * n2), on * 0.80); col *= 1.0 - 0.45 * step(0.46, hf) * smoothstep(0.03, 0.0, abs(max(ff.x, ff.y) - 0.47)) * far; }
+	if (slabs > 0.0) { // broken plates with dark seams on the flat, hard and soft courses with a shadow under each lip on the faces
+		float up_ = smoothstep(0.62, 0.74, abs(N.y)), side = step(abs(N.z), abs(N.x)), bare = slabs * (1.0 - 0.25 * path * (1.0 - cliff)); vec3 px = dFdx(wp), py = dFdy(wp); vec4 a = vec4(0.0, 0.5, 0.5, 0.5), b = a; vec2 sc = vec2(0.125);
+		if (up_ > 0.0) a = textureGrad(tex_k, wp.xz * 0.125, px.xz * 0.125, py.xz * 0.125);
+		if (up_ < 1.0) { sc = vec2(0.17, 0.095); b = side > 0.5 ? textureGrad(tex_k, wp.zy * sc, px.zy * sc, py.zy * sc) : textureGrad(tex_k, wp.xy * sc, px.xy * sc, py.xy * sc); }
+		vec4 kr = mix(b, a, up_); vec2 kn = kr.ba * 2.0 - 1.0; float mean = dot(col, vec3(0.34)); vec3 flat_ = mix(t_top, t_cliff, cliff) * mix(0.13, 0.17, n2);
+		col = mix(col, flat_ * (0.55 + 0.9 * smoothstep(0.02, 0.30, mean)), 0.62 * bare); dn *= 1.0 - 0.60 * bare;
+		col *= mix(1.0, (0.70 + 0.62 * kr.g) * (1.0 - 0.86 * kr.r), bare); k.b = mix(k.b, 0.72 + 0.2 * kr.r, bare * 0.7); c.a = mix(c.a, 0.75 - 0.7 * kr.r, bare * 0.8);
+		dn += (up_ > 0.5 ? vec3(kn.x, 0.0, kn.y) : (side > 0.5 ? vec3(0.0, kn.y, kn.x) : vec3(kn.x, kn.y, 0.0))) * bare * 1.1;
+		float lay = (1.0 - up_) * bare * (1.0 - smoothstep(0.10, 0.45, length(vec2(px.y, py.y)))); if (lay > 0.01) { float q = wp.y * 1.25 + (n1 - 0.5) * 4.0 + (n2 - 0.5) * 0.7, f = fract(q), h = fract(sin(floor(q) * 12.9898) * 43758.5453); float lip = smoothstep(0.80, 0.97, f), under = smoothstep(0.24, 0.0, f); col *= mix(1.0, (0.72 + 0.5 * h) * (1.0 + 0.45 * lip) * (1.0 - 0.72 * under), lay); dn.y += lay * (0.9 * lip - 0.8 * under); }
+	}
 	float mac = tnoise(wp * 0.035) * 0.6 + tnoise(wp * 0.23) * 0.4;
 	col = max(mix(vec3(dot(col, vec3(0.30, 0.55, 0.15))), col, vivid), 0.0) * COLOR.r * mix(0.80, 1.20, mac) * 1.3;
 	float r = k.b; float pud = wet * smoothstep(0.50, 0.64, n1 * 0.6 + (1.0 - c.a) * 0.4) * (1.0 - smoothstep(0.02, 0.08, steep)); if (wet_y > -90.0) pud = max(pud, 0.6 * smoothstep(0.30, 0.0, wp.y - wet_y)); r = mix(r, 0.12, pud); col *= mix(1.0, 0.45, pud); dn *= 1.0 - pud * 0.7;

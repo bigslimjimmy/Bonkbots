@@ -135,7 +135,7 @@ const PART_NOTES := {
 const PAINTS := {
 	"anthro": {
 		"works": {name = "As Built", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
-		"guard": {name = "Violet Guard", a = "6a5488", b = "4d5636", cost = 0},
+		"guard": {name = "Violet Guard", a = "5c3b88", b = "4d5636", cost = 0},
 		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
 		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
 		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
@@ -290,10 +290,10 @@ const MAPS := [
 		meadow = {high = "92a472", straw = "c8b080", tall = 0.27, dry = 0.05, bloom = 0.12, sere = 0.15}, grass = {n = 9000, low = "1a300f", high = "c8d4a8", dry = 0.05}, trees = {n = 46, low = "142a0c", high = "dce8c0", bark = "a8987c", vines = 1.0, big = 1.7}, motes = {col = "fff0c0", size = 0.035, n = 90, drift = 0.5, fall = 0.03},
 		backs = [["rockarch", 5.9, 235.0, 30.0, 5.5, 0.0, 0.0], ["spire", 0.35, 225.0, 24.0, 6.5, 0.0, 0.0], ["spire", 5.4, 260.0, 24.0, 7.5, 0.0, 0.0], ["spire", 3.4, 215.0, 24.0, 6.0, 0.0, 0.0], ["rockarch", 2.5, 230.0, 30.0, 6.0, 0.0, 0.0], ["spire", 1.7, 220.0, 24.0, 6.5, 0.0, 0.0]]},
 	{id = "vesper", name = "VESPER SPIRES", kind = "terrain", style = "alien", note = "Nobody has met whoever built these. The lamps are still on.", grav = 19.0, seed = 47, size = 300.0, mesa = 11.0, plan = "vesper", sun_az = 128.0,
-		hue = 0.06, soil = [4, 17, 11, 4], strata = 0.85, vivid = 0.72, ground = ["c4889e", "8e5c70", "d49eb0"], patchy = 0.40, path_col = "c0a0a8", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["8e8cb2", "453f5c", "40d0ff"], third = "6c6290", cast = "8a80a0", growth = "5a4a78", sun = "f2e2ff", sun_e = 2.6, sun_up = 36.0, amb = "8478bc", amb_e = 1.08, agx = 1.45,
-		sky = ["0a0a36", "aa80ea", "5a2490", "7a2468"], rise = 0.27, deep = 1.0, stars = 4.2, arc = [82.8, 59.0, -0.350, 0.180, "bca79e", 0.92], air = 0.15, glare = 0.25, hud = "tech", moon = [-174.0, 12.0, 0.030, "e6dcf4", "PALE EYE"], moonlet = [-111.0, 28.0, 0.020, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0017, fog_col = "a688e0", aerial = 0.25, scatter_sun = 0.1, mist = [2.6, 0.16],
+		hue = 0.06, soil = [4, 17, 11, 4], strata = 0.85, slabs = 1.0, vivid = 0.72, ground = ["c4889e", "8e5c70", "d49eb0"], patchy = 0.40, path_col = "c0a0a8", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["8e8cb2", "453f5c", "40d0ff"], third = "6c6290", cast = "8a80a0", growth = "5a4a78", sun = "f2e2ff", sun_e = 2.6, sun_up = 36.0, amb = "8478bc", amb_e = 1.08, agx = 1.45,
+		sky = ["0a0a36", "aa80ea", "5a2490", "7a2468"], rise = 0.21, deep = 1.0, stars = 4.2, arc = [82.8, 59.0, -0.350, 0.180, "bca79e", 0.92], air = 0.15, glare = 0.25, hud = "tech", moon = [-174.0, 12.0, 0.030, "e6dcf4", "PALE EYE"], moonlet = [-111.0, 28.0, 0.020, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0026, fog_col = "b096e4", aerial = 0.25, scatter_sun = 0.1, mist = [2.6, 0.16],
 		haze = [[152.0, 5.0, 30.0, "58d8f0", "a878f0", 1.3], [215.0, 4.0, 48.0, "60c8f0", "b080f0", 1.0]],
-		aurora = [[-30.0, 900.0, 225.0, 580.0, 64.0, "48ffb8", "a040ff", 1.5], [6.0, 1010.0, 330.0, 540.0, 50.0, "8a6aff", "ff4ad0", 0.8], [150.0, 940.0, 340.0, 540.0, 110.0, "40ffd0", "8a4aff", 0.9], [80.0, 1040.0, 420.0, 520.0, 60.0, "50ffc0", "d048ff", 0.7]],
+		aurora = [[26.0, -52.0, 900.0, 265.0, 590.0, 420.0, "40ffb0", "a03cff", 1.9], [10.0, -56.0, 1010.0, 205.0, 400.0, 300.0, "38f0c0", "8a50ff", 1.1], [120.0, 205.0, 940.0, 300.0, 520.0, 460.0, "40ffc8", "a048ff", 1.7], [62.0, 118.0, 1040.0, 560.0, 330.0, 420.0, "50ffb8", "e048d8", 1.3]],
 		kinds = ["horn_e", "horn_t", "cover", "horn_e", "horn_t", "horn_e", "horn_t"], scatter = "rock", pad = "octa", grade = [1.0, 1.18, 1.12], ivy = "a890d8",
 		plants = [["rosette", 60, 0.5, 1.2, "1c2450", "6a8ad8"]],
 		motes = {col = "a8e8ff", glow = 1.6, size = 0.035, n = 110, drift = 0.5, fall = -0.05}, backs = []},

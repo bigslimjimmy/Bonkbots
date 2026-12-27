@@ -248,6 +248,7 @@ func _ground_mat() -> ShaderMaterial:
 	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0))); mat.set_shader_parameter("sere", float(cfg.get("sere", 0.0)))
 	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("lava_y", float(cfg.get("lava", -99.0))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
 	for i in 3: mat.set_shader_parameter(["l_top", "l_mix", "l_cliff"][i], float(cfg.soil[i])); mat.set_shader_parameter(["t_top", "t_mix", "t_cliff"][i], Color(cfg.ground[i]))
+	if cfg.has("slabs"): mat.set_shader_parameter("slabs", float(cfg.slabs)); mat.set_shader_parameter("tex_k", _tex("cracks"))
 	_mats.ground = mat; return mat
 
 func _build_mat(theme: String) -> ShaderMaterial:
@@ -536,6 +537,9 @@ func _scatter(spots: Array) -> void:
 		"crystal":
 			for k in 6: b.loft([[-0.5, 0.09, 0.09, 0.04], [0.5 + k * 0.22, 0.16, 0.13, 0.06], [0.95 + k * 0.34, 0.01, 0.01, 0.004]], cr if k % 3 == 0 else Parts.solid(cfg.build[1]), Kit.LIT if k % 3 == 0 else Kit.PEARL, Transform3D(Basis.from_euler(Vector3(0.45 * cos(k * 1.7), 0, 0.5 * sin(k * 1.7))), Vector3(cos(k * 1.1), 0, sin(k * 1.1)) * 0.24))
 		_:
+			if cfg.has("slabs"): # splinters of the same rock
+				for k in 3: _multi(Rock.design("block", k)[0], _ground_mat(), spots.map(func(s): var x := _place_at(s, 0.18, 0.62); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 1.3 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); x.basis *= Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)); return x), 130.0, true)
+				return
 			for k in 3:
 				var rows := [] # lumpy boulder
 				for y in 9:
@@ -668,15 +672,15 @@ func _water(half: float) -> void:
 	if cfg.has("water"):
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2.ONE * half * 1.86; m.mesh = q; m.position.y = cfg.water; m.material_override = Wild.water_mat(0, cfg); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
 
-## Northern lights: [bearing, distance, foot height, how tall, how wide in degrees, colour below, colour above, strength].
+## Northern lights: [bearing it starts at, where it ends, distance, height of the hem at either end, how tall, colour below, colour above, strength].
 func _aurora() -> void:
 	for i in cfg.get("aurora", []).size():
-		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 96; var P := []
-		for k in n + 1: var u := k / float(n); var an := deg_to_rad(float(q[0]) + (u - 0.5) * float(q[4]) + 1.5 * sin(u * 21.0 + i * 1.3)); var r: float = float(q[1]) * (1.0 + 0.16 * sin(u * 8.0 + i * 2.0)); P.append([Vector3(sin(an) * r, q[2], cos(an) * r), u])
+		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 160; var P := []; var wide := absf(float(q[1]) - float(q[0]))
+		for k in n + 1: var u := k / float(n); var an := deg_to_rad(lerpf(q[0], q[1], u) + wide * 0.050 * sin(u * 23.0 + i * 1.3) + wide * 0.018 * sin(u * 61.0 + i)); var r: float = float(q[2]) * (1.0 + 0.10 * sin(u * 11.0 + i * 2.0)); P.append([Vector3(sin(an) * r, lerpf(q[3], q[4], smoothstep(0.0, 1.0, u) * 0.5 + u * 0.5) + float(q[2]) * 0.042 * sin(u * 15.0 + 1.2 + i * 2.6), cos(an) * r), u, an])
 		for k in n:
-			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.10 * e[1]) + Vector3.UP * float(q[3]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2.ZERO)
+			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.06 * e[1]) + Vector3.UP * float(q[5]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2(clampf(absf(P[mini(e[0] + 1, n)][2] - P[maxi(e[0] - 1, 0)][2]) * n / (2.0 * deg_to_rad(wide)), 0.0, 1.0), 0)) # how much of it faces us
 		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0
-		var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/aurora.gdshader"); sm.set_shader_parameter("low", Color(q[5])); sm.set_shader_parameter("high", Color(q[6])); sm.set_shader_parameter("power", q[7]); sm.set_shader_parameter("seed", i * 3.7); m.material_override = sm; add_child(m)
+		var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/aurora.gdshader"); sm.set_shader_parameter("low", Color(q[6])); sm.set_shader_parameter("high", Color(q[7])); sm.set_shader_parameter("power", q[8]); sm.set_shader_parameter("seed", i * 3.7); m.material_override = sm; add_child(m)
 
 ## Lit mist and far lamps along the horizon: how far out, foot, height, two colours, strength.
 func _haze() -> void:
@@ -876,7 +880,9 @@ func _make_terrain() -> void:
 		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
 		for q: Array in land.p.get("tables", []): Rock.table(self, q)
 		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
-		Built.lay_out(self); Rock.water(self); Rock.strew(self, float(cfg.get("rocks", 1.0)))
+		Built.lay_out(self); Rock.water(self)
+		var firm := _solid; _solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0; _solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a body of their own, put together before the world sees it: many times quicker
+		Rock.terrace(self); Rock.strew(self, float(cfg.get("rocks", 1.0))); add_child(_solid); _solid = firm
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground
 		if made >= int(land.p.get("pads", 12)): break
