@@ -1,12 +1,14 @@
 extends Node
 ## Dev only: tries to break the arenas. Robots are thrown as high as the game can throw them, run into every edge at full
 ## speed, and (with --cruel) put at absurd or broken positions. Nothing may freeze, end up outside, or stop being a number.
-## godot --headless --fixed-fps 60 --path . -- --sandbox --soak [--map=N] [--secs=60] [--cruel] [--seed=1]
+## godot --headless --fixed-fps 60 --path . -- --sandbox --soak [--map=N] [--secs=60] [--cruel] [--seed=1] [--calm]
+## --calm leaves them alone and counts where they go, how often they get stuck and how many they bonk.
 var g: Match
-var opt := {map = "0", secs = "60", seed = "1", cruel = false}
+var opt := {map = "0", secs = "60", seed = "1", cruel = false, calm = false}
 var worst := 0.0; var worst_at := ""; var t := 0.0; var last := 0; var bad := 0; var voids := 0; var top := 0.0; var far := 0.0; var n := 0
 var stage := ""
 var was_dead := {}
+var high := {}; var since := {}; var stuck := {}; var falls := 0 # --calm: seconds spent at each height, where each was last seen to move
 
 func _ready() -> void:
 	process_priority = -100; process_physics_priority = -100
@@ -25,6 +27,7 @@ func _run() -> void:
 		last = Time.get_ticks_usec()
 		while t < float(opt.secs): await get_tree().physics_frame
 		print("SOAK map %d %-18s %s  worst tick %.0f ms (%s)  highest %.0f m  furthest %.0f m  lost to the void %d" % [m, Defs.MAPS[m - 1].name, "ok" if bad == 0 else "%d PROBLEMS" % bad, worst, worst_at, top, far, voids]); failed += bad
+		if opt.calm: _tell()
 		g = null
 	print("SOAK %s" % ("PASS" if failed == 0 else "FAIL")); get_tree().quit(0 if failed == 0 else 1)
 
@@ -43,6 +46,7 @@ func _physics_process(dt: float) -> void:
 		if r.alive: top = maxf(top, p.y); far = maxf(far, maxf(absf(p.x), absf(p.z)))
 		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1
 		was_dead[r] = not r.alive
+		if opt.calm: _watch(r, dt); continue
 		if not r.alive or not r.mine: continue
 		if p.length() > 4000.0: say("%s got to %s" % [r.callsign, p])
 		if (n + r.idx * 37) % 150 == 0: _torture(r)
@@ -51,6 +55,17 @@ func _physics_process(dt: float) -> void:
 			var out: Vector3 = r.get_meta("out"); r.mv = Vector2(0, 1); r.sprint = true; var flat: Vector3 = out - r.up * out.dot(r.up)
 			if flat.length() > 0.1: var f: Vector3 = flat.normalized(); r.aim_basis = Basis(f.cross(r.up), r.up, -f).orthonormalized()
 			var h: Vector3 = r.velocity - r.up * r.velocity.dot(r.up); if h.length() < 20.0 and n % 20 == 0: r.velocity += f_or(flat) * 24.0
+
+func _watch(r: Robot, dt: float) -> void:
+	if not r.alive: since.erase(r); return
+	var k := int(floorf((r.global_position.y + 0.5) / 4.5)); high[k] = high.get(k, 0.0) + dt; var s: Array = since.get(r, [r.global_position, 0.0]); s[1] += dt
+	if r.global_position.distance_to(s[0]) > 1.2 or r.mv.length() < 0.3: s = [r.global_position, 0.0]
+	if s[1] > 2.5: var at := Vector3i((r.global_position / 2.0).round()) * 2; stuck[at] = stuck.get(at, 0) + 1; s[1] = 0.0
+	since[r] = s
+func _tell() -> void:
+	var ks := high.keys(); ks.sort(); var sum := 0.0; for k in ks: sum += high[k]
+	print("CALM where: %s" % "  ".join(ks.map(func(k: int) -> String: return "%d: %.0f%%" % [k, high[k] * 100.0 / sum]))); var places := stuck.keys(); places.sort_custom(func(x, y): return stuck[x] > stuck[y]); var n_ := 0; for p in places: n_ += stuck[p]
+	print("CALM stuck %d times in %.0f robot minutes: %s" % [n_, sum / 60.0, places.slice(0, 14).map(func(p): return "%s x%d" % [p, stuck[p]])]); print("CALM bonks: %d" % g.robots.reduce(func(q: int, r: Robot) -> int: return q + int(r.get("kills") if r.get("kills") != null else 0), 0)); high.clear(); stuck.clear(); since.clear()
 
 func f_or(v: Vector3) -> Vector3: return v.normalized() if v.length() > 0.01 else Vector3.ZERO
 

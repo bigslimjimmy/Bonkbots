@@ -33,6 +33,7 @@ var _taken: Array = []      # [position, radius]
 var _wet: Array = []        # the same for running water: [position, radius, true]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
 var land: Land              # terrain: the baked ground
+var city: City              # stack: storeys, rooms and streets
 
 func setup(c: Dictionary) -> void:
 	cfg = c; kind = c.kind; grav = c.grav
@@ -48,9 +49,10 @@ func setup(c: Dictionary) -> void:
 		"belt": _make_belt()
 		"cyl": _make_cyl()
 		"halls": _make_halls()
+		"stack": city = City.new(self); city.build()
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
-	if kind != "halls": _backdrop()
+	if not kind in ["halls", "stack"]: _backdrop()
 	_motes()
 	for p: Dictionary in pads: _pad_visual(p)
 
@@ -81,7 +83,7 @@ func gravity_at(p: Vector3, held := -1) -> Vector3:
 	return Vector3.DOWN * grav
 
 ## Worlds with one fixed down and a path grid.
-func flat() -> bool: return kind == "terrain" or kind == "halls"
+func flat() -> bool: return kind in ["terrain", "halls", "stack"]
 
 ## The play volume. Flat worlds are a box with a fence and a roof; the others are a ball of space.
 func outside(p: Vector3, slack := 0.0) -> bool:
@@ -117,13 +119,13 @@ func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
 			var aa := atan2(a.y, a.x)
 			var da := wrapf(atan2(b.y, b.x) - aa, -PI, PI)
 			return (Vector3(-sin(aa), cos(aa), 0) * da * float(cfg.radius) + Vector3(0, 0, b.z - a.z)).normalized()
-		"terrain", "halls":
+		"terrain", "halls", "stack":
 			var now := Time.get_ticks_msec()
 			if not memo.has("path") or now > memo.until or b.distance_to(memo.goal) > 14.0:
 				var from := grid.get_closest_point(a.limit_length(2000.0)); var to := grid.get_closest_point(b.limit_length(2000.0)); memo.path = grid.get_point_path(from, to, true) if from >= 0 and to >= 0 else PackedVector3Array()
 				memo.goal = b; memo.step = 1; memo.until = now + 2500
 			var path: PackedVector3Array = memo.path
-			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < 2.6: memo.step += 1
+			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < (2.6 if kind != "stack" else 1.3) and (kind != "stack" or absf(path[memo.step].y - a.y) < 2.4): memo.step += 1
 			if memo.step < path.size(): goal = path[memo.step]
 	var d := goal - a
 	d -= up * d.dot(up)
@@ -249,7 +251,7 @@ func _ground_mat() -> ShaderMaterial:
 func _build_mat(theme: String) -> ShaderMaterial:
 	if _mats.has(theme): return _mats[theme]
 	var c := _theme(theme); var m := ShaderMaterial.new(); m.shader = load("res://shaders/build.gdshader"); textured(m)
-	for k in ["moss", "soot", "wet", "snow", "aged"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
+	for k in ["moss", "soot", "wet", "snow", "aged", "flush", "rain"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
 	m.set_shader_parameter("moss_col", Color(c.get("moss_col", "44521f"))); _mats[theme] = m; return m
 
 func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.merged(cfg.themes[theme], true)
@@ -339,8 +341,11 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
 		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
-		_rec = d; _blocks(what, Transform3D.IDENTITY); _rec = null
-		if not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
+		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
+		if not city: _blocks(what, Transform3D.IDENTITY)
+		_rec = null
+		if city: Facade.draw(d.kit, what, variant)
+		elif not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
 		else: d.kit.panel(what, variant)
 		d.lamps = d.kit.lamps
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
@@ -356,7 +361,7 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
 	if d.has("trails"): Built.trail(self, f, d)
-	for l: Array in d.lamps: _lamp(f * l[0], Color(_theme(theme).build[2]), l[1], 11.0)
+	for l: Array in d.lamps: _lamp(f * l[0], Color(l[2] if l.size() > 2 else _theme(theme).build[2]), l[1], 11.0 if kind != "stack" else 8.0)
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
 	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35

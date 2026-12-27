@@ -17,6 +17,7 @@ func go() -> void:
 		var q := s.split_floats(","); var at := Vector3(q[0], q[1], q[2]); var up := Vector3.UP
 		if A.kind == "terrain": at.y += A.height(at.x, at.z)
 		elif A.kind == "cyl": at = A._cyl(q[0] / float(A.cfg.radius), q[2]); up = -Vector3(at.x, at.y, 0).normalized(); at += up * q[1]
+		elif A.kind == "stack": pass # y is the height above the street
 		elif A.spawns.size(): var sp: Dictionary = A.spawns[(i * 7) % A.spawns.size()]; up = sp.up; at = sp.pos + up * 2.0
 		var b := deg_to_rad(q[3]); var e := deg_to_rad(q[4]); var f: Vector3 = Vector3(sin(b) * cos(e), sin(e), cos(b) * cos(e)) if up == Vector3.UP else Arena_frame(up, b, e)
 		c.fov = q[5] if q.size() > 5 else 74.0; c.global_transform = Transform3D(Basis(), at).looking_at(at + f, up); var g := 0.0

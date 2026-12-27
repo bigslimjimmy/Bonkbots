@@ -13,6 +13,9 @@ var trim: Color      # structure, slabs
 var lit: Color       # light
 var whole: Mesh      # a finished mesh that stands in for `base`
 var extra: Color     # third colour: gold on alien work, rust on human, dark stone on ancient
+var face := Vector2(12, 0.0) # what outer walls are made of, in the cities
+var finish := ""     # and how they are dressed
+var lamp_at := 0.4   # how many windows have a light on
 var clean := false   # laboratories: no rust, no dents
 var base := Parts.Builder.new()
 var det := Parts.Builder.new()   # small parts, only drawn close up
@@ -29,7 +32,7 @@ var lamps: Array = []
 var rng := RandomNumberGenerator.new()
 
 func _init(c: Dictionary, s: int) -> void:
-	style = c.style; clean = c.get("clean", false); leafy = c.get("leafy", 0.0); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
+	style = c.style; clean = c.get("clean", false); face = Vector2(c.get("face", 12), 0.0); finish = c.get("finish", ""); lamp_at = c.get("windows", 0.4); leafy = c.get("leafy", 0.0); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
 	main = Parts.solid(c.build[0]); trim = Parts.solid(c.build[1]); lit = Parts.glow(c.build[2]); extra = Parts.solid(c.get("third", {"human": "7a4a2c", "alien": "c9a04a", "stone": "8d8473"}[style]))
 
 static func sides(s: Vector3) -> Array:

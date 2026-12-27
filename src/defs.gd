@@ -296,6 +296,12 @@ const MAPS := [
 		kinds = ["horn_e", "horn_t", "cover", "horn_e", "horn_t", "horn_e", "horn_t"], scatter = "rock", pad = "octa", grade = [1.0, 1.18, 1.12], ivy = "a890d8",
 		plants = [["rosette", 60, 0.5, 1.2, "1c2450", "6a8ad8"]],
 		motes = {col = "a8e8ff", glow = 1.6, size = 0.035, n = 110, drift = 0.5, fall = -0.05}, backs = []},
+	{id = "narrows", name = "THE NARROWS", kind = "stack", plan = "narrows", style = "human", note = "Eight metres across and thirty up. The rent is murder.", grav = 21.0, seed = 61, sun_az = 24.0,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "3affd0", build = ["6e737c", "343a42", "ffc890"], third = "7a4a34", face = 12, flush = 1.0, wet = 1.0, rain = 1.0, pour = 1.0, dirt = "4a4e56", path_col = "8a909a",
+		themes = {"conc": {build = ["7c8088", "343a42", "cfe6ff"], third = "5c4a40", face = 23, finish = "conc", windows = 0.36, wet = 0.35, rain = 0.0}, "plaster": {build = ["9a7466", "3a3634", "ffc080"], third = "3c625c", face = 22, finish = "plaster", windows = 0.46, wet = 0.25, rain = 0.0},
+			"iron": {build = ["4c666a", "2c3236", "ffa8d0"], third = "8a4a2a", face = 18, finish = "iron", windows = 0.32, wet = 0.45, rain = 0.0}, "white": {build = ["b4b8b6", "424a50", "8affdc"], third = "4a7a70", face = 11, finish = "white", aged = 0.7, windows = 0.42, wet = 0.3, rain = 0.0}},
+		sky = ["0a1230", "4a4a86", "2a2a62", "5a3a6a"], rise = 0.5, stars = 0.5, clouds = 0.55, cloud_col = "3a3e62", air = 0.6, bounce = "1c2030", hud = "tech", moon = [150.0, 46.0, 0.05, "dfe6f6", "NIGHT SHIFT"], body = 0.4, veil_amt = 0.0, fog = 0.011, fog_col = "3a4270", aerial = 0.2, scatter_sun = 0.0,
+		sun = "9ab4ff", sun_e = 0.9, sun_up = 58.0, amb = "6a78b0", amb_e = 1.0, amb_sky = 0.2, agx = 1.5, ssao = false, grade = [1.0, 1.14, 1.14], scatter = "rock", pad = "ring", backs = []},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]

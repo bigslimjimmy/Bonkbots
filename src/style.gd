@@ -6,7 +6,7 @@ class_name Style
 ## The light each kind sees by, unless the pilot picks another in the settings.
 const KIN := {"anthro": "74dce2", "xeno": "b27cff"}
 ## What the visor is tinted when it follows the arena.
-const VISOR := {"shatterbelt": "9fb4ff", "redline": "ff9d4d", "spindle": "7fe6c4", "whiteout": "8fdcff", "cinder": "ffb648", "verdant": "f0c95c", "quarantine": "a6f06a", "overgrowth": "6fe3a4", "vesper": "c8a2ff"}
+const VISOR := {"shatterbelt": "9fb4ff", "redline": "ff9d4d", "spindle": "7fe6c4", "whiteout": "8fdcff", "cinder": "ffb648", "verdant": "f0c95c", "quarantine": "a6f06a", "overgrowth": "6fe3a4", "vesper": "c8a2ff", "narrows": "5fe8ff"}
 const HOT := Color("ff5a3c")
 const OK := Color("8ff0a0")
 
