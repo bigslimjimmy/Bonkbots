@@ -48,8 +48,8 @@ var _said := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); place = _outside(); P = Style.palette(Style.tint(place)); _stage()
-	var lens := ColorRect.new(); lens.set_anchors_and_offsets_preset(PRESET_FULL_RECT); lens.mouse_filter = MOUSE_FILTER_IGNORE; var lm := ShaderMaterial.new(); lm.shader = load("res://shaders/feed.gdshader"); lens.material = lm; lens.name = "lens"; add_child(lens)
-	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/visor.gdshader"); glass.material = gm; add_child(glass)
+	var lens := ColorRect.new(); lens.set_anchors_and_offsets_preset(PRESET_FULL_RECT); lens.mouse_filter = MOUSE_FILTER_IGNORE; var lm := ShaderMaterial.new(); lm.shader = load("res://shaders/feed.gdshader"); lens.material = lm; lens.name = "lens"; add_child(lens); _lens = lens
+	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/visor.gdshader"); glass.material = gm; add_child(glass); _tube()
 	ui = Control.new(); ui.size = get_viewport_rect().size; resized.connect(func() -> void: ui.size = size); ui.mouse_filter = MOUSE_FILTER_IGNORE; ui.theme = Style.theme(P); glass.add_child(ui)
 	deco = Deco.new(); deco.menu = self; deco.set_anchors_and_offsets_preset(PRESET_FULL_RECT); deco.mouse_filter = MOUSE_FILTER_IGNORE; ui.add_child(deco)
 	page = Archive.new(); page.menu = self; ui.add_child(page)
@@ -250,6 +250,9 @@ func _row(left: String, right: String, hint: String, on_press: Callable, on_step
 	list.add_child(b); return b
 
 ## A row that cycles through named values stored in dict[key].
+var _lens: ColorRect
+## The old screen, on or off, here as in a match.
+func _tube() -> void: for c: CanvasItem in [_lens, glass]: (c.material as ShaderMaterial).set_shader_parameter("crt", 1.0 if Game.data.set.get("crt", true) else 0.0)
 func _pick(label: String, hint: String, d: Dictionary, k: String, values: Array, names: Array, after := Callable()) -> void:
 	var b := [null]
 	var at := func() -> int:
@@ -379,6 +382,6 @@ func _settings() -> void:
 	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
 	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
 	_pick("Visor color", "What your HUD and this terminal glow in: teal for an Anthrobot, violet for a Xenobot, or something else.", s, "visor", ["robot", "arena"] + Defs.GLOWS.keys(), ["Follows the robot", "Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())
-	_pick("Anthrobot display", "Three makes of instrument: plates on glass, gauges bent along the edge, or an old monitor. A Xenobot grows its own.", s, "hud", ["rig", "arcs", "tube"], ["Rig", "Visor", "Monitor"])
-	_pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
+	_pick("Anthrobot display", "What is drawn on the inside of the visor: small panels, long gauges down the sides, or the big figures of an old monitor. A Xenobot grows its own.", s, "hud", ["rig", "arcs", "tube"], ["Rig", "Visor", "Monitor"])
+	_pick("CRT screen", "You see what the robot sees on an old tube: soft edges, a glow and scan lines. Off is the plain picture.", s, "crt", [0, 1], ["Off", "On"], func(): s.crt = bool(s.crt); _tube()); _pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
 	_pick("Effects volume", "", s, "sfx", vol, pct.call(vol), Sfx.volumes); _pick("Music volume", "", s, "music", vol, pct.call(vol), Sfx.volumes)

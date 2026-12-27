@@ -23,7 +23,7 @@ static var TUBE: Array = Smith.mt("5e5a68", 0.60, 0.38)
 static var HOLE: Array = Smith.mt("050506", 0.0, 0.9)
 static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
 static func u(x: float, y: float) -> Vector2: return Vector2(x, y)
-static func make(id: String) -> RefCounted: var b = Smith.new(); Callable(load("res://dev/forge_xguns.gd"), "_" + id).call(b); return b
+static func make(id: String) -> RefCounted: hides = []; var b = Smith.new(); Callable(load("res://dev/forge_xguns.gd"), "_" + id).call(b); return b
 
 # ---------------------------------------------------------------- from the drawing to the gun
 ## A drawing: [butt px, z, grip px, z, muzzle px, z, bore py, y, px per metre up, px per metre down].
@@ -67,7 +67,7 @@ class Piece:
 				var e := sd[i]; var w := q - sa[i]; var t := clampf(w.dot(e) / e.length_squared(), 0.0, 1.0); var dd := (w - e * t).length_squared(); if dd < best: best = dd
 				var y0 := sa[i].y; var y1 := y0 + e.y; if (y0 > q.y) != (y1 > q.y) and q.x < sa[i].x + e.x * (q.y - y0) / e.y: ins = not ins
 			D[i_] = -sqrt(best) if ins else sqrt(best)
-		for pass_ in 2: # no ridge down the middle of a limb
+		for pass_ in maxi(3, roundi(3.0 * pow(0.0029 / c, 2.0))): # no ridge down the middle of a limb
 			var o := D.duplicate()
 			for iy in range(1, ny - 1): for iz in range(1, nz - 1): var i := iz + iy * nz; if o[i] < -c * 1.2: D[i] = o[i] * 0.4 + (o[i - 1] + o[i + 1] + o[i - nz] + o[i + nz]) * 0.15
 		for i_ in nz * ny * marks.size():
@@ -76,15 +76,15 @@ class Piece:
 			match m[0]:
 				"pit":
 					var r := (q - Vector2(m[1], m[2])).rotated(-deg_to_rad(m[5])); var s := absf(r.x) / float(m[3]); if s >= 1.0: continue
-					var k := absf(r.y) / (float(m[4]) * pow(1.0 - s * s, m[7] if m.size() > 7 else 0.85)); H[i] += float(m[6]) * smoothstep(1.10, 0.80, k); if k < 1.0: Q[i] = 1
-					var out_ := (k - 1.0) * float(m[4]) * pow(1.0 - s * s, m[7] if m.size() > 7 else 0.85) / M.k(); if out_ > 0.0: T[i] = minf(T[i], lerpf(0.42, 1.0, smoothstep(0.0012, 0.0075, out_)))
+					var k := absf(r.y) / (float(m[4]) * pow(1.0 - s * s, m[7] if m.size() > 7 else 0.85)); H[i] += float(m[6]) * smoothstep(1.10, 0.80, k); var out_ := (k - 1.0) * float(m[4]) * pow(1.0 - s * s, m[7] if m.size() > 7 else 0.85) / M.k(); if out_ < 0.0010: Q[i] = 1 # a little past the edge, under the ring
+					if out_ > 0.0: T[i] = minf(T[i], lerpf(0.42, 1.0, smoothstep(0.0012, 0.0075, out_)))
 				"seam":
 					var best := 1e9; for j in m[1].size() - 1: var e := Geometry2D.get_closest_point_to_segment(q, m[1][j], m[1][j + 1]); best = minf(best, e.distance_to(q))
-					var t: float = best / M.k() / maxf(m[2], 0.0040); if t < 1.0: H[i] += maxf(m[3], 0.0024) * (1.0 - t * t)
+					var t: float = best / M.k() / 0.0046; if t < 1.0: H[i] += clampf(m[3] * 0.6, 0.0011, 0.0019) * pow(1.0 - t * t, 2.0)
 					var d := best / M.k(); T[i] = minf(T[i], ink(d))
 				"swell": var r := (q - Vector2(m[1], m[2])) / Vector2(m[3], m[4]); H[i] -= float(m[5]) * smoothstep(1.0, 0.0, r.length())
-	static func ink(d: float) -> float: # beside a seam: black in the crack, a bright lip, and shade that fades across the plate
-		return lerpf(0.16, 1.0, smoothstep(0.0008, 0.0036, d)) * lerpf(0.80, 1.0, smoothstep(0.0040, 0.0170, d))
+	static func ink(d: float) -> float: # beside a seam: shade in the crack that fades across the plate
+		return lerpf(0.52, 1.0, smoothstep(0.0004, 0.0036, d)) * lerpf(0.88, 1.0, smoothstep(0.0040, 0.0150, d))
 	func at(A_: PackedFloat32Array, z: float, y: float) -> float:
 		var fz := clampf((z - lo.x) / c, 0.0, nz - 1.001); var fy := clampf((y - lo.y) / c, 0.0, ny - 1.001); var i := int(fz); var j := int(fy); fz -= i; fy -= j; var q := i + j * nz
 		return (A_[q] * (1.0 - fz) + A_[q + 1] * fz) * (1.0 - fy) + (A_[q + nz] * (1.0 - fz) + A_[q + nz + 1] * fz) * fy
@@ -103,26 +103,26 @@ class Piece:
 	var tk := PackedFloat32Array()
 	func grow(b, m: Array, pit: Array, x0 := 0.0) -> void:
 		for i in nz * 2 + 2: tk.append(thick(lo.x + i * c * 0.5))
-		var s: Array = Net.net(f, Vector3(-wide - c * 2.0, lo.y, lo.x), Vector3(wide + c * 2.0, lo.y + (ny - 1) * c, lo.x + (nz - 1) * c), c); var seam := [m[0] * Color(0.66, 0.62, 0.66, 1.0), m[1]]; var dry := PackedInt32Array()
+		var s: Array = Net.net(f, Vector3(-wide - c * 2.0, lo.y, lo.x), Vector3(wide + c * 2.0, lo.y + (ny - 1) * c, lo.x + (nz - 1) * c), c, 1.0); var seam := [m[0] * Color(0.66, 0.62, 0.66, 1.0), m[1]]; var dry := PackedInt32Array()
 		for t in range(0, s[1].size(), 3):
 			var a: int = s[1][t]; var e: int = s[1][t + 1]; var g: int = s[1][t + 2]; var P: PackedVector3Array = s[0]; var N: PackedVector3Array = s[2]; var mid := (P[a] + P[e] + P[g]) / 3.0; var k := Q[clampi(roundi((mid.z - lo.x) / c), 0, nz - 1) + clampi(roundi((mid.y - lo.y) / c), 0, ny - 1) * nz]
 			if absf(mid.x) < 0.002: k = 0
 			var o := Vector3(x0, 0, 0); b.emit([P[a] + o, P[e] + o, P[g] + o], [N[a], N[e], N[g]], N[a] + N[e] + N[g], [m, pit, seam][k], I)
 			if k == 0: dry.append_array(range(b.v.size() - 3, b.v.size()))
 		var C: PackedColorArray = b.c; b.c = PackedColorArray(); var V: PackedVector3Array = b.v
-		for q in dry: var w := V[q]; var t_ := sqrt(at(T, w.z, w.y) * lerpf(0.72, 1.0, smoothstep(0.0, -0.0065, at(D, w.z, w.y)))); C[q] = Color(C[q].r * t_, C[q].g * t_, C[q].b * t_, C[q].a)
+		for q in dry: var w := V[q]; var t_ := sqrt(at(T, w.z, w.y) * lerpf(0.86, 1.0, smoothstep(0.0, -0.0065, at(D, w.z, w.y)))); C[q] = Color(C[q].r * t_, C[q].g * t_, C[q].b * t_, C[q].a)
 		b.c = C
-static func grown(b, M: Map, P: Array, holes: Array, W: Array, R: float, m: Array, marks := [], n := 2.5, c := 0.0036) -> Piece:
-	var p := Piece.new(M, P, holes, W, R, n, c, marks); p.grow(b, m, PIT)
+static func grown(b, M: Map, P: Array, holes: Array, W: Array, R: float, m: Array, marks := [], n := 2.5, c := 0.0026) -> Piece:
+	var p := Piece.new(M, P, holes, W, R, n, c, marks); p.grow(b, m, PIT); if m == A or m == A2: hides.append(p)
 	for e: Array in marks: if e[0] == "seam": line(b, p, e[1])
 	return p
-static func line(b, p: Piece, P: Array, r := 0.0014, m := RIM) -> void: # a dark line along the hide, or a cord. One that runs out over an edge meets its other half on top
+static func line(b, p: Piece, P: Array, r := 0.0009, m := RIM) -> void: # a dark line along the hide, or a cord. One that runs out over an edge meets its other half on top
 	for g: float in GG:
 		var Q_ := []
 		for i in P.size() - 1:
 			var k := maxi(2, int((P[i] as Vector2).distance_to(P[i + 1]) / 9.0)); for j in k: Q_.append((P[i] as Vector2).lerp(P[i + 1], j / float(k)))
 		Q_.append(P[-1]); var ends := [p.edge(P[0]) > -0.0050, p.edge(P[-1]) > -0.0050]; Q_ = Q_.filter(func(q: Vector2) -> bool: return p.edge(q) < -0.0016); if Q_.size() < 3: continue
-		var L := Q_.map(func(q: Vector2) -> Vector3: return p.M.p3(g * (p.rise(q, true) + 0.0002), q))
+		var L := Q_.map(func(q: Vector2) -> Vector3: return p.M.p3(g * (p.rise(q, true) + (0.0001 if m == RIM else 0.0002)), q))
 		if ends[0]: L = p.crest(Q_[0], L[0]) + L
 		if ends[1]: var c := p.crest(Q_[-1], L[-1]); c.reverse(); L += c
 		b.sweep(L, range(L.size()).map(func(i: int) -> float: return r * minf(1.0, 0.3 + minf(99 if ends[0] else i, 99 if ends[1] else L.size() - 1 - i) * 0.35)), m[0], m[1], I, 5 if m == RIM else 7, 1)
@@ -134,7 +134,7 @@ static func ellipse(b, xf: Transform3D, r: Vector3, m: Array, nu := 18, nv := 7)
 		b.emit(q.map(func(w: Vector3) -> Vector3: return w * r), q.map(func(w: Vector3) -> Vector3: return (w / r).normalized()), q[0] + q[2], m, xf, q.map(func(w: Vector3) -> Vector2: return Vector2(w.x, w.y)))
 static func almond(l: float, h: float, e := 0.85, n := 26) -> Array: return range(n).map(func(i: int) -> Vector2: var a := i * TAU / n; var s := cos(a); return u(s * l, signf(sin(a)) * h * pow(maxf(0.0, 1.0 - s * s), e)))
 ## Lit glass in a pit, with a dark rim. Same numbers as the pit.
-static func eye(b, p: Piece, x: float, y: float, l: float, h: float, tilt: float, deep: float, m := ORB, e := 0.85, rim := 0.0026) -> void:
+static func eye(b, p: Piece, x: float, y: float, l: float, h: float, tilt: float, deep: float, m := ORB, e := 0.85, rim := 0.0021) -> void:
 	for g: float in GG:
 		var L := []
 		for q: Vector2 in almond(l * 1.03, h * 1.07, e): var w := u(x, y) + q.rotated(deg_to_rad(tilt)); L.append(p.M.p3(g * (p.rise(w) + 0.0002), w))
@@ -150,10 +150,95 @@ static func ribs(b, p: Piece, x0: float, x1: float, n: int, y0: float, y1: float
 static func muzzle(b, y: float, z0: float, z1: float, r: float, rings := 3) -> void:
 	b.cyl(v(0, y, z0), v(0, y, z1 + 0.004), r, TUBE, 18, 0.0012); b.hoop(v(0, y, z1 + 0.006), Z, r * 1.25, r * 0.5, 0.012, RIM, 20, 0.0014); b.cyl(v(0, y, z1 + 0.002), v(0, y, z1 - 0.0002), r * 0.66, HOLE, 14, 0.0); b.hoop(v(0, y, z1 + 0.0004), Z, r * 0.98, r * 0.16, 0.0012, G, 18, 0.0)
 	for i in rings: b.hoop(v(0, y, z1 + 0.020 + i * 0.0085), Z, r * 1.16, r * 0.3, 0.0044, RIM, 18, 0.0008)
-static func pad(b, y: float, z0: float, z1: float, w := 0.0095) -> void: # a level perch for a sight
-	b.ext(b.rect(0, y - 0.0065, w * 2.0, 0.0130, 0.0040), minf(z0, z1), maxf(z0, z1), RIM, 0.0016); var n := int(absf(z1 - z0) / 0.017)
-	for i in n: b.ext(b.rect(0, 0, w * 1.5, 0.0042, 0.0014), -0.0010, 0.0006, D2, 0.0004, b.face(v(0, y, minf(z0, z1) + (i + 0.5) * absf(z1 - z0) / n), Y, F))
 static func horn(b, P: Array, R: Array, m: Array, segs := 12, flat := 1.0) -> void: b.sweep(P, R, m[0], m[1], I, segs, 4, flat)
+
+# ---------------------------------------------------------------- the sights, cast in one piece with the back they grow from
+## A sight is a shape in a frame of its own: metres from the top of the gun's back (Models.GUNS mount) and a pistol's are smaller. Shape and gun are
+## one distance field, melted together where they meet; what is kept is the sight and the skirt it stands in, which ends inside the gun's own hide.
+static var hides := []      # the bone of the gun last made
+static var _made := {}      # id -> [the gun, its bone]: three sights need it, once is enough
+static func sights(id: String) -> Array: return ["iron", "dot", "holo"] + (["scope"] if id == "sniper" else [])
+static func back(p: Vector3) -> float: # how far from the gun's bone
+	var d := 1.0
+	for q: Piece in hides:
+		var e := Vector3(p.x, clampf(p.y, q.lo.y, q.lo.y + (q.ny - 1.1) * q.c), clampf(p.z, q.lo.x, q.lo.x + (q.nz - 1.1) * q.c)); d = Net.smin(d, q.f(e) + e.distance_to(p), 0.003)
+	return d
+static func shade(p: Vector3) -> float: # how dark the gun is painted here
+	for q: Piece in hides: if q.at(q.D, p.z, p.y) < q.c: return sqrt(q.at(q.T, p.z, p.y) * lerpf(0.86, 1.0, smoothstep(0.0, -0.0065, q.at(q.D, p.z, p.y))))
+	return 1.0
+static func limb(p: Vector3, P: Array, R: Array, sq := 1.0) -> float: # a horn: thick and thin along its way, and sq times as deep as it is wide
+	var key := hash([P, R]); if not _bent.has(key): _bent[key] = bent(P, R)
+	var L: Array = _bent[key]; var d := 1.0; for e: Array in L: var t := clampf((p - e[0]).dot(e[1]) / e[4], 0.0, 1.0); var w: Vector3 = p - e[0] - e[1] * t; w.z *= sq; d = minf(d, w.length() - lerpf(e[2], e[3], t))
+	return d
+static var _bent := {}
+static func bent(P: Array, R: Array, n := 6) -> Array: # the same way without corners: [from, along, thick here, thick there, length squared]
+	var L := []; var at_ := func(i: int, t: float) -> Array:
+		var a := maxi(i - 1, 0); var d := mini(i + 2, P.size() - 1); return [(P[i] as Vector3).cubic_interpolate(P[i + 1], P[a], P[d], t), maxf(0.0003, cubic_interpolate(R[i], R[i + 1], R[a], R[d], t))]
+	for i in P.size() - 1: for q in n: var a: Array = at_.call(i, q / float(n)); var e: Array = at_.call(i, (q + 1.0) / n); L.append([a[0], e[0] - a[0], a[1], e[1], maxf(1e-10, (e[0] as Vector3).distance_squared_to(a[0]))])
+	return L
+static func fin(o: float, p: Vector3, top := 0.0054) -> float: # an outline seen along the barrel, given depth: a blunt edge above that runs out along the back, further ahead than behind
+	var t := exp(-maxf(p.y + 0.014, 0.0) / 0.0135); return Net.smax(o, maxf(-p.z - top - 0.040 * t, p.z - top - 0.017 * t), 0.0046) + maxf(0.0, -0.006 - p.y) * 1.3 # and the foot draws in below the back, so it never shows on a flank
+static func box(q: Vector2, w: float, h: float, r: float) -> float: var d := q.abs() - Vector2(w - r, h - r); return Vector2(maxf(d.x, 0.0), maxf(d.y, 0.0)).length() + minf(maxf(d.x, d.y), 0.0) - r
+static func s_iron(p: Vector3) -> float: # two horns that lean in over the line of sight
+	var d := 1.0; for g: float in GG: d = Net.smin(d, limb(p, [v(g * 0.0125, -0.022, 0.010), v(g * 0.0192, 0.0015, 0.005), v(g * 0.0222, 0.0200, 0.000), v(g * 0.0206, 0.0370, -0.0050), v(g * 0.0126, 0.0530, -0.0115)], [0.0110, 0.0076, 0.0054, 0.0041, 0.0008], 0.40), 0.006)
+	return d
+static func s_thorn(p: Vector3) -> float: return limb(p, [v(0, -0.050, 0.016), v(0, -0.016, 0.010), v(0, 0.006, 0.004), v(0, 0.0225, 0.0010), v(0, 0.0352, 0.0)], [0.0100, 0.0076, 0.0044, 0.0024, 0.0010], 0.42)
+static func s_notch(p: Vector3) -> float: # the same two horns, for a pistol
+	var d := 1.0; for g: float in GG: d = Net.smin(d, limb(p, [v(g * 0.0058, -0.016, 0.006), v(g * 0.0078, -0.001, 0.003), v(g * 0.0082, 0.0070, 0.0), v(g * 0.0058, 0.0142, -0.003)], [0.0052, 0.0034, 0.0023, 0.0004], 0.45), 0.003)
+	return d
+static func s_bead(p: Vector3) -> float: return limb(p, [v(0, -0.020, 0.010), v(0, -0.002, 0.004), v(0, 0.0076, 0.0)], [0.0052, 0.0030, 0.0011], 0.45)
+static func s_dot(p: Vector3) -> float: # a hood round a round eye
+	var q := u(p.x, p.y); var wide := lerpf(0.0238, 0.0200, smoothstep(-0.010, 0.034, p.y)); var c := q.distance_to(u(0, 0.0365)); return fin(Net.smax(Net.smin(c - 0.0236, Net.smax(absf(p.x) - wide, p.y - 0.0400, 0.006), 0.010), 0.0180 - c, 0.0026), p)
+static func s_holo(p: Vector3) -> float: # a hood round a square one
+	var wide := lerpf(0.0242, 0.0218, smoothstep(-0.010, 0.030, p.y)) - 0.0020 * smoothstep(0.035, 0.058, p.y); return fin(Net.smax(Net.smax(absf(p.x) - wide, p.y - 0.0580, 0.0110), -box(u(p.x, p.y - 0.0353), 0.0179, 0.0169, 0.0052), 0.0026), p)
+static func s_scope(p: Vector3) -> float: # a long skull on two necks, hollow at both ends
+	var a := [[0.136, 0.0232], [0.108, 0.0236], [0.066, 0.0178], [0.010, 0.0200], [-0.060, 0.0236], [-0.130, 0.0264], [-0.184, 0.0296], [-0.212, 0.0280]]; var P := []; var R := []; for e: Array in a: P.append(v(0, 0.0565, e[0])); R.append(e[1])
+	var d := Net.smin(limb(p, P, R), limb(p, [v(0, 0.0660, 0.092), v(0, 0.0740, 0.040), v(0, 0.0785, -0.020), v(0, 0.0815, -0.090), v(0, 0.0800, -0.160), v(0, 0.0700, -0.226)], [0.0030, 0.0052, 0.0072, 0.0082, 0.0078, 0.0010]), 0.012)
+	for g: float in GG: d = Net.smin(d, limb(p, [v(g * 0.0165, 0.0590, 0.070), v(g * 0.0205, 0.0570, 0.010), v(g * 0.0250, 0.0550, -0.070), v(g * 0.0280, 0.0530, -0.150), v(g * 0.0230, 0.0550, -0.215)], [0.0010, 0.0050, 0.0068, 0.0066, 0.0010]), 0.008)
+	d = Net.smax(d, maxf(p.z - 0.136, -0.212 - p.z), 0.0040); var r := u(p.x, p.y - 0.0565).length(); d = Net.smax(d, minf(maxf(r - 0.0190, 0.122 - p.z), maxf(r - 0.0240, p.z + 0.196)) * -1.0, 0.0016)
+	for z: float in [0.056, -0.060]: d = Net.smin(d, limb(p, [v(0, 0.050, z), v(0, 0.026, z + 0.002), v(0, 0.006, z), v(0, -0.026, z - 0.004)], [0.0130, 0.0078, 0.0100, 0.0150], 0.46), 0.014)
+	return d
+static func cast(id: String, what: String) -> RefCounted:
+	if not _made.has(id): var g_ := make(id); _made[id] = [g_, hides]
+	hides = _made[id][1]; var Mo: GDScript = load("res://src/models.gd"); var m: Array = Mo.GUNS["xeno_" + id].mount; var small: bool = m[4]; var b = Smith.new(); var k: float = Mo.SMALL if small and what != "iron" else 1.0
+	match what:
+		"iron":
+			var top := 0.0142 if small else 0.0540; var w := 0.0190 if small else 0.0460
+			if small: melt(b, s_notch, v(0, m[0], m[1]), 1.0, v(-w, -0.016, -0.024), v(w, top, 0.026), 0.007, 0.0011); melt(b, s_bead, v(0, m[0], m[2]), 1.0, v(-0.014, -0.016, -0.022), v(0.014, 0.0095, 0.030), 0.007, 0.0011)
+			else: melt(b, s_iron, v(0, m[0], m[1]), 1.0, v(-w, -0.034, -0.058), v(w, top, 0.056), 0.018, 0.0021); melt(b, s_thorn, v(0, m[0], m[2]), 1.0, v(-0.026, -0.056, -0.044), v(0.026, 0.037, 0.056), 0.014, 0.0019)
+			for g: float in GG: if small: b.ball_(v(g * 0.0080, m[0] + 0.0070, m[1] + 0.0046), 0.0008, SPARK, 1.0, 8, 5)
+			b.ball_(v(0, m[0] + (0.0080 if small else 0.0358), m[2] + (0.0006 if small else 0.0)), 0.0013 if small else 0.0016, SPARK, 1.0, 10, 6)
+		"dot":
+			var o := v(0, m[0], m[3]); melt(b, s_dot, o, k, v(-0.046, -0.034, -0.066), v(0.046, 0.0625, 0.044), 0.018, 0.0019); b.hoop(o + v(0, 0.0365, 0.0004) * k, Z, 0.0187 * k, 0.0031 * k, 0.0088 * k, RIM, 34, 0.0009 * k)
+			for g: float in GG: lamp(b, s_dot, o, k, u(g * 0.0140, 0.0112), u(0.0024, 0.0012), g * 0.7, CELL)
+		"holo":
+			var o := v(0, m[0], m[3]); melt(b, s_holo, o, k, v(-0.046, -0.034, -0.066), v(0.046, 0.0610, 0.044), 0.018, 0.0019); var P := []; var L := v(0, 0.0353, 0.0004)
+			for i in 33: var a := i * TAU / 32.0 + 0.001; var c := u(cos(a), sin(a)); var r := pow(pow(absf(c.x), 7.0) + pow(absf(c.y), 7.0), -1.0 / 7.0); P.append(o + (L + v(c.x * r * 0.0172, c.y * r * 0.0162, 0)) * k)
+			b.sweep(P, P.map(func(_q: Vector3) -> float: return 0.0014 * k), RIM[0], RIM[1], I, 8, 1); lamp(b, s_holo, o, k, u(0, 0.0118), u(0.0052, 0.0014), 0.0, G)
+		"scope":
+			var o := v(0, m[0], m[3]); melt(b, s_scope, o, k, v(-0.044, -0.034, -0.222), v(0.044, 0.0930, 0.146), 0.016, 0.0026)
+			b.hoop(o + v(0, 0.0565, 0.133), Z, 0.0200, 0.0026, 0.0080, RIM, 30, 0.0010); b.hoop(o + v(0, 0.0565, -0.207), Z, 0.0250, 0.0026, 0.0090, RIM, 32, 0.0010); b.optic(o + v(0, 0.0565, -0.198), F, 0.0236, RIM); b.optic(o + v(0, 0.0565, 0.128), Z, 0.0165, RIM)
+			for g: float in GG: for i in 3: var q := onto(s_scope, o, k, v(g * 0.060, 0.0550, -0.092 + i * 0.040), v(-g, 0, 0)); b.ext(almond((0.0110 - i * 0.0020), 0.0036 - i * 0.0006, 0.7, 16), -0.004, 0.0009, CELL, 0.0004, b.face(q, X * g))
+	b.near = _made[id][0]; b.own = func(p: Vector3) -> float: return 0.08 * smoothstep(0.0, 0.0140, back(p)) # hardly any: dirt gathers where it is dark, and this is one clean casting
+	return b
+static var SPARK: Array = Smith.mt("4ad8ff", 0.0, 0.5, 3)
+## Where a line from p along d meets the sight, in metres of the gun.
+static func onto(f: Callable, o: Vector3, k: float, p: Vector3, d: Vector3) -> Vector3:
+	for i in 90: p += d * clampf(f.call(p), 0.0, 0.003) * 0.7
+	return o + p * k
+static func lamp(b, f: Callable, o: Vector3, k: float, at: Vector2, r: Vector2, turn: float, m: Array) -> void: # a drop of light let into the side that faces the eye
+	var q := onto(f, o, k, v(at.x, at.y, 0.040), F); b.ext(almond(r.x * k, r.y * k, 0.6, 14), -0.003 * k, 0.0006 * k, m, 0.0003, b.face(q, v(0, 0.25, 1), Y.rotated(Z, turn))); b.sweep((almond(r.x * k * 1.15, r.y * k * 1.3, 0.6, 14) + [u(r.x * k * 1.15, 0)]).map(func(w: Vector2) -> Vector3: return b.face(q, v(0, 0.25, 1), Y.rotated(Z, turn)) * v(w.x, w.y, 0.0)), range(15).map(func(_i: int) -> float: return 0.0006 * k), RIM[0], RIM[1], I, 5, 1)
+## Melts the shape f, standing at o and k times its size, into the gun. lo and hi bound it in its own metres; r is how far the metal runs up it.
+static func melt(b, f: Callable, o: Vector3, k: float, lo: Vector3, hi: Vector3, r: float, c: float) -> void:
+	var sink := 0.0003; var whole := func(p: Vector3) -> float: return Net.smin(back(p) + sink, float(f.call((p - o) / k)) * k, r * k)
+	var s: Array = Net.net(whole, o + lo * k, o + hi * k, c * (k if k < 1.0 else 1.0), 1.0); var P: PackedVector3Array = s[0]; var N: PackedVector3Array = s[2]; var G_ := PackedFloat32Array(); var C := PackedFloat32Array(); var e := 0.0014
+	for i in P.size():
+		var p := P[i]; var h := back(p); G_.append(h); var w := smoothstep(-sink, 0.0030 * k, h); C.append(lerpf(shade(p), 1.0, smoothstep(0.0, 0.0070 * k, h)))
+		if w < 1.0: N[i] = v(back(p + X * e) - back(p - X * e), back(p + Y * e) - back(p - Y * e), back(p + Z * e) - back(p - Z * e)).normalized().slerp(N[i], w).normalized()
+	for t in range(0, s[1].size(), 3):
+		var q := [s[1][t], s[1][t + 1], s[1][t + 2]]; if maxf(G_[q[0]], maxf(G_[q[1]], G_[q[2]])) < -sink * 0.7: continue
+		var n0: int = b.v.size(); b.emit(q.map(func(i: int) -> Vector3: return P[i]), q.map(func(i: int) -> Vector3: return N[i]), N[q[0]] + N[q[1]] + N[q[2]], A, I)
+		for j in range(n0, b.v.size()): for i: int in q: if b.v[j] == P[i]: b.c[j] = Color(b.c[j].r * C[i], b.c[j].g * C[i], b.c[j].b * C[i], b.c[j].a)
 
 # ---------------------------------------------------------------- the rack
 static func _rifle(b) -> void: # XN-04 Marrow
@@ -165,7 +250,7 @@ static func _rifle(b) -> void: # XN-04 Marrow
 	for i in 3: var t := i / 2.0; line(b, flesh, [u(120, lerpf(196, 250, t)), u(200, lerpf(200, 246, t)), u(268, lerpf(228, 254, t)), u(318, lerpf(272, 284, t)), u(366, lerpf(284, 312, t))], 0.0030, B2)
 	var bone := grown(b, M, [u(128, 90), u(180, 90), u(250, 103), u(340, 105), u(390, 95), u(450, 69), u(520, 51), u(600, 49), u(700, 57), u(850, 73), u(1000, 88), Vector3(1156, 108, 0), u(1140, 120), u(1060, 124), u(980, 138), u(948, 160), u(968, 174), u(1050, 185), Vector3(1166, 186, 0), u(1150, 202), u(1100, 213), u(1000, 228), u(960, 224), u(920, 197), u(870, 187), u(770, 187), u(716, 196), u(694, 216), u(676, 246), u(648, 252), u(626, 236), u(610, 208), u(580, 188), u(520, 166), u(440, 148), u(300, 142), u(215, 146), u(165, 130)], [],
 		[[130, 0.0170], [260, 0.0165], [380, 0.0210], [480, 0.0270], [620, 0.0290], [760, 0.0260], [900, 0.0210], [1050, 0.0140], [1160, 0.0080]], 0.0190, A,
-		[["pit", 588, 122, 100, 36, 11, 0.0085], ["pit", 738, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 810, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 882, 130, 34, 17, 62, 0.0045, 0.6], ["pit", 652, 212, 33, 33, 0, 0.0100, 0.5], ["seam", [u(438, 74), u(452, 92), u(478, 122), u(540, 162), u(620, 176), u(700, 170), u(740, 186)], 0.0052, 0.0036], ["seam", [u(690, 58), u(708, 78), u(713, 104), u(704, 150), u(700, 170)], 0.0050, 0.0034], ["seam", [u(168, 94), u(186, 112), u(230, 119), u(300, 121), u(396, 121), u(452, 128), u(480, 124)], 0.0046, 0.0032], ["seam", [u(338, 105), u(350, 113), u(350, 121)], 0.0046, 0.0032], ["seam", [u(300, 121), u(306, 132), u(298, 142)], 0.0046, 0.0032], ["seam", [u(470, 66), u(520, 76), u(600, 71), u(660, 74), u(708, 82)], 0.0046, 0.0032], ["seam", [u(540, 162), u(548, 176)], 0.0046, 0.0030], ["seam", [u(930, 82), u(922, 104), u(934, 140)], 0.0042, 0.0026], ["seam", [u(214, 98), u(206, 114)], 0.0042, 0.0026], ["pit", 416, 106, 42, 9, -20, 0.0055, 0.6], ["pit", 250, 132, 46, 6, 2, 0.0040, 0.6]], 2.5, 0.0029)
+		[["pit", 588, 122, 100, 36, 11, 0.0085], ["pit", 738, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 810, 127, 40, 19, 62, 0.0050, 0.6], ["pit", 882, 130, 34, 17, 62, 0.0045, 0.6], ["pit", 652, 212, 33, 33, 0, 0.0100, 0.5], ["seam", [u(438, 74), u(452, 92), u(478, 122), u(540, 162), u(620, 176), u(700, 170), u(740, 186)], 0.0052, 0.0036], ["seam", [u(690, 58), u(708, 78), u(713, 104), u(704, 150), u(700, 170)], 0.0050, 0.0034], ["seam", [u(168, 94), u(186, 112), u(230, 119), u(300, 121), u(396, 121), u(452, 128), u(480, 124)], 0.0046, 0.0032], ["seam", [u(338, 105), u(350, 113), u(350, 121)], 0.0046, 0.0032], ["seam", [u(300, 121), u(306, 132), u(298, 142)], 0.0046, 0.0032], ["seam", [u(470, 66), u(520, 76), u(600, 71), u(660, 74), u(708, 82)], 0.0046, 0.0032], ["seam", [u(540, 162), u(548, 176)], 0.0046, 0.0030], ["seam", [u(930, 82), u(922, 104), u(934, 140)], 0.0042, 0.0026], ["seam", [u(214, 98), u(206, 114)], 0.0042, 0.0026], ["pit", 416, 106, 42, 9, -20, 0.0055, 0.6], ["pit", 250, 132, 46, 6, 2, 0.0040, 0.6]], 2.5, 0.0024)
 	for w: Array in [[416, 106, 42, 9, -20, 0.0045], [250, 132, 46, 6, 2, 0.0030]]: eye(b, bone, w[0], w[1], w[2], w[3], w[4], w[5], CELL, 0.6, 0.0019)
 	eye(b, bone, 588, 122, 100, 36, 11, 0.0085); for e: Array in [[738, 127, 40, 19], [810, 127, 40, 19], [882, 130, 34, 17]]: eye(b, bone, e[0], e[1], e[2], e[3], 62, 0.0036, ORB, 0.6, 0.0020)
 	var o := M.p3(0, u(652, 212)); for g: float in GG: b.hoop(o + X * g * 0.0225, X, 0.0268, 0.0042, 0.0070, RIM, 24, 0.0016)
@@ -175,7 +260,7 @@ static func _rifle(b) -> void: # XN-04 Marrow
 	var fore := grown(b, M, [u(690, 206), u(730, 182), u(880, 180), u(935, 194), u(975, 226), u(900, 247), u(800, 264), u(700, 276), u(668, 266), u(672, 240)], [], [[670, 0.0235], [760, 0.0255], [900, 0.0215], [975, 0.0120]], 0.0150, B)
 	ribs(b, fore, 712, 930, 13, 196, 262, -14, 0.0030, B2); for g: float in GG: for i in 9: var w := u(728 + i * 24, 190); var p := M.p3(g * (fore.rise(w + u(0, 8)) + 0.0010), w + u(0, 3)); b.ext(almond(0.0062, 0.0016, 0.6, 12), -0.001, 0.0016, G, 0.0004, b.face(p, v(g, 0.35, 0), v(0, 1, -0.6)))
 	muzzle(b, 0.030, M.at(u(930, 0)).x, -0.606, 0.0100, 5); for g: float in GG: b.wire([M.p3(g * 0.0080, u(960, 158)), M.p3(g * 0.0100, u(1040, 158)), M.p3(g * 0.0085, u(1110, 150))], [0.0030, 0.0040, 0.0020], B, 8, 4)
-	hoop(b, M, [u(486, 214), u(500, 232), u(530, 238), u(560, 226), u(572, 204)], [0.0040, 0.0038, 0.0036, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(500, 180)); pad(b, 0.0900, M.at(u(505, 0)).x, M.at(u(655, 0)).x)
+	hoop(b, M, [u(486, 214), u(500, 232), u(530, 238), u(560, 226), u(572, 204)], [0.0040, 0.0038, 0.0036, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(500, 180))
 	grown(b, M, [u(980, 94), u(1020, 84), Vector3(1052, 62, 0), u(1062, 82), u(1090, 104), u(1040, 110)], [], [[980, 0.0060]], 0.0060, A, [], 2.2, 0.0024) # the thorn on its nose
 	for g: float in GG: b.ball_(M.p3(g * 0.0150, u(205, 192)), 0.0044, RIM, 1.0, 12, 6)
 static func _shotgun(b) -> void: # XC-14 Maw
@@ -185,13 +270,13 @@ static func _shotgun(b) -> void: # XC-14 Maw
 	var bone := grown(b, M, [u(100, 520), u(200, 513), u(330, 511), u(380, 504), u(430, 479), u(470, 463), u(540, 451), u(620, 445), u(700, 447), u(780, 455), u(900, 466), u(1050, 468), u(1160, 461), Vector3(1240, 448, 0), u(1236, 468), u(1190, 492), u(1150, 522), u(1120, 542), u(1050, 550), u(960, 546), u(860, 541), u(790, 548), u(730, 566), u(700, 596), u(696, 640), u(660, 672), u(610, 694), u(540, 746), u(460, 763), u(400, 753), u(320, 711), u(240, 685), u(190, 681), u(104, 692), u(110, 610)], [[u(220, 612), u(250, 576), u(320, 552), u(380, 551), u(430, 556), u(480, 570), u(540, 586), u(574, 612), u(580, 640), u(562, 692), u(502, 738), u(440, 748), u(370, 733), u(300, 690), u(238, 652)]],
 		[[100, 0.0200], [220, 0.0170], [360, 0.0185], [480, 0.0290], [620, 0.0325], [800, 0.0290], [1000, 0.0250], [1150, 0.0230], [1240, 0.0130]], 0.0200, A,
 		[["pit", 602, 520, 112, 42, 3, 0.0095], ["seam", [u(690, 450), u(760, 486), u(900, 496)], 0.0032, 0.0022], ["seam", [u(600, 590), u(660, 598), u(700, 582), u(740, 560)], 0.0032, 0.0024], ["seam", [u(130, 556), u(260, 552), u(350, 530), u(430, 520), u(500, 500)], 0.0026, 0.0014], ["seam", [u(150, 598), u(200, 600)], 0.0024, 0.0014], ["seam", [u(150, 626), u(205, 624)], 0.0024, 0.0014], ["pit", 428, 528, 16, 6, 90, 0.0050, 0.4], ["seam", [u(352, 509), u(366, 520), u(350, 530)], 0.0046, 0.0032], ["seam", [u(190, 513), u(206, 532), u(196, 554)], 0.0046, 0.0032], ["seam", [u(470, 463), u(462, 482), u(500, 500)], 0.0046, 0.0032], ["seam", [u(698, 447), u(706, 468), u(692, 472)], 0.0046, 0.0032], ["seam", [u(960, 467), u(948, 488), u(960, 500)], 0.0046, 0.0032]])
-	eye(b, bone, 602, 520, 112, 42, 3, 0.0095)
+	eye(b, bone, 602, 520, 112, 42, 3, 0.0095); eye(b, bone, 428, 528, 16, 6, 90, 0.0040, CELL, 0.4, 0.0016)
 	var jaw := grown(b, M, [u(650, 612), u(700, 592), u(760, 576), u(820, 563), u(900, 557), u(1000, 559), u(1100, 570), u(1142, 598), Vector3(1194, 606, 0), u(1180, 632), u(1130, 654), u(1085, 642), u(1050, 612), u(1000, 594), u(900, 586), u(806, 590), u(768, 610), u(752, 648), u(700, 652), u(664, 640)], [], [[650, 0.0280], [760, 0.0300], [1000, 0.0265], [1194, 0.0150]], 0.0150, A, [["pit", 690, 622, 16, 14, 0, 0.0030, 0.5]])
 	var fore := grown(b, M, [u(740, 642), u(760, 600), u(800, 580), u(900, 574), u(1000, 582), u(1064, 612), u(1046, 634), u(960, 652), u(860, 664), u(790, 664), u(750, 654)], [], [[740, 0.0280], [850, 0.0295], [1064, 0.0230]], 0.0160, B); ribs(b, fore, 778, 1030, 13, 594, 650, -10, 0.0034, B2)
 	grown(b, M, [u(1090, 552), u(1140, 520), u(1180, 494), u(1230, 469), u(1266, 474), u(1266, 556), u(1190, 562), u(1180, 584), u(1130, 572)], [], [[1090, 0.0180], [1180, 0.0225], [1266, 0.0240]], 0.0120, B, [["seam", [u(1236, 470), u(1232, 560)], 0.0030, 0.0024]]); var mu := M.at(u(1262, 515)); b.cyl(v(0, mu.y - 0.004, mu.x - 0.002), v(0, mu.y - 0.004, mu.x + 0.030), 0.0170, HOLE, 22, 0.0); b.hoop(v(0, mu.y - 0.004, mu.x - 0.001), Z, 0.0200, 0.0040, 0.0060, RIM, 24, 0.0014); b.hoop(v(0, mu.y - 0.004, mu.x - 0.0036), Z, 0.0172, 0.0018, 0.0016, G, 24, 0.0)
 	for g: float in GG: b.wire([v(g * 0.0245, 0.0240, M.at(u(860, 0)).x), v(g * 0.0262, 0.0225, M.at(u(980, 0)).x), v(g * 0.0230, 0.0210, M.at(u(1110, 0)).x)], [0.0020, 0.0040, 0.0026], B, 8, 4)
 	grown(b, M, [u(70, 521), u(104, 519), u(116, 560), u(106, 610), u(108, 690), u(94, 703), u(54, 690), u(66, 640), u(76, 580)], [], [[54, 0.0225]], 0.0110, B)
-	hoop(b, M, [u(474, 612), u(490, 632), u(520, 640), u(552, 628), u(566, 604)], [0.0040, 0.0038, 0.0036, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(498, 588)); pad(b, 0.0870, M.at(u(500, 0)).x, M.at(u(650, 0)).x)
+	hoop(b, M, [u(474, 612), u(490, 632), u(520, 640), u(552, 628), u(566, 604)], [0.0040, 0.0038, 0.0036, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(498, 588))
 	for i in 5: horn(b, [M.p3(0, u(664 + i * 52, 456 + i * 3)), M.p3(0, u(640 + i * 52, 440 + i * 3)), M.p3(0, u(612 + i * 52, 438 + i * 3))], [0.0120, 0.0085, 0.0010], A2, 11, 1.2) # scales down its back
 	var o := M.p3(0, u(690, 622)); var q: int = b.v.size(); b.ball_(o, 0.0150, CELL, 1.0, 18, 10); b.cyl(o - X * 0.0292, o + X * 0.0292, 0.0105, CELL, 16, 0.003); b.tag(q, 1); for g: float in GG: b.hoop(o + X * g * 0.0275, X, 0.0136, 0.0032, 0.0050, RIM, 20, 0.0012)
 static func _sniper(b) -> void: # XL-9 Longtooth
@@ -205,7 +290,7 @@ static func _sniper(b) -> void: # XL-9 Longtooth
 	var fore := grown(b, M, [u(692, 268), u(760, 240), u(880, 240), u(980, 258), u(1006, 276), u(940, 294), u(840, 318), u(770, 333), u(700, 333), u(680, 302)], [], [[680, 0.0230], [800, 0.0240], [1006, 0.0140]], 0.0150, B); ribs(b, fore, 716, 930, 12, 262, 318, -12, 0.0030, B2)
 	b.cyl(v(0, 0.030, M.at(u(760, 0)).x), v(0, 0.030, M.at(u(1420, 0)).x), 0.0104, TUBE, 18, 0.0014, 0.0092); for g: float in GG: b.wire([M.p3(g * 0.0125, u(800, 206)), M.p3(g * 0.0130, u(900, 212)), M.p3(g * 0.0105, u(1080, 206))], [0.0024, 0.0040, 0.0020], B2, 8, 4); for i in 3: b.ball_(v(0, 0.030, M.at(u(916 + i * 22, 0)).x), 0.0118, G, 1.0, 14, 7)
 	grown(b, M, [u(1404, 200), u(1430, 184), u(1500, 172), Vector3(1595, 180, 0), u(1560, 191), u(1512, 194), u(1500, 201), u(1512, 209), u(1560, 211), Vector3(1595, 221, 0), u(1560, 230), u(1500, 236), u(1430, 220)], [], [[1404, 0.0125], [1500, 0.0150], [1595, 0.0070]], 0.0110, A); b.ball_(v(0, 0.030, M.at(u(1512, 0)).x), 0.0085, CELL, 1.0, 14, 8)
-	hoop(b, M, [u(500, 252), u(502, 296), u(530, 307), u(562, 304), u(596, 288)], [0.0040, 0.0040, 0.0038, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(513, 252)); pad(b, 0.0800, M.at(u(500, 0)).x, M.at(u(690, 0)).x)
+	hoop(b, M, [u(500, 252), u(502, 296), u(530, 307), u(562, 304), u(596, 288)], [0.0040, 0.0040, 0.0038, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(513, 252))
 	var o := M.p3(0, u(648, 308)); var q: int = b.v.size(); b.cyl(o - X * 0.0282, o + X * 0.0282, 0.0135, CELL, 18, 0.004); b.tag(q, 1); for g: float in GG: b.hoop(o + X * g * 0.0255, X, 0.0168, 0.0034, 0.0056, RIM, 20, 0.0012)
 	q = b.v.size(); horn(b, [v(0.0190, 0.050, M.at(u(470, 0)).x), v(0.0360, 0.046, M.at(u(462, 0)).x), v(0.0480, 0.032, M.at(u(448, 0)).x), v(0.0500, 0.016, M.at(u(436, 0)).x)], [0.0062, 0.0056, 0.0052, 0.0014], RIM, 10); b.tag(q, 2)
 static func _lmg(b) -> void: # XH-24 Carapace
@@ -220,7 +305,7 @@ static func _lmg(b) -> void: # XH-24 Carapace
 	grown(b, M, [u(130, 605), u(200, 599), u(354, 601), u(286, 664), u(212, 698), u(166, 694), u(138, 658)], [], [[130, 0.0180], [260, 0.0205], [354, 0.0170]], 0.0140, B); grown(b, M, [u(70, 605), u(99, 604), u(114, 640), u(126, 690), u(110, 778), u(84, 778), u(90, 690), u(78, 640)], [], [[70, 0.0225]], 0.0110, B); grown(b, M, [u(434, 680), u(516, 692), u(508, 742), u(474, 792), u(460, 852), u(402, 812), u(428, 762), u(436, 725)], [], [[400, 0.0170], [510, 0.0180]], 0.0140, B)
 	var fore := grown(b, M, [u(824, 744), u(866, 698), u(960, 692), u(1100, 696), u(1110, 754), u(1040, 763), u(940, 774), u(850, 780), u(806, 776)], [], [[806, 0.0290], [1110, 0.0250]], 0.0150, B); ribs(b, fore, 868, 1080, 10, 722, 766, -8, 0.0032, B2)
 	muzzle(b, 0.030, M.at(u(1200, 0)).x, -0.648, 0.0118, 3); b.cyl(M.p3(0, u(1200, 700)), M.p3(0, u(1378, 700)), 0.0074, TUBE, 14, 0.0012); for i in 3: b.ball_(M.p3(0, u(1322 + i * 22, 700)), 0.0094, RIM, 1.0, 12, 7)
-	hoop(b, M, [u(512, 706), u(508, 748), u(538, 765), u(572, 754), u(588, 716)], [0.0040, 0.0040, 0.0038, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(538, 706)); pad(b, 0.0880, M.at(u(490, 0)).x, M.at(u(730, 0)).x)
+	hoop(b, M, [u(512, 706), u(508, 748), u(538, 765), u(572, 754), u(588, 716)], [0.0040, 0.0040, 0.0038, 0.0038, 0.0044], A, 10, 0.9); trigger(b, M, u(538, 706))
 	# the drum
 	var q: int = b.v.size(); var a := M.p3(0, u(681, 768)); var hz: float = 80.0 / M.k(); var r: float = 0.0680; b.turn([[-hz, 0.0], [-hz, r * 0.80], [-hz * 0.82, r * 0.98], [hz * 0.82, r * 0.98], [hz, r * 0.80], [hz, 0.0]], Smith.mt("a8a296", 0.35, 0.42), b.along(a, a + Z), 34, 0.0030)
 	for z: float in [-0.80, -0.62, 0.62, 0.80]: b.hoop(a + Z * hz * z, Z, r * 1.02, 0.004, 0.0050, RIM, 34, 0.0012)
@@ -233,7 +318,7 @@ static func _smg(b) -> void: # XS-4 Stinger
 	eye(b, bone, 520, 112, 102, 37, 9, 0.0080)
 	grown(b, M, [u(326, 136), u(420, 146), u(410, 190), u(402, 232), u(374, 270), u(366, 334), u(312, 306), u(314, 270), u(334, 230), u(342, 190)], [], [[312, 0.0165], [420, 0.0175]], 0.0135, B); grown(b, M, [u(108, 160), u(160, 134), u(240, 122), u(430, 134), u(500, 158), u(508, 200), u(500, 262), u(460, 314), u(400, 340), u(340, 330), u(262, 294), u(180, 254), u(118, 224)], [[u(150, 200), u(172, 164), u(230, 148), u(330, 152), u(420, 160), u(474, 170), u(484, 200), u(480, 248), u(450, 292), u(400, 320), u(350, 314), u(300, 282), u(264, 266), u(200, 241), u(158, 218)]], [[108, 0.0115], [500, 0.0125]], 0.0100, B)
 	grown(b, M, [u(612, 186), u(700, 186), u(776, 180), u(724, 232), u(692, 270), u(652, 326), u(628, 330), u(610, 306), u(638, 262), u(660, 224)], [], [[610, 0.0150], [776, 0.0140]], 0.0130, B); grown(b, M, [u(55, 104), u(92, 101), u(112, 130), u(110, 190), u(104, 249), u(78, 257), u(58, 240), u(64, 180), u(56, 130)], [], [[55, 0.0185]], 0.0100, B); grown(b, M, [u(600, 100), u(720, 98), u(752, 118), u(740, 150), u(700, 150), u(600, 146)], [], [[600, 0.0150], [752, 0.0100]], 0.0100, B)
-	muzzle(b, 0.026, M.at(u(640, 0)).x, -0.378, 0.0092, 3); hoop(b, M, [u(406, 196), u(414, 222), u(446, 234), u(476, 222), u(490, 196)], [0.0038, 0.0036, 0.0034, 0.0036, 0.0040], A, 10, 0.9); trigger(b, M, u(425, 160)); pad(b, 0.0800, M.at(u(440, 0)).x, M.at(u(570, 0)).x)
+	muzzle(b, 0.026, M.at(u(640, 0)).x, -0.378, 0.0092, 3); hoop(b, M, [u(406, 196), u(414, 222), u(446, 234), u(476, 222), u(490, 196)], [0.0038, 0.0036, 0.0034, 0.0036, 0.0040], A, 10, 0.9); trigger(b, M, u(425, 160))
 	grown(b, M, [u(690, 66), u(708, 54), Vector3(722, 34, 0), u(738, 46), u(752, 78), u(716, 80)], [], [[690, 0.0055]], 0.0055, A, [], 2.2, 0.0024)
 	var o := M.p3(0, u(570, 176)); var q: int = b.v.size(); b.cyl(o - X * 0.0245, o + X * 0.0245, 0.0110, CELL, 16, 0.004); b.tag(q, 1); for g: float in GG: b.hoop(o + X * g * 0.0220, X, 0.0140, 0.0030, 0.0052, RIM, 18, 0.0012)
 static func _handle(b, M: Map, bone: Array, flesh: Array) -> void:
@@ -246,8 +331,7 @@ static func _pistol(b) -> void: # XP-8 Talon
 		[[956, 0.0100], [1040, 0.0160], [1160, 0.0200], [1300, 0.0195], [1440, 0.0180]], 0.0150, A, [["pit", 1150, 110, 92, 33, 5, 0.0055], ["pit", 1312, 128, 66, 27, 3, 0.0050], ["seam", [u(1040, 100), u(1090, 136), u(1160, 154), u(1240, 160)], 0.0022, 0.0012]], 2.5, c)
 	eye(b, bone, 1150, 110, 92, 33, 5, 0.0050, ORB, 0.85, 0.0014); eye(b, bone, 1312, 128, 66, 27, 3, 0.0046, ORB, 0.85, 0.0012); for g: float in GG: b.ext(b.rect(0, 0, 0.034, 0.0050, 0.002), -0.001, 0.0010, G, 0.0003, b.face(M.p3(g * 0.0170, u(1398, 140)), X * g))
 	_handle(b, M, [u(1010, 194), u(1058, 206), u(1084, 216), u(1040, 234), u(1008, 268), u(998, 310), u(1016, 343), Vector3(1062, 374, 0), u(1046, 386), u(990, 362), u(936, 332), u(940, 300), u(968, 260), u(996, 222)], [u(980, 136), u(1050, 180), u(1108, 214), u(1082, 250), u(1064, 300), u(1060, 366), u(1010, 352), u(980, 310), u(992, 262), u(1020, 230), u(1016, 200), u(1002, 170)])
-	b.hoop(M.p3(0, u(1450, 110)), Z, 0.0135, 0.0050, 0.0110, RIM, 24, 0.0020); b.cyl(M.p3(0, u(1450, 110)), M.p3(0, u(1457, 110)), 0.0088, HOLE, 16, 0.0); b.hoop(M.p3(0, u(1464, 110)), Z, 0.0092, 0.0014, 0.0016, G, 20, 0.0); trigger(b, M, u(1138, 172), 0.022); pad(b, 0.0600, 0.046, 0.004, 0.0085); pad(b, 0.0600, -0.092, -0.110, 0.0070)
-	horn(b, [M.p3(0, u(1000, 84)), M.p3(0, u(1022, 66)), M.p3(0, u(1052, 62))], [0.0070, 0.0062, 0.0040], B, 10, 0.9)
+	b.hoop(M.p3(0, u(1450, 110)), Z, 0.0135, 0.0050, 0.0110, RIM, 24, 0.0020); b.cyl(M.p3(0, u(1450, 110)), M.p3(0, u(1457, 110)), 0.0088, HOLE, 16, 0.0); b.hoop(M.p3(0, u(1464, 110)), Z, 0.0092, 0.0014, 0.0016, G, 20, 0.0); trigger(b, M, u(1138, 172), 0.022)
 static func _magnum(b) -> void: # XM-12 Gorgon
 	var M := Map.new([72, 0.083, 110, 0.064, 712, -0.235, 140, 0.033, 2000, 1900]); var c := 0.0030
 	grown(b, M, [u(350, 100), u(430, 112), u(560, 128), u(670, 118), u(704, 100), u(712, 140), u(704, 182), u(660, 194), u(560, 206), u(450, 224), u(424, 262), u(384, 290), u(344, 332), Vector3(320, 354, 0), u(316, 330), u(338, 270), u(328, 250), u(348, 215), u(338, 180)], [], [[316, 0.0100], [380, 0.0180], [500, 0.0215], [712, 0.0195]], 0.0140, B, [["seam", [u(360, 200), u(400, 220), u(424, 262)], 0.0026, 0.0018]], 2.5, c)
@@ -260,8 +344,8 @@ static func _magnum(b) -> void: # XM-12 Gorgon
 	grown(b, M, [u(440, 212), u(510, 202), Vector3(520, 224, 0), u(500, 262), Vector3(462, 290, 0), u(440, 282), Vector3(406, 294, 0), u(430, 250)], [], [[406, 0.0185], [520, 0.0230]], 0.0110, A, [], 2.6, c)
 	for g: float in GG: for i in 4: b.ext(almond(0.0062, 0.0030, 0.5, 16), -0.002, 0.0030, ORB, 0.0014, b.face(M.p3(g * 0.0212, u(426 + i * 30, 163 + i * 2)), X * g, v(0, 0.2, 1))); b.hoop(M.p3(g * 0.0206, u(426 + i * 30, 163 + i * 2)), X, 0.0074, 0.0016, 0.0024, RIM, 14, 0.0006)
 	_handle(b, M, [u(138, 188), u(158, 204), u(160, 214), u(152, 242), u(116, 272), u(108, 320), u(126, 354), Vector3(180, 390, 0), u(165, 402), u(110, 381), u(46, 345), u(58, 300), u(98, 250), u(136, 218)], [u(122, 156), u(232, 196), u(236, 246), u(204, 264), u(184, 300), u(174, 340), u(176, 382), u(118, 362), u(92, 320), u(104, 266), u(144, 236), u(150, 206)])
-	b.hoop(M.p3(0, u(694, 140)), Z, 0.0190, 0.0070, 0.0130, RIM, 26, 0.0024); b.cyl(M.p3(0, u(690, 140)), M.p3(0, u(700, 140)), 0.0122, HOLE, 18, 0.0); b.hoop(M.p3(0, u(708, 140)), Z, 0.0130, 0.0018, 0.0020, G, 24, 0.0); trigger(b, M, u(262, 196), 0.024); pad(b, 0.0900, 0.030, -0.030, 0.0090); pad(b, 0.0900, -0.180, -0.202, 0.0075)
-	for i in 3: horn(b, [M.p3(0, u(110 + i * 36, 92 - i * 12)), M.p3(0, u(130 + i * 36, 66 - i * 9)), M.p3(0, u(160 + i * 36, 60 - i * 8))], [0.0085, 0.0074, 0.0040], B, 11, 0.9)
+	b.hoop(M.p3(0, u(694, 140)), Z, 0.0190, 0.0070, 0.0130, RIM, 26, 0.0024); b.cyl(M.p3(0, u(690, 140)), M.p3(0, u(700, 140)), 0.0122, HOLE, 18, 0.0); b.hoop(M.p3(0, u(708, 140)), Z, 0.0130, 0.0018, 0.0020, G, 24, 0.0); trigger(b, M, u(262, 196), 0.024)
+	for i in 3: horn(b, [M.p3(0, u(178 + i * 34, 86 - i * 10)), M.p3(0, u(156 + i * 34, 74 - i * 10)), M.p3(0, u(132 + i * 34, 70 - i * 10)), M.p3(0, u(104 + i * 34, 60 - i * 11))], [0.0110, 0.0084, 0.0052, 0.0004], A, 12, 1.0) # three spines, swept back
 static func _machpistol(b) -> void: # XT-8A Chitter
 	var M := Map.new([848, 0.072, 888, 0.052, 1370, -0.190, 118, 0.030, 2000, 2200]); var c := 0.0026
 	grown(b, M, [u(960, 90), u(1290, 90), u(1306, 150), u(1290, 190), u(1100, 190), u(980, 160)], [], [[960, 0.0140], [1306, 0.0165]], 0.0115, B, [], 2.6, c)
@@ -269,6 +353,5 @@ static func _machpistol(b) -> void: # XT-8A Chitter
 		[[842, 0.0095], [930, 0.0165], [1040, 0.0200], [1200, 0.0190], [1318, 0.0165]], 0.0150, A, [["pit", 1036, 118, 86, 31, 9, 0.0055], ["seam", [u(1100, 64), u(1150, 116), u(1180, 150), u(1140, 172), u(1080, 184)], 0.0028, 0.0024]], 2.5, c); eye(b, bone, 1036, 118, 86, 31, 9, 0.0050, ORB, 0.85, 0.0014)
 	grown(b, M, [u(896, 144), u(914, 178), u(926, 214), u(888, 262), u(874, 310), u(898, 343), Vector3(940, 370, 0), u(926, 384), u(880, 364), u(828, 330), u(830, 300), u(858, 250), u(898, 210)], [], [[828, 0.0158]], 0.0105, A, [], 2.4, 0.0028); grown(b, M, [u(894, 146), u(960, 186), u(996, 212), u(974, 242), u(948, 282), u(938, 330), u(938, 370), u(884, 350), u(856, 310), u(872, 258), u(912, 212), u(904, 176)], [], [[850, 0.0145]], 0.0115, B, [], 2.4, 0.0028)
 	b.cyl(M.p3(0, u(1290, 118)), M.p3(0, u(1366, 118)), 0.0090, RIM, 18, 0.0014); for i in 3: b.hoop(M.p3(0, u(1326 + i * 14, 118)), Z, 0.0102, 0.002, 0.0036, TUBE, 18, 0.0008)
-	b.cyl(M.p3(0, u(1366, 118)), M.p3(0, u(1370.4, 118)), 0.0058, HOLE, 14, 0.0); b.hoop(M.p3(0, u(1370, 118)), Z, 0.0080, 0.0014, 0.0014, G, 18, 0.0); trigger(b, M, u(1013, 193), 0.022); pad(b, 0.0600, 0.046, 0.004, 0.0085); pad(b, 0.0600, -0.100, -0.118, 0.0070)
+	b.cyl(M.p3(0, u(1366, 118)), M.p3(0, u(1370.4, 118)), 0.0058, HOLE, 14, 0.0); b.hoop(M.p3(0, u(1370, 118)), Z, 0.0080, 0.0014, 0.0014, G, 18, 0.0); trigger(b, M, u(1013, 193), 0.022)
 	var q: int = b.v.size(); var P := [u(1140, 200), u(1216, 200), u(1214, 240), u(1204, 276), u(1168, 352), u(1106, 414), u(1054, 366), u(1098, 332), u(1130, 280), u(1138, 240)]; grown(b, M, P, [], [[1050, 0.0118]], 0.0060, Smith.mt("6a6872", 0.50, 0.42), [["seam", [u(1160, 214), u(1152, 284), u(1120, 344), u(1078, 384)], 0.0026, 0.0024], ["seam", [u(1178, 214), u(1172, 288), u(1138, 354), u(1092, 398)], 0.0026, 0.0024], ["seam", [u(1196, 214), u(1190, 284), u(1160, 344), u(1120, 392)], 0.0026, 0.0024]], 3.2, 0.0026); b.tag(q, 1)
-	horn(b, [M.p3(0, u(884, 88)), M.p3(0, u(906, 60)), M.p3(0, u(946, 54))], [0.0070, 0.0066, 0.0040], B, 10, 0.9)

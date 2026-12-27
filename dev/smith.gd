@@ -190,6 +190,8 @@ func mirrored() -> RefCounted:
 	return b
 
 ## Splits long triangles, bakes occlusion into the vertex alpha, builds levels of detail.
+var near: RefCounted # what it grows out of: that throws shade on it too, without being part of it
+var own: Callable    # and how far it has got from there, 0 to 1: where the two meet it is shaded as the other one is, so there is no edge
 func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
 	for pass_ in 4:
 		var w: RefCounted = get_script().new(); var any := false
@@ -201,13 +203,16 @@ func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
 				any = true; var mv := (v[a] + v[b]) / 2; var mn := (n[a] + n[b]).normalized(); var mu := (uv2[a] + uv2[b]) / 2
 				for t: Array in [[a, -1, d], [-1, b, d]]: for q: int in t: w.v.append(v[q] if q >= 0 else mv); w.n.append(n[q] if q >= 0 else mn); w.c.append(c[a]); w.uv.append(uv[a]); w.uv2.append(uv2[q] if q >= 0 else mu)
 		v = w.v; n = w.n; c = w.c; uv = w.uv; uv2 = w.uv2; if not any: break
-	var tm := done().generate_triangle_mesh(); var seen := {}; var dirs := []
+	var all: RefCounted = self; if near: all = get_script().new(); all.merge(self); all.merge(near)
+	var tm: TriangleMesh = all.done().generate_triangle_mesh(); var under: TriangleMesh = near.done().generate_triangle_mesh() if near else null; var seen := {}; var dirs := []
 	for q in 26: var y := 1.0 - (q + 0.5) / 26.0; var t := q * 2.39996; dirs.append(Vector3(cos(t) * sqrt(1.0 - y * y), y, sin(t) * sqrt(1.0 - y * y)))
 	for i in v.size():
 		var key := [v[i].snappedf(0.0004), n[i].snappedf(0.05)]
 		if not seen.has(key):
-			var o := v[i] + n[i] * 0.0012; var f := Basis(n[i].cross(Vector3.UP if absf(n[i].y) < 0.9 else Vector3.RIGHT).normalized(), n[i], Vector3.ZERO); f.z = f.x.cross(f.y); var s := 0.0; var sum := 0.0
-			for d: Vector3 in dirs: var w: float = d.y + 0.15; sum += w; var h := tm.intersect_ray(o, f * d); if h: s += w * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
+			var o := v[i] + n[i] * 0.0012; var f := Basis(n[i].cross(Vector3.UP if absf(n[i].y) < 0.9 else Vector3.RIGHT).normalized(), n[i], Vector3.ZERO); f.z = f.x.cross(f.y); var s := 0.0; var sum := 0.0; var mine: float = own.call(v[i]) if near else 1.0
+			for d: Vector3 in dirs:
+				var w: float = d.y + 0.15; sum += w; var h := tm.intersect_ray(o, f * d) if mine > 0.0 else {}; if h: s += w * mine * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
+				if mine < 1.0: h = under.intersect_ray(o, f * d); if h: s += w * (1.0 - mine) * clampf(1.0 - o.distance_to(h.position) / reach, 0.0, 1.0)
 			seen[key] = 1.0 - s / sum
 		c[i].a = seen[key]
 	var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); st.optimize_indices_for_cache(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(40.0, 25.0, []); return im.get_mesh()

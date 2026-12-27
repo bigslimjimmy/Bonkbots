@@ -20,17 +20,18 @@ func go() -> void:
 				for left: bool in [false, true]: put("%s%s_%s" % [bot, limb, "l" if left else "r"], func(): var b = Bots.part(kind, set_, limb, left)[0]; return b.mirrored() if left else b)
 	var Arms: GDScript = load("res://dev/forge_arms.gd"); for g: String in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Arms.make(g))
 	for g: String in Guns.LIST: if not g in Arms.LIST: put("SM_Weapon_" + g.capitalize(), func(): return Guns.make(g))
-	var Grown: GDScript = load("res://dev/forge_xguns.gd"); for g: String in Grown.LIST: put("SM_Weapon_Xeno_" + g.capitalize(), func(): return Grown.make(g))
+	var Grown: GDScript = load("res://dev/forge_xguns.gd"); for g: String in Grown.LIST: put("SM_Weapon_Xeno_" + g.capitalize(), func(): return Grown.make(g), 15000 if g in ["pistol", "magnum", "machpistol"] else 24000)
+	for g: String in Grown.LIST: for s: String in Grown.sights(g): put("SM_Sight_Xeno_%s_%s" % [g.capitalize(), s.capitalize()], func(): return Grown.cast(g, s), 6000)
 	var Sights: GDScript = load("res://dev/forge_sights.gd")
 	for kind: String in M.KINDS:
-		for s: String in Sights.LIST: put("SM_Sight_%s_%s" % [kind.capitalize(), s], func(): return Sights.sight(kind, s))
+		if kind == "anthro": for s: String in Sights.LIST: put("SM_Sight_Anthro_" + s, func(): return Sights.sight(kind, s))
 		for g: String in ["stun", "explosive"]: put("SM_Grenade_%s_%s" % [kind.capitalize(), g.capitalize()], func(): return Sights.grenade(kind, g))
 	load("res://dev/forge_energy.gd").bake(put)
 	quit()
 func want(n: String) -> bool: return only == "" or n.contains(only)
-func put(n: String, f: Callable) -> void:
+func put(n: String, f: Callable, most := 0) -> void: # most: about how many triangles to keep
 	if not want(n): return
-	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = (b.finish(0.05, 0.05) if not n.begins_with("SM_Weapon_Xeno") else thin(b.finish(0.05, 0.05), 24000 if k > 60000 else 15000)) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") and not n.contains("Heavy") else b.bake())
+	var t := Time.get_ticks_msec(); var b = f.call(); var k: int = b.v.size() / 3; var m: ArrayMesh = (thin(b.finish(0.05, 0.05), most) if most else b.finish(0.05, 0.05)) if n.begins_with("SM_") else (b.bake(0.09, 0.17, 0.05) if n.contains("Proto") or n.contains("Xeno") and not n.contains("Heavy") else b.bake())
 	ResourceSaver.save(m, "res://models/%s.res" % n, ResourceSaver.FLAG_COMPRESS); print("FORGE %-28s %6d made, %6d kept, %d ms" % [n, k, m.surface_get_array_index_len(0) / 3, Time.get_ticks_msec() - t])
 
 ## What is grown has far more triangles than it needs where it is smooth: this keeps about `most` of them.

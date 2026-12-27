@@ -9,7 +9,7 @@ static func cone(p: Vector3, A: Vector3, B: Vector3, r0: float, r1: float, squas
 	var d := B - A; var t := clampf((p - A).dot(d) / d.length_squared(), 0.0, 1.0); return ((p - A - d * t) * squash).length() - lerpf(r0, r1, smoothstep(0.0, 1.0, t))
 
 ## Points, triangles (facing out) and normals of the surface of `f` between lo and hi, in cells of size c.
-static func net(f: Callable, lo: Vector3, hi: Vector3, c: float) -> Array:
+static func net(f: Callable, lo: Vector3, hi: Vector3, c: float, soft := 0.35) -> Array: # soft: how far apart, in cells, the slope is taken for the normals
 	var N := Vector3i(((hi - lo) / c).ceil()) + Vector3i.ONE * 2; var S := PackedFloat32Array(); S.resize(N.x * N.y * N.z)
 	for y in N.y: for z in N.z: for x in N.x: S[x + N.x * (z + N.z * y)] = f.call(lo + Vector3(x, y, z) * c)
 	var id := {}; var P := PackedVector3Array(); var st := [1, N.x * N.z, N.x]
@@ -30,7 +30,7 @@ static func net(f: Callable, lo: Vector3, hi: Vector3, c: float) -> Array:
 			var u: int = st[(ax + 1) % 3]; var w: int = st[(ax + 2) % 3]; var q := [id.get(i, -1), id.get(i - u, -1), id.get(i - u - w, -1), id.get(i - w, -1)]
 			if q.has(-1): continue
 			I.append_array([q[0], q[1], q[2], q[0], q[2], q[3]])
-	var No := PackedVector3Array(); var e_ := c * 0.35
+	var No := PackedVector3Array(); var e_ := c * soft
 	for p in P: No.append(Vector3(f.call(p + Vector3(e_, 0, 0)) - f.call(p - Vector3(e_, 0, 0)), f.call(p + Vector3(0, e_, 0)) - f.call(p - Vector3(0, e_, 0)), f.call(p + Vector3(0, 0, e_)) - f.call(p - Vector3(0, 0, e_))).normalized())
 	return [P, face(P, I, No), No]
 ## Winds every triangle the way its normals look.

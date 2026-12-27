@@ -75,13 +75,13 @@ const GUNS := {
 	"pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.135, bore = 0.030, mount = [0.0480, 0.052, -0.114, 0.026, 1]},
 	"magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.20, bore = 0.033, mount = [0.0590, 0.052, -0.178, 0.010, 1]},
 	"machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.075, 0.055), muz = -0.19, bore = 0.030, mount = [0.0480, 0.052, -0.114, 0.026, 1]},
-	"xeno_rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.088, -0.235), muz = -0.61, bore = 0.030, mount = [0.0906, 0.018, -0.098, -0.030, 0]},
-	"xeno_shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.086, -0.250), muz = -0.475, bore = 0.026, mount = [0.0876, 0.050, -0.040, 0.004, 0]},
-	"xeno_sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.087, -0.250), muz = -0.94, bore = 0.030, mount = [0.0806, 0.040, -0.116, -0.030, 0]},
-	"xeno_lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.101, -0.265), muz = -0.65, bore = 0.030, mount = [0.0886, 0.066, -0.098, -0.015, 0]},
-	"xeno_smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.082, -0.232), muz = -0.38, bore = 0.026, mount = [0.0806, -0.016, -0.126, -0.066, 0]},
+	"xeno_rifle": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.088, -0.235), muz = -0.61, bore = 0.030, mount = [0.0906, 0.018, -0.455, -0.030, 0]},
+	"xeno_shotgun": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.086, -0.250), muz = -0.475, bore = 0.026, mount = [0.0876, 0.040, -0.205, 0.000, 0]},
+	"xeno_sniper": {grip = Vector3(0, -0.060, 0.105), fore = Vector3(0, -0.087, -0.250), muz = -0.94, bore = 0.030, mount = [0.0806, 0.030, -0.160, -0.030, 0]},
+	"xeno_lmg": {grip = Vector3(0, -0.062, 0.105), fore = Vector3(0, -0.101, -0.265), muz = -0.65, bore = 0.030, mount = [0.0886, 0.050, -0.510, -0.015, 0]},
+	"xeno_smg": {grip = Vector3(0, -0.060, 0.070), fore = Vector3(0, -0.082, -0.232), muz = -0.38, bore = 0.026, mount = [0.0806, -0.016, -0.276, -0.060, 0]},
 	"xeno_pistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0.0, -0.075, 0.055), muz = -0.137, bore = 0.030, mount = [0.0606, 0.038, -0.101, 0.024, 1]},
-	"xeno_magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.240, bore = 0.033, mount = [0.0906, 0.022, -0.191, 0.000, 1]},
+	"xeno_magnum": {grip = Vector3(0, -0.055, 0.064), fore = Vector3(0.0, -0.080, 0.066), muz = -0.240, bore = 0.033, mount = [0.0906, -0.036, -0.196, -0.052, 1]},
 	"xeno_machpistol": {grip = Vector3(0, -0.052, 0.052), fore = Vector3(0, -0.075, 0.055), muz = -0.19, bore = 0.030, mount = [0.0606, 0.038, -0.109, 0.024, 1]},
 	"missile": {grip = Vector3(0, -0.070, 0.085), fore = Vector3(0, -0.075, -0.275), sight = 0.16, muz = -0.62, bore = 0.050},
 	"minigun": {grip = Vector3(0, -0.075, 0.125), fore = Vector3(0, 0.150, -0.02), sight = 0.12, muz = -0.69, bore = 0.0},
@@ -122,10 +122,11 @@ static func pane(gun_key: String, with: String) -> Array:
 ## Bolts a sight on: up to two meshes under the gun, called sight0 and sight1. A slide carries them along, see slide().
 static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := false) -> void:
 	var g: Dictionary = GUNS.get(gun_key, {}); var P := []; gun_.set_instance_shader_parameter("finish", 1.6 if kind_of(gun_key) == "xeno" else 0.6) # hide is polished, paint is flat
-	if g.has("mount") and with != "":
+	if g.has("mount") and with != "" and kind_of(gun_key) == "xeno": P = [["SM_Sight_Xeno_%s_%s" % [gun_key.trim_prefix("xeno_").capitalize(), with.capitalize()], Vector3.ZERO, 1.0]] # cast in one piece with the gun
+	elif g.has("mount") and with != "":
 		var m: Array = g.mount; var n := "SM_Sight_%s_" % kind_of(gun_key).capitalize(); var k: float = SMALL if m[4] else 1.0
 		if with == "iron": var s := "Notch" if m[4] else "Iron"; P = [[n + s, Vector3(0, m[0], m[1]), 1.0], [n + s + "_front", Vector3(0, m[0], m[2]), 1.0]]
-		else: P = [[n + with.capitalize(), Vector3(0, m[0], m[3]), k]] + ([[n + "Iron_front", Vector3(0, m[0], m[2]), 0.74]] if view and not m[4] and with in ["dot", "holo"] and kind_of(gun_key) == "anthro" else []) # its folding front sight stays up until it is aimed
+		else: P = [[n + with.capitalize(), Vector3(0, m[0], m[3]), k]] + ([[n + "Iron_front", Vector3(0, m[0], m[2]), 0.74]] if view and not m[4] and with in ["dot", "holo"] else []) # its folding front sight stays up until it is aimed
 	for i in 2:
 		var q: MeshInstance3D = gun_.get_node_or_null("sight%d" % i)
 		if i >= P.size():
@@ -135,7 +136,7 @@ static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := fal
 		q.visible = true; q.mesh = mesh(P[i][0]); q.position = P[i][1]; q.scale = Vector3.ONE * P[i][2]; q.set_meta("z", P[i][1].z); q.lod_bias = gun_.lod_bias; q.visibility_range_end = 0.0 if view else 24.0
 		q.material_override = gun_.material_override; for c: String in ["paint_a", "paint_b", "glow_c", "team_c", "finish"]: q.set_instance_shader_parameter(c, gun_.get_instance_shader_parameter(c))
 static func slide(gun_: MeshInstance3D, gun_key: String, z: float) -> void:
-	if not (GUNS[gun_key].get("mount", [0, 0, 0, 0, 0])[4] and gun_key != "xeno_magnum"): return
+	if not GUNS[gun_key].get("mount", [0, 0, 0, 0, 0])[4] or kind_of(gun_key) == "xeno": return
 	for i in 2: var q: Node3D = gun_.get_node_or_null("sight%d" % i); if q: q.position.z = float(q.get_meta("z")) + z
 
 static var _got := {}

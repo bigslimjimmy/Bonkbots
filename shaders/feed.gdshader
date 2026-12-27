@@ -4,9 +4,23 @@ shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform float glitch = 0.0; uniform float dead = 0.0; uniform float emf = 0.0;
 uniform vec3 tint : source_color = vec3(1.0); uniform float wear = 0.0; // the visor's colour, and how far gone the robot is
+uniform float crt = 0.0; // the old screen: 0 off, 1 on
 uniform vec2 look = vec2(0.0); // which way the robot faces: what the glass reflects slides past as it turns
 uniform float zoom = 0.0; uniform float hurt = 0.0; uniform float flare = 0.0; uniform vec2 sun = vec2(0.5); uniform vec3 sun_col : source_color = vec3(1.0);
 varying flat float t; varying flat float bad; varying flat float dark; varying flat float lift; varying flat vec3 tn; // the same for the whole picture, so worked out once
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+// What a tube does to the picture. First the steps along edges are blended away, then every point is mixed with what is round it and about as
+// bright, which rounds off flat faces and leaves outlines alone; last, bright things bleed into the glass.
+vec3 tube(vec2 uv, vec2 px, float split) {
+	vec3 m = vec3(textureLod(screen, uv + vec2(split, 0.0), 0.0).r, textureLod(screen, uv, 0.0).g, textureLod(screen, uv - vec2(split, 0.0), 0.0).b);
+	float lm = lum(m), a = lum(textureLod(screen, uv + px * vec2(-1.0, -1.0), 0.0).rgb), b = lum(textureLod(screen, uv + px * vec2(1.0, -1.0), 0.0).rgb), c = lum(textureLod(screen, uv + px * vec2(-1.0, 1.0), 0.0).rgb), d = lum(textureLod(screen, uv + px, 0.0).rgb);
+	float lo = min(lm, min(min(a, b), min(c, d))), hi = max(lm, max(max(a, b), max(c, d)));
+	if (hi - lo > 0.045) { vec2 dir = vec2((c + d) - (a + b), (a + c) - (b + d)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * 0.03, 0.008)), -7.0, 7.0) * px;
+		vec3 s = 0.5 * (textureLod(screen, uv - dir * 0.1667, 0.0).rgb + textureLod(screen, uv + dir * 0.1667, 0.0).rgb), w = s * 0.5 + 0.25 * (textureLod(screen, uv - dir * 0.5, 0.0).rgb + textureLod(screen, uv + dir * 0.5, 0.0).rgb); float l = lum(w); m = l < lo || l > hi ? s : w; lm = lum(m); }
+	vec3 sum = m * 1.6; float n = 1.6; vec3 far = vec3(0.0);
+	for (int i = 0; i < 8; i++) { float g = float(i) * 0.7854 + 0.39; vec2 o = vec2(cos(g), sin(g)); vec3 q = textureLod(screen, uv + o * px * vec2(3.1, 2.4), 0.0).rgb; float e = lum(q) - lm, k = exp(-e * e * 190.0); sum += q * k; n += k; if (i % 2 == 0) far += max(textureLod(screen, uv + o * px * 9.5, 0.0).rgb - 0.62, 0.0); }
+	return sum / n + far * 0.10;
+}
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 void vertex() {
 	t = floor(TIME * 24.0); bad = wear * step(1.0 - 0.5 * wear, h(vec2(floor(TIME * 2.1), 7.0)));
@@ -14,12 +28,12 @@ void vertex() {
 	float red = smoothstep(0.10, 0.80, hurt); lift = 0.018 + 0.10 * red * beat + 0.12 * glitch; dark = 0.30 + 0.58 * red;
 }
 void fragment() {
-	vec2 uv = SCREEN_UV, v = SCREEN_UV - 0.5; float edge = dot(v, v), rim = smoothstep(0.17, 0.50, edge); uv -= v * rim * rim * 0.030; // curved glass
+	vec2 uv = SCREEN_UV, v = SCREEN_UV - 0.5; float edge = dot(v, v), rim = smoothstep(0.17, 0.50, edge); uv -= v * rim * rim * (0.030 + 0.034 * crt); // curved glass
 	if (glitch > 0.0) { float row = floor(uv.y * 40.0); uv.x += (h(vec2(row, t)) - 0.5) * 0.09 * glitch * step(0.7, h(vec2(row + 3.0, t))); }
 	if (bad + glitch > 0.0) { vec2 blk = floor(uv * vec2(40.0, 25.0)); // the picture itself loses blocks when the robot is nearly gone
 		uv += (vec2(h(blk + t), h(blk + t + 5.0)) - 0.5) * 0.07 * step(1.0 - 0.10 * bad - 0.10 * glitch, h(blk * 1.7 + t)); }
 	float ca = 0.0004 + 0.0011 * rim + 0.012 * glitch + 0.0016 * bad;
-	vec3 c = vec3(textureLod(screen, uv + vec2(ca, 0.0), 0.0).r, textureLod(screen, uv, 0.0).g, textureLod(screen, uv - vec2(ca, 0.0), 0.0).b);
+	vec3 c = crt > 0.0 ? tube(uv, SCREEN_PIXEL_SIZE, ca + 0.0003) : vec3(textureLod(screen, uv + vec2(ca, 0.0), 0.0).r, textureLod(screen, uv, 0.0).g, textureLod(screen, uv - vec2(ca, 0.0), 0.0).b);
 	c *= 1.0 - edge * 0.10;
 	c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.94); c = c * (1.0 - 0.050 * vec3(0.80, 0.86, 1.0)) + 0.050 * vec3(0.80, 0.86, 1.0) * (1.0 - c) * (1.0 - c); // a lens in sunlight never shows true black
 	float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
@@ -37,5 +51,9 @@ void fragment() {
 	if (emf + dead > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1));
 		c = mix(c, vec3(l * 0.35, l * 0.7, l) * 0.9 + vec3(0.0, 0.012, 0.03), emf * 0.6 * (1.0 - smoothstep(0.75, 1.0, c.b)));
 		c = mix(c, vec3(l) * vec3(1.0, 0.75, 0.7) * 0.6, dead * 0.8); }
+	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.24 * crt); c = max(mix(vec3(lum(c)), c, 1.0 + 0.05 * crt), 0.0); // a tube has deep blacks and rich colours
+		// beam and grille: dark between the lines, less so where it is bright; three stripes of phosphor; a slow shimmer
+		float l = clamp(lum(c) * 1.25, 0.0, 1.0), row = mod(FRAGCOORD.y, 3.0), beam = row < 1.0 ? mix(0.90, 1.0, l) : (row < 2.0 ? 1.0 : mix(0.62, 0.90, l)); vec3 grille = mix(vec3(0.955), vec3(1.05), step(abs(vec3(0.5, 1.5, 2.5) - mod(FRAGCOORD.x, 3.0)), vec3(0.6)));
+		c = c * mix(vec3(1.0), beam * grille * mix(1.17, 1.01, l) * (1.0 + 0.010 * sin(TIME * 2.1 + SCREEN_UV.y * 5.0)), crt) + (h(floor(FRAGCOORD.xy * 0.5) + t) - 0.5) * 0.014 * crt; c *= 1.0 - 0.16 * crt * smoothstep(0.24, 0.50, edge); }
 	COLOR = vec4(c, 1.0);
 }

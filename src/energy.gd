@@ -342,7 +342,7 @@ static func hud(h: Hud, c: Vector2, o: Robot, p: Pilot) -> void:
 				var R := lerpf(58.0, 17.0, 1.0 - pow(1.0 - k, 2.0)); var q := col if k < 1.0 else Color("f4ffd8"); for i in 6: var a := i * TAU / 6 + k * 2.4; h.draw_arc(c, R, a - 0.30, a + 0.30, 8, Color(0, 0, 0, 0.35), 5.0, true); h.draw_arc(c, R, a - 0.30, a + 0.30, 8, q, 2.4 if k < 1.0 else 3.2, true)
 				if k >= 1.0: h.draw_arc(c, R + 5.0, 0, TAU, 36, Style.soft(q, 0.35 + 0.25 * sin(Time.get_ticks_msec() * 0.02)), 1.2, true)
 		"pulse":
-			var R := tan(deg_to_rad(Defs.WEAPONS.pulse.cone)) / tan(deg_to_rad(p.cam.fov * 0.5)) * h.size.y * 0.5; for i in 24: var a := i * TAU / 24; h.draw_arc(c, R, a, a + 0.12, 3, Style.soft(ink, 0.30), 1.3, true)
+			var R := tan(deg_to_rad(Defs.WEAPONS.pulse.cone)) / tan(deg_to_rad(p.cam.fov * 0.5)) * h.size.y * 0.5; for i in 24: var a := i * TAU / 24; h.draw_arc(c, R, a, a + 0.12, 3, Style.soft(ink, 0.30 * (1.0 - smoothstep(0.15, 0.55, p._ads))), 1.3, true)
 			if e.foe and e.foe.alive and not p.cam.is_position_behind(e.foe.chest()): _lock(h, p.cam.unproject_position(e.foe.chest()), clampf(700.0 / maxf(2.0, e.foe.chest().distance_to(o.eye())), 14.0, 70.0), col, 0.0)
 		"thermal":
 			var hot: bool = o.slots[o.cur].get("over", false); var q := Color("ffc24a").lerp(h.P.hot, clampf(k * 1.4 - 0.3, 0.0, 1.0)); gauge.call(50.0, 0.75, -0.75, k, q)

@@ -5,7 +5,7 @@ class_name Held extends Node3D
 
 const LENS := 50.0
 ## Where the weapon sits from the hip: place and angle. The rest use the first.
-const HIP := {"": [Vector3(0.126, -0.128, -0.430), Vector3(0.010, 0.085, 0.0)], "sniper": [Vector3(0.128, -0.132, -0.400), Vector3(0.012, 0.075, 0.0)], "lmg": [Vector3(0.132, -0.132, -0.420), Vector3(0.010, 0.080, 0.0)], "smg": [Vector3(0.118, -0.122, -0.400), Vector3(0.012, 0.100, 0.0)],
+const HIP := {"": [Vector3(0.127, -0.121, -0.500), Vector3(0.012, 0.085, 0.0)], "sniper": [Vector3(0.130, -0.124, -0.470), Vector3(0.012, 0.075, 0.0)], "lmg": [Vector3(0.134, -0.124, -0.490), Vector3(0.010, 0.080, 0.0)], "smg": [Vector3(0.120, -0.116, -0.465), Vector3(0.012, 0.100, 0.0)],
 	"pistol": [Vector3(0.088, -0.104, -0.440), Vector3(0.020, 0.090, 0.0)], "machpistol": [Vector3(0.090, -0.100, -0.430), Vector3(0.020, 0.095, 0.0)], "magnum": [Vector3(0.095, -0.108, -0.420), Vector3(0.020, 0.090, 0.0)],
 	"missile": [Vector3(0.200, -0.190, -0.420), Vector3(0.0, 0.050, 0.0)], "minigun": [Vector3(0.285, -0.265, -0.700), Vector3(0.070, 0.270, 0.04)], "gravity": [Vector3(0.135, -0.140, -0.440), Vector3(0.010, 0.080, 0.0)]}
 ## How far in front of the eye the weapon's middle is held when aiming.
