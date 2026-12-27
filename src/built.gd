@@ -458,6 +458,7 @@ static func _terraces(a: Arena) -> void:
 		lot(a, "bank", v, piles[v], 170.0, false)
 
 static func _slabs(a: Arena) -> void:
+	if a.cfg.id == "vesper": return
 	var piles := [[], [], [], []]; var last := Vector3.INF
 	for r: Array in a.land.p.roads:
 		var P := a.land.line(r.slice(1)); var i := 3

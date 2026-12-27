@@ -417,7 +417,9 @@ static func _flare(k: Kit, H: float) -> void:
 
 static func solid(rec: Dictionary, what: String) -> void:
 	match what.get_slice("_", 0):
-		"horn": var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces((load("res://models/SM_Horn_%s_hit.res" % what.get_slice("_", 1)) as Mesh).get_faces()); rec.boxes.append([s, I])
+		"horn":
+			var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces((load("res://models/SM_Horn_%s_hit.res" % what.get_slice("_", 1)) as Mesh).get_faces()); rec.boxes.append([s, I])
+			if what == "horn_s": rec.spots.append(Vector3(0, 7.2, 0)); rec.trails = [[Vector3(-19.4, 0, 0), Vector3(-17.6, 0.1, 0), Vector3(-12.0, 2.2, 0), Vector3(-7.0, 4.4, 0), Vector3(0, 6.9, 0)]]
 		"monolith":
 			_solid_parts(rec, _mono(what)); rec.spots.append(Vector3(0, 0.6, 0)); rec.spots.append(Vector3(10.2, 0.4, 0)); rec.trails = [[Vector3(0, 0, 10.0), Vector3(0, 0.3, 5.6), Vector3(0, 0.3, -5.6), Vector3(0, 0, -10.0)]]
 		"haunch":
@@ -447,7 +449,7 @@ static func solid(rec: Dictionary, what: String) -> void:
 
 static func draw(k: Kit, what: String) -> void:
 	match what.get_slice("_", 0):
-		"horn": k.whole = load("res://models/SM_Horn_%s.res" % what.get_slice("_", 1)); k.lamps.append([Vector3({"a": 4.0, "b": 3.0, "c": 2.5, "d": 2.5}[what.get_slice("_", 1)], 7.0, -5.0), 0.9])
+		"horn": k.whole = load("res://models/SM_Horn_%s.res" % what.get_slice("_", 1)); k.lamps.append([({"a": Vector3(-4, 8, -6), "b": Vector3(-3, 7, -5), "c": Vector3(-3, 8, -6), "d": Vector3(-3, 7, -5), "e": Vector3(-0.8, 1.6, -1.6), "s": Vector3(0, 1.2, -12.6)} as Dictionary).get(what.get_slice("_", 1), Vector3(0, 3, 0)), 0.5 if what in ["horn_e", "horn_t"] else 0.9])
 		"monolith": _monolith(k, what)
 		"haunch": _haunch(k, Built.bridge(what))
 		"ledge": _ledge(k)

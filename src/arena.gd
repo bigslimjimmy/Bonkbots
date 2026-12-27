@@ -167,13 +167,13 @@ func _environment() -> void:
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["paint", 0.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["paint", 0.0], ["glare", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
 		var q: Array = cfg[k]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter(k, Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter(k + "_col", Color(q[3])); sights.append([d, q[2], q[4]])
 	if cfg.has("arc"): # a planet's ring overhead: [bearing and elevation of its axis, where it starts (cosine), width, colour]
-		var q: Array = cfg.arc; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("arc", Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("arc_w", q[3]); sky_m.set_shader_parameter("arc_col", Color(q[4]))
+		var q: Array = cfg.arc; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("arc", Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("arc_w", q[3]); sky_m.set_shader_parameter("arc_col", Color(q[4])); sky_m.set_shader_parameter("arc_solid", q[5] if q.size() > 5 else 0.0)
 	if cfg.has("photo"): # [name, bearing of its sun, brightness, tint]
 		var ph: Array = cfg.photo; sky_m.set_shader_parameter("photo", _tex("sky_" + ph[0])); sky_m.set_shader_parameter("photo_on", 1.0); sky_m.set_shader_parameter("photo_u", ph[1]); sky_m.set_shader_parameter("photo_gain", ph[2]); sky_m.set_shader_parameter("photo_tint", Color(ph[3]))
 	sky_m.set_shader_parameter("floor_col", Color(cfg.get("bounce", "3a3630")))
@@ -436,7 +436,7 @@ func _blocks(what: String, f: Transform3D) -> void:
 			elif Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
 
 ## Room each kind of structure needs around it.
-const ROOM := {"monolith_38_0": 15.0, "flare_24": 7.0, "flare_26": 7.5, "saucer": 13.0, "ledge": 8.0, "gate": 9.0, "cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
+const ROOM := {"horn_e": 4.0, "horn_t": 4.5, "horn_s": 14.0, "monolith_38_0": 15.0, "flare_24": 7.0, "flare_26": 7.5, "saucer": 13.0, "ledge": 8.0, "gate": 9.0, "cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
 
 func _free(p: Vector3, r: float) -> bool:
 	for t: Array in _taken:
@@ -860,6 +860,7 @@ func _make_terrain() -> void:
 		return true
 	if land.p.size():
 		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		for q: Array in land.p.get("tables", []): Rock.table(self, q)
 		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
 		Built.lay_out(self); Rock.water(self); Rock.strew(self, float(cfg.get("rocks", 1.0)))
 	var made := 0

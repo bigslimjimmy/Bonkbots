@@ -126,6 +126,12 @@ static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, hea
 	for k in 16: var an := k * 2.4; var t := 0.62 + 0.30 * fmod(k * 0.37, 1.0); var c: PackedVector3Array = rows[int(t * n)]; var q := foot + c[int(an / TAU * C) % C]; l.append([q, 2.0 + 5.0 * fmod(k * 0.61, 1.0), Vector3(cos(an), 0, sin(an))])
 	hang(a, l); for k in 5: var an := k * 1.9; a.perches.append(foot + lean + Vector3(cos(an) * R * 0.34, H * 0.985 - 0.6, sin(an) * R * 0.34))
 
+## A flat-topped rock from dev/forge_spires.gd, its top at a given height.
+static func table(a: Arena, q: Array) -> void:
+	var path := "res://models/SM_Table_%s%s.res"; var h: float = {"a": 13.0, "b": 5.6, "c": 13.0, "d": 3.4}[q[0]]; var f := Transform3D(Basis(Vector3.UP, deg_to_rad(q[4])), Vector3(q[1], float(q[3]) - h, q[2]))
+	var mi := MeshInstance3D.new(); mi.mesh = load(path % [q[0], ""]); mi.material_override = a._ground_mat(); mi.transform = f; a._solid.add_child(mi); a._taken.append([Vector3(q[1], a.height(q[1], q[2]), q[2]), {"a": 6.0, "b": 6.0, "c": 7.5, "d": 4.5}[q[0]]])
+	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces((load(path % [q[0], "_hit"]) as Mesh).get_faces()); a._hit(sh, f); a.item_spots.append({pos = Vector3(q[1], float(q[3]) + 0.3, q[2]), up = Vector3.UP})
+
 ## Creepers hanging free: [where from, how long, which way out].
 static func hang(a: Arena, L: Array) -> void:
 	var b := Parts.Builder.new()

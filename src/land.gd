@@ -3,6 +3,7 @@ class_name Land extends RefCounted
 ## Without a plan it is rolling mesas from noise. With one it is a valley: a river, banks, terraces, benches and cliffs,
 ## roads that climb them, level plots for buildings, and a landscape that carries on beyond the fence.
 
+## tables: flat-topped rocks to stand on, as [shape, x, z, height of the top, bearing]. dry: [how far down the river bed is dry, its height there].
 ## river: [z, x, half width]. east/west: where each shape begins, going down the river. shapes: steps up from the bank as
 ## [distance, rise, width, layers, how much it wanders]. sites: [kind, x, z, bearing, level radius, height (optional)].
 ## stacks: standing rocks as [x, z, height, thickness, how much heavier the top is].
@@ -35,9 +36,28 @@ const PLANS := {
 		trusses = [[-48.5, -100, 20, -100, 9.9, 9.3, "rope"], [-35.6, -84, 23.5, -86, 8.9, 8.9, "rope"]],
 		props = [["root_0_115", 8, -24, 4, 0.4], ["root_1_64", -31, 20, 186, 0.8], ["root_0_90", 4, 92, 172, 0.0], ["root_1_80", 60, 30, 20], ["root_0_70", -60, -74, 60], ["root_1_110", -26, -122, 170, 0.0]],
 		far = [["aqueduct_9_150_160", 3, 153, 0, 13.0, 1.0], ["root_0_100", 24, 214, 12, -2.0, 2.6], ["root_1_100", -86, 236, 20, 0.0, 2.8], ["helix", 92, 268, 0, 6.0, 2.8], ["root_0_100", 150, 90, 110, 26.0, 1.8], ["root_1_100", -150, -10, -70, 22.0, 1.7], ["root_0_100", -40, 380, 30, -4.0, 4.4], ["lattice", -96, 300, 40, 6.0, 2.2], ["aqueduct_9_150_160", 20, 420, 14, 22.0, 2.2]]},
-	"vesper": {mirror = "overgrowth", bridge = "slim", pads = 8, fill = 16, stacks = [], arches = [["natural", -13, -103, -4, 1.4, 0.0]],
-		sites = [["podium", -44, -92, 20, 6.0], ["podium", 62, -8, 45, 6.0], ["podium", -70, 40, 10, 6.0], ["podium", -12, 118, 0, 6.0, 1.4], ["podium", 4, 40, 30, 5.5], ["horn_b", -74, -20, 80, 11.0], ["saucer", 58, -70, 40, 13.0], ["horn_a", 62, 56, -110, 13.0], ["saucer", -88, 70, 120, 13.0], ["cover", -34, 14, 20, 5.0], ["horn_d", 20, -88, 170, 10.0], ["horn_d", -24, -34, 60, 9.0], ["cover", 24, 14, 60, 5.0], ["horn_c", 24, 100, -150, 10.0], ["fins", -40, 84, 200, 5.0], ["fins", 58, 24, 30, 5.0], ["saucer", -60, -54, 200, 12.5]],
-		far = [["horn_a", -10, 190, 170, -4.0, 1.7], ["horn_c", 60, 232, 200, 0.0, 2.1], ["horn_b", -74, 250, 150, -4.0, 2.6], ["saucer", -36, 168, 0, 10.0, 1.8], ["horn_a", 150, 90, -90, 24.0, 1.4], ["horn_d", -152, 40, 90, 24.0, 2.2], ["horn_c", 156, -60, -100, 24.0, 1.4], ["horn_b", -150, -80, 70, 24.0, 2.0], ["horn_a", 10, 340, 180, -6.0, 3.2], ["saucer", 96, 200, 0, 18.0, 2.2], ["slim_600", 20, 210, 20, 22.0, 1.6], ["horn_a", 0, -182, 0, 26.0, 1.6]]},
+	"vesper": { # a dry rift between flat-topped shelves; it opens on a lagoon and a plain full of towers
+		river = [[-150, -34, 6], [-122, -26, 8], [-99, -10, 10], [-78, 10, 10], [-56, 17, 10], [-26, 17, 10], [8, 7, 11], [38, -5, 12], [70, -11, 14], [98, -6, 20], [122, 0, 32], [150, 0, 46], [260, -14, 90], [420, -24, 130], [700, 0, 170], [1500, 0, 240]], dry = [84.0, 1.1],
+		east = [[-150, "high"], [-66, "shelf"], [2, "steps"], [44, "shelf"], [96, "shore"]], west = [[-150, "shelf"], [-34, "steps"], [22, "shelf"], [92, "shore"]],
+		shapes = {
+			"high": [[2.5, 15.6, 5.5, 5, 0.45], [58, 6.0, 7.0, 3, 1.0]], "shelf": [[2.5, 10.4, 4.0, 4, 0.45], [36, 4.2, 4.0, 2, 0.9], [66, 6.0, 7.0, 3, 1.0]],
+			"steps": [[3, 5.0, 3.0, 2, 0.5], [16, 5.4, 3.5, 2, 0.6], [44, 4.2, 4.0, 2, 0.9], [72, 6.0, 7.0, 3, 1.0]], "shore": [[8, 3.2, 6.0, 2, 1.0], [40, 5.0, 7.0, 3, 1.0]]},
+		rim = [126.0, 17.0], head = [-126.0, 27.0], mouth = 137.0, wide = [84.0, 1.1, 15.0, 12.0], bridge = "slim",
+		sites = [["horn_a", 65, 4, 10, 13.0, 14.8], ["horn_b", 98, -10, 24, 10.0], ["horn_c", -78, 40, -6, 11.0], ["horn_d", -76, 0, 14, 10.0], ["horn_s", -72, -34, 172, 14.0], ["horn_b", 60, 70, -14, 11.0], ["horn_s", 78, -52, 60, 14.0], ["horn_s", -62, 88, 200, 14.0], ["horn_d", 44, 108, 150, 10.0], ["horn_b", -92, -84, 190, 10.0],
+			["podium", 18, 96, 0, 6.0], ["podium", -54, 14, 10, 6.0], ["horn_e", -23, -61, 10, 3.6], ["horn_e", 44, -40, 24, 3.6], ["horn_e", -30, 46, -30, 3.6], ["horn_t", 25, -66, 0, 3.6], ["horn_t", -24, -78, 0, 3.6], ["horn_e", 6, 84, 100, 3.6], ["horn_e", -34, -100, 200, 3.6], ["horn_t", 52, 36, 0, 3.6]],
+		tables = [["a", 17.5, -80.5, 13.0, 30], ["c", 27.5, -30, 10.7, 84], ["b", 42, -74, 16.6, 20], ["b", 36, -98, 21.0, 100], ["a", -8.5, -72, 10.4, 200], ["c", -13, 4, 10.4, 70], ["d", -30, -52, 13.4, 40], ["a", 23, 22, 10.2, 120], ["d", 14, -52, 3.8, 0], ["d", 11, -8, 4.2, 70], ["d", -6, 56, 4.2, 140], ["b", -44, -76, 15.0, 60], ["c", 10, 66, 9.8, 100], ["b", 40, 60, 19.0, 10], ["d", -40, 74, 15.0, 90]],
+		bridges = [[5, 38, -60, -5, -52, 10.6], [5, 25, 17, -15, 25, 10.6], [5, 12, 73, -34, 78, 9.4]],
+		roads = [
+			[2.2, [-29, -116], [-17, -102], [1, -82], [13, -60], [19, -36], [17, -14], [9, 6], [2, 26], [-6, 44], [-10, 62], [-8, 82], [-4, 100]],
+			[2.3, [18, -114], [17, -98, 16.4], [31, -86, 16.2], [42, -74, 13.8], [43, -60, 10.6], [40, -34], [36, -10], [31, 14, 10.6], [30, 34], [22, 54], [18, 72, 9.6], [20, 96], [22, 116]],
+			[2.3, [-54, -112], [-42, -94], [-30, -72], [-12, -51, 10.6], [-20, -24], [-24, 4], [-21, 26, 10.6], [-34, 42], [-38, 60], [-40, 79, 9.4], [-36, 98], [-32, 116]],
+			[2.0, [18, -30, 1.2], [26, -22, 3.6], [32, -10, 7.4], [32, 4, 10.4]], [2.0, [15, -42, 1.2], [6, -38, 3.4], [-4, -34, 6.8], [-15, -34, 10.4]],
+			[2.0, [0, 30, 1.2], [-10, 34, 3.6], [-20, 40, 7.4], [-32, 42, 10.4]], [2.0, [-9, 52, 1.2], [2, 56, 3.8], [12, 58, 7.0], [22, 56, 10.0]],
+			[2.0, [40, -36, 10.8], [52, -30, 13.0], [60, -46], [58, -66], [46, -84], [30, -98], [17, -98, 16.4]], [2.0, [52, -30, 13.0], [74, -24], [92, -34], [96, -56]], [2.0, [31, 14, 10.6], [46, 20, 13.6], [52, 40], [70, 46], [76, 62]], [2.0, [52, 40], [44, 56], [46, 80], [30, 92], [20, 96]],
+			[2.0, [-12, -51, 10.6], [-34, -46, 13.0], [-50, -52], [-60, -72], [-52, -92], [-42, -94]], [2.0, [-34, -46, 13.0], [-52, -22], [-54, 0], [-44, 16], [-24, 4]], [2.0, [-54, 0], [-60, 20], [-58, 50], [-46, 62], [-38, 60]]],
+		walls = [], pipes = [], poles = [], rows = [], falls = [], arches = [["natural", 11, -101, 40, 0.8, 0.0]], stacks = [[37, -89, 27.0, 6.0, 0.22]], pads = 8, fill = 14,
+		far = [["horn_m", -118, 196, 0, 4.0, 1.5], ["horn_m", -196, 150, 40, 8.0, 1.5], ["horn_c", 4, 226, 0, -2.0, 0.9], ["horn_b", 66, 176, 8, -1.0, 1.0], ["horn_m", 96, 236, 20, 0.0, 1.1], ["horn_a", 178, 128, 0, 6.0, 1.0], ["slim_600", 0, 186, 0, 6.5, 2.7], ["horn_b", -196, 72, -10, 12.0, 1.1], ["horn_c", -176, 226, 10, 2.0, 0.9], ["horn_d", -52, 300, -20, -2.0, 1.3], ["horn_b", -92, 380, 0, -2.0, 1.4], ["horn_a", 150, 330, 0, 0.0, 1.5], ["horn_c", 60, 420, 0, -3.0, 1.2], ["horn_m", -20, 460, 0, 0.0, 2.2],
+			["horn_a", 178, -30, -60, 14.0, 1.1], ["horn_c", -184, -40, 40, 14.0, 1.0], ["horn_b", 40, -196, 180, 20.0, 1.2], ["horn_d", -60, -190, 170, 20.0, 1.4], ["horn_m", 190, -130, 0, 16.0, 1.4], ["horn_b", -190, -130, 100, 16.0, 1.3]]},
 	"overgrowth": {
 		river = [[-150, 22, 7], [-118, 20, 10], [-86, 4, 10], [-52, -12, 9], [-18, -8, 13], [16, 12, 15], [50, 18, 11], [84, 4, 10], [118, -10, 12], [150, -6, 14], [260, 14, 22], [420, -24, 30], [700, 40, 44], [1500, -40, 80]],
 		east = [[-150, "cliff"], [-64, "bench"], [30, "cliff"], [62, "ledge"], [98, "low"]], west = [[-150, "bench"], [-40, "cliff"], [48, "ledge"], [100, "low"]],
@@ -167,7 +187,8 @@ func _side(Z: Array, z: float, t: float, n1: float, n2: float) -> float:
 func _valley(x: float, z: float, c: Vector2) -> float:
 	var nz := a.noise; var n1 := nz.get_noise_2d(x * 1.5, z * 1.5); var n2 := nz.get_noise_2d(x * 4.6 + 70.0, z * 4.6); var t := absf(x - c.x) - c.y; var wet: float = a.cfg.get("water", -0.6); var tt := t + n2 * 3.5
 	var fl := 0.75 + clampf(t, 0.0, 30.0) * 0.022 + n2 * 1.5 * smoothstep(3.0, 14.0, t) + nz.get_noise_2d(x * 13.0, z * 13.0) * 0.30
-	var y := lerpf(wet - 1.10 + n2 * 0.5 + 0.35 * nz.get_noise_2d(x * 11.0, z * 11.0), fl, smoothstep(-3.0, 4.6, tt))
+	var bed := wet - 1.10; if p.has("dry"): bed = lerpf(float(p.dry[1]), bed, smoothstep(-8.0, 8.0, z - float(p.dry[0]) + n1 * 10.0)) # no water this side of there
+	var y := lerpf(bed + n2 * 0.5 + 0.35 * nz.get_noise_2d(x * 11.0, z * 11.0), fl, smoothstep(-3.0, 4.6, tt))
 	y += _side(p.east if x > c.x else p.west, z, t, n1, n2) * smoothstep(4.0, 12.0, t)
 	if a.cfg.has("lava"): var d := absf(x - molten(z)) - MOLTEN; var ly: float = a.cfg.lava; y = lerpf(ly - 0.55, maxf(y, ly + 0.30 + 0.25 * n2 + 0.4 * smoothstep(0.0, 4.0, d)), smoothstep(-0.7, 1.7, d)) if d < 9.0 else y
 	var top := 1.0 + 0.45 * n1 + 0.18 * n2; var R: Array = p.rim; var u := (absf(x) - float(R[0]) + n1 * 16.0 + n2 * 7.0) / 20.0
@@ -267,9 +288,10 @@ func _lava() -> void:
 func _wide(x: float, z: float) -> float:
 	var nz := a.noise; var n1 := nz.get_noise_2d(x * 0.34 + 40.0, z * 0.34); var n2 := nz.get_noise_2d(x * 1.3, z * 1.3 + 90.0); var c := river(z); var d := absf(x - c.x) - c.y; var out := maxf(absf(x), absf(z))
 	var plain := 1.5 + clampf(d, 0.0, 200.0) * 0.035 + 5.0 * n2; plain = lerpf(float(a.cfg.get("water", -0.6)) - (3.0 if a.cfg.has("lava") else 1.5), plain, smoothstep(-2.0, 10.0, d + n2 * 10.0))
-	var w := 58.0 + maxf(0.0, z - 150.0) * 0.34; var u := (d - w + n1 * 110.0 + n2 * 26.0) / (34.0 + out * 0.05)
+	var o: Array = p.get("wide", [58.0, 0.34, 34.0, 22.0]) # how far off the high ground is, how fast it draws back, how high
+	var w := float(o[0]) + maxf(0.0, z - 150.0) * float(o[1]); var u := (d - w + n1 * 110.0 + n2 * 26.0) / (34.0 + out * 0.05)
 	if z < 150.0: u = maxf(u, 1.0 - smoothstep(60.0, 150.0, z) * smoothstep(150.0, 132.0, absf(x)))
-	var high := 34.0 + 16.0 * n1 + 10.0 * n2 + smoothstep(0.02, 0.14, n1) * (22.0 + out * 0.035); var y := lerpf(plain, high, _beds(clampf(u, 0.0, 1.0), 5.0))
+	var high := float(o[2]) * (1.0 + 0.47 * n1 + 0.29 * n2) + smoothstep(0.02, 0.14, n1) * (float(o[3]) + out * 0.035); var y := lerpf(plain, high, _beds(clampf(u, 0.0, 1.0), 5.0))
 	return y + smoothstep(0.20, 0.27, nz.get_noise_2d(x * 0.55 - 200.0, z * 0.55)) * (26.0 + out * 0.05) * smoothstep(180.0, 260.0, out) * smoothstep(8.0, 60.0, d)
 
 func _beyond(mat: Material) -> void:

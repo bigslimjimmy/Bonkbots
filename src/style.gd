@@ -1,20 +1,23 @@
 class_name Style
 ## How everything flat looks: a pilot's terminal. One monospaced face (Inconsolata, drawn after Consolas), thin lines, corner
-## brackets, solid blocks for whatever is selected, and one colour of light: the visor's. Every arena has its own, unless the
-## pilot has picked one in the settings.
+## brackets, solid blocks for whatever is selected, and one colour of light: the visor's, which is the robot's own unless
+## the pilot has picked another in the settings.
 
+## The light each kind sees by, unless the pilot picks another in the settings.
+const KIN := {"anthro": "74dce2", "xeno": "b27cff"}
 ## What the visor is tinted when it follows the arena.
 const VISOR := {"shatterbelt": "9fb4ff", "redline": "ff9d4d", "spindle": "7fe6c4", "whiteout": "8fdcff", "cinder": "ffb648", "verdant": "f0c95c", "quarantine": "a6f06a", "overgrowth": "6fe3a4", "vesper": "c8a2ff"}
 const HOT := Color("ff5a3c")
 const OK := Color("8ff0a0")
 
 static func tint(arena := "") -> Color:
-	var pick: String = Game.data.set.get("visor", "arena"); return Color(Defs.GLOWS[pick]) if Defs.GLOWS.has(pick) else Color(VISOR.get(arena, "8fdcff"))
+	var pick: String = Game.data.set.get("visor", "robot"); if pick == "robot": return Color(KIN[Game.data.get("kind", "anthro")])
+	return Color(Defs.GLOWS[pick]) if Defs.GLOWS.has(pick) else Color(VISOR.get(arena, "8fdcff"))
 
 ## Everything drawn in one tint: ink for what matters, dim for its labels, line for drawing, panel for the glass behind it.
 static func palette(c: Color) -> Dictionary:
 	var ink := c.lerp(Color("fbfdff"), 0.72); var low := Color.from_hsv(c.h, minf(c.s, 0.75), 0.075)
-	return {ink = ink, dim = Color(c.lerp(Color("e6ecf0"), 0.35), 0.80), line = c, hot = HOT, ok = OK, pop = c.lerp(Color("ffe9b0"), 0.25), panel = Color(low, 0.62), bar = c, dark = Color.from_hsv(c.h, minf(c.s, 0.7), 0.11)}
+	return {life = Color("74d86a"), alt = Color("8ce8e0"), ink = ink, dim = Color(c.lerp(Color("e6ecf0"), 0.35), 0.80), line = c, hot = HOT, ok = OK, pop = c.lerp(Color("ffe9b0"), 0.25), panel = Color(low, 0.62), bar = c, dark = Color.from_hsv(c.h, minf(c.s, 0.7), 0.11)}
 
 static var _f := {}
 static func font(w := "") -> Font: # "", "-Semibold", "-Bold"

@@ -118,7 +118,8 @@ func _process(dt: float) -> void:
 		var P := str(a.stage).split_floats(","); var pl: Robot = g.player; var A: Arena = g.arena; var stand := func(r: Robot, x: float, z: float) -> void:
 			var h := r._ray(Vector3(x, 90.0, z), Vector3(x, -60.0, z), 1); r.global_position = (h.position if h else Vector3(x, A.land.at(x, z), z)) + Vector3.UP * 0.03; r.velocity = Vector3.ZERO; r.reset_physics_interpolation()
 		if not has_meta("set"):
-			set_meta("set", true); stand.call(pl, P[0], P[1]); var C := str(a.get("cast", "")).split("|", false); var out := []
+			set_meta("set", true); var gun_ := str(a.get("gun", "rifle")); var held_ := {id = gun_, mag = 28, res = 90, make = pl.look_def.kind, sight = str(a.get("sight", "holo"))}; pl.slots.main = held_; pl.cur = "main"; pl.arm(); pl.pilot.show_gun()
+			stand.call(pl, P[0], P[1]); var C := str(a.get("cast", "")).split("|", false); var out := []
 			for r: Robot in g.robots:
 				r.brain = null; r.mv = Vector2.ZERO; r.fire = false
 				if r == pl: continue

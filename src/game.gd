@@ -7,7 +7,7 @@ var data := {
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, visor = "arena"},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, visor = "robot"},
 }
 
 static func fresh(kind: String) -> Dictionary:
@@ -50,6 +50,7 @@ const WAS_BODY := {"bulwark": "base", "vector": "scout", "relic": "proto", "wrai
 const WAS_HEAD := {"recon": "scout", "sensor": "scout", "mask": "stealth", "mirror": "stealth", "cyclops": "proto", "tinker": "proto", "garden": "proto"}
 func _modernise() -> void:
 	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
+	if int(data.v) < 7 and data.set.get("visor", "") == "arena": data.set.visor = "robot" # that was the way it came; now the light goes with the robot
 	if data.has("look") and data.look is Dictionary:
 		if FileAccess.file_exists(SAVE) and not "--sandbox" in OS.get_cmdline_user_args() and not FileAccess.file_exists(SAVE + ".v6"): DirAccess.copy_absolute(SAVE, SAVE + ".v6") # the save as it was
 		var a: Dictionary = data.lines.anthro; var l: Dictionary = data.look

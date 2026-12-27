@@ -8,6 +8,8 @@ var layer: CanvasLayer
 var feed: ColorRect
 var glass: CanvasGroup          # what the read-outs are drawn on; it cracks up with the robot
 var _wear := 0.0
+var rim: Rim                   # the edge of the helmet
+var _rimmed := ""
 var pause: Control
 var done_t := 0.0
 var net_ai := false
@@ -51,6 +53,7 @@ func start(rules: Dictionary, ai := false, pack := {}) -> void:
 	game = Match.new(); game.process_mode = PROCESS_MODE_PAUSABLE; game.use_ai_player = ai; game.setup(rules, pack)
 	layer = CanvasLayer.new(); add_child(layer)
 	feed = ColorRect.new(); feed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); feed.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/feed.gdshader"); feed.material = m; layer.add_child(feed)
+	rim = Rim.new(); layer.add_child(rim); _rimmed = ""
 	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; m = ShaderMaterial.new(); m.shader = load("res://shaders/visor.gdshader"); glass.material = m; layer.add_child(glass)
 	hud = Hud.new(); hud.game = game; glass.add_child(hud); pause = null; _wear = 0.0
 	add_child(game)
@@ -65,6 +68,8 @@ func _process(dt: float) -> void:
 	fm.set_shader_parameter("tint", c); fm.set_shader_parameter("wear", hud.wear); fm.set_shader_parameter("glitch", jolt); fm.set_shader_parameter("dead", 0.0 if r.alive or game.state != "live" else 1.0); fm.set_shader_parameter("emf", clampf(r.light_t * 2.0, 0.0, 1.0) if r.alive else 0.0)
 	fm.set_shader_parameter("zoom", p._ads if r.alive else 0.0); fm.set_shader_parameter("hurt", clampf(1.0 - r.hull / r.hull_max, 0.0, 1.0) if r.alive else 0.6); _flare(dt)
 	gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
+	var kin: String = r.build.get("kind", "anthro"); if _rimmed != kin + c.to_html(): _rimmed = kin + c.to_html(); rim.show_for(kin, Style.palette(c))
+	rim.visible = game.state != "loading"
 	if game.state == "done": done_t += dt
 	if done_t > 1.5 and Input.is_action_just_pressed("jump"): to_menu(); return
 	if pause and Input.is_action_just_pressed("ui_cancel"): _pause(); return
