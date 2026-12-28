@@ -8,12 +8,12 @@
 - Explosions hit harder and leave crackling sparks behind.
 - A clear view: no more frame around the HUD, on either kind of robot.
 - Every Anthrobot head has a neck now, and none of them sinks into a torso.
-- Xeno guns and their sights look cast in one piece.
+- Xeno guns and their sights look cast in one piece. Their holo sight has a triangular glass and a thin mark that hides nothing.
 - The menus sit in the middle, with both robots standing next to them.
 - Snipers come with a magnifying scope. A holographic sight is there to unlock. If you had bought the dot, you got your token back.
 
 # Fixed
 - The D-pad goes where you push it on the LOADOUT and CHASSIS pages.
-- The hip reticle is gone while you look through a sight.
+- The hip reticle is gone while you look through a sight, and the mark stays in the middle of the glass while you move.
 
 Friends who play together all need 0.7.0.
