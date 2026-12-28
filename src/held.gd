@@ -13,6 +13,8 @@ const AIM := {"rifle": -0.325, "lmg": -0.350, "smg": -0.350, "shotgun": -0.370, 
 const HEFT := {"pistol": 0.45, "machpistol": 0.45, "magnum": 0.65, "smg": 0.7, "rifle": 1.0, "shotgun": 1.1, "sniper": 1.35, "lmg": 1.5, "missile": 1.8, "minigun": 2.2, "mallet": 1.4, "coil": 1.4, "thermal": 1.4, "chrono": 1.3, "gravity": 1.2}
 const TRAVEL := {"pistol": 0.034, "machpistol": 0.034, "magnum": 0.042, "rifle": 0.026, "shotgun": 0.028, "smg": 0.034, "lmg": 0.026, "sniper": 0.072}
 
+const REST_L := Vector3(-0.160, -0.450, -0.150); const REST_R := Vector3(0.250, -0.480, 0.020); const BEND_L := Vector3(-0.55, -1.0, 0.0); const BEND_R := Vector3(0.9, -1.0, 0.1) # where the shoulders are, and which way the elbows go
+
 var r: Robot
 var hand := Node3D.new()
 var gun := MeshInstance3D.new()
@@ -41,8 +43,14 @@ static func _at(h: Dictionary) -> Transform3D: return Transform3D(Basis(h.q as Q
 static func _mix(a: Transform3D, b: Transform3D, k: float) -> Transform3D: return Transform3D(Basis(a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), k)), a.origin.lerp(b.origin, k))
 ## A big hammer by where the two hands are, and a hand somewhere along its handle.
 static func _span(right: Vector3, left: Vector3, face: Vector3) -> Transform3D: var h := Moves.hold(right, left, face, 0.0, 0.0, 0.0, 0.0); return Transform3D(Basis(Moves.turned(h[1], h[2])), h[0])
-static func _slid(h: Dictionary, hand_: int, apart: float) -> Transform3D: var t := _at(h); t.origin.z = Moves.along_handle(hand_, apart).z; return Transform3D(Basis(Vector3.BACK, ROLL[hand_] * apart), Vector3.ZERO) * t
-const ROLL := [0.0, 0.0]
+## A hand round its handle, turned the way its forearm comes from: that keeps the wrist straight. The right one ends up under it, palm up,
+## and the left one over it, so the closed fingers of both face the pilot.
+var _round := [0.0, 0.0]
+func _wrap(X: Transform3D, h: Dictionary, i: int, shoulder: Vector3, pole: Vector3, dt: float) -> Transform3D:
+	var t := _at(h); t.origin.z = Moves.along_handle(i, _apart).z; var was := atan2(-t.basis.y.x, t.basis.y.y); var want: float = _round[i]
+	for q in 2: var w := X * (Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t).origin; var y := X.basis.inverse() * Arm.fore_dir(w, shoulder, pole); if Vector2(y.x, y.y).length() > 0.12: want = atan2(-y.x, y.y) - was
+	_round[i] = wrapf(_round[i] + clampf(angle_difference(_round[i], want) * (1.0 - exp(-dt * 26.0)), -dt * 13.0, dt * 13.0), -PI, PI) if dt > 0.0 else want
+	return Transform3D(Basis(Vector3.BACK, _round[i]), Vector3.ZERO) * t
 static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k)
 
 func show_gun() -> void:
@@ -119,8 +127,8 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
 		pos = Vector3(0.20, -0.215, -0.36) + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
 		_apart = 1.0 - clampf(up + hit, 0.0, 1.0); var sway := Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go # held across the body, hands wide apart; the blow draws them together
-		var X := _mix(_mix(_span(Vector3(0.17, -0.275, -0.60) + sway, Vector3(-0.24, -0.405, -0.46) + sway * 0.6, Vector3(-0.5, 0.75, -0.6)), _span(Vector3(0.20, -0.10 + (0.07 if du.act == Duel.PARRY else 0.0), -0.56 + (0.08 if du.act == Duel.BLOCK else 0.0)), Vector3(-0.27, -0.185, -0.50), Vector3(0.0, 0.3, -1.0)), g), Transform3D(Basis.from_euler(rot), pos), 1.0 - _apart); pos = X.origin; rot = X.basis.get_euler()
-		pos += Vector3(0.05, -0.20, 0.06) * w; rot += Vector3(-0.5, 0.2, -0.5) * w
+		var X := _mix(_mix(_span(Vector3(0.105, -0.185, -0.60) + sway, Vector3(-0.235, -0.285, -0.50) + sway * 0.6, Vector3(-0.4, 0.70, -0.7)), _span(Vector3(0.20, -0.10 + (0.07 if du.act == Duel.PARRY else 0.0), -0.56 + (0.08 if du.act == Duel.BLOCK else 0.0)), Vector3(-0.27, -0.185, -0.50), Vector3(0.0, 0.3, -1.0)), g), Transform3D(Basis.from_euler(rot), pos), 1.0 - _apart); pos = X.origin; rot = X.basis.get_euler()
+		pos += Vector3(0.02, -0.11, 0.05) * w; rot += Vector3(-0.22, 0.08, -0.22) * w
 		if r.wind >= 1.0 and du.act == Duel.WIND: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2
 	hand.position = pos + _p; hand.rotation = rot + _q
@@ -137,9 +145,9 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	# hands
 	var worn := Vector4(0.0, 0.05 + 0.40 * clampf(1.0 - r.hull / maxf(r.hull_max, 1.0), 0.0, 1.0), 0.0, 0.31); for a: Arm in arms: a.mesh.set_instance_shader_parameter("state", worn)
 	var G := hand.transform; var RH := G * _at(Holds.R[key]); var LH := G * L
-	if mallet: RH = G * _slid(Holds.R[key], 0, _apart); LH = G * _slid(Holds.L[key], 1, _apart)
+	if mallet: RH = G * _wrap(G, Holds.R[key], 0, REST_R, BEND_R, dt); LH = G * _wrap(G, Holds.L[key], 1, REST_L, BEND_L, dt)
 	arms[1].want = _pose(Holds.R[key]); if r.fire and arms[1].want.f.size() and not Energy.is_one(id) and _shot_t < 0.07: arms[1].want.f[2] += 0.16; arms[1].want.f[3] += 0.12
 	if r.throw_t > 0.0: # the left arm lobs it
 		var k := 1.0 - clampf(r.throw_t / 0.3, 0.0, 1.0); var a := Transform3D(Basis.from_euler(Vector3(-1.1, 0.4, 0.9)), Vector3(-0.22, -0.16, -0.22)); var z := Transform3D(Basis.from_euler(Vector3(-2.2, 0.1, 0.6)), Vector3(-0.07, -0.01, -0.50)); LH = _mix(_mix(LH, a, _s(0.0, 0.25, k)), z, _s(0.20, 0.55, k)) if k < 0.6 else _mix(z, LH, _s(0.6, 1.0, k)); left_want = Arm.open_hand() if k > 0.3 and k < 0.9 else Arm.fist()
 	if r.lost >= 0 and r.reload_t <= 0.0 and r.throw_t <= 0.0: LH = Transform3D(Basis.from_euler(Vector3(-0.6, 0.5, 0.3)), Vector3(-0.24, -0.34, -0.30)); left_want = Arm.open_hand() # it is dragging the rest along
-	arms[0].want = left_want; arms[0].place(LH.orthonormalized(), Vector3(-0.160, -0.450, -0.150) if id != "minigun" else Vector3(-0.260, -0.560, -0.300), Vector3(-0.55, -1.0, 0.0), dt, 26.0); arms[1].place(RH.orthonormalized(), Vector3(0.250, -0.480, 0.020), Vector3(0.9, -1.0, 0.1), dt, 40.0)
+	arms[0].want = left_want; arms[0].place(LH.orthonormalized(), REST_L if id != "minigun" else Vector3(-0.260, -0.560, -0.300), BEND_L, dt, 26.0, 0.62 if mallet else PI); arms[1].place(RH.orthonormalized(), REST_R, BEND_R, dt, 40.0, 0.62 if mallet else PI)

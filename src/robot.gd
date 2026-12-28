@@ -150,7 +150,7 @@ func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
 func spawn(spot: Dictionary) -> void:
 	var yaw: float = spot.get("yaw", randf() * TAU); snaps.clear()
 	if mine: life = (life + 1) & 255; game.tell("spawn", [idx, spot.pos, spot.up, yaw, life])
-	up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
+	_hitter = null; up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
 	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation(); _good = global_transform; _slips = 0.0
 	hull_max = Defs.HULL + lvl("strength") * 10.0; hull = hull_max; band_max = 100.0 + lvl("software") * 12.0; band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; sprinting = false; lunge_at = null
 	slots = {}
@@ -207,7 +207,7 @@ func _hold_in(dt: float) -> void:
 	if c[2] and _fence <= 0.0: _fence = 0.35; _ring(global_position + up, 2.4, Color("63e6ff"), 0.35); _say("shield_hit", global_position, -4.0, 0.7)
 	if global_position != c[0]: global_position = c[0]
 	velocity = c[1]
-	if arena.outside(global_position): Game.note("%s left %s at %s" % [callsign, arena.cfg.id, global_position]); die(null, "the void", "limb", Vector3.ZERO); return
+	if arena.outside(global_position): Game.note("%s left %s at %s" % [callsign, arena.cfg.id, global_position]); die(pusher(), "the void", "limb", Vector3.ZERO); return
 	_good = Transform3D(aim_basis, global_position)
 
 ## The host saw this robot somewhere it can't be.
@@ -362,7 +362,7 @@ func _move(dt: float) -> void:
 		if pilot: pilot.landed(-_vdown)
 	if _padcool <= 0.0:
 		if arena.hot(global_position): # wading through lava
-			burn_t += dt; if burn_t > 0.2: burn_t = 0.0; hurt(4.5, null, "the river", "limb", up); game.fx.sparks(global_position + up * 0.3, up, Color("ff7a2a"), true); game.tell("snd", ["shield_hit", global_position, -12.0, 0.7])
+			burn_t += dt; if burn_t > 0.2: burn_t = 0.0; hurt(float(arena.cfg.get("burn", 4.5)), pusher(), "the river", "limb", up); game.fx.sparks(global_position + up * 0.3, up, Color("ff7a2a"), true); game.tell("snd", ["shield_hit", global_position, -12.0, 0.7])
 		var p := arena.pad_at(global_position)
 		if p:
 			velocity = p.vel; on_floor = false; _coyote = 0.0; _padcool = 9.0; _flung = true; global_position += p.up * 0.3
@@ -579,8 +579,12 @@ func slow(t: float, k: float) -> void:
 	if not mine: game.link.ask(self, "slow", [idx, t, k]); return
 	slow_t = maxf(slow_t, t); slow_k = k
 
+## Whoever hit it last: when it falls in somewhere a moment later, that was their doing.
+var _hitter: Robot; var _hit_at := 0 # in physics ticks
+func pusher() -> Robot: return _hitter if is_instance_valid(_hitter) and _hitter.enemy_of(self) and Engine.get_physics_frames() - _hit_at < 5 * Engine.physics_ticks_per_second else null
 func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> void:
 	if not alive or protect_t > 0.0 or game.state != "live" or not is_finite(amt): return
+	if who and who != self and with != "the river": _hitter = who; _hit_at = Engine.get_physics_frames()
 	if not mine: # its own Deck settles it; show the hit straight away
 		rig.jolt(dir, amt / 60.0)
 		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])

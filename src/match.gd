@@ -313,13 +313,15 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	var verb := "scrapped"
 	if with == "mallet": verb = "BONKED"
 	elif with == "riposte": verb = "LAUNCHED"
+	elif with == "the river": verb = "cooked"
+	elif with == "the void": verb = "saw off"
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
 	elif with == "core blast": verb = "caught in the blast of"
 	elif with == "bled dry": verb = "left to leak:"
 	elif v.lost >= 0: verb = "finished off"
 	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
-	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else "went for a swim" if with == "the river" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
 	if not mallet and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
@@ -352,6 +354,8 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	if with == "riposte": add.call("FORE!", 60)
 	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
 	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
+	if with == "the river": add.call("WELL DONE", 40)
+	if with == "the void": add.call("MIND THE GAP", 40)
 	if with == "bled dry": add.call("PATIENCE", 25)
 	elif v.lost >= 0: add.call("KICKED WHILE DOWN", 10)
 	if p.lost >= 0 and p.alive: add.call("NOT A LEG TO STAND ON", 75)

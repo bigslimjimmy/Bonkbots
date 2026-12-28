@@ -9,7 +9,7 @@ var opt := {map = "0", secs = "60", seed = "1", cruel = false, calm = false, pea
 var worst := 0.0; var worst_at := ""; var t := 0.0; var last := 0; var bad := 0; var voids := 0; var top := 0.0; var far := 0.0; var n := 0
 var stage := ""
 var was_dead := {}
-var high := {}; var since := {}; var stuck := {}; var falls := 0 # --calm: seconds spent at each height, where each was last seen to move
+var high := {}; var since := {}; var stuck := {}; var falls := 0; var swims := 0; var cooked := 0 # --calm: seconds spent at each height, where each was last seen to move
 
 func _ready() -> void:
 	process_priority = -100; process_physics_priority = -100
@@ -23,11 +23,11 @@ func _run() -> void:
 	var maps: Array = range(1, Defs.MAPS.size() + 1) if int(opt.map) == 0 else [int(opt.map)]; var failed := 0
 	for m: int in maps:
 		get_parent().start({mode = 1, bots = 9, diff = 2, map = m, rounds = 1, minutes = 60.0, cap = 0, mallet = 1}, true)
-		g = get_parent().game; t = 0.0; worst = 0.0; bad = 0; voids = 0; top = 0.0; far = 0.0; was_dead.clear()
+		g = get_parent().game; t = 0.0; worst = 0.0; bad = 0; voids = 0; swims = 0; top = 0.0; far = 0.0; was_dead.clear()
 		while g.state != "live": await get_tree().physics_frame
 		last = Time.get_ticks_usec()
 		while t < float(opt.secs): await get_tree().physics_frame
-		print("SOAK map %d %-18s %s  worst tick %.0f ms (%s)  highest %.0f m  furthest %.0f m  lost to the void %d" % [m, Defs.MAPS[m - 1].name, "ok" if bad == 0 else "%d PROBLEMS" % bad, worst, worst_at, top, far, voids]); failed += bad
+		print("SOAK map %d %-18s %s  worst tick %.0f ms (%s)  highest %.0f m  furthest %.0f m  lost to the void %d, %.1f s in lava" % [m, Defs.MAPS[m - 1].name, "ok" if bad == 0 else "%d PROBLEMS" % bad, worst, worst_at, top, far, voids, swims / 60.0]); failed += bad
 		if opt.calm: _tell()
 		g = null
 	print("SOAK %s" % ("PASS" if failed == 0 else "FAIL")); get_tree().quit(0 if failed == 0 else 1)
@@ -47,6 +47,7 @@ func _physics_process(dt: float) -> void:
 		if r.alive: top = maxf(top, p.y); far = maxf(far, maxf(absf(p.x), absf(p.z)))
 		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1
 		was_dead[r] = not r.alive
+		if r.alive and g.arena.hot(r.global_position): swims += 1
 		if opt.calm: _watch(r, dt); continue
 		if not r.alive or not r.mine: continue
 		if p.length() > 4000.0: say("%s got to %s" % [r.callsign, p])

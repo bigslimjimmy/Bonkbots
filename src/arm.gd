@@ -56,11 +56,14 @@ func wear(look: Dictionary) -> void:
 	var R := Models.frame(look); mesh.mesh = Models.part(R.kind, look.get("arms", "base"), "view_" + ("l" if left else "r")); if mesh.mesh == null: mesh.mesh = Models.part("anthro", "base", "view_" + ("l" if left else "r"))
 	Models.dress(mesh, look.a[2], look.b[2], look.glow, true); mesh.set_instance_shader_parameter("finish", R.finish[2])
 
-## Puts the wrist at `hand`, both in this node's space, with the elbow hanging between it and the shoulder.
-func place(hand: Transform3D, shoulder: Vector3, pole: Vector3, dt: float, quick := 18.0) -> void:
+## Which way the forearm goes from the wrist, for a wrist at w.
+static func fore_dir(w: Vector3, shoulder: Vector3, pole: Vector3) -> Vector3:
+	var to := shoulder - w; var d := clampf(to.length(), 0.06, FORE + UPPER - 0.004); to = to.normalized(); var a := (FORE * FORE + d * d - UPPER * UPPER) / (2.0 * d); return (to * a + (pole - to * pole.dot(to)).normalized() * sqrt(maxf(0.0, FORE * FORE - a * a))).normalized()
+## Puts the wrist at `hand`, both in this node's space, with the elbow hanging between it and the shoulder. stiff: no wrist bends further
+## than this; the elbow gives way instead, for the upper arm is never seen.
+func place(hand: Transform3D, shoulder: Vector3, pole: Vector3, dt: float, quick := 18.0, stiff := PI) -> void:
 	now = blend(now, want, 1.0 - exp(-dt * quick)) if dt > 0.0 else want
-	var w := hand.origin; var to := shoulder - w; var d := clampf(to.length(), 0.06, FORE + UPPER - 0.004); to = to.normalized()
-	var a := (FORE * FORE + d * d - UPPER * UPPER) / (2.0 * d); var h := sqrt(maxf(0.0, FORE * FORE - a * a)); var side := (pole - to * pole.dot(to)).normalized()
-	var y := (to * a + side * h).normalized(); var x := hand.basis.x - y * hand.basis.x.dot(y); x = (x if x.length() > 0.05 else hand.basis.z.cross(y)).normalized()
+	var w := hand.origin; var y := fore_dir(w, shoulder, pole); var by := hand.basis.y.normalized(); var off := by.angle_to(y); if off > stiff: y = by.slerp(y, stiff / off)
+	var x := hand.basis.x - y * hand.basis.x.dot(y); x = (x if x.length() > 0.05 else hand.basis.z.cross(y)).normalized()
 	set_bone_pose(0, Transform3D(Basis(x, y, x.cross(y)), w)); set_bone_pose(1, hand); var j := joints(now)
 	for i in 15: set_bone_pose(i + 2, flip(j[i]) if left else j[i])

@@ -423,7 +423,7 @@ static func pool(a: Arena, at: Vector3, r: float) -> void: # melt in something r
 static func overhead(y: City) -> void:
 	var a := y.a; var b := Parts.Builder.new(); var k := Kit.new(a._theme("forge"), 9); var t := Parts.solid("3c5a78"); var o := Overhead.new(); a.add_child(o); o.setup(y, k); var Y := o.high
 	var S := []; for i in 4: for e in 7: S.append(o.corner(i, e / 6.0))
-	S.append(S[0]); for e: Array in [[0.21, 0.055], [0.05, 0.045]]: b.sweep(S.map(func(p: Vector3) -> Vector3: return p + Vector3.UP * float(e[0])), e[1], t if e[1] > 0.05 else k.shade(t, 1.3), CLEAN, I, 8, 1)
+	S.append(S[0]); for e: Array in [[0.21, 0.055], [0.05, 0.045]]: b.sweep(S.map(func(p: Vector3) -> Vector3: return p + Vector3.UP * float(e[0])), e[1], t if e[1] > 0.05 else k.shade(t, 1.3), STEEL, I, 8, 1)
 	for i in int(o.long / 2.0): var p := o.along(i * 2.0).origin; Built.strut(b, p + Vector3.UP * 0.05, p + Vector3.UP * 0.21, 0.05, t)
 	var z0 := o.lo.z; var z1 := o.hi.z
 	for x: float in [6.6, 8.5, 11.5, 13.5, 16.5, 18.4]: girder(b, Vector3(y.at(0, x, 0).x, Y + 0.36, z0 - 0.3), Vector3(y.at(0, x, 0).x, Y + 0.36, z1 + 0.3), 0.20, 0.14, k.shade(k.trim, 1.3))
