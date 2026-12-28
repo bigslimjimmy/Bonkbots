@@ -67,16 +67,16 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	# what pushes it about
 	var d := (_last.inverse() * b).orthonormalized().get_euler() if dt > 0.0 else Vector3.ZERO; _last = b
 	if dt > 0.0: _turn = _turn.lerp(Vector2(clampf(d.y / dt, -7.0, 7.0), clampf(d.x / dt, -5.0, 5.0)), 1.0 - exp(-dt * 24.0))
-	var v := b.inverse() * r.velocity; var speed := v.length() if r.on_floor else 0.0; var go := clampf(speed / 7.0, 0.0, 1.4); var lag := lerpf(1.0, 0.22, aim) * heft
-	var pt := Vector3(_turn.x * 0.0042 - v.x * 0.0021, -_turn.y * 0.0036 - clampf(v.y, -9.0, 9.0) * 0.0030, clampf(-v.z, -8.0, 8.0) * 0.0014) * lag
+	var v := b.inverse() * r.velocity; var speed := v.length() if r.on_floor else 0.0; var go := clampf(speed / 7.0, 0.0, 1.4); var lag := lerpf(1.0, 0.22, aim) * heft; var trail := (1.0 - aim) * heft # aimed, it may tilt with its weight, but the sight stays on the line of fire
+	var pt := Vector3(_turn.x * 0.0042 - v.x * 0.0021, -_turn.y * 0.0036 - clampf(v.y, -9.0, 9.0) * 0.0030, clampf(-v.z, -8.0, 8.0) * 0.0014) * trail
 	var qt := Vector3(-_turn.y * 0.0105 - clampf(v.y, -9.0, 9.0) * 0.006, -_turn.x * 0.0125, _turn.x * 0.012 - v.x * 0.0055 * free) * lag
-	var foot := int(floorf(bob / PI - 0.25)); if foot != _step: _step = foot; if speed > 2.0: r.trod(speed); jolt(Vector3((0.030 if foot % 2 else -0.030), -0.085, 0.020) * go * (1.0 - aim * 0.8), Vector3(-0.22, 0.0, 0.26 if foot % 2 else -0.26) * go * (1.0 - aim * 0.85))
+	var foot := int(floorf(bob / PI - 0.25)); if foot != _step: _step = foot; if speed > 2.0: r.trod(speed); jolt(Vector3((0.030 if foot % 2 else -0.030), -0.085, 0.020) * go * (1.0 - aim * 0.92), Vector3(-0.22, 0.0, 0.26 if foot % 2 else -0.26) * go * (1.0 - aim * 0.85))
 	var n := clampi(int(ceilf(dt / 0.008)), 1, 6); var h := minf(dt, 0.05) / n; var om := TAU * 4.4 / pow(heft, 0.35)
 	for i in n: _pv += ((pt - _p) * om * om - _pv * 1.25 * om) * h; _p += _pv * h; _qv += ((qt - _q) * om * om - _qv * 1.05 * om) * h; _q += _qv * h
 	# where it is held
 	var hip: Array = HIP.get(id, HIP[""]); var pos: Vector3 = hip[0]; var rot: Vector3 = hip[1]
 	if aim > 0.0: var a := smoothstep(0.0, 1.0, aim); var to := Vector3(0, -Models.eye(key, r.sight()), AIM.get(id, -0.50)) if not id in ["missile", "minigun"] else (Vector3(0.17, -0.25, -0.50) if id == "missile" else Vector3(0.250, -0.255, -0.700)); pos = pos.lerp(to, a) + Vector3(0.0, -0.012, 0.0) * sin(a * PI); rot = rot.lerp(Vector3.ZERO, a if id != "minigun" else a * 0.4) + Vector3(0, 0, -0.10) * sin(a * PI)
-	pos += Vector3(sin(bob) * 0.0075, -absf(cos(bob)) * 0.0050, 0.0) * go * lerpf(1.0, 0.12, aim) + Vector3(sin(_t * 0.9) * 0.0010, sin(_t * 1.7) * 0.0014, 0.0) * lerpf(1.0, 0.15, aim)
+	pos += Vector3(sin(bob) * 0.0075, -absf(cos(bob)) * 0.0050, 0.0) * go * lerpf(1.0, 0.06, aim) + Vector3(sin(_t * 0.9) * 0.0010, sin(_t * 1.7) * 0.0014, 0.0) * lerpf(1.0, 0.15, aim)
 	rot += Vector3(sin(bob * 2.0) * 0.006, sin(bob) * 0.010, sin(bob) * 0.010) * go * free
 	if run > 0.0: var k := smoothstep(0.0, 1.0, run); pos += (Vector3(-0.050, -0.030, 0.050) + Vector3(sin(bob) * 0.026, absf(cos(bob)) * 0.018, 0.0)) * k; rot += (Vector3(-0.22, 0.62, 0.30) + Vector3(0.0, sin(bob) * 0.06, sin(bob) * 0.05)) * k
 	pos.y -= dip * 0.26; rot += Vector3(-0.75, 0.25, 0.35) * dip; rot.z -= r.wall_side * 0.10

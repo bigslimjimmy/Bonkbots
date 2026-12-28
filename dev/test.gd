@@ -229,6 +229,14 @@ func _ready() -> void:
 	btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(2); ok("L3 again slides", p.sliding > 0.0); await ticks(60); ax.call(5, 1.0); await ticks(5); ok("firing ends the sprint", not p.sprinting and p.slots.main.mag < 32, p.slots.main.mag); ax.call(5, 0.0); stick.call(1, 0.0); await ticks(30); p.slots.main.mag = 32
 	await clear.call(); btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(10); ok("R3 zooms and stays zoomed", p.ads); stick.call(1, -1.0); await ticks(25); ok("zoom keeps full run speed", p.velocity.length() > full * 0.93, [p.velocity.length(), full]); stick.call(1, 0.0)
 	btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(3); ok("R3 again zooms out", not p.ads); p.traits = tr0
+	# the lit mark is painted on the middle of the glass, so that middle has to stay on the line of fire
+	await clear.call(); var gear_: Dictionary = p.slots.main.duplicate(); p.slots.main.make = "xeno"; p.slots.main.sight = "holo"; p.pilot.show_gun(); btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(60); var off_ := {}
+	for e: Array in [["still", 0, 0.0], ["turning", 2, 0.6], ["strafing", 0, 1.0], ["walking", 1, -1.0]]:
+		await clear.call(); stick.call(e[1], e[2]); await ticks(20); var most := 0.0
+		for i in 30: await get_tree().process_frame; var q: Vector3 = p.pilot.cam.to_local(p.pilot.glass.global_position); most = maxf(most, 1000.0 * Vector2(q.x, q.y).length() / -q.z)
+		stick.call(e[1], 0.0); await ticks(20); off_[e[0]] = snappedf(most, 0.1)
+	ok("aimed, the middle of the glass stays on the line of fire", p.pilot.through_glass() and off_.values().max() < 3.0, off_); print("RESULT note glass off the line, in thousandths: ", off_)
+	btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); p.slots.main = gear_; p.pilot.show_gun(); await ticks(30)
 	var m0 := p.mun; ax.call(4, 1.0); await ticks(4); ax.call(4, 0.0); await ticks(3); ok("LT throws a munition", p.mun == m0 - 1, p.mun); p.mun = 2; await ticks(140)
 	Game.data.set.layout = 1; Game.bind(); ax.call(4, 1.0); await ticks(5); ok("Classic layout: LT aims", p.ads and p.mun == 2); ax.call(4, 0.0); await ticks(4); Game.data.set.layout = 0; Game.bind()
 	await ticks(20); await tap("jump"); await ticks(6); ok("jump leaves the ground", not p.on_floor); await ticks(120)

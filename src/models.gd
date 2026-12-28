@@ -95,10 +95,10 @@ const GUNS := {
 }
 
 ## The sights themselves, one of each for either kind. up: from the rail to the line of sight. glass: [height over the rail, z, half width,
-## half height]. pane: 0 round, 1 square. mark: 0 a dot, 1 a cross in a ring, 2 a star. On a slide everything is smaller.
+## half height]. pane: 0 round, 1 square, 2 a triangle on its point. mark: 0 a dot, 1 a cross in a ring, 2 a dot and three ticks. On a slide everything is smaller.
 const SIGHT := {
 	"anthro": {"iron": {up = 0.0365}, "dot": {up = 0.0435, glass = [0.0437, 0.000, 0.0172, 0.0146], pane = 1, mark = 0}, "holo": {up = 0.0440, glass = [0.0440, -0.010, 0.0172, 0.0146], pane = 1, mark = 1}, "scope": {up = 0.0565}},
-	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0365, glass = [0.0365, 0.002, 0.0152, 0.0152], pane = 0, mark = 0}, "holo": {up = 0.0353, glass = [0.0353, 0.000, 0.0160, 0.0151], pane = 1, mark = 2}, "scope": {up = 0.0565}},
+	"xeno": {"iron": {up = 0.0365}, "dot": {up = 0.0365, glass = [0.0365, 0.002, 0.0152, 0.0152], pane = 0, mark = 0}, "holo": {up = 0.0353, glass = [0.0353, 0.000, 0.0235, 0.0206], pane = 2, mark = 2}, "scope": {up = 0.0565}},
 }
 ## What each gun's window lights up in: rifle, shotgun, sniper, lmg, smg, pistol, magnum, machpistol.
 const INK := {

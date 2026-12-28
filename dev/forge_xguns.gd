@@ -189,8 +189,12 @@ static func s_notch(p: Vector3) -> float: # the same two horns, for a pistol
 static func s_bead(p: Vector3) -> float: return limb(p, [v(0, -0.020, 0.010), v(0, -0.002, 0.004), v(0, 0.0076, 0.0)], [0.0052, 0.0030, 0.0011], 0.45)
 static func s_dot(p: Vector3) -> float: # a hood round a round eye
 	var q := u(p.x, p.y); var wide := lerpf(0.0238, 0.0200, smoothstep(-0.010, 0.034, p.y)); var c := q.distance_to(u(0, 0.0365)); return fin(Net.smax(Net.smin(c - 0.0236, Net.smax(absf(p.x) - wide, p.y - 0.0400, 0.006), 0.010), 0.0180 - c, 0.0026), p)
-static func s_holo(p: Vector3) -> float: # a hood round a square one
-	var wide := lerpf(0.0242, 0.0218, smoothstep(-0.010, 0.030, p.y)) - 0.0020 * smoothstep(0.035, 0.058, p.y); return fin(Net.smax(Net.smax(absf(p.x) - wide, p.y - 0.0580, 0.0110), -box(u(p.x, p.y - 0.0353), 0.0179, 0.0169, 0.0052), 0.0026), p)
+const TRI := [0.0150, 0.0082, 0.0121, 0.0085] # a triangle on its point with round corners, as sketched, seen from the line of sight: half its width, up, down, and how round. shaders/reticle.gdshader has the same one
+static func tri(q: Vector2) -> float:
+	var a := u(TRI[0], TRI[1]); var e := u(0, -TRI[2]) - a; q.x = absf(q.x); var w := q - a; var t := clampf(w.dot(e) / e.length_squared(), 0.0, 1.0)
+	return minf((w - e * t).length(), q.distance_to(u(minf(q.x, a.x), a.y))) * (-1.0 if q.y < a.y and w.cross(e) > 0.0 else 1.0) - TRI[3]
+static func s_holo(p: Vector3) -> float: # shoulders that spread into the gun, round a triangle
+	var wide := lerpf(0.0362, 0.0282, clampf((p.y + 0.002) / 0.056, 0.0, 1.0)) - 0.0170 * pow(smoothstep(0.0160, -0.0140, p.y), 1.5); return fin(Net.smax(Net.smax(absf(p.x) - wide, p.y - 0.0600, 0.0150), -tri(u(p.x, p.y - 0.0353)), 0.0026), p)
 static func s_scope(p: Vector3) -> float: # a long skull on two necks, hollow at both ends
 	var a := [[0.136, 0.0232], [0.108, 0.0236], [0.066, 0.0178], [0.010, 0.0200], [-0.060, 0.0236], [-0.130, 0.0264], [-0.184, 0.0296], [-0.212, 0.0280]]; var P := []; var R := []; for e: Array in a: P.append(v(0, 0.0565, e[0])); R.append(e[1])
 	var d := Net.smin(limb(p, P, R), limb(p, [v(0, 0.0660, 0.092), v(0, 0.0740, 0.040), v(0, 0.0785, -0.020), v(0, 0.0815, -0.090), v(0, 0.0800, -0.160), v(0, 0.0700, -0.226)], [0.0030, 0.0052, 0.0072, 0.0082, 0.0078, 0.0010]), 0.012)
@@ -212,9 +216,11 @@ static func cast(id: String, what: String) -> RefCounted:
 			var o := v(0, m[0], m[3]); melt(b, s_dot, o, k, v(-0.046, -0.034, -0.066), v(0.046, 0.0625, 0.044), 0.018, 0.0019); b.hoop(o + v(0, 0.0365, 0.0004) * k, Z, 0.0187 * k, 0.0031 * k, 0.0088 * k, RIM, 34, 0.0009 * k)
 			for g: float in GG: lamp(b, s_dot, o, k, u(g * 0.0140, 0.0112), u(0.0024, 0.0012), g * 0.7, CELL)
 		"holo":
-			var o := v(0, m[0], m[3]); melt(b, s_holo, o, k, v(-0.046, -0.034, -0.066), v(0.046, 0.0610, 0.044), 0.018, 0.0019); var P := []; var L := v(0, 0.0353, 0.0004)
-			for i in 33: var a := i * TAU / 32.0 + 0.001; var c := u(cos(a), sin(a)); var r := pow(pow(absf(c.x), 7.0) + pow(absf(c.y), 7.0), -1.0 / 7.0); P.append(o + (L + v(c.x * r * 0.0172, c.y * r * 0.0162, 0)) * k)
-			b.sweep(P, P.map(func(_q: Vector3) -> float: return 0.0014 * k), RIM[0], RIM[1], I, 8, 1); lamp(b, s_holo, o, k, u(0, 0.0118), u(0.0052, 0.0014), 0.0, G)
+			var o := v(0, m[0], m[3]); melt(b, s_holo, o, k, v(-0.050, -0.034, -0.066), v(0.050, 0.0630, 0.044), 0.024, 0.0019); var P := []; var L := v(0, 0.0353, 0.0004)
+			for i in 49: # where a line from the middle meets the edge of the glass
+				var a := i * TAU / 48.0 + 0.001; var c := u(cos(a), sin(a)); var r := 0.010; for _j in 12: r -= tri(c * r) + 0.0006
+				P.append(o + (L + v(c.x * r, c.y * r, 0)) * k)
+			b.sweep(P, P.map(func(_q: Vector3) -> float: return 0.0013 * k), RIM[0], RIM[1], I, 8, 1); for g: float in GG: lamp(b, s_holo, o, k, u(g * 0.0205, 0.0215), u(0.0040, 0.0011), g * 0.93, CELL)
 		"scope":
 			var o := v(0, m[0], m[3]); melt(b, s_scope, o, k, v(-0.044, -0.034, -0.222), v(0.044, 0.0930, 0.146), 0.016, 0.0026)
 			b.hoop(o + v(0, 0.0565, 0.133), Z, 0.0200, 0.0026, 0.0080, RIM, 30, 0.0010); b.hoop(o + v(0, 0.0565, -0.207), Z, 0.0250, 0.0026, 0.0090, RIM, 32, 0.0010); b.optic(o + v(0, 0.0565, -0.198), F, 0.0236, RIM); b.optic(o + v(0, 0.0565, 0.128), Z, 0.0165, RIM)

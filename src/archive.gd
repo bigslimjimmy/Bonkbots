@@ -107,7 +107,7 @@ func _guns(kind: String, k: int) -> void:
 		for s: String in S: # the base sight, then what there is to buy: the sniper's scope takes the room of two
 			var d: Dictionary = Defs.SIGHTS[s]; var n: int = {"dot": 1, "holo": 2}.get(s, 0); var q := _cell(k, Rect2(x + room + n * 50.0, y, 100 if s == "scope" else 50, 60), d.name, "%s, for the %s. %s." % [d.name, Defs.gun_name(id, kind), d.note], func() -> void:
 				if _own(kind, "sight", "%s:%s" % [id, s], d): l.sights[id] = s; Game.save(); menu.again(), func() -> void: _hold(kind, id, s))
-			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.cross = s == "holo"
+			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.lit = Models.SIGHT[kind][s].mark
 		y += 60.0
 	for i in 2:
 		var id: String = ["stun", "explosive"][i]; var c := _cell(k, Rect2(x + 92 + i * 160.0, y, 160, 54), Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func() -> void: l.mun = id; Game.save(); Sfx.play("pickup"); menu.again()); c.shape = Cell.WIDE_; c.on = l.mun == id; c.pic = T; c.at = Menu.thumb("small", Menu.SMALLS.find(id))
@@ -231,7 +231,7 @@ class Info extends Control:
 ## One square of a table: a picture of the thing, its name, and how matters stand with it.
 class Cell extends Button:
 	enum {GUN, SMALL, PART, WIDE_, COAT}
-	var page: Archive; var kind := ""; var pic: Texture2D; var at := Rect2(); var cap := ""; var hint := ""; var tag := ""; var on := false; var own := true; var cost := -1; var coats := []; var shape := GUN; var mark := ""; var cross := false
+	var page: Archive; var kind := ""; var pic: Texture2D; var at := Rect2(); var cap := ""; var hint := ""; var tag := ""; var on := false; var own := true; var cost := -1; var coats := []; var shape := GUN; var mark := ""; var lit := 0 # lit: which mark, as in Models.SIGHT
 	func _ready() -> void:
 		for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
 		gui_input.connect(func(e: InputEvent) -> void:
@@ -260,8 +260,9 @@ class Cell extends Button:
 			SMALL:
 				var i := show_pic(Rect2(3, 3, size.x - 6, 41)); draw_line(Vector2(0, 0), Vector2(0, size.y), LINE, 1.0); draw_line(Vector2(0, size.y), size, LINE, 1.0)
 				if mark != "": # what lights up in the window
-					var c := Color(mark); var q: Vector2 = i.position + (pic.get_meta("marks") as Dictionary)["holo" if cross else "dot"] * i.size; if not own: c = c.darkened(0.3)
-					if cross: for v: Vector2 in [Vector2(5, 0), Vector2(0, 5)]: draw_line(q - v, q + v, Color(c, 0.35), 3.0); draw_line(q - v, q + v, c, 1.2, true)
+					var c := Color(mark); var q: Vector2 = i.position + (pic.get_meta("marks") as Dictionary)["holo" if lit > 0 else "dot"] * i.size; if not own: c = c.darkened(0.3)
+					if lit == 1: for v: Vector2 in [Vector2(5, 0), Vector2(0, 5)]: draw_line(q - v, q + v, Color(c, 0.35), 3.0); draw_line(q - v, q + v, c, 1.2, true)
+					elif lit == 2: draw_circle(q, 2.4, Color(c, 0.3)); draw_circle(q, 1.1, c); for v: Vector2 in [Vector2(0, -1), Vector2(0.866, 0.5), Vector2(-0.866, 0.5)]: draw_line(q + v * 2.8, q + v * 5.6, c, 1.2, true)
 					else: draw_circle(q, 3.6, Color(c, 0.28)); draw_circle(q, 1.8, c)
 				if on: draw_rect(Rect2(1, size.y - 15, size.x - 2, 14), L)
 				Archive.say(self, Vector2(size.x * 0.5, size.y - 4), cap, 13, ink, 0.5); price(Vector2(size.x - 3, 13))

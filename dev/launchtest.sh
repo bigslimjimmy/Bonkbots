@@ -247,6 +247,7 @@ t_selfupdate() {
 	fresh; sed -i 's/^config\/version=.*/config\/version="1.7.0"/' "$box/src/0.4.0/launcher/project.godot" 2>/dev/null || true; stock 0.1.0 0.4.0; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/0.1.0/launcher/project.godot")" 1.1.0 "launcher 1.1.0 installs it"
 	screen "until:is_out down a wait:25"; has "SCREEN Updated to 0.4.0"; has "THE NEW LAUNCHER SPEAKING"; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/$(current)/launcher/project.godot")" 1.7.0 "and launcher 1.7.0 runs afterwards"
 }
+unplug() { pkill -KILL -s "$1" 2>/dev/null || true; pkill -KILL -f -- "$box/Bonk" 2>/dev/null || true; wait "$1" 2>/dev/null || true; } # by path as well: Godot importing for the launcher has a session of its own
 t_kill() { # everything dies at once, as in a power cut
 	local at n pid
 	for at in download check unpack prepare import rename switch tidy; do
@@ -254,15 +255,15 @@ t_kill() { # everything dies at once, as in a power cut
 		setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update "--hold=$at" > "$box/said" 2>&1 & pid=$!
 		while ! grep -qE "^HOLD $at|$([ $at = import ] && echo '^STEP prepare' || echo '^nothing')" "$box/said" && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done
 		case $at in import) sleep 1.2 ;; download) sleep 0.3 ;; esac
-		pkill -KILL -s "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; yes_ "reached \"$at\" and pulled the plug" test $n -lt 600
+		unplug "$pid"; yes_ "reached \"$at\" and pulled the plug" test $n -lt 600
 		plays "$(current)"; whole; mode '{}'; yes_ "and the update goes through afterwards" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; clean; is "$(ls "$root/versions" | tr '\n' ' ')" "0.1.0 0.2.0 " "two versions, no spare ones"
 	done
 	# only the launcher dies, while Godot is still importing for it
 	fresh; : > "$box/said"; setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update > "$box/said" 2>&1 & pid=$!
 	n=0; while ! grep -q "^STEP prepare" "$box/said" && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done; pkill -KILL -s "$pid" -f -- '/launcher -- ' || true; wait "$pid" 2>/dev/null || true
-	plays 0.1.0; n=0; while pgrep -s "$pid" > /dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done; yes_ "launcher killed during the import: next time it works" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; clean
+	plays 0.1.0; n=0; while pgrep -f -- "$box/Bonk.* --import" > /dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done; yes_ "launcher killed during the import: next time it works" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; clean
 	local r; for r in 1 2 3 4 5 6; do # and at moments nobody picked
-		fresh; setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update > "$box/said" 2>&1 & pid=$!; sleep "$((r / 2)).$((RANDOM % 9 + 1))"; pkill -KILL -s "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true # the whole session: Godot importing for it has a process group of its own
+		fresh; setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update > "$box/said" 2>&1 & pid=$!; sleep "$((r / 2)).$((RANDOM % 9 + 1))"; unplug "$pid"
 		plays "$(current)"; whole; done; yes_ "finally the update goes through" cli update; clean
 }
 t_two() {

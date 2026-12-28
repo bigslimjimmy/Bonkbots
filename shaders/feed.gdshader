@@ -48,8 +48,8 @@ void fragment() {
 		for (int i = 0; i < 5; i++) { float k = float[](0.45, -0.25, -0.6, -0.95, -1.35)[i]; float sz = float[](0.030, 0.050, 0.022, 0.085, 0.13)[i]; float g = length((SCREEN_UV - 0.5 - s * k) * vec2(asp, 1.0)); f += vec3[](vec3(0.5, 0.9, 1.0), vec3(1.0, 0.7, 0.4), vec3(0.6, 1.0, 0.6), vec3(0.8, 0.5, 1.0), vec3(0.4, 0.7, 1.0))[i] * (smoothstep(sz, sz * 0.86, g) * 0.028 + smoothstep(sz * 0.10, 0.0, abs(g - sz)) * 0.022); }
 		c += f * flare; }
 	if (glitch > 0.0) c = mix(c, vec3(h(floor(SCREEN_UV * vec2(320.0, 200.0)) + t)) * 0.5, clamp(glitch * 0.35, 0.0, 0.6));
-	if (emf + dead > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1));
-		c = mix(c, vec3(l * 0.35, l * 0.7, l) * 0.9 + vec3(0.0, 0.012, 0.03), emf * 0.6 * (1.0 - smoothstep(0.75, 1.0, c.b)));
+	if (emf + dead > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1)); float hi = max(c.r, max(c.g, c.b)); float lit = smoothstep(0.72, 0.90, hi) * smoothstep(0.30, 0.50, hi - min(c.r, min(c.g, c.b))); // what glows keeps its colour: sights and outlined enemies
+		c = mix(c, vec3(l * 0.35, l * 0.7, l) * 0.9 + vec3(0.0, 0.012, 0.03), emf * 0.6 * (1.0 - smoothstep(0.75, 1.0, c.b)) * (1.0 - lit));
 		c = mix(c, vec3(l) * vec3(1.0, 0.75, 0.7) * 0.6, dead * 0.8); }
 	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * crt); // a tube has deep blacks and rich colours
 		// beam and grille: dark between the lines, less so where it is bright; three stripes of phosphor; a slow shimmer

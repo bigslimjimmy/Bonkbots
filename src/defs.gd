@@ -190,7 +190,7 @@ const NEUTRAL := {a = "2c2e30", b = "1b1c1e", g = "6fd8ff"}
 const SIGHTS := {
 	"iron": {name = "Iron", cost = 0, mul = 0.92, up = 1.25, note = "Nothing in the way, and the quickest to the eye"},
 	"dot": {name = "Dot", cost = 1, mul = 1.0, up = 1.0, note = "One lit dot. Where it is, the shot goes"},
-	"holo": {name = "Holo", cost = 2, mul = 1.14, up = 0.85, note = "A lit cross in a wide window. A little closer, a little slower"},
+	"holo": {name = "Holo", cost = 2, mul = 1.14, up = 0.85, note = "A lit mark in a wide window. A little closer, a little slower"},
 	"scope": {name = "Scope", cost = 0, mul = 1.0, up = 0.9, note = "Four times closer. The sniper is born with it"},
 }
 static func sights(id: String) -> Array: return ["scope", "holo"] if id == "sniper" else (["iron", "dot", "holo"] if id in MAINS or id in SIDES else [])

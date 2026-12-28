@@ -270,7 +270,7 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		var see := 1.0 if id in ["missile", "minigun"] else 1.0 - smoothstep(0.15, 0.55, p._ads) # a gun with a sight is aimed by it: the marks go as it comes up. Two of the heavies have none
 		var g := 6.0 + tan(deg_to_rad(sp)) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5; var far := _range > 0.0 and game.state == "live"
 		if see <= 0.0: # the visor only adds the distance
-			text(c + Vector2(0, 58 if p.through_glass() else 96), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
+			text(c + Vector2(0, p.below_glass() if p.through_glass() else 96.0), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
 		else:
 			_mark(c, id, maxf(g, 9.0), Style.soft(ret, see)); if far: text(c + Vector2(0, maxf(g, 9.0) + (44 if look == "rig" else 36)), "%dm" % _range, 16, Style.soft(INK, 0.85 * see), 1)
 		if r.reload_t > 0.0: draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * (1.0 - r.reload_t / w.reload), 40, P.pop, 3, true)

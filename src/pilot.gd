@@ -52,11 +52,14 @@ func show_gun() -> void: var id := r.weapon_id(); held.show_gun(); _window(); _d
 ## The lit glass in a reflex sight.
 var glass: MeshInstance3D
 func _window() -> void:
-	if glass == null: glass = MeshInstance3D.new(); glass.mesh = QuadMesh.new(); glass.material_override = Parts.material("reticle"); glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; glass.sorting_offset = 10.0; gun.add_child(glass)
+	if glass == null: glass = MeshInstance3D.new(); glass.mesh = QuadMesh.new(); glass.material_override = Parts.material("reticle"); glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; glass.sorting_offset = 10.0; (glass.material_override as ShaderMaterial).render_priority = 20; gun.add_child(glass) # after everything else you can see through, Light-Sight glow included
 	var g := Models.pane(r.gun_key(), r.sight()); glass.visible = g.size() > 0; if g.is_empty(): return
 	glass.position = Vector3(0, g[0], g[1]); (glass.mesh as QuadMesh).size = Vector2(g[2], g[3]) * 2.0
-	for k: Array in [["pane", g[4]], ["mark", g[5]], ["ink", Color(String(g[6]))]]: (glass.material_override as ShaderMaterial).set_shader_parameter(k[0], k[1])
+	for k: Array in [["pane", g[4]], ["mark", g[5]], ["ink", Color(String(g[6]))], ["wide", g[2]]]: (glass.material_override as ShaderMaterial).set_shader_parameter(k[0], k[1])
 func through_glass() -> bool: return glass != null and glass.visible and _ads > 0.6
+func below_glass() -> float: # how far under the middle of the screen there is room for the range
+	var h := (glass.mesh as QuadMesh).size.y * 0.5; _under = lerpf(_under, maxf(58.0, cam.unproject_position(glass.to_global(Vector3(0, -h, 0))).y - cam.get_viewport().get_visible_rect().size.y * 0.5 + 20.0), 0.2); return _under
+var _under := 58.0
 
 func muzzle() -> Vector3:
 	return gun.global_transform * Vector3(0, Models.GUNS[r.gun_key()].bore, Models.GUNS[r.gun_key()].muz)
