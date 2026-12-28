@@ -2,6 +2,7 @@
 # dev/nettest.sh OUTDIR home|strict|lan N [game args...]   plays N copies against each other in a made-up network.
 # home: every player behind their own router (address-and-port filtering, like most homes). strict: one router also scrambles ports.
 # Nothing here touches the real network: it all lives in private network namespaces.
+[ $# -ge 3 ] && [ -d "$1" ] || { sed -n '2,3s/^# //p' "$0"; exit 1; }
 cd "$(dirname "$0")/.."; OUT=$(readlink -f "$1"); KIND=$2; N=$3; shift 3; rm -f $OUT/*.code $OUT/*.log $OUT/*.txt
 export GPU OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
 exec unshare -Urnm --kill-child --pid --fork --mount-proc bash -s -- "$@" <<'IN'
