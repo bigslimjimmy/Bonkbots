@@ -332,6 +332,13 @@ const MAPS := [
 		sky = ["1c1e26", "8a4a34", "5a3230", "3a3440"], rise = 0.4, stars = 0.12, clouds = 0.7, cloud_col = "6a3a2c", air = 0.7, bounce = "a8481e", hud = "tech", moon = [150.0, 38.0, 0.12, "e8a078", "THE SMITHY"], body = 0.5, veil_amt = 0.2, fog = 0.0030, fog_col = "6e4234", aerial = 0.3, scatter_sun = 0.1,
 		sun = "ffd8b8", sun_e = 2.6, sun_up = 40.0, shade = 90.0, amb = "a4a8b4", amb_e = 1.2, amb_sky = 0.2, agx = 1.45, ssao = false, grade = [1.0, 1.12, 1.08], scatter = "rock", pad = "hazard", pad_col = "4cc8ff",
 		motes = {col = "ff9a4a", glow = 2.4, size = 0.035, n = 110, drift = 1.4, fall = -1.2, a = 0.9}, backs = []},
+	{id = "brood", name = "BROOD FORGE", kind = "stack", plan = "brood", style = "alien", note = "Where the other side grows its own. Quality control has teeth.", grav = 21.0, seed = 97, sun_az = 212.0, lava = 1.45, burn = 14.0,
+		soil = [4, 4, 4], ground = ["808080", "808080", "808080"], vein = "7dff62", build = ["57466f", "251d33", "8dff7a"], third = "b9a684", face = 25, flush = 0.0, grown = 1.0, soot_b = 0.10, wet_b = 0.45, dirt = "2a2236", path_col = "8a80a0",
+		barren = true, finish = "hive", themes = {"hive": {finish = "hive"}},
+		magma = {crust = "35204a", deep = "12c22a", hot = "a8f25a", gain = 0.9, under = "3cf04a", flow = "4cff5a", smoke = "4a3a5c", air = "3e2656", pour = "d2ff86", light = "7dff62"},
+		sky = ["140c28", "7a3a9a", "46246a", "22143c"], rise = 0.4, stars = 0.35, clouds = 0.6, cloud_col = "6a3a8a", air = 0.7, bounce = "2f8a42", hud = "tech", moon = [318.0, 34.0, 0.15, "a8f0a0", "THE CLUTCH"], body = 0.5, veil_amt = 0.35, fog = 0.0030, fog_col = "4c2c6a", aerial = 0.3, scatter_sun = 0.1,
+		sun = "f0dcff", sun_e = 3.0, sun_up = 42.0, shade = 90.0, amb = "9a90b4", amb_e = 1.0, amb_sky = 0.2, agx = 1.4, ssao = false, grade = [1.0, 1.12, 1.08], scatter = "rock", pad = "hazard", pad_col = "c07aff",
+		motes = {col = "8dff7a", glow = 2.2, size = 0.035, n = 110, drift = 1.2, fall = -0.9, a = 0.9}, backs = []},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]

@@ -259,7 +259,7 @@ func _ground_mat() -> ShaderMaterial:
 func _build_mat(theme: String) -> ShaderMaterial:
 	if _mats.has(theme): return _mats[theme]
 	var c := _theme(theme); var m := ShaderMaterial.new(); m.shader = load("res://shaders/build.gdshader"); textured(m)
-	for k in ["moss", "soot", "wet", "snow", "aged", "flush", "rain"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
+	for k in ["moss", "soot", "wet", "snow", "aged", "flush", "rain", "grown"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
 	if cfg.has("magma"): m.set_shader_parameter("under", Color(cfg.magma.get("under", "ff5a1a")) * 1.5); m.set_shader_parameter("under_y", float(cfg.lava)); m.set_shader_parameter("under_h", 1.7)
 	m.set_shader_parameter("moss_col", Color(c.get("moss_col", "44521f"))); _mats[theme] = m; return m
 

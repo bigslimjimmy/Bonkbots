@@ -44,7 +44,7 @@ static func solid(rec: Dictionary, what: String, v: int) -> void:
 		"city_hut": Built.box(rec, Vector3(0, 1.35, 0), Vector3(2.6, 2.7, 2.4))
 
 const FLUSH := ["city_in", "city_shop", "city_flat", "city_road", "city_tile", "city_roof", "city_lid", "city_dirt", "city_hewn0", "city_hewn1", "city_hewn2", "city_hewn3"] # these cast no shadow of their own: City has plain boxes for that
-const WIDE := {"tower": 3.2, "dome": 2.7, "turret": 1.0, "silo": 4.6, "spoil": 2.4, "pod": 2.2, "ladle": 1.2, "ingots": 1.2} # things too big to stand in the middle of a cell
+const WIDE := {"tower": 3.2, "dome": 2.7, "turret": 1.0, "silo": 4.6, "spoil": 2.4, "pod": 2.2, "husks": 2.3, "basin": 1.9, "gill": 1.6, "eggs": 1.3, "ladle": 1.2, "ingots": 1.2} # things too big to stand in the middle of a cell
 const CRATES := [[[Vector3(-0.55, 0, 0), Vector3(1.3, 1.2, 1.3), 0.12], [Vector3(0.85, 0, 0.25), Vector3(1.1, 0.95, 1.1), -0.35], [Vector3(-0.40, 1.2, 0.05), Vector3(1.05, 0.9, 1.05), 0.42]],
 	[[Vector3(0, 0, 0), Vector3(2.4, 1.15, 1.1), 0.06], [Vector3(0.5, 1.15, 0), Vector3(1.0, 0.8, 0.9), -0.2]]]
 

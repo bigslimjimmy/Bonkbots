@@ -87,4 +87,24 @@ const ALL := {
 		["thing", "pod", 1, 8.7, 18.12, 2], ["thing", "pod", 1, 12.9, 18.12, 2], ["parade", 16.0, 17.9, 6, 2, 0], ["thing", "ladle", 1, 3.0, 3.6, 1, "round"], ["thing", "ladle", 1, 9.2, 4.2, 0, "round"], ["thing", "ingots", 1, 22.4, 2.6, 0], ["thing", "ingots", 1, 15.6, 2.4, 1], ["thing", "ingots", 1, 21.6, 4.2, 1], ["thing", "crates", 1, 18, 17, 0], ["thing", "crates", 1, 5, 16, 1], ["thing", "crates", 1, 20.0, 9.0, 0], ["thing", "vent", 3, 21.4, 17.6, 0], ["thing", "vent", 3, 2.6, 17.6, 1],
 		["pad", 1, 2, 5, 2, 9, 5], ["pad", 1, 23, 8, 3, 22, 10], ["pad", 1, 8, 16, 2, 10, 13], ["pad", 1, 6, 18, 2, 3, 18], ["pad", 1, 19, 18, 2, 22, 18], ["pad", 1, 11, 18, 2, 13, 16], ["pad", 1, 9, 2, 2, 11, 5],
 		["heavy", 4, 3, 10], ["heavy", 3, 22, 10], ["heavy", 1, 16, 3], ["heavy", 1, 12, 17], ["heavy", 2, 10, 6], ["heavy", 3, 13, 10], ["heavy", 1, 3, 10]]},
+	"brood": {size = [22, 22, 4], tall = 4.5, sea = 1, makes = "xeno", coats = ["hive", "hive"], root = [9, 13], sky = 5.0, loop = [8.72, 8.72, 12.28, 12.28, 8.5], floors = 8, lamp_e = 2.4, lamp_r = 8.0, lamp_gap = 13.0, lamps = ["8dff7a", "b9ff9a", "b48cff"], gaps = 34, ops = [
+		# the heart in the middle, four nurseries round it, and four mounds between those
+		["block", 1, 8, 8, 13, 13, "hive"], ["block", 1, 2, 3, 7, 6, "hive"], ["block", 1, 14, 3, 19, 6, "hive"], ["block", 1, 2, 15, 7, 18, "hive"], ["block", 1, 14, 15, 19, 18, "hive"],
+		["block", 1, 2, 9, 5, 12, "hive"], ["block", 1, 16, 9, 19, 12, "hive"], ["block", 1, 9, 2, 12, 5, "hive"], ["block", 1, 9, 16, 12, 19, "hive"],
+		["block", 2, 2, 9, 3, 12, "hive"], ["block", 2, 18, 9, 19, 12, "hive"], ["block", 2, 10, 2, 11, 3, "hive"], ["block", 2, 10, 18, 11, 19, "hive"],
+		# over the melt: from the heart to the mounds, and from island to island all the way round
+		["deck", 1, 6, 9, 7, 9], ["deck", 1, 14, 12, 15, 12], ["deck", 1, 12, 6, 12, 7], ["deck", 1, 9, 14, 9, 15],
+		["deck", 1, 3, 7, 3, 8], ["deck", 1, 18, 7, 18, 8], ["deck", 1, 4, 13, 4, 14], ["deck", 1, 17, 13, 17, 14], ["deck", 1, 8, 3, 8, 3], ["deck", 1, 13, 5, 13, 5], ["deck", 1, 8, 17, 8, 17], ["deck", 1, 13, 18, 13, 18],
+		# the ring round the heart, and its ways up and out to the mounds
+		["deck", 2, 7, 7, 14, 7], ["deck", 2, 7, 14, 14, 14], ["deck", 2, 7, 7, 7, 14], ["deck", 2, 14, 7, 14, 14], ["stair", 1, 8, 12, "s"], ["stair", 1, 13, 9, "n"], ["stair", 1, 7, 4, "s"], ["deck", 2, 7, 6, 7, 6], ["stair", 1, 14, 17, "n"], ["deck", 2, 14, 15, 14, 15],
+		["deck", 2, 4, 10, 6, 10], ["deck", 2, 15, 10, 17, 10], ["deck", 2, 11, 4, 11, 6], ["deck", 2, 10, 15, 10, 17],
+		# the high road, from one mound to the other
+		["stair", 2, 3, 12, "n"], ["deck", 3, 3, 8, 3, 10], ["deck", 3, 3, 8, 18, 8], ["deck", 3, 18, 8, 18, 10], ["stair", 2, 18, 12, "n"],
+		["furnace", 10.5, 10.5], ["line", 3, 6, 4, 1, "body"], ["line", 15, 18, 4, 1, "arms"], ["line", 15, 18, 17, -1, "head"], ["line", 3, 6, 17, -1, "wake"],
+		["rib", 2.4, 6.425, 1], ["rib", 5.6, 6.425, 1], ["rib", 15.4, 6.425, 1], ["rib", 18.6, 6.425, 1], ["rib", 2.4, 14.575, -1], ["rib", 5.6, 14.575, -1], ["rib", 15.4, 14.575, -1], ["rib", 18.6, 14.575, -1],
+		["thing", "husks", 1, 10.5, 3.95, 0], ["thing", "husks", 1, 10.5, 17.05, 2], ["thing", "husks", 1, 3.95, 11.6, 1], ["thing", "husks", 1, 17.05, 9.4, 3],
+		["thing", "eggs", 1, 13, 13, 1], ["thing", "eggs", 1, 2.1, 3.0, 0], ["thing", "eggs", 1, 19, 6, 1], ["thing", "eggs", 1, 2, 18, 0], ["thing", "eggs", 1, 9, 19, 1], ["thing", "eggs", 1, 5, 9, 0], ["thing", "eggs", 1, 16, 12, 0], ["thing", "eggs", 1, 12, 2, 1],
+		["thing", "basin", 1, 8.3, 8.4, 0], ["thing", "basin", 1, 19.0, 18.0, 0], ["thing", "gill", 2, 2, 9, 0], ["thing", "gill", 2, 19, 9, 0], ["thing", "gill", 2, 10, 2, 0], ["thing", "gill", 2, 11, 19, 0],
+		["pad", 1, 9, 5, 2, 10, 3], ["pad", 1, 12, 16, 2, 11, 18], ["pad", 1, 2, 6, 3, 3, 9], ["pad", 1, 19, 15, 2, 19, 12], ["pad", 1, 5, 12, 2, 7, 13], ["pad", 1, 16, 9, 3, 14, 8],
+		["heavy", 3, 10, 8], ["heavy", 2, 2, 12], ["heavy", 2, 19, 11], ["heavy", 1, 12, 10], ["heavy", 1, 9, 17], ["heavy", 1, 9, 3]]},
 }

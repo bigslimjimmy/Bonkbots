@@ -20,7 +20,7 @@ void fragment() {
 	float open_ = smoothstep(0.50, 0.78, tnoise(vec3(q * 0.028 + 31.0, slow))) * 0.055 + 0.02 * bank;   // pools where the skin has not closed
 	float seam = 1.0 - smoothstep(0.015 + open_, 0.13 + open_ * 1.6, crack), glow = 1.0 - smoothstep(0.05, 0.42 + open_, crack);
 	vec3 skin = crust * (0.16 + 0.55 * f) * (0.7 + 0.6 * c); skin *= 1.0 + 0.55 * smoothstep(0.62, 0.80, b + (f - 0.5) * 0.3); // ropes of older, paler skin
-	float pulse = 0.86 + 0.14 * sin(TIME * 0.55 + a * 11.0); vec3 melt = mix(deep * 1.25, hot * 1.75, smoothstep(0.50, 1.10, seam * (0.62 + 0.6 * c))) * pulse; melt *= 1.0 - 0.72 * smoothstep(0.50, 0.66, c + (f - 0.5) * 0.55) * smoothstep(0.0, 0.05, open_); // skin that is just forming on them
+	float pulse = 0.86 + 0.14 * sin(TIME * 0.55 + a * 11.0); vec3 melt = mix(deep * 1.25, hot * 1.75, smoothstep(0.56, 1.12, seam * (0.50 + 0.45 * c + 0.40 * f))) * pulse; float floe = tnoise(vec3(q * vec2(0.95, 1.15) + (f - 0.5) * 0.35, 23.0 + slow * 2.0)), set_ = smoothstep(0.45, 0.56, floe * 0.7 + c * 0.3) * near; melt = mix(melt, melt * 0.35 + deep * 0.10, smoothstep(0.40, 0.46, floe * 0.7 + c * 0.3) * near * 0.6); melt = mix(melt, skin * 0.9 + deep * 0.10 * pulse, set_ * 0.92); melt *= 0.62 + 0.76 * f; // skin that is just forming on them
 	vec3 col = skin + deep * glow * glow * 0.42 * pulse; col = mix(col, melt, seam); vec3 mean = crust * 0.35 + deep * 0.26 + hot * 0.07; // a long way off the seams run together
 	ALBEDO = mix(col, mean * (0.75 + 0.7 * a), far) * gain;
 }

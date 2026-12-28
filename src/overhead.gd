@@ -7,7 +7,7 @@ var items: Array[Node3D] = []
 
 func setup(y: City, k: Kit) -> void:
 	var h: Array = y.P.loop; lo = y.at(0, h[0], h[1]); hi = y.at(0, h[2], h[3]); high = float(h[4]); lo.y = high; hi.y = high; var a := y.a; var kind: String = y.P.get("makes", "anthro")
-	long = 2.0 * (hi.x - lo.x + hi.z - lo.z) - 8.0 * TURN + TAU * TURN; var n := int(long / STEP); var hook := _hook(k); var mat := a._build_mat("forge"); var S := AssemblyLine.stage(kind, 3); var P := Models.robot({kind = kind}); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	long = 2.0 * (hi.x - lo.x + hi.z - lo.z) - 8.0 * TURN + TAU * TURN; var n := int(long / STEP); var hook := _hook(k); var mat := a._build_mat("" if kind == "xeno" else "forge"); var S := AssemblyLine.stage(kind, 3); var P := Models.robot({kind = kind}); physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for i in n:
 		var p := Node3D.new(); add_child(p); items.append(p); var m := MeshInstance3D.new(); m.mesh = hook; m.material_override = mat; m.visibility_range_end = 55.0; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.add_child(m); var L := []
 		match i % 4: # in the order they are needed further on
@@ -42,6 +42,7 @@ func _process(_dt: float) -> void:
 	for i in items.size(): var f := along(t * SPEED + i * long / items.size()); f.basis = f.basis * Basis(Vector3.BACK, 0.035 * sin(t * 1.3 + i * 1.7)) * Basis(Vector3.RIGHT, 0.03 * sin(t * 1.7 + i * 2.3)); items[i].transform = f
 
 static func _hook(k: Kit) -> ArrayMesh: # a trolley on the rail, a rod, and a yoke
+	if k.finish == "hive": return Brood.hook(k)
 	var b := Parts.Builder.new(); var t := k.shade(k.trim, 1.5); var o := Transform3D.IDENTITY
 	for s: float in [-1.0, 1.0]: b.lathe([[-0.02, 0.0], [-0.02, 0.055], [0.02, 0.055], [0.02, 0.0]], 10, t, Kit.STEEL, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(s * 0.10, 0.05, 0))); Built.cube(b, o, Vector3(s * 0.13, -0.02, 0), Vector3(0.02, 0.22, 0.10), Parts.solid(Plant.SAFE), Kit.CLEAN)
 	Built.cube(b, o, Vector3(0, -0.12, 0), Vector3(0.28, 0.04, 0.10), Parts.solid(Plant.SAFE), Kit.CLEAN); b.sweep([Vector3(0, -0.12, 0), Vector3(0, -0.34, 0)], 0.018, t, Kit.STEEL, o, 6, 1); Built.cube(b, o, Vector3(0, -0.33, 0), Vector3(0.62, 0.05, 0.06), t, Kit.STEEL)

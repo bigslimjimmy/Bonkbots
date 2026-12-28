@@ -8,6 +8,7 @@ const T := 4.5; const ROOFY := 23.0 # where the roof of the hall begins, above t
 const AMBER := "ffb45a"; const SAFE := "e8a01c"; const RIG := "e2661c"
 
 static func solid(rec: Dictionary, what: String, v: int) -> bool:
+	if Brood.solid(rec, what, v): return true
 	if what.begins_with("city_f_"): _forge_solid(rec, what.substr(7), v); return true
 	match what:
 		"city_pod":
@@ -18,6 +19,7 @@ static func solid(rec: Dictionary, what: String, v: int) -> bool:
 		_: return false
 	return true
 static func draw(k: Kit, what: String, v: int) -> bool:
+	if k.finish == "hive": return Brood.draw(k, what, v)
 	if what.begins_with("city_f_"): _forge_thing(k, what.substr(7), v); return true
 	if k.finish != "forge": return false
 	match what:
@@ -312,11 +314,13 @@ static func site(y: City) -> void:
 	for op: Array in y.P.ops:
 		match op[0]:
 			"line": for x in range(op[1], int(op[2]) + 1): y.shut(1, Vector2i(x, op[3]))
+			"rib": y.shut(1, Vector2i(roundi(op[1]), roundi(op[2]))); y.a._taken.append([y.at(1, op[1], op[2]), 1.8])
 			"parade": for k: Array in y.ids: var d := y.pos(1, k[1]) - y.at(1, op[1], op[2]); if k[0] == 1 and absf(d.x) < int(op[3]) * 0.62 + 0.7 and absf(d.z) < int(op[4]) * 0.75 + 0.7: y.shut(1, k[1])
 			"furnace":
 				var at := y.at(1, op[1], op[2]); y.a._taken.append([at, 6.0]); for k: Array in y.ids: if k[0] == 1 and y.pos(1, k[1]).distance_to(at) < 5.4: y.shut(1, k[1])
 
 static func furnish(y: City) -> void:
+	if y.P.get("makes", "anthro") == "xeno": Brood.furnish(y); return
 	var a := y.a; var W := y.W; var H := y.H
 	for i in W * H: # caissons at the outer corners of the piers
 		var c := Vector2i(i % W, i / W); if y.rock[0][i] == 0: continue
@@ -324,7 +328,7 @@ static func furnish(y: City) -> void:
 			if not y.solid(0, c + Vector2i(w.x, 0)) and not y.solid(0, c + Vector2i(0, w.y)): a._structure("city_f_caisson", Transform3D(Basis(), y.at(0, c.x + w.x * 0.5, c.y + w.y * 0.5)), "round", 1)
 	props(y)
 	for op: Array in y.P.ops:
-		if op[0] == "furnace": a._structure("city_f_furnace", Transform3D(Basis(), y.at(1, op[1], op[2])), "round", 1); _pour(y, y.at(1, op[1], op[2]))
+		if op[0] == "furnace": a._structure("city_f_furnace", Transform3D(Basis(), y.at(1, op[1], op[2])), "round", 1); pour(y, Transform3D(Basis(), y.at(1, op[1], op[2])))
 		elif op[0] == "line":
 			var f := Transform3D(Basis(), y.at(1, float(op[1]) - 0.5, op[3])) if op[4] > 0 else Transform3D(Basis(Vector3.UP, PI), y.at(1, float(op[2]) + 0.5, op[3])); a._structure("city_f_line_" + op[5], f, "forge", 1)
 			for i in RACKS.size(): spares(a, y, f * Transform3D(Basis(Vector3.UP, PI), Vector3(RACKS[i], 0, -1.47)), {body = ["bodies", "bodies"], arms = ["limbs", "limbs"], head = ["heads", "heads"], paint = ["heads", "limbs"], wake = ["limbs", "bodies"], gun = ["heads", "bodies"]}[op[5]][i])
@@ -355,11 +359,11 @@ static func props(y: City) -> void:
 			elif under in [City.ROOF, City.DECK] and (c.x + c.y) % 2 == 0: for s: float in [-1.0, 1.0]: a._structure("city_f_leg", Transform3D(Basis(), y.pos(l, c) + (Vector3(s * 1.72, 0, 0) if ns else Vector3(0, 0, s * 1.72))), "", 1)
 
 ## The stream off the end of a trough, the glow under it, and the trough's own filling.
-static func _pour(y: City, at: Vector3) -> void:
-	var a := y.a; var b := Parts.Builder.new(); var run := Color(0, 0.0, 0, 1); var z0 := 4.6; var z1 := 9.45
-	Built.quad(b, Vector3(-0.42, 3.10, z0), Vector3(0.42, 3.10, z0), Vector3(0.42, 3.04, z1), Vector3(-0.42, 3.04, z1), Vector3(0, -9, 0), run, Vector2.ZERO)
+static func pour(y: City, at: Transform3D, z0 := 4.6, z1 := 9.45, h := 3.04) -> void:
+	var a := y.a; var b := Parts.Builder.new(); var run := Color(0, 0.0, 0, 1); var tone := Color(a.cfg.magma.get("light", "ff8a3a"))
+	Built.quad(b, Vector3(-0.42, h + 0.06, z0), Vector3(0.42, h + 0.06, z0), Vector3(0.42, h, z1), Vector3(-0.42, h, z1), Vector3(0, -9, 0), run, Vector2.ZERO)
 	for i in 6: var q := b.v.size() - 6 + i; b.uv[q] = Vector2((b.v[q].x + 0.42) / 0.84, b.v[q].z)
-	var pts := []; for i in 9: var u := i / 8.0; pts.append(Vector3(0, 3.04 - 7.25 * u * u, z1 + 1.35 * u))
+	var pts := []; for i in 9: var u := i / 8.0; pts.append(Vector3(0, h - 7.25 * u * u, z1 + 1.35 * u))
 	for i in 8:
 		var w0 := lerpf(0.42, 0.24, sqrt(i / 8.0)); var w1 := lerpf(0.42, 0.24, sqrt((i + 1) / 8.0)); var p: Vector3 = pts[i]; var q: Vector3 = pts[i + 1]; var th0 := lerpf(0.05, 0.16, i / 8.0); var th1 := lerpf(0.05, 0.16, (i + 1) / 8.0)
 		for s: float in [-1.0, 1.0]: # two skins, bulging: front and back
@@ -367,8 +371,9 @@ static func _pour(y: City, at: Vector3) -> void:
 			for e in 2:
 				var from := b.v.size(); Built.quad(b, A[e], A[e + 1], B[e + 1], B[e], p - n * 9.0, Color(1, 0, 0, 1), Vector2.ZERO)
 				for j in range(from, b.v.size()): b.uv[j] = Vector2(0.5 + b.v[j].x / (w0 * 2.2), -b.v[j].y * 1.0)
-	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = melt(a); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.position = at; a.add_child(mi)
-	a._lamp(at + Vector3(0, 2.6, 10.9), Color("ff8a3a"), 3.2, 12.0); a._lamp(at + Vector3(0, 4.2, 6.2), Color("ff9a4a"), 1.6, 7.0)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = melt(a); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.transform = at; a.add_child(mi)
+	a._lamp(at * Vector3(0, h - 0.4, z1 + 1.45), tone, 3.2, 12.0 if h > 3.0 else 10.0)
+	if h > 3.0: a._lamp(at * Vector3(0, h + 1.2, lerpf(z0, z1, 0.33)), tone.lightened(0.1), 1.6, 7.0)
 
 static func melt(a: Arena) -> ShaderMaterial:
 	if not a._mats.has("melt"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/melt.gdshader"); var c: Dictionary = a.cfg.magma; m.set_shader_parameter("deep", Color(c.deep)); m.set_shader_parameter("hot", Color(c.get("pour", "ffc070"))); a._mats.melt = m
@@ -458,6 +463,9 @@ static func horizon(y: City) -> void:
 	var X := y.W * 2.0; var Z := y.H * 2.0
 	for q in 11: # and works
 		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 11.0 * TAU; var d := r.randf_range(120.0, 330.0) + maxf(X, Z); outpost(a, far, k, Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)), r)
+	ridge(a, far, base)
+## Something far out, lit flat, with the air in front of it.
+static func ridge(a: Arena, far: Parts.Builder, base: float) -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/ridge.gdshader"); m.set_shader_parameter("sun_dir", a.sun.global_basis.z); m.set_shader_parameter("sun", Color(a.cfg.sun) * 0.9); m.set_shader_parameter("under", Color(a.cfg.magma.get("under", "ff5a1a"))); m.set_shader_parameter("air", Color(a.cfg.magma.get("air", "5a3630"))); m.set_shader_parameter("foot", base)
 	var mi := MeshInstance3D.new(); mi.mesh = far.done(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 

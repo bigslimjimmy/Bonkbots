@@ -28,7 +28,7 @@ static func at(s: float) -> Transform3D: return Transform3D(Basis(Vector3.UP, PI
 
 func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 	job = job_; kind = kind_; late = phase; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); coat = [Color(c[0][1]), Color(c[1][1])]
-	var k := Kit.new(a._theme("forge"), 7); slats = _mesh(_slat_mesh(k), a._build_mat("forge")); var pal := _pallet(k); var pm := a._build_mat("forge")
+	var th := "" if kind == "xeno" else "forge"; var k := Kit.new(a._theme(th), 7); var pm := a._build_mat(th); slats = _mesh(_slat_mesh(k), pm); var pal := _pallet(k)
 	for i in BOTS:
 		var m := MeshInstance3D.new(); add_child(m); bots.append(m); m.lod_bias = 0.6; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var q := MeshInstance3D.new(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; q.visibility_range_end = 45.0; m.add_child(q); dark.append(q); var p := _mesh(pal, pm); remove_child(p); m.add_child(p)
 		var g := MeshInstance3D.new(); g.mesh = Models.part(kind, "base", "glass"); g.material_override = Fx.mat(1); g.set_instance_shader_parameter("tint", Color(0.75, 0.95, 1.0, 0.34)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.transform = stage(kind, 3).get_meta("neck"); g.visibility_range_end = 26.0; m.add_child(g); glass.append(g)
@@ -38,7 +38,7 @@ func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 	if job != "gun":
 		weld = MeshInstance3D.new(); weld.mesh = _sparks(); var w := ShaderMaterial.new(); w.shader = load("res://shaders/weld.gdshader"); weld.material_override = w; weld.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); weld.visibility_range_end = 60.0; add_child(weld)
 		if job in ["paint", "wake"]: weld.set_instance_shader_parameter("tint", Color("ffffff") if job == "paint" else eyes); weld.visible = job == "wake"
-		flash = OmniLight3D.new(); flash.light_color = Color("cfe4ff") if job != "wake" else eyes; flash.omni_range = 5.0; flash.light_energy = 0.0; flash.distance_fade_enabled = true; flash.distance_fade_begin = 30.0; flash.distance_fade_length = 8.0; add_child(flash)
+		flash = OmniLight3D.new(); flash.light_color = Color("cfe4ff" if kind != "xeno" else "a8ff8a") if job != "wake" else eyes; flash.omni_range = 5.0; flash.light_energy = 0.0; flash.distance_fade_enabled = true; flash.distance_fade_begin = 30.0; flash.distance_fade_length = 8.0; add_child(flash)
 	_process(0.0)
 
 func _mesh(m: Mesh, mat: Material) -> MeshInstance3D: var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; add_child(i); return i
@@ -75,7 +75,9 @@ const SLAT := 0.46
 
 func _carrier(k: Kit, mat: Material) -> void:
 	lift = Node3D.new(); add_child(lift); var o := at(MID); var b := Parts.Builder.new(); var y0: float = o.origin.y + {body = 1.66, arms = 1.62, head = 1.92}[job]; var t := k.shade(k.trim, 1.6)
-	b.lathe([[y0 + 0.16, 0.055], [y0 + 3.2, 0.055]], 12, Parts.solid("b8bcc0"), Vector2(0, 0.35), Transform3D(Basis(), Vector3(o.origin.x, 0, 0))); Built.cube(b, Transform3D.IDENTITY, Vector3(o.origin.x, y0 + 0.12, 0), Vector3(0.62, 0.12, 0.20), Parts.solid(Plant.RIG), Kit.CLEAN); for s: float in [-1.0, 1.0]: Built.cube(b, Transform3D.IDENTITY, Vector3(o.origin.x + s * 0.29, y0 - 0.02, 0), Vector3(0.05, 0.26, 0.14), t, Kit.STEEL)
+	if kind == "xeno": for s: float in [-1.0, 0.0, 1.0]: b.sweep([Vector3(o.origin.x + s * 0.05, y0 + 3.2, 0), Vector3(o.origin.x + s * 0.07, y0 + 0.9, s * 0.05), Vector3(o.origin.x + s * 0.20, y0 + 0.22, 0), Vector3(o.origin.x + s * 0.29, y0 - 0.12, 0.04)], [0.05, 0.035, 0.045, 0.012], k.shade(k.trim, 1.8) if s == 0.0 else Parts.solid(Brood.BONE), Brood.HULL, Transform3D.IDENTITY, 7, 4)
+	else:
+		b.lathe([[y0 + 0.16, 0.055], [y0 + 3.2, 0.055]], 12, Parts.solid("b8bcc0"), Vector2(0, 0.35), Transform3D(Basis(), Vector3(o.origin.x, 0, 0))); Built.cube(b, Transform3D.IDENTITY, Vector3(o.origin.x, y0 + 0.12, 0), Vector3(0.62, 0.12, 0.20), Parts.solid(Plant.RIG), Kit.CLEAN); for s: float in [-1.0, 1.0]: Built.cube(b, Transform3D.IDENTITY, Vector3(o.origin.x + s * 0.29, y0 - 0.02, 0), Vector3(0.05, 0.26, 0.14), t, Kit.STEEL)
 	var m := _mesh(b.done(), mat); remove_child(m); lift.add_child(m); var S := stage(kind, 3); var P := Models.robot({kind = kind}); var parts := []
 	match job:
 		"body": parts = [[P.torso, S.get_meta("chest")]]
@@ -84,9 +86,11 @@ func _carrier(k: Kit, mat: Material) -> void:
 	for e: Array in parts: if e[0]: var h := MeshInstance3D.new(); h.mesh = e[0]; Models.dress(h, PRIMER[0], PRIMER[1], Color.BLACK); h.set_instance_shader_parameter("finish", 1.35); h.set_instance_shader_parameter("state", Vector4(0, 0, 0, 0.31)); h.transform = o * (e[1] as Transform3D); lift.add_child(h); held.append(h)
 
 static func _slat_mesh(k: Kit) -> ArrayMesh:
+	if k.finish == "hive": return Brood.slats(k)
 	var b := Parts.Builder.new(); var n := int((LONG - 1.4) / SLAT); for i in n: Built.cube(b, Transform3D.IDENTITY, Vector3(0.6 + i * SLAT, TOP - 0.035, 0), Vector3(SLAT - 0.05, 0.05, 1.42), k.vary(k.shade(k.trim, 1.35), 0.12), Kit.STEEL); Built.cube(b, Transform3D.IDENTITY, Vector3(0.6 + i * SLAT, TOP - 0.004, 0), Vector3(0.07, 0.022, 1.30), k.shade(k.trim, 0.6), Kit.STEEL)
 	return b.done()
 static func _pallet(k: Kit) -> ArrayMesh: # under every robot: a plate with clamps round the feet, and a mast that holds it by the back of the hips
+	if k.finish == "hive": return Brood.cradle(k)
 	var b := Parts.Builder.new(); var f := Transform3D(); var y := Parts.solid(Plant.SAFE); var t := k.shade(k.trim, 1.5); Built.cube(b, f, Vector3(0, -0.028, 0), Vector3(0.98, 0.055, 0.92), t, Kit.DECK)
 	for s: float in [-1.0, 1.0]: Built.cube(b, f, Vector3(s * 0.45, 0.012, 0), Vector3(0.06, 0.035, 0.92), y, Kit.CLEAN); Built.cube(b, f, Vector3(s * 0.135, 0.05, 0.19), Vector3(0.17, 0.10, 0.05), k.trim, Kit.STEEL); Built.cube(b, f, Vector3(s * 0.135 + s * 0.10, 0.045, -0.05), Vector3(0.03, 0.09, 0.26), k.trim, Kit.STEEL)
 	Built.cube(b, f, Vector3(0, 0.44, 0.36), Vector3(0.09, 0.90, 0.07), y, Kit.CLEAN); Built.strut(b, Vector3(0, 0.05, 0.42), Vector3(0, 0.62, 0.38), 0.05, k.trim); Built.cube(b, f, Vector3(0, 0.92, 0.27), Vector3(0.07, 0.06, 0.22), k.trim, Kit.STEEL); Built.cube(b, f, Vector3(0, 0.93, 0.165), Vector3(0.24, 0.10, 0.04), t, Kit.STEEL); return b.done()
@@ -103,6 +107,7 @@ class Hand:
 		foot = at_; var id := "%s %s" % [job_ if job_ in ["paint", "wake"] else "weld", k.finish]; if not _made.has(id): _made[id] = draw(k, id.get_slice(" ", 0))
 		for m: ArrayMesh in _made[id]: var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; i.visibility_range_end = 90.0; on.add_child(i); bits.append(i)
 	static func draw(k: Kit, tool_: String) -> Array:
+		if k.finish == "hive": return Brood.leg(k, tool_)
 		var o := Parts.solid(Plant.RIG); var d := k.shade(k.trim, 0.9); var s := Parts.solid("9aa0a4"); var X := Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3.ZERO); var out := []; var I := Transform3D.IDENTITY; var R := AssemblyLine.REACH
 		var b := Parts.Builder.new(); b.lathe([[0.0, 0.31], [0.10, 0.31], [0.13, 0.26], [0.26, 0.24], [0.26, 0.0]], 20, o, Kit.CLEAN); for q: float in [-1.0, 1.0]: Built.cube(b, I, Vector3(q * 0.17, 0.36, 0), Vector3(0.07, 0.34, 0.30), o, Kit.CLEAN)
 		b.lathe([[-0.24, 0.0], [-0.24, 0.13], [0.24, 0.13], [0.24, 0.0]], 18, d, Kit.STEEL, X.translated(Vector3(0, 0.42, 0))); b.lathe([[-0.42, 0.0], [-0.42, 0.09], [-0.24, 0.11]], 14, d, Kit.STEEL, X.translated(Vector3(0, 0.42, 0))); out.append(b.done())
