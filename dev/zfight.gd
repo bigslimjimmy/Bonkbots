@@ -14,7 +14,7 @@ func grab() -> Image:
 func go() -> void:
 	var a := {map = "6", out = ".", n = "36", top = "8", seed = "5"}
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("=", true, 1); a[p[0]] = p[1] if p.size() > 1 else "1"
-	var D: GDScript = load("res://src/defs.gd"); A = load("res://src/arena.gd").new(); root.add_child(A); A.setup(D.MAPS[int(a.map) - 1]); A.set_process(false)
+	var D: GDScript = load("res://src/defs.gd"); A = load("res://src/arena.gd").new(); root.add_child(A); A.setup(D.MAPS[int(a.map) - 1]); A.process_mode = Node.PROCESS_MODE_DISABLED
 	for x: Node in root.find_children("*", "CanvasLayer", true, false): x.visible = false
 	var sh := Shader.new(); sh.code = PAINT; var m := ShaderMaterial.new(); m.shader = sh; var mm := ShaderMaterial.new(); mm.shader = sh; mm.set_shader_parameter("many", 1.0); var md := ShaderMaterial.new(); md.shader = sh; md.set_shader_parameter("cut", 1.0); md.set_shader_parameter("tex", A._tex("decals")); var ids := [""]; var names := {}; var real := []
 	for k: String in A._cache: for q: String in ["base", "det", "dec", "lod"]: if A._cache[k].get(q): names[A._cache[k][q]] = k + "." + q
@@ -88,6 +88,11 @@ func go() -> void:
 				im.set_pixel(q % W, q / W, Color(1, 0, 1))
 			im.convert(Image.FORMAT_RGB8); im.resize(796, 497); o.blit_rect(im, Rect2i(0, 0, 796, 497), Vector2i(i % 2 * 800, i / 2 * 500))
 		o.save_png("%s/zf_%s.png" % [a.out, A.cfg.id])
+		o = Image.create(800 * 2, 500 * mini(4, gone.size()) + 1, false, Image.FORMAT_RGB8) # what was hidden by mistake: with and without
+		for i in mini(4, gone.size()):
+			var e: Array = gone[i]; c.global_transform = Transform3D(Basis(), e[1] + e[4]).looking_at(e[1] + e[4] + e[2], e[3])
+			for w in 2: root.use_occlusion_culling = w == 0; for q in 4: await process_frame; if q == 3: var im: Image = await grab(); im.convert(Image.FORMAT_RGB8); im.resize(796, 497); o.blit_rect(im, Rect2i(0, 0, 796, 497), Vector2i(w * 800, i * 500))
+		if gone.size(): o.save_png("%s/gone_%s.png" % [a.out, A.cfg.id])
 		o.fill(Color.BLACK) # and what was hidden by mistake, with culling on the left and without on the right
 		for i in mini(gone.size(), 3): for w in 2:
 			var e: Array = gone[i]; root.use_occlusion_culling = w == 0; c.global_transform = Transform3D(Basis(), e[1] + e[4]).looking_at(e[1] + e[4] + e[2], e[3])

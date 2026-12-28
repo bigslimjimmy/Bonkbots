@@ -69,8 +69,8 @@ static func pier(k: Kit, v: int) -> void: # from the melt up to the floor; every
 	var b := k.base; var t := k.trim; var c := k.main; var n0 := b.v.size(); v = v % 4
 	b.plate(0, 2.25, 4, 4.5, 0.0, 0.0, c, k.face, I)
 	for s: float in [-1.0, 1.0]:
-		bar(k, Vector3(s * 1.82, 2.1, 0.24), Vector3(0.36, 4.2, 0.48), k.shade(c, 0.92), k.face)
-		bar(k, Vector3(s * 1.83, 1.7, 0.49), Vector3(0.34, 2.9, 0.05), t, STEEL); for y: float in [0.6, 1.5, 2.4, 3.0]: k.det.bolt(Vector3(s * 1.76, y, 0.515), 0.045, k.extra, STEEL, I)
+		bar(k, Vector3(s * 1.814, 2.1, 0.24), Vector3(0.36, 4.2, 0.48), k.shade(c, 0.92), k.face)
+		bar(k, Vector3(s * 1.82, 1.7, 0.49), Vector3(0.32, 2.9, 0.05), t, STEEL); for y: float in [0.6, 1.5, 2.4, 3.0]: k.det.bolt(Vector3(s * 1.76, y, 0.515), 0.045, k.extra, STEEL, I)
 	bar(k, Vector3(0, 4.16, 0.26), Vector3(4.0, 0.44, 0.52), t, STEEL); bar(k, Vector3(0, 3.90, 0.30), Vector3(4.0, 0.08, 0.66), k.shade(t, 1.25), STEEL)
 	tube(k, [Vector3(-2, 3.52, 0.66), Vector3(2, 3.52, 0.66)], 0.17, k.shade(k.extra, 0.9), RUST, 10, 1); tube(k, [Vector3(-2, 3.16, 0.62), Vector3(2, 3.16, 0.62)], 0.10, k.shade(t, 1.6), STEEL, 8, 1)
 	for s: float in [-1.0, 1.0]: bar(k, Vector3(s * 1.55, 3.36, 0.52), Vector3(0.12, 0.62, 0.42), k.shade(t, 1.2), STEEL)
@@ -118,13 +118,13 @@ static func plates(k: Kit, v: int) -> void: # the floor. 0 to 3 tread plate, 4 a
 			for q in 8: k.det.bolt(Vector3([-0.36, 0.36][q % 2], (q / 2) - 1.5, 0.024), 0.026, k.extra, STEEL, UP)
 
 static func edge(k: Kit) -> void: # a kerb in warning colours and a lamp, towards the drop at +z
-	var t := k.trim; bar(k, Vector3(0, 0.13, -0.14), Vector3(4.0, 0.42, 0.28), k.shade(t, 1.1), STEEL, 0.02); bar(k, Vector3(0, 0.352, -0.14), Vector3(4.0, 0.03, 0.34), k.shade(t, 1.5), STEEL)
-	stripes(k, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), -2.0, 2.0, 0.17, 0.30, 0.292); stripes(k, I, -2.0, 2.0, 0.12, 0.38, 0.012)
+	var t := k.trim; bar(k, Vector3(0, 0.13, -0.133), Vector3(4.0, 0.42, 0.28), k.shade(t, 1.1), STEEL, 0.02); bar(k, Vector3(0, 0.352, -0.14), Vector3(4.0, 0.03, 0.34), k.shade(t, 1.5), STEEL)
+	stripes(k, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), -2.0, 2.0, 0.17, 0.30, 0.292); stripes(k, I, -2.0, 2.0, 0.12, 0.38, 0.018)
 	bar(k, Vector3(0, 0.55, -0.14), Vector3(0.13, 0.44, 0.13), t, STEEL, 0.02); bar(k, Vector3(0, 0.80, -0.14), Vector3(0.17, 0.08, 0.17), glow(AMBER, 1.3), ON, 0.02); bar(k, Vector3(0, 0.86, -0.14), Vector3(0.20, 0.04, 0.20), t, STEEL, 0.01)
 
 static func rail(k: Kit, v: int) -> void: # +z is the drop. 0 bars, 1 a panel of mesh with a plate wired to it
 	var t := k.trim; for s: float in [-1.96, 0.0, 1.96]: bar(k, Vector3(s, 0.45, -0.08), Vector3(0.06, 1.24, 0.08), t, STEEL); bar(k, Vector3(s, 0.02, -0.10), Vector3(0.16, 0.03, 0.16), k.shade(t, 0.8), STEEL)
-	k.base.sweep([Vector3(-2, 1.07, -0.08), Vector3(2, 1.07, -0.08)], 0.036, Parts.solid(SAFE), CLEAN, I, 8, 1); bar(k, Vector3(0, 0.08, -0.05), Vector3(4.0, 0.16, 0.025), Parts.solid(SAFE), CLEAN)
+	k.base.sweep([Vector3(-2, 1.07, -0.08), Vector3(2, 1.07, -0.08)], 0.036, Parts.solid(SAFE), CLEAN, I, 8, 1); bar(k, Vector3(0, 0.08, -0.036), Vector3(4.0, 0.16, 0.025), Parts.solid(SAFE), CLEAN)
 	if v == 0: for y: float in [0.38, 0.72]: k.base.sweep([Vector3(-2, y, -0.08), Vector3(2, y, -0.08)], 0.022, k.shade(t, 1.6), STEEL, I, 6, 1)
 	else:
 		for s: float in [-1.0, 1.0]:
@@ -225,7 +225,7 @@ static func _line(k: Kit, job: String) -> void:
 	var b := k.base; var t := k.trim; var y := AssemblyLine.TOP; var L := AssemblyLine.LONG; var mid := AssemblyLine.at(AssemblyLine.MID).origin.x; var paint := k.shade(k.main, 1.25)
 	Built.cube(b, I, Vector3(L * 0.5, 0.26, 0), Vector3(L - 0.2, 0.46, 1.30), k.shade(t, 0.35), STEEL)
 	for s: float in [-1.0, 1.0]:
-		bar(k, Vector3(L * 0.5, y - 0.13, s * 0.80), Vector3(L - 0.1, 0.26, 0.14), paint, CLEAN, 0.02); bar(k, Vector3(L * 0.5, y - 0.015, s * 0.80), Vector3(L - 0.1, 0.03, 0.16), k.shade(t, 1.8), STEEL); bar(k, Vector3(L * 0.5, 0.05, s * 0.80), Vector3(L - 0.1, 0.10, 0.18), t, STEEL)
+		bar(k, Vector3(L * 0.5, y - 0.13, s * 0.80), Vector3(L - 0.1, 0.26, 0.14), paint, CLEAN, 0.02); bar(k, Vector3(L * 0.5, y - 0.007, s * 0.80), Vector3(L - 0.1, 0.03, 0.16), k.shade(t, 1.8), STEEL); bar(k, Vector3(L * 0.5, 0.05, s * 0.80), Vector3(L - 0.1, 0.10, 0.18), t, STEEL)
 		var f := Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3(L * 0.5, 0, 0)); stripes(k, f, -6.0, 6.0, y - 0.13, 0.17, 0.872)
 		for q in 9: bar(k, Vector3(0.4 + q * 1.9, 0.18, s * 0.80), Vector3(0.16, 0.30, 0.15), t, STEEL)
 		for q in 5: bar(k, Vector3(FIRSTX + (q + 1) * AssemblyLine.PITCH, y - 0.13, s * 0.876), Vector3(0.42, 0.05, 0.012), glow("ffd9a8", 1.0) if s > 0 else k.shade(t, 1.6), ON if s > 0 else STEEL)
@@ -272,7 +272,7 @@ static func _booth(k: Kit, x: float, side: float, w: float) -> void: # hides wha
 			bar(k, Vector3(x + e * (w * 0.5 - 0.02), 1.66, 0), Vector3(0.08, 3.26, 2.3), p, CLEAN, 0.02); var g := Transform3D(Basis(Vector3.UP, e * PI * 0.5), Vector3(x + e * (w * 0.5 + 0.02), 0, 0)); b.plate(0, 1.35, 1.1, 2.3, 0.03, 0.02, k.shade(t, 1.3), STEEL, g); k.decal(4, 0, 1.9, 0.6, 0.6, g, Color.WHITE, 0.035); bar(k, Vector3(x + e * (w * 0.5 + 0.05), 2.86, 0), Vector3(0.05, 0.07, 0.5), glow("7dff5a", 0.9), ON); bar(k, Vector3(x + e * (w * 0.5 + 0.07), 1.3, 0.42), Vector3(0.05, 0.05, 0.22), k.shade(t, 2.0), STEEL)
 		else: # a curtain of rubber strips; the ones in the middle have been pushed aside
 			for q in 9: if absi(q - 4) > 1: bar(k, Vector3(x + e * (w * 0.5 - 0.10), (y + 3.05) * 0.5, (q - 4) * 0.215), Vector3(0.02, 3.05 - y, 0.20), k.shade(t, 0.5), CLEAN, 0.0, Vector3(0, 0, 0))
-			bar(k, Vector3(x + e * (w * 0.5 - 0.05), 3.10, 0), Vector3(0.18, 0.22, 2.2), Parts.solid(SAFE), CLEAN, 0.02)
+			bar(k, Vector3(x + e * (w * 0.5 - 0.05), 3.10, 0), Vector3(0.19, 0.22, 1.94), Parts.solid(SAFE), CLEAN, 0.02)
 	scorch(b, n0, -0.2, 3.0, 0.62)
 static func q_decal(x: float) -> int: return absi(int(x * 7.0)) % 4
 
@@ -403,7 +403,7 @@ static func hall(y: City) -> void:
 			var x := x0 - 1.2 + (i + 0.5) * L / n; var from := Vector3(x, ROOFY + 1.02, (z0 - 1.0) if s < 0 else (z1 + 1.0)); var to := Vector3(x, ROOFY + 3.45, zm + s * 1.7); var d := to - from; var len_ := d.length(); var f := Transform3D(Basis(Vector3.RIGHT, (d / len_).cross(Vector3.RIGHT) * s * -1.0, Vector3.ZERO), (from + to) * 0.5); f.basis.z = f.basis.x.cross(f.basis.y)
 			if i % 3 == 1: # glazing bars, and most of the glass is gone
 				for e in 6: Built.cube(b, f, Vector3(0, 0.05, (e - 2.5) * len_ / 6.0), Vector3(L / n, 0.05, 0.05), t, STEEL)
-				for e: float in [-0.5, 0.0, 0.5]: Built.cube(b, f, Vector3(e * L / n, 0.05, 0), Vector3(0.05, 0.06, len_), t, STEEL)
+				for e: float in [-0.5, 0.0, 0.5]: Built.cube(b, f, Vector3(e * L / n, 0.05, 0), Vector3(0.05, 0.10, len_), t, STEEL)
 				continue
 			Built.cube(b, f, Vector3(0, 0.05, 0), Vector3(L / n - 0.02, 0.06, len_), k.vary(k.shade(k.extra, 0.8) if (i * 7 + int(s)) % 5 == 0 else k.shade(k.main, 0.7), 0.10), RUST if (i * 7 + int(s)) % 5 == 0 else IRON)
 	# crane rails along both rows, the crane itself and its trolley

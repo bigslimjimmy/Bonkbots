@@ -109,25 +109,28 @@ static func wall(k: Kit, v: int, high: bool) -> void:
 			for q in 4: var x := (q - 1.5) * 0.92 + k.rng.randf_range(-0.15, 0.15); var e := k.rng.randf_range(-0.3, 0.3); b.sweep([Vector3(x, 4.2, 0.12), Vector3(x + e * 0.4, 3.2, 0.42), Vector3(x + e, 1.9, 0.72), Vector3(x + e * 1.5, 0.6, 1.25), Vector3(x + e * 2.0, -0.4, 1.8)], [0.07, 0.11, 0.13, 0.17, 0.26], k.vary(k.shade(k.trim, 1.5), 0.12), SKIN, I, 8, 4)
 		3:
 			for q in 5: var x := -1.35 + q * 0.62 + k.rng.randf_range(-0.12, 0.12); var y := [3.2, 2.5, 3.5, 2.7, 3.3][q] as float; var z := float(lean.call(y)) + 0.16; ball(b, Vector3(x, y, z), 0.105 + 0.03 * (q % 2), glow(LIFE, 0.95), ON, 1.2, 9); b.lathe([[-0.04, 0.22], [0.09, 0.17], [0.10, 0.12]], 10, k.shade(c, 0.6), HULL, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y, z - 0.03)))
-	for s: float in [-1.0, 1.0]: # half a rib at either end
-		var p := [] ; for y: float in [T + 0.02, 3.4, 2.2, 1.0, -0.4]: p.append(Vector3(s * 2.0, y, float(lean.call(y)) + 0.10))
-		b.sweep(p, [0.16, 0.20, 0.22, 0.25, 0.32], bone(k), HULL, I, 10, 3)
+	for s: float in [-1.0, 1.0]: # a rib at either end; the right one disappears inside the left one of the next piece
+		var th := 1.0 if s < 0.0 else 0.72; var p := []; for y: float in [T + (0.02 if s < 0.0 else -0.04), 3.4, 2.2, 1.0, -0.4]: p.append(Vector3(s * 2.0, y, float(lean.call(y)) + 0.10))
+		b.sweep(p, [0.16 * th, 0.20 * th, 0.22 * th, 0.25 * th, 0.32 * th], bone(k), HULL, I, 10, 3)
 	b.sweep([Vector3(-2, T - 0.22, 0.12), Vector3(2, T - 0.22, 0.12)], 0.17, k.shade(k.trim, 1.35), SKIN, I, 9, 1)
 	var fr := [] # and from further off
 	for y: float in [-0.4, 0.5, 1.4, 1.45, 2.8, 2.85, T - 0.05]: fr.append(PackedVector3Array([Vector3(-2, y, float(lean.call(y)) + 0.10), Vector3(0, y, float(lean.call(y)) + 0.22), Vector3(2, y, float(lean.call(y)) + 0.10)]))
 	sheet(k.far, fr, k.shade(c, 0.88), PLATE, Vector3(0, 0.2, 1)); k.far.sweep([Vector3(-2, T - 0.22, 0.12), Vector3(2, T - 0.22, 0.12)], 0.17, k.shade(k.trim, 1.35), SKIN, I, 4, 1)
-	for s: float in [-1.0, 1.0]: k.far.sweep([Vector3(s * 2.0, T, 0.10), Vector3(s * 2.0, 1.6, float(lean.call(1.6)) + 0.10), Vector3(s * 2.0, -0.4, float(lean.call(-0.4)) + 0.10)], [0.16, 0.23, 0.32], bone(k), HULL, I, 5, 1)
+	for s: float in [-1.0, 1.0]:
+		var p := []; var th := 1.0 if s < 0.0 else 0.62; for y: float in [T + (0.02 if s < 0.0 else -0.04), 2.2, 1.0, 0.3, -0.4]: p.append(Vector3(s * 2.0, y, float(lean.call(y)) + 0.10))
+		k.far.sweep(p, [0.16 * th, 0.22 * th, 0.25 * th, 0.28 * th, 0.32 * th], bone(k), HULL, I, 5, 1)
 	if v == 1: k.far.plate(0, 3.05, 3.3, 1.7, 0.24, 0.0, glow(LIFE, 0.40), ON, I); for q in 9: k.far.sweep([Vector3((q - 4) * 0.44, 2.1, 0.32), Vector3((q - 4) * 0.44, 4.0, 0.30)], 0.15, k.shade(c, 0.68), HULL, I, 4, 1)
 	if v == 2: for q in 4: var x := (q - 1.5) * 0.92; k.far.sweep([Vector3(x, 4.2, 0.12), Vector3(x, 1.9, 0.72), Vector3(x, -0.4, 1.8)], [0.08, 0.13, 0.24], k.shade(k.trim, 1.5), SKIN, I, 4, 1)
 
 ## 0 to 3 scales, 4 and 5 smooth with veins, 6 an eye in the floor with the melt under it, 7 a row of flat bones.
 static func ground(k: Kit, v: int) -> void:
-	var b := k.base; var c := k.shade(k.main, 0.72); b.plate(0, 0, 4, 4, 0.0 if v > 3 else -0.022, 0.0, k.vary(c, 0.04), PLATE if v > 3 else HULL, UP)
+	var b := k.base; var c := k.shade(k.main, 0.72); var low := 0.0 if v > 3 else -0.022; Built.quad(b, Vector3(-2, low, -2), Vector3(2, low, -2), Vector3(2, low, 2), Vector3(-2, low, 2), Vector3(0, -9, 0), k.vary(c, 0.04), PLATE if v > 3 else HULL)
 	match v:
 		0, 1, 2, 3:
+			for q in 4: var o := Transform3D(Basis(Vector3.UP, q * PI * 0.5), Vector3.ZERO); Built.quad(b, Vector3(-2, -0.022, -1.995), Vector3(2, -0.022, -1.995), Vector3(2, 0.001, -1.995), Vector3(-2, 0.001, -1.995), Vector3(0, 0, -9), c, HULL, o) # the step up to the next piece
 			for t in 16: # every row covers the root of the one before it
 				var j := t / 4; var i := t % 4; var x0 := i - 2.0 + 0.5 * (j % 2) - 0.25; var z0 := j - 2.0; var rows := []
-				for r in 4: var u := r / 3.0; var row := PackedVector3Array(); for q in 7: var w := q / 6.0 * 2.0 - 1.0; row.append(Vector3(clampf(x0 + 0.5 + w * 0.495, -2.0, 2.0), 0.004 + 0.026 * u * (1.0 - 0.4 * w * w), minf(z0 + u * (1.16 - 0.32 * w * w), 2.0))); if q == 6: rows.append(row)
+				for r in 4: var u := r / 3.0; var row := PackedVector3Array(); for q in 7: var w := q / 6.0 * 2.0 - 1.0; row.append(Vector3(clampf(x0 + 0.5 + w * 0.495, -2.0, 2.0), 0.004 + 0.026 * u * (1.0 - 0.4 * w * w), minf(z0 + u * (1.16 - 0.32 * w * w), 1.985))); if q == 6: rows.append(row)
 				var e := PackedVector3Array(); for p: Vector3 in rows[-1]: e.append(Vector3(p.x, -0.01, p.z + 0.004))
 				var col := k.vary(k.shade(c, 1.12), 0.10); sheet(b, rows, col, PLATE, Vector3.UP); sheet(b, [rows[-1], e], k.shade(col, 0.45), HULL, Vector3.BACK)
 		4, 5:
@@ -165,21 +168,21 @@ static func rail(k: Kit, v: int) -> void: # ribs that lean out over the drop, an
 		both(b, rows, k.shade(k.main, 0.95), k.shade(k.main, 0.75), SKIN, Vector3(0, 0, 1))
 
 static func deck(k: Kit, v: int) -> void: # runs along z: plates on ribs on a spine
-	var b := k.base; Built.cube(b, I, Vector3(0, -0.06, 0), Vector3(3.9, 0.08, 4), k.shade(k.trim, 0.7), HULL)
+	var b := k.base; Built.cube(b, I, Vector3(0, -0.095, 0), Vector3(3.9, 0.08, 4), k.shade(k.trim, 0.7), HULL)
 	for i in 8:
 		var j := i / 2; var s := -1.0 if i % 2 else 1.0; var rows := []; var z0 := j - 2.0
 		for r in 3: var u := r / 2.0; var row := PackedVector3Array(); for q in 6: var w := q / 5.0; row.append(Vector3(s * (0.03 + w * 1.95), -0.018 + 0.018 * u - 0.03 * pow(w, 6.0), minf(z0 + u * 1.10, 2.0))); if q == 5: rows.append(row)
 		var e := PackedVector3Array(); for p: Vector3 in rows[-1]: e.append(Vector3(p.x, p.y - 0.05, p.z))
 		var c := k.vary(k.shade(k.main, 0.80), 0.10); sheet(b, rows, c, PLATE, Vector3.UP); sheet(b, [rows[-1], e], k.shade(c, 0.45), HULL, Vector3.BACK)
-	spine(b, Vector3(0, -0.30, -2), Vector3(0, -0.30, 2), 0.15, 0.27, 4, bone(k))
+	spine(b, Vector3(0, -0.345, -2), Vector3(0, -0.345, 2), 0.15, 0.27, 4, bone(k))
 	for s: float in [-1.0, 1.0]:
-		b.sweep([Vector3(s * 1.93, -0.13, -2), Vector3(s * 1.93, -0.13, 2)], 0.11, k.shade(k.trim, 1.35), SKIN, I, 8, 1)
-		for j in 4: var z := j - 1.5; b.sweep([Vector3(s * 0.12, -0.32, z), Vector3(s * 0.8, -0.40, z - 0.05), Vector3(s * 1.5, -0.30, z - 0.02), Vector3(s * 1.98, -0.05, z)], [0.11, 0.085, 0.07, 0.05], bone(k), HULL, I, 7, 3)
+		b.sweep([Vector3(s * 1.93, -0.165, -2), Vector3(s * 1.93, -0.165, 2)], 0.11, k.shade(k.trim, 1.35), SKIN, I, 8, 1)
+		for j in 4: var z := j - 1.5; b.sweep([Vector3(s * 0.12, -0.32, z), Vector3(s * 0.8, -0.40, z - 0.05), Vector3(s * 1.5, -0.32, z - 0.02), Vector3(s * 1.97, -0.13, z)], [0.11, 0.085, 0.07, 0.05], bone(k), HULL, I, 7, 3)
 	if v == 1: sacs(b, Vector3(0.7, -0.42, 0.4), 0.10, 3, k); ball(k.far, Vector3(0.7, -0.55, 0.4), 0.14, glow(LIFE, 1.15), ON, 1.2, 5)
-	var f := k.far; Built.cube(f, I, Vector3(0, -0.05, 0), Vector3(3.96, 0.09, 4), k.shade(k.main, 0.80), PLATE); f.sweep([Vector3(0, -0.30, -2), Vector3(0, -0.30, 2)], 0.21, bone(k), HULL, I, 5, 1)
+	var f := k.far; Built.cube(f, I, Vector3(0, -0.05, 0), Vector3(3.96, 0.09, 4), k.shade(k.main, 0.80), PLATE); f.sweep([Vector3(0, -0.33, -2), Vector3(0, -0.33, 2)], 0.21, bone(k), HULL, I, 5, 1)
 	for s: float in [-1.0, 1.0]:
 		f.sweep([Vector3(s * 1.93, -0.13, -2), Vector3(s * 1.93, -0.13, 2)], 0.11, k.shade(k.trim, 1.35), SKIN, I, 5, 1)
-		for j in 4: var z := j - 1.5; f.sweep([Vector3(s * 0.12, -0.32, z), Vector3(s * 1.1, -0.38, z), Vector3(s * 1.98, -0.05, z)], [0.10, 0.075, 0.05], bone(k), HULL, I, 4, 1)
+		for j in 4: var z := j - 1.5; f.sweep([Vector3(s * 0.12, -0.32, z), Vector3(s * 1.1, -0.38, z), Vector3(s * 1.97, -0.13, z)], [0.10, 0.075, 0.05], bone(k), HULL, I, 4, 1)
 
 static func stair(k: Kit) -> void: # two cells long, climbs towards +z
 	var b := k.base; var n := 25; var a := atan2(T, 8.0); var L := Vector2(T, 8.0).length()

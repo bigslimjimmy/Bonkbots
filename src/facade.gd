@@ -371,7 +371,7 @@ static func deck(k: Kit, v: int) -> void: # runs along z; beams on both long sid
 		return
 	var t := k.trim; var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, -0.02, 0))
 	for i in 2: for j in 2: k.base.plate(i * 2.0 - 1.0, j * 2.0 - 1.0, 1.98, 1.98, 0.02, 0.014, k.vary(k.shade(t, 1.25), 0.10), DECK, up)
-	Built.cube(k.base, I, Vector3(0, -0.06, 0), Vector3(4, 0.08, 4), k.shade(t, 0.55), STEEL)
+	Built.cube(k.base, I, Vector3(0, -0.075, 0), Vector3(4, 0.08, 4), k.shade(t, 0.55), STEEL)
 	for s in [-1, 1]: bar(k, Vector3(s * 1.905, -0.195, 0), Vector3(0.10, 0.34, 4.0), t, STEEL, 0.0); bar(k, Vector3(s * 1.90, -0.34, 0), Vector3(0.24, 0.04, 4.0), t, STEEL, 0.0)
 	for q in 3: bar(k, Vector3(0, -0.20, q * 1.33 - 1.33), Vector3(3.7, 0.20, 0.10), k.shade(t, 0.85), STEEL, 0.0)
 	if v == 1: for z: float in [-1.33, 0.0, 1.33]: bar(k, Vector3(-0.55, -0.385, z), Vector3(0.74, 0.20, 0.045), k.shade(t, 1.1), STEEL, 0.0)
@@ -534,7 +534,7 @@ static func hewn(k: Kit, l: int, v: int) -> void:
 	var low: Array = line.call(0.0); var was := -1.0
 	for e: Array in beds():
 		if e[1] <= y0 + 0.001 or e[0] >= y0 + T - 0.001: continue
-		var top: Array = line.call(minf(T, float(e[1]) - y0)); var d := []; for i in 8: d.append(float(e[2]) + (r.randf_range(-0.04, 0.09) if i > 0 and i < 7 else 0.0))
+		var top: Array = line.call(minf(T if l < 3 else T - 0.05, float(e[1]) - y0)); var d := []; for i in 8: d.append(float(e[2]) + (r.randf_range(-0.04, 0.09) if i > 0 and i < 7 else 0.0))
 		var c := Parts.solid(STRATA[e[3]]).lerp(k.main, 0.30)
 		for i in 7:
 			var a := Vector3(xs[i], low[i], d[i]); var b := Vector3(xs[i + 1], low[i + 1], d[i + 1]); var p := Vector3(xs[i + 1], top[i + 1], d[i + 1]); var q := Vector3(xs[i], top[i], d[i]); var t := k.vary(c, 0.07)
