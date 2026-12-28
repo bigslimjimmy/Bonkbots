@@ -123,7 +123,7 @@ static func awning(k: Kit, x: float, y: float, w: float, out_: float, how: int, 
 
 ## Printed paper: a band of colour, a big shape and lines of something nobody reads.
 static func poster(k: Kit, x: float, y: float, q: int) -> void:
-	var r := k.rng; var f := Transform3D(Basis(Vector3.BACK, r.randf_range(-0.05, 0.05)), Vector3(x, y, 0.012)); var ink: Array = [["d8cfb8", "a83a2a", "20242a"], ["1c2a3a", "e8a030", "d8cfb8"], ["c84a6a", "f0e0c0", "1c2024"], ["2c6a62", "f0c890", "e8e0d0"]][(r.randi() + q) % 4]
+	var r := k.rng; var f := Transform3D(Basis(Vector3.BACK, r.randf_range(-0.05, 0.05)), Vector3(x, y, 0.012)); var ink: Array = [["d8cfb8", "a83a2a", "20242a"], ["1c2a3a", "e8a030", "d8cfb8"], ["c84a6a" if k.finish != "forge" else "c08a28", "f0e0c0", "1c2024"], ["2c6a62", "f0c890", "e8e0d0"]][(r.randi() + q) % 4]
 	k.bx(k.base, f, Vector3.ZERO, Vector3(0.92, 1.30, 0.008), Parts.solid(ink[0]), Vector2(22, 0), 0.0); k.bx(k.det, f, Vector3(0, -0.46, 0.006), Vector3(0.92, 0.26, 0.004), Parts.solid(ink[1]), Vector2(22, 0), 0.0)
 	var c := Parts.solid(ink[2]); k.det.loft([[0.0, 0.26, 0.26, 0.10], [0.004, 0.26, 0.26, 0.10]], c, Vector2(22, 0), f * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.16, 0.006))); for s in [-1, 1]: k.bx(k.det, f, Vector3(s * 0.10, 0.20, 0.012), Vector3(0.09, 0.09, 0.004), Parts.solid(ink[1]), Vector2(22, 0), 0.0) # a robot's face, always
 	k.bx(k.det, f, Vector3(0, 0.02, 0.012), Vector3(0.24, 0.035, 0.004), Parts.solid(ink[1]), Vector2(22, 0), 0.0); for i in 2: k.bx(k.det, f, Vector3(0, -0.41 - i * 0.09, 0.010), Vector3(0.66 - i * 0.2, 0.045, 0.004), Parts.solid(ink[0]), Vector2(22, 0), 0.0)

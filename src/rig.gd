@@ -291,7 +291,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	dt = minf(dt, 0.05); _t += dt; if live: _acts(dt)
 	var duel := fight != null and fight.on() and crawl <= 0.0; var mv := moves; var ball := 0.0
 	if duel: mv.step_on(dt, fight, easy or rush, clampf(-vel.z / 8.0, 0.0, 1.0), global_basis.orthonormalized().inverse() * transform.basis.orthonormalized()); ball = smoothstep(0.0, 1.0, mv.tuck); _twist = 0.0
-	if ball <= 0.0 and transform != Transform3D(): transform = Transform3D()
+	if ball <= 0.0 and _balled: transform = Transform3D(); _balled = false # only after a roll: in the menu the robots stand where they were put
 	var sp := Vector2(vel.x, vel.z).length(); var size := float(R.hips) / 0.96; var toes := not hocks.is_empty(); var A: float = R.sole if toes else R.hips - R.thigh - R.shin
 	_air = move_toward(_air, 0.0 if floor_ or wall != 0.0 else 1.0, dt * 7.0); _slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * 9.0)
 	# springs: knees after a landing, the whole body after a hit
@@ -417,7 +417,9 @@ func _streak(dt: float, duel: bool) -> void:
 	m.surface_end()
 
 ## Rolls over the ground: turns about its own middle, and whatever is lowest at the moment touches the floor.
+var _balled := false
 func _over(turn: Basis, k: float) -> void:
+	_balled = true
 	var T := hips.transform; var C := T * torso.transform; var nape := C * (stem.transform if stem else Transform3D()); var pts: Array[Vector3] = [T.origin, C * aim.position, nape * head.position, nape * head.transform * Vector3(0, 0.16, 0)]
 	for i in 2:
 		var a: Transform3D = T * legs[i][0].transform; pts.append(a * legs[i][1].position); a = a * legs[i][1].transform

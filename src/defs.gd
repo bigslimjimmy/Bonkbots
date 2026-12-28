@@ -241,8 +241,8 @@ static func coat(kind: String, paint: String, look: Dictionary) -> Array:
 	for s: String in SLOTS: var c: Array = COATS[kind][look[s]]; a.append(c[0] if p.a == "" else p.a); b.append(c[1] if p.b == "" else p.b)
 	return [a, b]
 
-## The story the default playlist tells: the green valley, the jungle, the laboratories the plants took back, the river of fire, the spires by night, the burning worlds, and gardens above the clouds.
-const JOURNEY := [5, 9, 8, 7, 10, 6, 1, 4, 0]
+## The story the default playlist tells: the green valley, the city, the plant where your robot was put together and the one where theirs was grown, the spires by night, the jungle, the canyon town, the laboratories the plants took back, the burning worlds, and gardens above the clouds.
+const JOURNEY := [5, 9, 11, 12, 8, 7, 10, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
 	{id = "shatterbelt", name = "SHATTERBELT", kind = "belt", style = "stone", note = "Gardens on what is left of a moon. The clouds are a long way down.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,

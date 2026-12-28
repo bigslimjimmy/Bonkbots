@@ -21,6 +21,7 @@ func go() -> void:
 		elif A.spawns.size(): var sp: Dictionary = A.spawns[(i * 7) % A.spawns.size()]; up = sp.up; at = sp.pos + up * 2.0
 		var b := deg_to_rad(q[3]); var e := deg_to_rad(q[4]); var f: Vector3 = Vector3(sin(b) * cos(e), sin(e), cos(b) * cos(e)) if up == Vector3.UP else Arena_frame(up, b, e)
 		c.fov = q[5] if q.size() > 5 else 74.0; c.global_transform = Transform3D(Basis(), at).looking_at(at + f, up); var g := 0.0
+		for l: CanvasLayer in root.find_children("*", "CanvasLayer", true, false): l.visible = false
 		for k in 14: await process_frame
 		for k in 30: await process_frame; g += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 30.0
 		await RenderingServer.frame_post_draw; var fn := "%s/%s_%02d.png" % [a.out, a.name, i]; root.get_texture().get_image().save_png(fn); files.append(fn); sum += g

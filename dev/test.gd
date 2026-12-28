@@ -167,6 +167,7 @@ func _ready() -> void:
 	# garage
 	m.to_menu(); await ticks(2)
 	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.buttons().size() > 0)
+	ok("both robots stand beside the page", Menu.AT.keys().all(func(k: String) -> bool: return absf(m.menu.rigs[k].position.x - Menu.AT[k]) < 0.01), Menu.AT.keys().map(func(k: String) -> Vector3: return m.menu.rigs[k].position))
 	var t0: int = Game.line.tokens; m.menu.open(Menu.UPGRADES); await get_tree().process_frame
 	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.line.traits.speed == 1 and Game.line.tokens == t0 - 2, Game.line)
 	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 1 and Game.line.tokens == 0)
