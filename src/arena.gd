@@ -350,6 +350,7 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
 		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
+		d.kit.loose = kind in ["terrain", "belt"]
 		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
 		if not city: _blocks(what, Transform3D.IDENTITY)
 		_rec = null
@@ -370,7 +371,20 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
 	if d.has("trails"): Built.trail(self, f, d)
+	if d.kit.strewn.size(): _settle(d.kit, f, theme)
 	for l: Array in d.lamps: _lamp(f * l[0], Color(l[2] if l.size() > 2 else _theme(theme).build[2]), l[1], 11.0 if kind != "stack" else 8.0)
+
+## Loose stones round a structure, each one a little way into the ground that is really under it.
+func _settle(k: Kit, f: Transform3D, theme: String) -> void:
+	var b := Parts.Builder.new(); var inv := f.affine_inverse()
+	for e: Array in k.strewn:
+		var p: Vector3 = f * (e[0] as Vector3); var up := Vector3.UP; var s: Vector3 = e[1]
+		if kind == "belt":
+			var i := 0; for q in bodies.size(): if p.distance_to(bodies[q].c) - bodies[q].r < p.distance_to(bodies[i].c) - bodies[i].r: i = q
+			up = (p - bodies[i].c).normalized(); p = _surf(i, up)
+		else: p.y = height(p.x, p.z); up = Vector3(height(p.x - 0.5, p.z) - height(p.x + 0.5, p.z), 1.0, height(p.x, p.z - 0.5) - height(p.x, p.z + 0.5)).normalized()
+		k.bx(b, Transform3D(Basis(Quaternion(Vector3.UP, inv.basis * up)), inv * p), Vector3(0, s.y * 0.2, 0), s, e[2], e[3], 0.06, e[4])
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.transform = f; mi.material_override = _build_mat(theme); mi.visibility_range_end = 110.0; mi.visibility_range_end_margin = 3.0; _solid.add_child(mi)
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
 	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35

@@ -53,7 +53,7 @@ static func design(what: String, v: int) -> Array:
 		match what:
 			"boulder": lump(b, r, 7, Vector3(1.0, r.randf_range(0.62, 0.95), r.randf_range(0.75, 0.95)), 6)
 			"ledge": lump(b, r, 10, Vector3(2.3, r.randf_range(0.8, 1.15), r.randf_range(1.3, 1.7)), 3, 3.0)
-			"rubble": for k in 9: var s := 0.07 + 0.24 * pow(r.randf(), 2.2); lump(b, r, 2, Vector3(s, s * 0.6, s * 0.8), 3, 0.0, Vector3(r.randfn() * 0.65, s * 0.22, r.randfn() * 0.65), Basis(Vector3.UP, r.randf() * TAU))
+			"rubble": for k in 9: var s := 0.07 + 0.24 * pow(r.randf(), 2.2); lump(b, r, 2, Vector3(s, s * 0.6, s * 0.8), 3, 0.0, Vector3(clampf(r.randfn() * 0.55, -1.0, 1.0), s * 0.18, clampf(r.randfn() * 0.55, -1.0, 1.0)), Basis(Vector3.UP, r.randf() * TAU))
 			"block": lump(b, r, 9, Vector3(1.0, r.randf_range(0.50, 0.66), r.randf_range(0.34, 0.46)), 1 + v % 3)
 			"plate": plate(b, r, [0.10, 0.13, 0.17, 0.12, 0.15, 0.20][v % 6], far)
 		if what != "rubble": for i in range(0, b.v.size(), 7 if what != "plate" else 3): h.append(b.v[i])
@@ -74,7 +74,17 @@ static func strew(a: Arena, much := 1.0) -> void:
 	var broken := float(a.cfg.get("slabs", 0.0)) > 0.0
 	var put := func(what: String, vs: int, p: Vector3, s: float, sink: float, turn: Basis) -> void:
 		if broken and what == "boulder": what = "block"; s *= 1.15 # nothing here has been rolled round by water
-		var v := r.randi() % vs; var x := Transform3D(turn, p - Vector3.UP * sink * s); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s))
+		var v := r.randi() % vs
+		if what == "rubble": # it lies along the slope it is on, and not across an edge
+			p.y = L.at(p.x, p.z); var fits := false; var up := Vector3.UP
+			for t in 3: # a smaller heap where a big one would hang over
+				var e := s * 0.8; up = Vector3(L.at(p.x - e, p.z) - L.at(p.x + e, p.z), 2.0 * e, L.at(p.x, p.z - e) - L.at(p.x, p.z + e)).normalized(); fits = true
+				for q in 8: var o := Vector3(cos(q * TAU / 8), 0, sin(q * TAU / 8)) * e; if absf(L.at(p.x + o.x, p.z + o.z) - p.y + (o.x * up.x + o.z * up.z) / up.y) > 0.05 + s * 0.07: fits = false; break
+				if fits: break
+				s *= 0.62
+			if not fits: return
+			turn = Basis(Quaternion(Vector3.UP, up)) * turn; sink += 0.03
+		var x := Transform3D(turn, p - Vector3.UP * sink * s); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s))
 		if what != "rubble":
 			a._hit(hull(what, v, s), x)
 			if s > 0.7: a._taken.append([p, s * (1.8 if what == "ledge" else 0.9)]); busy[Vector2i(floori(p.x / 3.0), floori(p.z / 3.0))] = true

@@ -30,6 +30,8 @@ var root_col := "c8a488"  # arches of living rock
 var cast := "b9ab9c"  # colour of old concrete
 var growth := "8c8a3a"  # colour of whatever grows on the ledges
 var lamps: Array = []
+var strewn := []           # loose stones, laid on the ground where the thing is put: [position, size, colour, material, turn]
+var loose := false        # whether there is uneven ground to lay them on
 var rng := RandomNumberGenerator.new()
 
 func _init(c: Dictionary, s: int) -> void:
@@ -191,13 +193,16 @@ func _stone(xf: Transform3D, s: Vector3, role: int, floor_y: float) -> void:
 func rubble(f: Transform3D, n: int, r: float, big := 0.5) -> void:
 	for k in n:
 		var a := rng.randf() * TAU; var s := Vector3(rng.randf_range(0.4, 1.3), rng.randf_range(0.3, 0.8), rng.randf_range(0.4, 1.1)) * big
-		bx(base, f, Vector3(cos(a) * r, -s.y * 0.1, sin(a) * r) * Vector3(rng.randf_range(0.8, 1.15), 1, rng.randf_range(0.8, 1.15)), s, vary(main, 0.2) if style == "stone" else vary(trim, 0.2), SLAB if style == "stone" else STEEL, 0.06, Vector3(rng.randf() * 0.6, rng.randf() * 3.0, rng.randf() * 0.6))
+		var e := [f * (Vector3(cos(a) * r, -s.y * 0.1, sin(a) * r) * Vector3(rng.randf_range(0.8, 1.15), 1, rng.randf_range(0.8, 1.15))), s, vary(main, 0.2) if style == "stone" else vary(trim, 0.2), SLAB if style == "stone" else STEEL, Vector3(rng.randf() * 0.6, rng.randf() * 3.0, rng.randf() * 0.6)]
+		if loose: strewn.append(e)
+		else: bx(base, Transform3D(f.basis, e[0]), Vector3.ZERO, s, e[2], e[3], 0.06, e[4])
 
-func flood(f: Transform3D, at: Vector3, yaw: float, tilt := 0.5) -> void: # floodlight on a yoke
+func flood(f: Transform3D, at: Vector3, yaw: float, tilt := 0.5, arm := Vector3.ZERO) -> void: # floodlight on a yoke, and the arm that holds it
 	var x := f * Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -tilt), at)
 	bx(base, x, Vector3(0, 0, 0.12), Vector3(0.62, 0.42, 0.24), trim, STEEL, 0.05); bx(base, x, Vector3(0, 0, -0.015), Vector3(0.52, 0.32, 0.04), lit, LIT, 0.0)
 	for k in 4: bx(det, x, Vector3(0, (k - 1.5) * 0.09, 0.27), Vector3(0.5, 0.025, 0.09), trim, STEEL, 0.0)
 	for sg in [-1, 1]: bx(base, x, Vector3(sg * 0.35, 0.0, 0.08), Vector3(0.05, 0.5, 0.1), extra, STEEL, 0.01)
+	if arm: var y := at + Vector3.UP * signf(arm.y) * 0.29; Built.strut(base, f * y, f * (at + arm), 0.07, extra, STEEL); bx(base, f * Transform3D(Basis(Vector3.UP, yaw), y), Vector3(0, 0, 0.05), Vector3(0.78, 0.07, 0.14), extra, STEEL, 0.01)
 	lamps.append([f * at, 1.0])
 
 func dress(what: String) -> void:
@@ -239,9 +244,12 @@ func _dress_human(what: String) -> void:
 			lamps.append([Vector3(0, 3.2, -2.4), 1.0]); decal(0, 0, 1.6, 2.2, 2.2, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -4.4)), Color.WHITE, 0.12)
 		"arch":
 			for s in [-1, 1]: # lattice bracing
-				for k in 5: bx(base, I, Vector3(s * 4.95, 0.4 + k * 1.55, 0), Vector3(2.0, 0.14, 0.14), extra, RUST if not clean else STEEL, 0.02, Vector3(0, 0, 0.7 if k % 2 else -0.7)); bx(base, I, Vector3(s * 4.95, 0.4 + k * 1.55, 1.3), Vector3(2.0, 0.12, 0.12), extra, STEEL, 0.02, Vector3(0, 0, -0.7 if k % 2 else 0.7))
-				flood(I, Vector3(s * 2.6, 7.3, 1.2), PI, 0.9)
-			for k in 7: bx(base, I, Vector3(k * 1.6 - 4.8, 8.95, 0), Vector3(0.12, 1.2, 0.12), extra, STEEL, 0.02, Vector3(0, 0, 0.75 if k % 2 else -0.75))
+				for k in 5: bx(base, I, Vector3(s * 4.95, 0.4 + k * 1.55, 0), Vector3(2.0, 0.14, 0.14), extra, RUST if not clean else STEEL, 0.02, Vector3(0, 0, 0.7 if k % 2 else -0.7)); bx(base, I, Vector3(s * 4.95, 0.4 + k * 1.55, 1.22), Vector3(2.0, 0.12, 0.12), extra, STEEL, 0.02, Vector3(0, 0, -0.7 if k % 2 else 0.7))
+				flood(I, Vector3(s * 2.6, 7.05, 1.2), PI, 0.9, Vector3(0, 0.6, 0))
+				for k in 7: bx(base, I, Vector3(k * 1.6 - 4.8, 8.92, s * 0.9), Vector3(0.12, 1.36, 0.12), extra, STEEL, 0.02, Vector3(0, 0, 0.75 if k % 2 else -0.75))
+			for x: float in [-5.4, -2.7, 0.0, 2.7, 5.4]: # the parapet stands on posts, tied across
+				for s in [-1, 1]: bx(base, I, Vector3(x, 8.92, s * 0.9), Vector3(0.15, 1.1, 0.15), trim, STEEL, 0.02)
+				bx(base, I, Vector3(x, 9.44, 0), Vector3(0.10, 0.10, 1.9), trim, STEEL, 0.02)
 			for s in [-1, 1]: bx(base, I, Vector3(0, 9.45, s * 0.9), Vector3(11.0, 0.18, 0.18), trim, STEEL)
 			for k in 8: decal(8, k * 1.25 - 4.4, 8.0, 1.25, 1.8, Transform3D(Basis(), Vector3(0, 0, 1.4)), Color.WHITE, 0.1)
 		"viaduct":

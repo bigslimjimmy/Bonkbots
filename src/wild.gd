@@ -45,7 +45,7 @@ static func solid(rec: Dictionary, what: String) -> void:
 			rec.spots.append(Vector3(0, 0.3, 0)); rec.spots.append(Vector3(0, 12.9, 0))
 		"twall":
 			for k in 4: _cube(rec, Vector3(k * 1.9 - 2.85, 1.4, (k % 2) * 0.05), Vector3(1.84, 4.4, 0.5)); _cube(rec, Vector3(k * 1.9 - 2.85, 0.0, 0), Vector3(1.84, 1.3, 1.3))
-			_cube(rec, Vector3(2.9, 0.45, 1.6), Vector3(1.6, 0.9, 1.0)); _cube(rec, Vector3(2.7, 1.2, 1.6), Vector3(1.2, 0.6, 0.8))
+			_cube(rec, Vector3(2.9, -0.59, 1.6), Vector3(1.9, 1.22, 1.3)); _cube(rec, Vector3(2.9, 0.45, 1.6), Vector3(1.6, 0.9, 1.0)); _cube(rec, Vector3(2.7, 1.2, 1.6), Vector3(1.2, 0.6, 0.8))
 
 # ---------------------------------------------------------------- what you see
 
@@ -137,7 +137,7 @@ static func draw(k: Kit, what: String) -> void:
 			for sg in [-1, 1]: # door jambs, windows, lamps
 				Models.bar(b, Vector3(sg * 2.55, -0.4, 4.98), Vector3(sg * 2.05, 3.75, 4.16), 0.34, 0.24, rust, STEEL)
 				var w := face(Vector3(-4.4, 4.2, 2.6), Vector3(4.4, 4.2, 2.6), Vector3(-3.85, 6.9, 2.05)); var x: float = sg * 1.9; quad(b, w, x - 1.15, x + 1.15, x - 0.85, x + 0.85, 0.75, 2.0, 0.03, rust, STEEL); quad(b, w, x - 0.98, x + 0.98, x - 0.74, x + 0.74, 0.85, 1.9, 0.05, Parts.solid("0c1012"), CELLS); quad(b, w, x - 0.9, x + 0.9, x - 0.84, x + 0.84, 0.95, 1.15, 0.06, k.shade(k.lit, 0.7), LIT)
-				k.flood(I, Vector3(sg * 3.3, 3.2, 4.75), PI, 0.7)
+				k.flood(I, Vector3(sg * 3.3, 3.2, 4.75), PI, 0.7, Vector3(0, 0.75, -0.05))
 			Models.bar(b, Vector3(-2.3, 3.72, 4.3), Vector3(2.3, 3.72, 4.3), 0.5, 0.3, rust, STEEL)
 			for f: Array in [[Vector3(-7, -1.5, -5), Vector3(-7, -1.5, 5), Vector3(-6.1, 3.7, -4.1)], [Vector3(7, -1.5, 5), Vector3(7, -1.5, -5), Vector3(6.1, 3.7, 4.1)], [Vector3(7, -1.5, -5), Vector3(-7, -1.5, -5), Vector3(6.1, 3.7, -4.1)]]:
 				var t := face(f[0], f[1], f[2]); var wd: float = f[0].distance_to(f[1])
@@ -165,7 +165,7 @@ static func draw(k: Kit, what: String) -> void:
 					for e in 4: k.det.bolt(Vector3((e % 2 - 0.5) * 1.1, 0.7 + (e / 2) * 1.3, 0.012), 0.045, dark, STEEL, t)
 					for e in 3: var sx := k.rng.randf_range(-0.7, 0.7); quad(b, t, sx - 0.05, sx + 0.07, sx - 0.09, sx + 0.10, k.rng.randf_range(0.4, 1.4), 2.5, 0.016, k.shade(con, 0.62), SLAB) # rain streaks
 					if (q + s) % 2 == 0: k.decal([0, 2, 5, 3][k.rng.randi() % 4], 0, 1.45, 1.15, 1.15, t, Color(0.30, 0.28, 0.25), 0.03)
-			var od := Parts.solid("5c6648"); k.bx(b, I, Vector3(2.9, 0.45, 1.6), Vector3(1.6, 0.9, 1.0), od, STEEL, 0.05); k.bx(b, I, Vector3(2.7, 1.2, 1.6), Vector3(1.2, 0.6, 0.8), k.shade(od, 0.8), STEEL, 0.05); for s in [-1, 1]: k.bx(k.det, I, Vector3(2.9 + s * 0.5, 0.62, 2.12), Vector3(0.12, 0.2, 0.06), dark, STEEL, 0.01); k.bx(k.det, I, Vector3(2.7 + s * 0.35, 1.28, 2.02), Vector3(0.1, 0.16, 0.05), dark, STEEL, 0.01)
+			var od := Parts.solid("5c6648"); slab(k, corners(1.95, 3.85, 0.95, 2.25, -1.2, 0.02), k.vary(Parts.solid("b3a68a"), 0.05)); k.bx(b, I, Vector3(2.9, 0.45, 1.6), Vector3(1.6, 0.9, 1.0), od, STEEL, 0.05); k.bx(b, I, Vector3(2.7, 1.2, 1.6), Vector3(1.2, 0.6, 0.8), k.shade(od, 0.8), STEEL, 0.05); for s in [-1, 1]: k.bx(k.det, I, Vector3(2.9 + s * 0.5, 0.62, 2.12), Vector3(0.12, 0.2, 0.06), dark, STEEL, 0.01); k.bx(k.det, I, Vector3(2.7 + s * 0.35, 1.28, 2.02), Vector3(0.1, 0.16, 0.05), dark, STEEL, 0.01)
 			k.decal(5, 2.9, 0.4, 0.6, 0.6, Transform3D(Basis(), Vector3(0, 0, 2.1)), Color.WHITE, 0.02)
 		"islet": # a floating garden, spilling its river into the clouds
 			var c := k.main.lerp(Parts.solid("8a7f92"), 0.55); c.a = 0.0; crag(k, [Vector3(0.6, -11, 0.3), Vector3(0.2, -7, 0), Vector3(0, -3, 0), Vector3(0, -0.4, 0), Vector3(0, 0.3, 0)], [0.15, 1.9, 4.8, 6.6, 6.2], c, 5, 0.85, 0.42, 26, 5)

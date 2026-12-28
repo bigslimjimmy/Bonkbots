@@ -174,10 +174,10 @@ static func draw(k: Kit, what: String) -> void:
 			for s in [-1, 1]: strut(b, Vector3(s * 0.24, -0.2, 2.42), Vector3(s * 0.24, 4.2, 2.42), 0.05, dark); for q in 13: cube(k.det, I, Vector3(0, 0.1 + q * 0.32, 2.42), Vector3(0.48, 0.03, 0.03), dark, STEEL)
 			k.decal(1, 0, 2.1, 1.6, 1.6, Transform3D(Basis(Vector3.UP, 2.4), Vector3(sin(2.4), 0, cos(2.4)) * 2.2), Color(0.2, 0.2, 0.19), 0.03)
 
-static func wheel(b: Parts.Builder, f: Transform3D, r: float) -> void: # valve handwheel facing +z
+static func wheel(b: Parts.Builder, f: Transform3D, r: float, stem := 0.18) -> void: # valve handwheel facing +z
 	var red := Parts.solid("9a2a1c"); var P := []; for q in 13: var a := q * TAU / 12; P.append(Vector3(cos(a) * r, sin(a) * r, 0.0))
 	b.sweep(P, r * 0.11, red, STEEL, f, 5, 1); for q in 2: strut(b, Vector3(cos(q * PI / 2) * r, sin(q * PI / 2) * r, 0), -Vector3(cos(q * PI / 2) * r, sin(q * PI / 2) * r, 0), r * 0.14, red, STEEL, f)
-	strut(b, Vector3(0, 0, -0.18), Vector3(0, 0, 0.03), r * 0.2, Parts.solid("55534e"), STEEL, f)
+	strut(b, Vector3(0, 0, -stem), Vector3(0, 0, 0.03), r * 0.2, Parts.solid("55534e"), STEEL, f)
 
 ## Rough courses of squared stone on a face of t (looking along +z, foot at y0): every stone its own size, depth and shade.
 static func masonry(k: Kit, t: Transform3D, x0: float, x1: float, y0: float, y1: float, sand: Color, big := 1.0) -> void:
@@ -498,6 +498,6 @@ static func _pipes(a: Arena, _sun: Vector3) -> void:
 		for q in W.size():
 			var d: Vector3 = (W[mini(q + 1, W.size() - 1)] - W[maxi(q - 1, 0)]).normalized(); var side := d.cross(Vector3.UP).normalized(); var f := Transform3D(Basis(side, d, side.cross(d)), W[q]); b.lathe([[-0.10, r], [-0.10, r * 1.42], [-0.02, r * 1.42], [-0.02, r * 1.3], [0.02, r * 1.3], [0.02, r * 1.42], [0.10, r * 1.42], [0.10, r]], 12, Parts.solid("7a5644"), STEEL, f)
 			var up := Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), W[q] - Vector3.UP * (r + 0.42)); if q % 2 == 0: k.bx(b, up, Vector3(0, 0.05, 0.45), Vector3(r * 2.6, 0.80, 0.34), pale, CONC, 0.04)
-			if q % 5 == 2: b.lathe([[r * 0.8, r * 0.5], [r * 1.9, r * 0.5], [r * 1.9, r * 0.7], [r * 2.1, r * 0.7], [r * 2.1, 0.02]], 10, Parts.solid("5a5a52"), STEEL, Transform3D(Basis(), W[q])); wheel(b, Transform3D(Basis(Vector3.RIGHT, -PI / 2), W[q] + Vector3.UP * r * 3.0), r * 1.1)
+			if q % 5 == 2: b.lathe([[r * 0.8, r * 0.5], [r * 1.9, r * 0.5], [r * 1.9, r * 0.7], [r * 2.1, r * 0.7], [r * 2.1, 0.02]], 10, Parts.solid("5a5a52"), STEEL, Transform3D(Basis(), W[q])); wheel(b, Transform3D(Basis(Vector3.RIGHT, -PI / 2), W[q] + Vector3.UP * r * 3.0), r * 1.1, r * 0.95)
 			if q: var A: Vector3 = W[q - 1]; var x: Vector3 = (W[q] - A).normalized(); var z := x.cross(Vector3.UP).normalized(); var s := BoxShape3D.new(); s.size = Vector3(A.distance_to(W[q]), r * 2.0 + 0.45, r * 2.0); a._hit(s, Transform3D(Basis(x, z.cross(x), z), (A + W[q]) * 0.5 - Vector3.UP * 0.22)); a._taken.append([(A + W[q]) * 0.5 - Vector3.UP * (r + 0.42), 1.3])
 		_mesh(a, b, 120.0)

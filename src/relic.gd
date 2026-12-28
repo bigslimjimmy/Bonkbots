@@ -46,10 +46,10 @@ static func _draw_parts(k: Kit, L: Array, col: Color, m := OLD, bev := 0.14) -> 
 	for e: Array in L: prism(k.base, e[0], e[1], e[2], k.vary(k.shade(col, e[4] if e.size() > 4 else 1.0), 0.05), m, e[3], bev)
 
 ## Reinforcing steel left standing out of a break: bent whichever way the fall took it.
-static func rebar(k: Kit, at: Vector3, out: Vector3, n: int, wide: Vector3, length := 1.6) -> void:
+static func rebar(k: Kit, at: Vector3, out: Vector3, n: int, wide: Vector3, length := 1.6, root := 1.0) -> void:
 	for i in n:
 		var p := at + wide * ((i + 0.5) / n - 0.5 + k.rng.randf_range(-0.2, 0.2) / n); var L := length * k.rng.randf_range(0.5, 1.2); var bend := Vector3(k.rng.randfn() * 0.35, -k.rng.randf_range(-0.15, 0.75), k.rng.randfn() * 0.35) * L
-		k.base.sweep([p - out * 0.25, p + out * L * 0.45, p + out * L * 0.8 + bend * 0.45, p + out * L * 0.95 + bend], 0.035, k.vary(Parts.solid("8a4a2c"), 0.25), RUST, I, 4, 2)
+		k.base.sweep([p - out * root, p + out * L * 0.45, p + out * L * 0.8 + bend * 0.45, p + out * L * 0.95 + bend], 0.035, k.vary(Parts.solid("8a4a2c"), 0.25), RUST, I, 4, 2)
 
 ## A place where the face has come off and the mesh of steel behind it shows. Local frame: z is out of the wall, the hole is w by h.
 static func grid(k: Kit, f: Transform3D, w: float, h: float) -> void:
@@ -102,7 +102,7 @@ static func _monolith(k: Kit, what: String) -> void:
 	for i in 4: Built.quad(b, Vector3(-2.24 + i * 1.24, 9.6, 2.24), Vector3(-1.48 + i * 1.24, 9.6, 2.24), Vector3(-1.48 + i * 1.24, top - 2.4, 2.24), Vector3(-2.24 + i * 1.24, top - 2.4, 2.24), Vector3(0, 20, 0), dark, OLD)
 	while y < top - 4.0: # floors showing behind the slits, a light still on here and there
 		y += 3.4; for i in 4: Built.cube(b, I, Vector3(-1.86 + i * 1.24, y, 2.4), Vector3(0.76, 0.34, 0.5), k.shade(c, 0.7), OLD)
-		if k.rng.randf() < 0.22: Built.cube(b, I, Vector3(-1.86 + (k.rng.randi() % 4) * 1.24, y + 1.5, 2.27), Vector3(0.5, 1.4, 0.08), k.shade(k.lit, 0.5), LIT)
+		if k.rng.randf() < 0.22 and y + 2.6 < top: Built.cube(b, I, Vector3(-1.86 + (k.rng.randi() % 4) * 1.24, y + 1.5, 2.27), Vector3(0.5, 1.4, 0.08), k.shade(k.lit, 0.5), LIT)
 	for s: float in [-1.0, 1.0]: # casting ribs up the outer faces, and slots
 		var h: float = hl if s < 0.0 else hr
 		for q in 3: Built.cube(b, I, Vector3(s * 7.22, m * 0.30, -3.2 + q * 3.2 + 0.8), Vector3(0.26, m * 0.52, 0.5), k.vary(c, 0.08), OLD)
@@ -111,7 +111,7 @@ static func _monolith(k: Kit, what: String) -> void:
 	# broken head of the right pier
 	for q in 5: var x0 := 2.9 + q * 0.7; var up := k.rng.randf_range(0.3, 2.6) * (1.0 if v != 1 else 1.8); prism(b, [Vector2(x0, hr - 0.4), Vector2(x0 + 0.72, hr - 0.4), Vector2(x0 + 0.72, hr + up * k.rng.randf_range(0.2, 0.9)), Vector2(x0 + 0.2, hr + up)], -4.4 + k.rng.randf_range(0.0, 3.0), 4.4 - k.rng.randf_range(0.0, 4.0), k.vary(c, 0.08), OLD, I, 0.08)
 	rebar(k, Vector3(4.7, hr + 0.6, 1.0), Vector3.UP, 9, Vector3(3.2, 0, 2.4), 2.6)
-	grid(k, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(7.21, H * 0.44, -1.2)), 4.4, 5.6); grid(k, Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-6.41, H * 0.80, 1.0)), 3.4, 4.6)
+	grid(k, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(7.21, minf(H * 0.44, minf(m, hr * 0.62) - 3.4), -1.2)), 4.4, 5.6); grid(k, Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-6.41, H * 0.80, 1.0)), 3.4, 4.6)
 	if v != 2: grid(k, Transform3D(Basis(Vector3.UP, PI), Vector3(-1.0 if v else 1.0, H * 0.5, -3.61)), 3.6, 5.0)
 	for q in 4: k.bx(b, I, Vector3(-7.0 + q * 4.6, 0.42, 5.9), Vector3(4.4, 0.24, 1.2), k.vary(c, 0.08), OLD, 0.06)
 	# the passage
@@ -164,14 +164,14 @@ static func _haunch(k: Kit, B: Dictionary) -> void:
 		while z < 3.1:
 			var d := minf(k.rng.randf_range(1.1, 2.3), 3.15 - z)
 			if 3.15 - z - d < 0.5: d = 3.15 - z
-			b.plate(x + w * 0.5, -(z + d * 0.5), w - 0.05, d - 0.05, k.rng.randf_range(0.02, 0.07), 0.03, k.vary(c, 0.12), OLD, Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis(Vector3.UP, k.rng.randf_range(-0.006, 0.006)), Vector3(0, -0.07, 0))); z += d
+			b.plate(0, 0, w - 0.05, d - 0.05, k.rng.randf_range(0.02, 0.07), 0.03, k.vary(c, 0.12), OLD, Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis(Vector3.UP, k.rng.randf_range(-0.010, 0.010)), Vector3(x + w * 0.5, -0.078, z + d * 0.5))); z += d
 		x += w
 	var K := _kerbs(B)
 	for s in 2:
 		var zz := -2.95 if s == 0 else 2.95; var out := Vector3(0, 0, signf(zz)); var last := -L * 0.5
 		for e: Array in K[s]:
 			prism(b, [Vector2(e[0], -0.1), Vector2(e[1], -0.1), Vector2(e[1], 0.78 - (0.22 if k.rng.randf() < 0.3 else 0.0)), Vector2(float(e[1]) - 0.3, 0.92), Vector2(e[0], 0.92)], zz - 0.19, zz + 0.19, k.vary(c, 0.09), OLD, I, 0.05)
-			if float(e[0]) - last > 0.5: rebar(k, Vector3((last + float(e[0])) * 0.5, 0.0, zz), Vector3.UP, 4, Vector3(minf(2.2, float(e[0]) - last), 0, 0), 0.9)
+			if float(e[0]) - last > 0.5: rebar(k, Vector3((last + float(e[0])) * 0.5, 0.0, zz), Vector3.UP, 4, Vector3(minf(2.2, float(e[0]) - last), 0, 0), 0.9, 0.4)
 			last = e[1]
 		for q in int(L / 7.0): var a := k.rng.randf_range(-L * 0.5, L * 0.5 - 4.0); drape(k, Vector3(a, -0.05, signf(zz) * 3.25), Vector3(a + k.rng.randf_range(2.0, 4.0), -0.05, signf(zz) * 3.25), out, k.rng.randf_range(0.8, 2.4))
 	for s: float in [-1.0, 1.0]: k.base.sweep([Vector3(-L * 0.5, -0.75, s * 3.12), Vector3(0, -0.80, s * 3.14), Vector3(L * 0.5, -0.75, s * 3.12)], 0.09, Parts.solid("7a4630"), RUST, I, 6, 6)
@@ -191,8 +191,8 @@ static func _ledge(k: Kit) -> void:
 			if 3.5 - z - d < 0.5: d = 3.5 - z
 			k.base.plate(x + w * 0.5, -(z + d * 0.5), w - 0.05, d - 0.05, k.rng.randf_range(0.02, 0.07), 0.03, k.vary(c, 0.12), OLD, Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 4.3, 0))); z += d
 		x += w
-	rebar(k, Vector3(5.2, 3.95, 0), Vector3.RIGHT, 13, Vector3(0, 0, 6.4), 2.0); grid(k, Transform3D(Basis(), Vector3(-3.4, 1.4, 2.31)), 2.4, 2.2)
-	for s: float in [-1.0, 1.0]: k.base.sweep([Vector3(-5.8, 4.35, s * 3.3), Vector3(-5.8, 5.3, s * 3.3), Vector3(-1.0, 5.35, s * 3.3), Vector3(1.6, 5.1, s * 3.4), Vector3(2.4, 4.6, s * 3.9)] if s < 0.0 else [Vector3(-5.8, 4.35, 3.3), Vector3(-5.8, 5.3, 3.3), Vector3(-5.8, 5.3, -3.3)], 0.045, Parts.solid("83482c"), RUST, I, 5, 3)
+	rebar(k, Vector3(5.2, 3.95, 0), Vector3.RIGHT, 13, Vector3(0, 0, 6.4), 2.0, 1.7); grid(k, Transform3D(Basis(), Vector3(-3.4, 1.4, 2.31)), 2.4, 2.2)
+	for s: float in [-1.0, 1.0]: k.base.sweep([Vector3(-5.8, 4.2, s * 3.3), Vector3(-5.8, 5.3, s * 3.3), Vector3(-1.0, 5.35, s * 3.3), Vector3(1.6, 5.1, s * 3.4), Vector3(2.4, 4.6, s * 3.9)] if s < 0.0 else [Vector3(-5.8, 4.2, 3.3), Vector3(-5.8, 5.3, 3.3), Vector3(-5.8, 5.3, -3.3)], 0.045, Parts.solid("83482c"), RUST, I, 5, 3)
 	drape(k, Vector3(-6.0, 4.35, -3.6), Vector3(4.0, 4.35, -3.6), Vector3.FORWARD, 2.6); drape(k, Vector3(-6.0, 4.35, 3.6), Vector3(0.0, 4.35, 3.6), Vector3.BACK, 2.2); drape(k, Vector3(-6.0, 4.35, -3.6), Vector3(-6.0, 4.35, 3.6), Vector3.LEFT, 3.0)
 
 ## What is left of a hall: two splayed legs and half a roof beam.
@@ -215,9 +215,9 @@ static func _truss(k: Kit, L: float) -> void:
 		for y: float in [-0.52, 0.0, 1.12]: Built.cube(b, I, Vector3(0, y, z), Vector3(L, 0.13 if y != 0.0 else 0.10, 0.13), k.vary(rust, 0.1), RUST)
 		for i in n + 1: var x := -L * 0.5 + i * d; Built.cube(b, I, Vector3(x, 0.3, z), Vector3(0.10, 1.7, 0.10), k.vary(rust, 0.15), RUST)
 		for i in n: var x := -L * 0.5 + i * d; var up := 1.0 if i % 2 else -1.0; Built.strut(b, Vector3(x, 0.3 - up * 0.80, z), Vector3(x + d, 0.3 + up * 0.80, z), 0.075, k.vary(rust, 0.18), RUST); k.bx(k.det, I, Vector3(x, 1.12, z + s * 0.07), Vector3(0.26, 0.24, 0.03), k.vary(rust, 0.2), RUST, 0.01)
-	for i in n: Built.cube(b, I, Vector3(-L * 0.5 + (i + 0.5) * d, -0.30, 0), Vector3(0.10, 0.12, 2.3), k.shade(rust, 0.7), RUST); Built.strut(b, Vector3(-L * 0.5 + i * d, -0.46, -1.1), Vector3(-L * 0.5 + (i + 1) * d, -0.46, 1.1), 0.06, k.shade(rust, 0.75), RUST)
+	for i in n: Built.cube(b, I, Vector3(-L * 0.5 + (i + 0.5) * d, -0.18, 0), Vector3(0.10, 0.12, 2.3), k.shade(rust, 0.7), RUST); Built.strut(b, Vector3(-L * 0.5 + i * d, -0.46, -1.1), Vector3(-L * 0.5 + (i + 1) * d, -0.46, 1.1), 0.06, k.shade(rust, 0.75), RUST)
 	var x := -L * 0.5
-	while x < L * 0.5 - 0.05: var w := minf(k.rng.randf_range(0.9, 1.5), L * 0.5 - x); k.bx(b, I, Vector3(x + w * 0.5, -0.09, 0), Vector3(w - 0.03, 0.07, 2.16), k.vary(pale, 0.16), DECK, 0.01, Vector3(k.rng.randf_range(-0.008, 0.008), 0, 0)); x += w
+	while x < L * 0.5 - 0.05: var w := minf(k.rng.randf_range(0.9, 1.5), L * 0.5 - x); k.bx(b, I, Vector3(x + w * 0.5, -0.09, 0), Vector3(w - 0.03, 0.07, 2.24), k.vary(pale, 0.16), DECK, 0.01, Vector3(k.rng.randf_range(-0.008, 0.008), 0, 0)); x += w
 	for s: float in [-1.0, 1.0]: k.bx(b, I, Vector3(s * (L * 0.5 + 0.4), -1.35, 0), Vector3(1.8, 2.5, 3.4), concrete(k), OLD, 0.12)
 	for q in int(L / 5.0): Wild.creeper(k, Vector3(k.rng.randf_range(-L * 0.45, L * 0.45), -0.1, 1.24 if q % 2 else -1.24), k.rng.randf_range(1.0, 2.6), Vector3(0, 0, 1.0 if q % 2 else -1.0), 0.6)
 
@@ -411,7 +411,7 @@ static func _flare(k: Kit, H: float) -> void:
 		drape(k, Vector3(-3.3, H * 0.605, f * 3.1), Vector3(3.3, H * 0.605, f * 3.1), Vector3(0, 0, f), H * 0.16); drape(k, Vector3(-4.4, 0.5, f * 3.8), Vector3(4.4, 0.5, f * 3.8), Vector3(0, 0, f), 0.9)
 		for s: float in [-1.0, 1.0]: drape(k, Vector3(s * 4.1, H * 0.995, f * 2.4), Vector3(s * 6.5, H * 0.97, f * 2.4), Vector3(0, 0, f), H * 0.15, 0.85)
 	for s: float in [-1.0, 1.0]: drape(k, Vector3(s * 6.6, H * 0.97, -2.3), Vector3(s * 6.6, H * 0.97, 2.3), Vector3(s, 0, 0), H * 0.17, 0.9); rebar(k, Vector3(s * 5.4, H * 0.985, 0), Vector3.UP, 6, Vector3(1.6, 0, 3.2), 1.6)
-	grid(k, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(2.93, H * 0.36, 0.0)).rotated_local(Vector3.RIGHT, -0.05), 2.6, 4.2)
+	grid(k, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(2.85, H * 0.36, 0.0)).rotated_local(Vector3.RIGHT, -0.05), 2.6, 4.2)
 
 # ---------------------------------------------------------------- what you bump into
 
