@@ -194,7 +194,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func open(i: int, keep := -1) -> void:
 	if i != tab or keep < 0: Sfx.play("ui"); _hit = maxf(_hit, 0.30)
-	tab = i; Net.listen(i == FRIENDS); note.text = ""; _centre()
+	tab = i; Net.listen(i == FRIENDS); Sfx.radio.slim = i == LOADOUT; note.text = ""; _centre()
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
 	var board := i in [LOADOUT, CHASSIS]; stage.visible = not board; deco.visible = not board; scroll.visible = not board
