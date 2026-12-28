@@ -7,6 +7,7 @@ const Store := preload("res://store.gd")
 const Hub := preload("res://hub.gd")
 const Manifest := preload("res://manifest.gd")
 const API := "https://api.github.com/repos/"
+const FILE := ["Accept: application/octet-stream"]
 const FRESH := 600          # seconds an answer from GitHub counts as new
 const SPARE := 80000000     # bytes to leave free on the disk
 const STEPS := ["Download", "Check", "Unpack", "Prepare", "Switch over"]
@@ -35,7 +36,7 @@ func start(job: String) -> bool:
 	finish(); hub.stop = false; _put({job = job, step = -1, line = "", part = 0.0, done = "", good = true}); _th = Thread.new(); _th.start(_run.bind(job)); return true
 
 func _run(job: String) -> void:
-	var say := ""
+	var say := ""; hub.key = store.key()
 	match job:
 		"check", "force": say = _check(job == "force")
 		"install": say = _install()
@@ -84,15 +85,17 @@ func _check(force: bool) -> String:
 	match int(r.code):
 		200: pass
 		304: memo.at = float(now); _keep(p, memo); return _judge(memo)
+		401: return _fail("GitHub doesn't take this copy's access key any more. It may have run out. Ask whoever makes the game for a new one.")
+		403, 429 when hub.key != "" and not r.head.has("retry-after") and r.head.get("x-ratelimit-remaining", "0") != "0": return _fail("This copy's access key isn't allowed to read github.com/%s. It needs to be able to read the project's contents." % repo)
 		403, 429: return _limited(repo, test, memo, r, now, p)
 		404: return _nothing(repo)
 		_: return _lost(memo, plain(r))
 	var rel := _pick(r.body, test)
 	if rel.why != "": return _fail(rel.why)
 	memo.release = rel; memo.etag = String(r.head.get("etag", "")).left(200); memo.at = float(now); memo.until = 0.0
-	var m := hub.fetch(rel.list); if m.why != "" or m.code != 200: return _lost(memo, plain(m))
+	var m := hub.fetch(rel.list, PackedStringArray(FILE)); if m.why != "" or m.code != 200: return _lost(memo, plain(m))
 	memo.raw = Marshalls.raw_to_base64(m.body); memo.sig = ""
-	if rel.sig != "": var g := hub.fetch(rel.sig); if g.why != "" or g.code != 200: return _lost(memo, plain(g))
+	if rel.sig != "": var g := hub.fetch(rel.sig, PackedStringArray(FILE)); if g.why != "" or g.code != 200: return _lost(memo, plain(g))
 	else: memo.sig = String(g.body.get_string_from_ascii()).strip_edges().left(4000)
 	_keep(p, memo); return _judge(memo)
 
@@ -105,7 +108,7 @@ func _limited(repo: String, test: bool, memo: Dictionary, r: Dictionary, now: in
 	if r.head.has("retry-after"): until = now + int(r.head["retry-after"])
 	elif r.head.has("x-ratelimit-reset"): until = int(r.head["x-ratelimit-reset"])
 	until = clampi(until, now + 60, now + 3600); memo.until = float(until); memo.release = null
-	if not test:
+	if not test and hub.key == "":
 		var base := "https://github.com/%s/releases/latest/download/" % repo; var m := hub.fetch(base + "manifest.json")
 		if m.why == "" and m.code == 200:
 			var d := Manifest.read(m.body)
@@ -118,7 +121,9 @@ func _limited(repo: String, test: bool, memo: Dictionary, r: Dictionary, now: in
 func _nothing(repo: String) -> String:
 	var r := hub.fetch(API + repo, PackedStringArray(["Accept: application/vnd.github+json"]))
 	if r.why == "" and r.code == 200: return "github.com/%s has no finished release yet." % repo
-	return _fail("There's no public project at github.com/%s. Check the spelling. Private projects can't be seen from here." % repo)
+	if r.why != "": return _lost({}, plain(r))
+	if hub.key != "": return _fail("This copy's access key doesn't open github.com/%s. Check the spelling, or ask whoever makes the game for a new key." % repo)
+	_put({news = "locked"}); return _fail("There's no public project at github.com/%s. If it's a private one, this copy needs an access key. Whoever makes the game has it." % repo)
 
 ## Finds the release in GitHub's answer: one for the stable channel, the highest of a list for the test channel.
 func _pick(raw: PackedByteArray, test: bool) -> Dictionary:
@@ -132,13 +137,18 @@ func _pick(raw: PackedByteArray, test: bool) -> Dictionary:
 			continue
 		if best.why == "" and Store.compare(v, best.version) <= 0: continue
 		var link := {}; var files: Array = e.assets if e.get("assets") is Array else []
-		for a: Variant in files: if a is Dictionary and a.get("name") is String and a.get("browser_download_url") is String and not Hub.split(a.browser_download_url).is_empty(): link[a.name] = a.browser_download_url
+		for a: Variant in files: if a is Dictionary and a.get("name") is String and _link(a) != "": link[a.name] = _link(a)
 		var zip := "BonkBots-%s.zip" % v
 		if not link.has("manifest.json") or not link.has(zip):
 			if best.why != "": best.why = "Release %s isn't complete: %s is missing. Whoever made it has to add the file." % [e.tag_name, "manifest.json" if not link.has("manifest.json") else zip]
 			continue
 		best = {why = "", version = v, list = link["manifest.json"], zip = link[zip], sig = link.get("manifest.json.sig", ""), notes = Manifest.plain_text(e.body) if e.get("body") is String else ""}
 	return best
+
+## Where a file of a release is fetched: at its plain address, or with a key through the API, which sends us on to the same place.
+func _link(a: Dictionary) -> String:
+	var u: Variant = a.get("browser_download_url" if hub.key == "" else "url"); if not u is String or Hub.split(u).is_empty(): return ""
+	return u if hub.key == "" or Store.rx("^https://api\\.github\\.com/repos/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/assets/[0-9]+$").search(u) else ""
 
 ## Is that release newer than what's here, and could we install it?
 func _judge(memo: Dictionary) -> String:
@@ -217,7 +227,7 @@ func _download(o: Dictionary, part: String, zip: String) -> String:
 		if go == 4: break
 		var f := FileAccess.open(part, FileAccess.READ_WRITE if have > 0 else FileAccess.WRITE); if f == null: return "The download couldn't be saved. Is the disk full, or the folder locked?"
 		var sink := {file = f, have = have, size = size}; var t0 := Time.get_ticks_msec(); var from := have; _step(0, "Asking GitHub for it.", float(have) / size); _hold("download")
-		var r := hub.fetch(o.zip, PackedStringArray(["Accept: application/octet-stream"]), sink, func(got: int) -> void:
+		var r := hub.fetch(o.zip, PackedStringArray(FILE), sink, func(got: int) -> void:
 			var s := (Time.get_ticks_msec() - t0) / 1000.0; if got < from: from = 0
 			var rate := (got - from) / maxf(s, 0.2); _step(0, "%.1f of %.1f MB" % [got / 1e6, size / 1e6] + ("   %.1f MB/s, %s left" % [rate / 1e6, _time((size - got) / maxf(rate, 1.0))] if s > 1.0 else ""), float(got) / size))
 		f.close()

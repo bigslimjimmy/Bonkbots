@@ -1,10 +1,15 @@
 BONK BOTS for Steam Deck
 
 Start it
-  1. In Desktop Mode, copy this folder somewhere it can stay, for example your home folder.
-  2. Double-click bonk-bots.sh and choose Execute.
-  3. For Gaming Mode: right-click bonk-bots.sh, choose "Add to Steam", then start it from your library under Non-Steam.
+  1. In Desktop Mode, double-click install.sh and choose Execute. It sets the game up in Games/BonkBots in your home folder and puts it in the start menu.
+     (Or copy this folder somewhere it can stay and double-click bonk-bots.sh. That works without installing anything.)
+  2. For Gaming Mode: right-click Bonk Bots in the start menu, choose "Add to Steam", then start it from your library under Non-Steam.
      Launched from Steam, the controls work best with the "Gamepad with Joystick Trackpad" template.
+
+Updates
+  The launcher opens first. Its UPDATES page finds new versions, checks every file and keeps the version you had. PLAY never waits for it.
+  OPTIONS says where updates come from. If the project is private, you need an access key from whoever makes the game: enter it there, or put it in a file
+  called access-key.txt next to bonk-bots.sh. Your progress is kept somewhere else and no update touches it.
 
 Play together on the same Wi-Fi
   1. Both open the FRIENDS page (LB from the first page).
@@ -29,6 +34,8 @@ If it won't connect
   - Guest Wi-Fi often keeps devices from seeing each other. Use the main network.
   - Both copies must be the same version.
 
-Made with Godot Engine (godotengine.org/license, MIT). Fonts: Inconsolata and Selawik (SIL Open Font License, see game/fonts).
+Made with Godot Engine (godotengine.org/license, MIT). Fonts: Inconsolata and Selawik (SIL Open Font License, see fonts/ in the version's folder).
 Surface and sky photographs: Poly Haven (polyhaven.com, CC0).
-Sound recordings: OpenGameArt.org contributors (CC0), listed in game/snd/README.md.
+Sound recordings: OpenGameArt.org contributors (CC0), listed in snd/README.md.
+Music: congusbongus, DREADNOUGHT and 1thermidor226 (autumncheney), Android128, Yubatake, AndyGun11, Of Far Different Nature, joeBaxterWebb (CC BY), and others (CC0).
+Every track with its maker, licence and address: mus/README.md in the version's folder. The game names each one when it starts, and SETTINGS lists them.

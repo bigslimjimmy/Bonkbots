@@ -29,6 +29,14 @@ func _ready() -> void:
 		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
 		if a.has("as"): Game.data.kind = a.as
 		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
+		if a.has("bay"): get_tree().create_timer(3.0).timeout.connect(func() -> void: # --bay=<folder>: the launch bay without its terminal, and the wordmark: pictures for the launcher (Launcher look: launcher/look.gd)
+			for c: CanvasItem in [m.menu._lens, m.menu.glass, Sfx.radio._card]: c.visible = false
+			for i in 4: await get_tree().process_frame
+			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg(a.bay + "/bay.jpg", 0.86)
+			var s: Image = (load("res://tex/logo.res") as Texture2D).get_image(); if s.is_compressed(): s.decompress()
+			s.convert(Image.FORMAT_RGBA8); var o := Image.create(1376, 270, false, Image.FORMAT_RGBA8); var P := Style.palette(Color(Style.KIN.anthro)); var g: Color = P.line.lightened(0.1)
+			for y in 270: for x in 1376: var i: Color = s.get_pixel(x, y); var b: Color = s.get_pixel(x, y + 270); var ga := b.a * 0.62; var al := i.a + ga * (1.0 - i.a); var c: Color = Color(g.r * b.r, g.g * b.g, g.b * b.b).lerp(Color(P.ink.r * i.r, P.ink.g * i.g, P.ink.b * i.b), i.a / maxf(al, 0.001)); o.set_pixel(x, y, Color(c, al))
+			o.resize(688, 135, Image.INTERPOLATE_LANCZOS); o.save_png(a.bay + "/logo.png"); print("RESULT bay"))
 		if a.has("row"): get_tree().create_timer(1.5).timeout.connect(func() -> void: var B: Array = m.menu.buttons(); (B[posmod(int(a.row), B.size())] as Button).grab_focus()) # --row=-3: the third from the end
 		if a.has("press"): get_tree().create_timer(2.0).timeout.connect(func() -> void: # --press="Your name": presses that row
 			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or str(b.get("cap")) == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.grab_focus(); b.pressed.emit(); return

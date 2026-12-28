@@ -1,0 +1,19 @@
+# New
+- Drum and bass: 24 tracks, a different one every round, and the beat drops on GO. SETTINGS lists them all. Press one to hear it, or take it out of the shuffle.
+- This launcher, with an UPDATES page. It finds new versions, checks every file and keeps the one you had.
+- Longdrop, a shaft town. Everybody starts at the bottom and climbs out.
+- A CRT filter that softens the edges. You can switch it off in SETTINGS.
+
+# Better
+- Explosions hit harder and leave crackling sparks behind.
+- A clear view: no more frame around the HUD, on either kind of robot.
+- Every Anthrobot head has a neck now, and none of them sinks into a torso.
+- Xeno guns and their sights look cast in one piece.
+- The menus sit in the middle, with both robots standing next to them.
+- Snipers come with a magnifying scope. A holographic sight is there to unlock. If you had bought the dot, you got your token back.
+
+# Fixed
+- The D-pad goes where you push it on the LOADOUT and CHASSIS pages.
+- The hip reticle is gone while you look through a sight.
+
+Friends who play together all need 0.7.0.

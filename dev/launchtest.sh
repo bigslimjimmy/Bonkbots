@@ -78,7 +78,7 @@ whole() { yes_ "every file of $(current) is right" cli verify; }
 # ---- the tests
 t_nosource() {
 	fresh; : > "$root/update-source.txt"; yes_ "a check without a source is no error" cli check; has "No update source set yet"; plays 0.1.0; is "$(asked .)" 0 "nothing was asked on the internet"
-	screen "wait:0.5 say"; has "[PLAY]"; has "Set the update source"; has "HOW UPDATES WORK"
+	screen "wait:0.5 say rb wait:0.2 say"; has "[PLAY]"; has "Set the update source"; has "HOW UPDATES WORK"
 }
 t_sources() {
 	fresh; local s
@@ -106,9 +106,9 @@ t_update() {
 }
 t_screen() { # the same by pressing buttons, with the keyboard on the screen
 	fresh; : > "$root/update-source.txt"
-	screen "wait:0.5 down a wait:0.2 say type:some-person/bonk-bots say start until:is_out say down a wait:25" "wait:0.5 say"; has "UPDATE SOURCE"; has "github.com/some-person/bonk-bots_"; has "0.2.0 is out"; has "UPDATE TO 0.2.0"; has "SCREEN Updated to 0.2.0"; is "$(current)" 0.2.0 "0.2.0 is current"
-	screen "wait:0.5 down*3 a wait:0.2 say down*3 a wait:25"; has "[Update source]"; has "SCREEN You're on 0.1.0 now"; is "$(current)" 0.1.0 "back on 0.1.0 with the option"
-	screen "wait:0.5 down*3 a wait:0.2 down*2 a wait:0.5 say b wait:0.2 say"; has "Test versions too"; has "[PLAY]"
+	screen "wait:0.5 down a wait:0.2 say type:some-person/bonk-bots say start until:is_out say a wait:25" "wait:0.5 say"; has "UPDATE SOURCE"; has "github.com/some-person/bonk-bots_"; has "0.2.0 is out"; has "UPDATE TO 0.2.0"; has "SCREEN Updated to 0.2.0"; is "$(current)" 0.2.0 "0.2.0 is current"
+	screen "wait:0.5 rb*2 wait:0.2 say lb wait:0.2 down a wait:25"; has "[Update source]"; has "SCREEN You're on 0.1.0 now"; is "$(current)" 0.1.0 "back on 0.1.0 with the option"
+	screen "wait:0.5 lb wait:0.2 down*3 a wait:0.5 say b wait:0.2 say"; has "Test versions too"; has "[PLAY]"
 	echo '0 5' > "$root/versions/0.1.0/behave"; rm -f "$box/played"; screen "wait:0.5 a wait:25"; is "$(played)" 0.1.0 "PLAY plays"; is "$(wc -l < "$box/played")" 1 "just once, and a normal goodbye ends it"
 }
 t_never_in_the_way() { # PLAY while GitHub doesn't answer
@@ -195,6 +195,18 @@ T
 	fresh; no_ "a certificate from a stranger" timeout 60 bash "$root/bonk-bots.sh" --hub="$p" --cli=check; timeout 60 bash "$root/bonk-bots.sh" --hub="$p" --cli=check > "$box/said" 2>&1 || true; has "isn't secure"
 	fresh; BONK_LAUNCHER_TEST='' timeout 60 bash "$root/bonk-bots.sh" --hub="$p" --hub-cert="$hub/ca.pem" --cli=status > "$box/said" 2>&1; is "$(asked .)" 0 "without the test variable the pretend GitHub isn't used"
 }
+t_private() { # a project that only opens with a key
+	local k=github_pat_11TESTtest0123456789_abcdefGHIJKLMNOP o='{"private": "github_pat_11TESTtest0123456789_abcdefGHIJKLMNOP"}'
+	fresh; mode "$o"; no_ "without a key there's nothing to see" cli check; has "needs an access key"; plays 0.1.0; screen "until:needs_an_access_key say"; has "Enter the access key"
+	echo "hello there" > "$root/access-key.txt"; no_ "something else isn't a key" cli check; yes_ "and that file is left alone" test -f "$root/access-key.txt"; no_ "nothing was saved" test -e "$root/state/access-key"
+	echo "$k" > "$root/access-key.txt"; yes_ "a file beside the start script is taken in" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; no_ "the file is gone" test -e "$root/access-key.txt"; is "$(stat -c %a "$root/state/access-key")" 600 "the key is for its owner only"
+	is "$(python3 -I -c 'import json, sys; print(sorted({(j["host"], "Authorization" in j["head"]) for j in map(json.loads, open(sys.argv[1])) if j["host"] != "api.github.com"}))' "$hub/requests.log")" "[('release-assets.githubusercontent.com', False)]" "the key was shown to api.github.com and to nobody else"
+	is "$(grep -rlF "$k" "$root" "$box/said" "$box/screens" 2>/dev/null | sed 's/.*\///')" access-key "and it's written down in one place"; cli status || true; has "access key saved"; hasnt "$k"
+	mode '{"private": "github_pat_anotheranotheranother"}'; no_ "a key that has run out" cli check; has "doesn't take this copy's access key any more"; plays 0.2.0
+	mode '{"private": "'$k'", "api": "forbidden"}'; no_ "a key with too few rights" cli check; has "isn't allowed to read"; mode "$o"; yes_ "back in" cli check; yes_ "another project" cli source=some-person/other; no_ "the key went with the old one" test -e "$root/state/access-key"
+	fresh; mode "$o"; screen "until:needs_an_access_key rb wait:0.2 a wait:0.2 say type:$k say start until:is_out say a wait:25" "wait:0.5 say"; has "ACCESS KEY"; has "github_pat_11T…MNOP"; has "UPDATE TO 0.2.0"; has "SCREEN Updated to 0.2.0"; is "$(current)" 0.2.0 "the same with buttons"
+	fresh; mode '{"private": "'$k'", "cut": [2000000, 2]}'; echo "$k" > "$root/access-key.txt"; yes_ "two cuts are bridged here too" cli update; whole
+}
 t_limit() {
 	fresh; mode '{"api": "limit"}'; yes_ "over the hourly limit: the direct address still works" cli update; is "$(current)" 0.2.0 "0.2.0 is current"
 	fresh; mode '{"api": "limit429", "assets": "limit"}'; no_ "and when that is closed too" cli check; has "wants a break until"; has "You can play the version you have"; plays 0.1.0
@@ -232,7 +244,7 @@ t_broken() {
 	fresh; echo '139 31' > "$root/versions/0.1.0/behave"; rm -f "$box/played"; LIMIT=45 screen "wait:0.3 a wait:25"; has "The game closed by itself after 31 seconds. Sorry about that."
 }
 t_selfupdate() {
-	fresh; sed -i 's/^config\/version=.*/config\/version="1.7.0"/' "$box/src/0.4.0/launcher/project.godot" 2>/dev/null || true; stock 0.1.0 0.4.0; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/0.1.0/launcher/project.godot")" 1.0.0 "launcher 1.0.0 installs it"
+	fresh; sed -i 's/^config\/version=.*/config\/version="1.7.0"/' "$box/src/0.4.0/launcher/project.godot" 2>/dev/null || true; stock 0.1.0 0.4.0; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/0.1.0/launcher/project.godot")" 1.1.0 "launcher 1.1.0 installs it"
 	screen "until:is_out down a wait:25"; has "SCREEN Updated to 0.4.0"; has "THE NEW LAUNCHER SPEAKING"; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/$(current)/launcher/project.godot")" 1.7.0 "and launcher 1.7.0 runs afterwards"
 }
 t_kill() { # everything dies at once, as in a power cut
@@ -242,7 +254,7 @@ t_kill() { # everything dies at once, as in a power cut
 		setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update "--hold=$at" > "$box/said" 2>&1 & pid=$!
 		while ! grep -qE "^HOLD $at|$([ $at = import ] && echo '^STEP prepare' || echo '^nothing')" "$box/said" && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done
 		case $at in import) sleep 1.2 ;; download) sleep 0.3 ;; esac
-		kill -KILL -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; yes_ "reached \"$at\" and pulled the plug" test $n -lt 600
+		pkill -KILL -s "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; yes_ "reached \"$at\" and pulled the plug" test $n -lt 600
 		plays "$(current)"; whole; mode '{}'; yes_ "and the update goes through afterwards" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; clean; is "$(ls "$root/versions" | tr '\n' ' ')" "0.1.0 0.2.0 " "two versions, no spare ones"
 	done
 	# only the launcher dies, while Godot is still importing for it
@@ -250,7 +262,7 @@ t_kill() { # everything dies at once, as in a power cut
 	n=0; while ! grep -q "^STEP prepare" "$box/said" && [ $n -lt 600 ]; do sleep 0.05; n=$((n + 1)); done; pkill -KILL -s "$pid" -f -- '/launcher -- ' || true; wait "$pid" 2>/dev/null || true
 	plays 0.1.0; n=0; while pgrep -s "$pid" > /dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n + 1)); done; yes_ "launcher killed during the import: next time it works" cli update; is "$(current)" 0.2.0 "0.2.0 is current"; whole; clean
 	local r; for r in 1 2 3 4 5 6; do # and at moments nobody picked
-		fresh; setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update > "$box/said" 2>&1 & pid=$!; sleep "$((r / 2)).$((RANDOM % 9 + 1))"; kill -KILL -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
+		fresh; setsid bash "$root/bonk-bots.sh" --hub="$(cat "$hub/port")" --hub-cert="$hub/ca.pem" --cli=update > "$box/said" 2>&1 & pid=$!; sleep "$((r / 2)).$((RANDOM % 9 + 1))"; pkill -KILL -s "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true # the whole session: Godot importing for it has a process group of its own
 		plays "$(current)"; whole; done; yes_ "finally the update goes through" cli update; clean
 }
 t_two() {
@@ -262,7 +274,7 @@ t_repair() {
 	fresh; cli update || true; echo rot >> "$root/versions/0.2.0/main.gd"; rm "$root/versions/0.2.0/stuff/small 7.txt"; no_ "damage is noticed" cli verify; has "2 of the files in 0.2.0 are damaged or missing"
 	yes_ "a fresh copy is fetched" cli update; is "$(current)$(back)" 0.2.0+r20.1.0 "in a folder of its own, 0.1.0 is still the way back"; whole; clean; is "$(ls "$root/versions" | tr '\n' ' ')" "0.1.0 0.2.0+r2 " "the damaged one is gone"; plays 0.2.0 0.2.0+r2
 	yes_ "that's enough" cli update; has "You have the newest version"
-	fresh; cli update || true; echo rot >> "$root/versions/0.2.0/main.gd"; screen "wait:0.5 down*3 a wait:0.2 down*4 a until:damaged say until:again down a wait:25"; has "are damaged or missing"; has "Download 0.2.0 again"; is "$(current)" 0.2.0+r2 "the same with buttons"
+	fresh; cli update || true; echo rot >> "$root/versions/0.2.0/main.gd"; screen "wait:0.5 rb wait:0.2 down*2 a until:damaged say until:again a wait:25"; has "are damaged or missing"; has "Download 0.2.0 again"; is "$(current)" 0.2.0+r2 "the same with buttons"
 }
 t_pointer() {
 	fresh; cli update || true; local x
@@ -278,7 +290,7 @@ t_test_channel() {
 	echo '{"channel": "stable"}' > "$root/state/settings.json"; yes_ "stable again" cli update; has "newer than the newest release"; is "$(current)" 0.5.0-test1 "nothing goes backwards by itself"; stock 0.1.0 0.5.0; yes_ "the finished one comes after its test version" cli update; is "$(current)" 0.5.0 "0.5.0 is current"
 }
 t_notes() {
-	fresh; printf '## Better [b]bold[/b]\r\n* one <script>alert(1)</script>\n- **two** `code` ![x](https://example.com/x.png) [three](https://example.com)\n---\n\xe2\x80\xaetxet\n' > "$hub/releases/0.2.0/notes.md"; screen "until:is_out say"; has "BETTER [B]BOLD[/B]"; has "one alert(1)"; has "two code  three"; hasnt "script>"; hasnt "https://"; hasnt "$(printf '\xe2\x80\xae')"
+	fresh; printf '## Better [b]bold[/b]\r\n* one <script>alert(1)</script>\n- **two** `code` ![x](https://example.com/x.png) [three](https://example.com)\n---\n\xe2\x80\xaetxet\n' > "$hub/releases/0.2.0/notes.md"; screen "until:is_out rb wait:0.2 say"; has "BETTER [B]BOLD[/B]"; has "one alert(1)"; has "two code  three"; hasnt "script>"; hasnt "https://example"; hasnt "$(printf '\xe2\x80\xae')"
 }
 t_signature() {
 	stock 0.1.0 0.2.0; fresh; stock_signed; yes_ "a signed update" cli update; yes_ "its key is remembered" test -s "$root/update-key.pub"
@@ -319,7 +331,7 @@ t_release() {
 	yes_ "a signed test version" rel 0.3.1-test1 --out "$box/rel4"; has "Signed with"; has 'Set as a pre-release'; has "--prerelease"; yes_ "with its signature" test -s "$box/rel4/manifest.json.sig"; rm -f "$XDG_CONFIG_HOME/bonk-bots/release-key.pem"
 }
 
-all=(nosource sources uptodate update screen never_in_the_way resume hash evil server limit disk rollback broken selfupdate kill two repair pointer locked test_channel notes signature install release)
+all=(nosource sources private uptodate update screen never_in_the_way resume hash evil server limit disk rollback broken selfupdate kill two repair pointer locked test_channel notes signature install release)
 [ ${#only[@]} -gt 0 ] || only=("${all[@]}")
 echo "Packaging the stand-in game"; began=$SECONDS; mkdir -p "$hub/releases" "$box/shelf"
 for v in 0.1.0 0.2.0 0.3.0 0.4.0 0.5.0 0.5.0-test1 0.0.9; do

@@ -12,7 +12,7 @@ Start: `./bonk-bots.sh`  (engine: `~/.local/share/godot-4.8/godot`)
 - `src/wild.gd` grown and sketched structures: mushrooms, helix towers, solar dishes, obelisks, palms, pines, ferns, water. `src/land.gd` the lie of the land, `src/rock.gd` boulders, arches, stacks, waterfalls and drifting islands.
 - `src/style.gd` the look of menus and HUD: font, frames, bars made of cells, and one visor colour per arena (`VISOR`; Settings > Visor color overrides it).
 - `src/hud.gd` draws the read-outs onto a sheet of glass; `shaders/visor.gdshader` tears, splits and drops parts of that glass the more the robot is damaged, `shaders/feed.gdshader` tints the edge of the picture. Settings > Video link effects switches the damage effects off.
-- `src/menu.gd` the home screen: a launch bay with the player's robot, and the chosen arena outside its door (`tex/view_<arena>.res`, made with `dev/backdrop.gd`).
+- `src/menu.gd` the home screen: a launch bay with both of the player's robots, and the chosen arena outside its door (`tex/view_<arena>.res`, made with `dev/backdrop.gd`).
 - `src/fx.gd` explosions and hits, `src/cloud.gd` smoke, dust, sparks and marks, `src/wreck.gd` robots coming apart. `src/sfx.gd` sounds and music; `dev/sound.py` mixes `snd/` from the recordings.
 - `fonts/` Inconsolata on screen (looks like Consolas, which may not be passed on; SIL Open Font License), Selawik for the stencils on robots and walls (Microsoft, SIL Open Font License). Licences included.
 
@@ -27,7 +27,17 @@ RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-p
 FRIENDS page: host, or join from the list (same Wi-Fi) or with codes (internet; both sides must type the other's code). Up to 4 players.
 Each Deck runs its own player; the host runs bots, pickups, clock and score. Raise `VERSION` in `src/net.gd` whenever messages, weapons or arenas change.
 Two strict (symmetric) routers, or one strict and one port-filtering, can't be punched; there is no relay.
-`dev/package.sh OUTDIR` makes the copy for a friend. `dev/nettest.sh DIR home|strict|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`), `dev/netdiff.py` compares their logs.
+`dev/nettest.sh DIR home|strict|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`), `dev/netdiff.py` compares their logs.
+
+## Launcher and updates
+`launcher/` is a small Godot project of its own (PLAY, UPDATES, OPTIONS). It asks GitHub for the newest release, checks it file by file, unpacks it beside the old version and switches over; the version before stays as the way back.
+`main.gd` pages, `work.gd` checking and installing, `hub.gd` HTTPS to GitHub and nowhere else, `store.gd` the installed copy on disk, `manifest.gd` what a release may contain, `run.sh` starts launcher and game.
+Private projects need an access key on each device (`state/access-key`, readable only by its owner). It never goes into this project or a package; `dev/package.sh` stops if it finds one.
+`dev/release.sh VERSION` checks and builds a release from what's committed and uploads nothing. **Every version is published only after its owner has said yes to that version.** Notes: `docs/notes/VERSION.txt`.
+`dev/launchtest.sh` tests all of it against a pretend GitHub. `dev/harness.gd --menu --bay=DIR` takes the launcher's pictures from the game.
+
+## Music
+`mus/` (makers and licences in `mus/README.md`), `src/radio.gd` plays it: hangar tunes, a new track every round with its drop on GO.
 
 ## Arenas
 Verdant Reach: solarpunk valley. Overgrowth: jungle and lagoon at first light. Quarantine: laboratories the plants have taken over. Redline Citadel: refinery in red mesas at dusk.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # dev/release.sh VERSION [--notes FILE] [--out DIR] [--key FILE]
 #   Builds everything a GitHub release needs into DIR (normally ~/BonkBots-releases/VERSION) and says what to do with it.
-#   It uploads nothing and pushes nothing. Notes: a text file with what's new; without it, docs/notes/VERSION.txt or the list of commits.
+#   It uploads nothing and pushes nothing: every version goes out only after whoever owns the game has said yes to that version. Notes: a text file with what's new; without it, docs/notes/VERSION.txt or the list of commits.
 # dev/release.sh --make-key
 #   Makes a private key, once. From then on releases are signed, and copies of the game only take updates signed by it.
 set -euo pipefail
@@ -73,12 +73,16 @@ Nothing has been uploaded. What to do now:
 
 $( [ -n "$BONK_SOURCE" ] || cat <<N
 First time only
-  1. On https://github.com/new make a project, for example "bonk-bots". Choose Public. Add no files there.
+  1. On https://github.com/new make a project, for example "bonk-bots". Add no files there.
+     Private works too. Then every copy of the game needs an access key, because GitHub shows a private project to nobody else:
+       https://github.com/settings/personal-access-tokens/new  ->  Only select repositories: this one.  Contents: Read-only. Nothing else.
+     Give the key to your friends yourself: OPTIONS, Access key, or a file access-key.txt next to bonk-bots.sh. Never put it into the project.
+     Whoever has that key can read everything in the project, so give it only to people you'd show it to.
   2. In a terminal, in $from:
        git remote add origin https://github.com/$repo.git
        git push -u origin HEAD:main
   3. Run this script again afterwards into a new folder, so that the Setup package knows where updates come from.
-     (Or type the project's name into the launcher on each Deck: Options, Update source.)
+     (Or type the project's name into the launcher on each Deck: OPTIONS, Update source.)
 
 N
 )

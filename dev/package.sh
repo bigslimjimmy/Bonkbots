@@ -50,7 +50,9 @@ for d, dirs, names in os.walk(game):
         p = os.path.relpath(os.path.join(d, n), game)
         if os.path.islink(os.path.join(d, n)): sys.exit(f'{p} is a link. Links are not allowed in a release.')
         if not re.fullmatch(r'[A-Za-z0-9_@+()#,. -]+(/[A-Za-z0-9_@+()#,. -]+){0,9}', p) or len(p) > 200 or any((s.startswith('.') and s != '.gdignore') or s.endswith('.') or s != s.strip() for s in p.split('/')) or p == 'manifest.json': sys.exit(f'{p}: the launcher would refuse this file name. Plain letters, digits, _ - . only.')
-        b = open(os.path.join(d, n), 'rb').read(); files[p] = [len(b), hashlib.sha256(b).hexdigest()]
+        b = open(os.path.join(d, n), 'rb').read()
+        if re.search(rb'github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{36}', b): sys.exit(f'{p}: there is an access key for GitHub in this file. Take it out, and out of the project, before anything is released.')
+        files[p] = [len(b), hashlib.sha256(b).hexdigest()]
 files = dict(sorted(files.items())); name = f'BonkBots-{version}.zip'; path = os.path.join(out, name)
 with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z: # same files in, same bytes out: fixed dates and order
     for p in files:

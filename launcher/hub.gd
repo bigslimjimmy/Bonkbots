@@ -5,6 +5,7 @@ extends RefCounted
 const AGENT := "BonkBotsLauncher"
 const QUIET := 20000        # ms without a single byte before the connection counts as dead
 var quiet_ms := QUIET
+var key := ""               # for a private project: shown to api.github.com and to nobody else, also not where that sends us on to
 var stop := false
 var _here := ""             # only in dev/launchtest.sh: a pretend GitHub on this same machine
 var _port := 443
@@ -37,7 +38,8 @@ func _once(host: String, path: String, extra: PackedStringArray, sink: Dictionar
 	var c := HTTPClient.new(); var r := {why = "", code = 0, head = {}, body = PackedByteArray()}
 	c.read_chunk_size = 262144; c.connect_to_host(_here if _here != "" else host, _port, TLSOptions.client(_ca, host))
 	r.why = _wait(c, [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING]); if r.why != "": return r
-	var h := PackedStringArray(["User-Agent: " + AGENT, "Host: " + host]); h.append_array(extra); var from := int(sink.get("have", 0))
+	var h := PackedStringArray(["User-Agent: " + AGENT, "Host: " + host]); h.append_array(extra); if key != "" and host == "api.github.com": h.append("Authorization: Bearer " + key)
+	var from := int(sink.get("have", 0))
 	if from > 0: h.append("Range: bytes=%d-" % from)
 	if c.request(HTTPClient.METHOD_GET, path, h) != OK: r.why = "offline"; return r
 	r.why = _wait(c, [HTTPClient.STATUS_REQUESTING]); if r.why != "": return r

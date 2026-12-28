@@ -95,9 +95,26 @@ func source_text() -> String:
 func source() -> String: return clean_source(source_text())
 func set_source(repo: String) -> bool:
 	if busy: return false
-	var was := source()
+	var was := source(); if repo.to_lower() != was.to_lower(): drop_key() # it opened the other project
 	if repo.to_lower() != was.to_lower() and set_.key_from == "first use": DirAccess.remove_absolute(root.path_join("update-key.pub")); set_.key_from = ""; save() # that key belonged to the other project
 	return write(root.path_join("update-source.txt"), HOWTO + (repo + "\n" if repo != "" else ""))
+
+# ---- the access key: only a private project needs one. Whoever makes the game hands it out. It stays in a file that only this
+# user can read, is never written to a log, and never comes with a package (dev/package.sh looks for that).
+const KEY := "^(github_pat_[A-Za-z0-9_]{20,240}|gh[pousr]_[A-Za-z0-9_]{20,240})$"
+static func clean_key(t: String) -> String: var k := t.strip_edges(); return k if rx(KEY).search(k) else ""
+func key() -> String: return clean_key(read_text(root.path_join("state/access-key"), 4096))
+func set_key(t: String) -> bool:
+	var k := clean_key(t); if busy or k == "": return false
+	var p := root.path_join("state/access-key"); DirAccess.make_dir_recursive_absolute(p.get_base_dir()); var f := FileAccess.open(p + ".new", FileAccess.WRITE); if f == null: return false
+	f.close(); if FileAccess.set_unix_permissions(p + ".new", 384) != OK: DirAccess.remove_absolute(p + ".new"); return false # rw------- before anything is in it
+	DirAccess.remove_absolute(root.path_join("state/github.json")); return write(p, k + "\n")
+func drop_key() -> void: if not busy: for n in ["access-key", "github.json"]: if FileAccess.file_exists(root.path_join("state/" + n)): DirAccess.remove_absolute(root.path_join("state/" + n))
+## A file access-key.txt beside bonk-bots.sh is taken in and removed: easier than typing ninety letters. "": there was none.
+func take_key() -> String:
+	var p := root.path_join("access-key.txt"); if busy or not FileAccess.file_exists(p): return ""
+	for l in read_text(p, 4096).split("\n"): if clean_key(l) != "": if set_key(l): DirAccess.remove_absolute(p); return "The access key from access-key.txt is saved."
+	return "There's no access key in access-key.txt. It starts with github_pat_."
 
 # ---- files
 func save() -> void: if not busy: write(root.path_join("state/settings.json"), JSON.stringify(set_, "\t") + "\n")
