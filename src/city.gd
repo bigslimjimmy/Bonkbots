@@ -150,7 +150,7 @@ func _floors() -> void:
 			if l > 0 and k == AIR and rock[l][i] == 0 and rock[l - 1][i] == 1: # the tops of the outermost houses, where nobody has any business
 				put("city_roof", l, c, Basis(), Vector3.ZERO, th, 3)
 				for w: Vector2i in WAYS: if not inside(c + w): put("city_parapet", l, c, turned(w), Vector3(0, 0, C * 0.5), th, 1)
-			if k != ROOM and rock[l][i] == 0 and l < L and rock[l + 1][i] == 1: put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, coat_at(l + 1, i), 2) # a house that starts higher up has an underside
+			if k != ROOM and rock[l][i] == 0 and l < L and rock[l + 1][i] == 1: var dice := a.rng.state; put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, coat_at(l + 1, i), 2); a.rng.state = dice # a house that starts higher up has an underside; the dice are put back so that nothing else on the map moves
 			if k == AIR or k == STAIR:
 				if k == STAIR and l == R: put("city_road" if R == 0 else "city_roof", l, c, Basis(), Vector3.ZERO, "" if R == 0 else th, 3)
 				continue

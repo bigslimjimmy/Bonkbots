@@ -142,7 +142,9 @@ func _ready() -> void:
 	for v: float in [0.3, 0.6, 0.7, 0.8, 0.9, 1.0, 0.98, 1.0, 0.97]: ax.call(0, v); await ticks(1)
 	ax.call(0, 0.0); await ticks(3); ok("one stick push changes a value once", Game.data.rules.mode == 1 - md)
 	ax.call(1, 1.0); await ticks(6); var w0: int = where.call(); await ticks(50); var w1: int = where.call(); ax.call(1, 0.0); await ticks(3); ok("held stick steps once, then repeats steadily", w0 == 2 and w1 >= 4 and w1 <= 7, [w0, w1])
+	await ticks(12); var s0: int = Sfx._i2; btn.call(JOY_BUTTON_DPAD_DOWN, true); await ticks(2); btn.call(JOY_BUTTON_DPAD_DOWN, false); await ticks(4); ok("a move down the list makes one sound", posmod(Sfx._i2 - s0, Sfx._p2.size()) == 1, Sfx._i2 - s0); await ticks(12); s0 = Sfx._i2
 	btn.call(JOY_BUTTON_RIGHT_SHOULDER, true); await ticks(2); btn.call(JOY_BUTTON_RIGHT_SHOULDER, false); await ticks(4); ok("RB opens the next page once", m.menu.tab == 1, m.menu.tab)
+	ok("a new page makes one sound, not two", posmod(Sfx._i2 - s0, Sfx._p2.size()) == 1, Sfx._i2 - s0); ok("every menu sound is there", ["ui", "ui_ok", "ui_back", "buy", "deny"].all(func(n: String) -> bool: return Sfx.bank.has(n)))
 	btn.call(JOY_BUTTON_DPAD_DOWN, true); await ticks(3); btn.call(JOY_BUTTON_DPAD_DOWN, false); await ticks(2); btn.call(JOY_BUTTON_A, true); keyb.call(KEY_ENTER, true); await ticks(2); btn.call(JOY_BUTTON_A, false); keyb.call(KEY_ENTER, false); await ticks(4)
 	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main)
 	var held_ := func() -> Control: return m.get_viewport().gui_get_focus_owner()
