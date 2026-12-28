@@ -11,6 +11,9 @@ var ghost := false          # someone else's: flies here, but only their Deck de
 var id := 0
 
 func _ready() -> void:
+	var make: String = who.build.kind if is_instance_valid(who) else "anthro"; var gren := Models.grenade(make, kind) if kind != "missile" else null
+	if gren: # half as big again as in the hand, so that it is seen coming
+		var g := MeshInstance3D.new(); g.mesh = gren; g.scale = Vector3.ONE * 1.5; Models.dress(g, Color("4d5638") if make == "anthro" else Color("6d4a86"), Color("2b2e2c") if make == "anthro" else Color("d8ccb2"), Color("ff7a1a") if kind == "explosive" else Color("6fe0ff")); add_child(g); return
 	var b := Parts.Builder.new()
 	if kind == "missile":
 		life = 7.0
@@ -27,7 +30,7 @@ func _physics_process(dt: float) -> void:
 	if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): life = -9.0; queue_free(); return
 	if kind != "missile": vel += game.arena.gravity_at(global_position) * dt
 	else:
-		if _trail <= 0.0: _trail = 0.03; game.fx.shell(global_position, 0.35, Color("ff9a4a"), 0.35)
+		if _trail <= 0.0: _trail = 0.03; game.fx.cloud.puff(global_position, vel * -0.04, 0.16, randf_range(0.7, 1.2), randf_range(0.9, 1.6), Color(0.62, 0.60, 0.58, 0.5), Cloud.EMBER, Vector3.ZERO, 2.0)
 		var best: Robot = null; var ba := 0.32 # gentle homing
 		for r: Robot in game.robots:
 			if r.alive and is_instance_valid(who) and who.enemy_of(r):
@@ -43,6 +46,7 @@ func _physics_process(dt: float) -> void:
 		vel = vel.bounce(h.normal) * 0.48; global_position = h.position + h.normal * 0.06
 		if vel.length() > 2.0: Sfx.play("bounce", global_position, -8.0)
 	else: global_position += vel * dt
+	if kind == "missile": Sfx.hum(5000 + get_instance_id() % 1000, "thermal", global_position, -5.0, 1.35)
 	if vel.length() > 0.5: look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.RIGHT)
 	if life <= 0.0 and not ghost: burst()
 var _done := false
@@ -50,7 +54,7 @@ var _done := false
 ## Flash and bang only.
 static func show_burst(g: Match, kind_: String, p: Vector3) -> void:
 	if kind_ == "stun": g.fx.blast(p, 9.0, Color("b46bff")); Sfx.play("stun", p, 4.0)
-	else: g.fx.blast(p, 8.0 if kind_ == "missile" else 7.0, Color("ff7a1a")); Sfx.play("boom", p, 4.0)
+	else: g.fx.blast(p, 8.0 if kind_ == "missile" else 7.0, Color("ff7a1a")); Sfx.bang("boom", p, 4.0)
 
 func burst() -> void:
 	var p := global_position; show_burst(game, kind, p); if is_instance_valid(who): game.tell("burst", [who.idx, kind, p, id])

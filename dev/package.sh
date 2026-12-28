@@ -26,7 +26,7 @@ cd "$from"
 if [ -e .git ]; then list() { git ls-files -z; }; new=$(git ls-files --others --exclude-standard | head -n 5); [ -z "$new" ] || printf 'Not in git, so left out:\n%s\n' "$new"
 else list() { find . -name '.?*' ! -name .gdignore -prune -o -type f -printf '%P\0'; }; fi
 while IFS= read -r -d '' f; do
-	case $f in dev/*|docs/*|.github/*|.git*|README.md|install.sh|update-source.txt|update-key.pub|*.log) continue ;; esac
+	case $f in dev/*|docs/*|.github/*|.git*|README.md|install.sh|update-source.txt|update-key.pub|tex/sky_day.res|*.log) continue ;; esac
 	[ -f "$f" ] || continue # deleted but not committed yet
 	mkdir -p "$game/$(dirname "$f")"; cp -p -- "$f" "$game/$f"
 done < <(list)

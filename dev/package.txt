@@ -29,5 +29,6 @@ If it won't connect
   - Guest Wi-Fi often keeps devices from seeing each other. Use the main network.
   - Both copies must be the same version.
 
-Made with Godot Engine (godotengine.org/license, MIT). Font: Selawik (SIL Open Font License, see game/fonts).
+Made with Godot Engine (godotengine.org/license, MIT). Fonts: Inconsolata and Selawik (SIL Open Font License, see game/fonts).
 Surface and sky photographs: Poly Haven (polyhaven.com, CC0).
+Sound recordings: OpenGameArt.org contributors (CC0), listed in game/snd/README.md.

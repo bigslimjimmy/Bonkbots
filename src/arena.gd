@@ -12,6 +12,8 @@ var hop: Array = []
 var pads: Array = []        # {pos, vel}
 var spawns: Array = []      # {pos, up}
 var item_spots: Array = []
+var places: Array = []      # where bots like to go, when that is not where everybody starts
+var rim := 0.0              # and how high that is
 var heavy_spots: Array = []
 var limit := 400.0
 var half := Vector2(400, 400) # flat worlds: the fence, measured from the middle
@@ -27,9 +29,13 @@ var _loose: Kit             # one-off blocks that aren't part of a structure
 var _cache: Dictionary = {} # structure design -> {boxes, spots, heavy, base, det, dec, vine, lamps}
 var _rec: Variant = null    # design being recorded
 var _mats: Dictionary = {}
+var perches: Array = [] # high places where something could take root
 var _open: Dictionary = {}  # halls: open cells
 var _taken: Array = []      # [position, radius]
+var _wet: Array = []        # the same for running water: [position, radius, true]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
+var land: Land              # terrain: the baked ground
+var city: City              # stack: storeys, rooms and streets
 
 func setup(c: Dictionary) -> void:
 	cfg = c; kind = c.kind; grav = c.grav
@@ -45,11 +51,12 @@ func setup(c: Dictionary) -> void:
 		"belt": _make_belt()
 		"cyl": _make_cyl()
 		"halls": _make_halls()
+		"stack": city = City.new(self); city.build()
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
-	if kind != "halls": _backdrop()
+	if not kind in ["halls", "stack"]: _backdrop()
 	_motes()
-	for p: Dictionary in pads: _pad_visual(p)
+	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
 
 # ---------------------------------------------------------------- questions
 
@@ -78,7 +85,7 @@ func gravity_at(p: Vector3, held := -1) -> Vector3:
 	return Vector3.DOWN * grav
 
 ## Worlds with one fixed down and a path grid.
-func flat() -> bool: return kind == "terrain" or kind == "halls"
+func flat() -> bool: return kind in ["terrain", "halls", "stack"]
 
 ## The play volume. Flat worlds are a box with a fence and a roof; the others are a ball of space.
 func outside(p: Vector3, slack := 0.0) -> bool:
@@ -99,7 +106,7 @@ func contain(p: Vector3, v: Vector3) -> Array:
 
 func pad_at(p: Vector3) -> Dictionary:
 	for d: Dictionary in pads:
-		if p.distance_squared_to(d.pos) < 3.6: return d
+		if (p + Vector3.UP * 2.0 if d.has("hook") else p).distance_squared_to(d.pos) < 3.6: return d
 	return {}
 
 ## World direction to walk from a to b. `memo` holds the caller's cached path.
@@ -114,14 +121,16 @@ func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
 			var aa := atan2(a.y, a.x)
 			var da := wrapf(atan2(b.y, b.x) - aa, -PI, PI)
 			return (Vector3(-sin(aa), cos(aa), 0) * da * float(cfg.radius) + Vector3(0, 0, b.z - a.z)).normalized()
-		"terrain", "halls":
+		"terrain", "halls", "stack":
 			var now := Time.get_ticks_msec()
 			if not memo.has("path") or now > memo.until or b.distance_to(memo.goal) > 14.0:
 				var from := grid.get_closest_point(a.limit_length(2000.0)); var to := grid.get_closest_point(b.limit_length(2000.0)); memo.path = grid.get_point_path(from, to, true) if from >= 0 and to >= 0 else PackedVector3Array()
+				if city and city.leaps.size(): memo.ids = grid.get_id_path(from, to, true) if from >= 0 and to >= 0 else PackedInt64Array()
 				memo.goal = b; memo.step = 1; memo.until = now + 2500
 			var path: PackedVector3Array = memo.path
-			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < 2.6: memo.step += 1
+			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < (2.6 if kind != "stack" else 1.3) and (kind != "stack" or absf(path[memo.step].y - a.y) < 2.4): memo.step += 1
 			if memo.step < path.size(): goal = path[memo.step]
+			if memo.has("ids"): memo.leap = city.leaps.get(Vector2i(memo.ids[memo.step - 1], memo.ids[memo.step]), {}) if memo.step < path.size() else {}
 	var d := goal - a
 	d -= up * d.dot(up)
 	return d.normalized() if d.length() > 0.05 else Vector3.ZERO
@@ -138,29 +147,41 @@ func fingerprint() -> int:
 	return hash(l)
 
 func random_spot() -> Dictionary:
+	if places.size(): return places[randi() % places.size()]
 	return spawns[randi() % spawns.size()]
 
 # ---------------------------------------------------------------- scenery
 
 static func _tex(which: String) -> Texture: return load("res://tex/%s.res" % which)
 
+static var _nz: Array = []  # shaders that read their noise from a texture, kept alive with it
+static func _noise3() -> void:
+	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
+	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
+	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
+	for n: String in ["ground", "build", "leaf", "water", "lava", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
+	if _nz.is_empty(): _noise3()
 	m.set_shader_parameter("tex_c", _tex("color")); m.set_shader_parameter("tex_n", _tex("normal")); return m
 
 ## A direction in the sky, by bearing from the sun and elevation, in degrees.
 func sky_dir(az: float, el: float) -> Vector3:
-	var a := deg_to_rad(35.0 + cfg.seed * 20.0 + az); var e := deg_to_rad(el); return Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e))
+	var a := deg_to_rad(float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)) + az); var e := deg_to_rad(el); return Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e))
 
 func _environment() -> void:
 	var sky_m := ShaderMaterial.new(); sky_m.shader = load("res://shaders/space.gdshader")
 	var s: Array = cfg.sky
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
-	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
+	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["deep", 0.0], ["paint", 0.0], ["glare", 1.0], ["lift", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
 	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
 		var q: Array = cfg[k]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter(k, Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter(k + "_col", Color(q[3])); sights.append([d, q[2], q[4]])
+	for i in cfg.get("suns", []).size(): var q: Array = cfg.suns[i]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("sun_" + "ab"[i], Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("sun_%s_col" % "ab"[i], Color(q[3])); sights.append([d, q[2], q[4]])
+	if cfg.has("arc"): # a planet's ring overhead: [bearing and elevation of its axis, where it starts (cosine), width, colour]
+		var q: Array = cfg.arc; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter("arc", Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter("arc_w", q[3]); sky_m.set_shader_parameter("arc_col", Color(q[4])); sky_m.set_shader_parameter("arc_solid", q[5] if q.size() > 5 else 0.0)
 	if cfg.has("photo"): # [name, bearing of its sun, brightness, tint]
 		var ph: Array = cfg.photo; sky_m.set_shader_parameter("photo", _tex("sky_" + ph[0])); sky_m.set_shader_parameter("photo_on", 1.0); sky_m.set_shader_parameter("photo_u", ph[1]); sky_m.set_shader_parameter("photo_gain", ph[2]); sky_m.set_shader_parameter("photo_tint", Color(ph[3]))
 	sky_m.set_shader_parameter("floor_col", Color(cfg.get("bounce", "3a3630")))
@@ -169,11 +190,12 @@ func _environment() -> void:
 	e.background_mode = Environment.BG_SKY; e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_sky_contribution = cfg.get("amb_sky", 0.0)
 	e.ambient_light_color = Color(cfg.amb); e.ambient_light_energy = cfg.amb_e
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.tonemap_exposure = cfg.get("expose", 1.0)
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX if cfg.has("agx") else Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.tonemap_exposure = cfg.get("expose", 1.0) * float(cfg.get("agx", 1.0))
 	e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.05
 	var gr: Array = cfg.get("grade", [1.0, 1.06, 1.08])
 	e.adjustment_enabled = true; e.adjustment_brightness = gr[0]; e.adjustment_contrast = gr[1]; e.adjustment_saturation = gr[2]
-	e.ssao_enabled = Game.data.set.get("detail", 1) > 0; e.ssao_radius = 1.6; e.ssao_intensity = 2.4; e.ssao_power = 1.4; e.ssao_light_affect = 0.15
+	e.ssao_enabled = Game.data.set.get("detail", 1) > 0 and bool(cfg.get("ssao", kind != "terrain")); # outdoors it costs 3 ms and hardly shows: grass and dirt ground things there
+	e.ssao_radius = 1.6; e.ssao_intensity = 2.4; e.ssao_power = 1.4; e.ssao_light_affect = 0.15
 	if cfg.fog > 0.0:
 		e.fog_enabled = true; e.fog_density = cfg.fog; e.fog_aerial_perspective = cfg.get("aerial", 0.35); e.fog_sun_scatter = cfg.get("scatter_sun", 0.10)
 		e.fog_light_color = Color(cfg.get("fog_col", s[1])); e.fog_sky_affect = 0.0; e.fog_light_energy = 0.8
@@ -184,11 +206,12 @@ func _environment() -> void:
 	var we := WorldEnvironment.new(); we.environment = e; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(cfg.sun); sun.light_energy = cfg.sun_e; sun.light_angular_distance = 0.0
-	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), 35 + cfg.seed * 20, 0)
-	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 110.0
-	if kind == "cyl": sun.light_energy = 0.25
+	sun.rotation_degrees = Vector3(-float(cfg.get("sun_up", 38.0)), float(cfg.get("sun_az", 35.0 + cfg.seed * 20.0)), 0)
+	sun.shadow_enabled = kind != "cyl"; sun.shadow_blur = 1.2; sun.shadow_normal_bias = 2.6; sun.shadow_bias = 0.06
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.07; sun.directional_shadow_split_2 = 0.20; sun.directional_shadow_split_3 = 0.45 # with two, the far one was too coarse: its pattern crawled over the ground
+	sun.directional_shadow_max_distance = cfg.get("shade", 110.0); sun.directional_shadow_fade_start = 0.86
+	if cfg.get("shade", 110.0) < 60.0: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_split_1 = 0.28 # moonlight between houses: nobody sees the far end
+	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
 ## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
@@ -227,24 +250,25 @@ func _ground_mat() -> ShaderMaterial:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/ground.gdshader"); textured(mat)
 	mat.set_shader_parameter("vein", Color(cfg.vein)); mat.set_shader_parameter("vein_power", float(cfg.get("veinp", 0.0)))
 	mat.set_shader_parameter("mode", {"belt": 1, "cyl": 2}.get(kind, 0)); mat.set_shader_parameter("wet", float(cfg.get("wet", 0.0))); mat.set_shader_parameter("hue", float(cfg.get("hue", 0.2))); mat.set_shader_parameter("patchy", float(cfg.get("patchy", 0.5)))
-	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c")))
-	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
+	mat.set_shader_parameter("strata", float(cfg.get("strata", 0.0))); mat.set_shader_parameter("ledge", float(cfg.get("ledge", 0.0))); mat.set_shader_parameter("ledge_col", Color(cfg.get("ledge_col", "47602c"))); mat.set_shader_parameter("vivid", float(cfg.get("vivid", 1.0))); mat.set_shader_parameter("sere", float(cfg.get("sere", 0.0)))
+	mat.set_shader_parameter("l_path", float(cfg.soil[3] if cfg.soil.size() > 3 else 10)); mat.set_shader_parameter("t_path", Color(cfg.get("path_col", "ffffff"))); mat.set_shader_parameter("lava_y", float(cfg.get("lava", -99.0))); mat.set_shader_parameter("wet_y", float(cfg.get("water", -99.0)))
 	for i in 3: mat.set_shader_parameter(["l_top", "l_mix", "l_cliff"][i], float(cfg.soil[i])); mat.set_shader_parameter(["t_top", "t_mix", "t_cliff"][i], Color(cfg.ground[i]))
+	if cfg.has("slabs"): mat.set_shader_parameter("slabs", float(cfg.slabs)); mat.set_shader_parameter("tex_k", _tex("cracks"))
 	_mats.ground = mat; return mat
 
 func _build_mat(theme: String) -> ShaderMaterial:
 	if _mats.has(theme): return _mats[theme]
 	var c := _theme(theme); var m := ShaderMaterial.new(); m.shader = load("res://shaders/build.gdshader"); textured(m)
-	for k in ["moss", "soot", "wet", "snow"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
+	for k in ["moss", "soot", "wet", "snow", "aged", "flush", "rain"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
 	m.set_shader_parameter("moss_col", Color(c.get("moss_col", "44521f"))); _mats[theme] = m; return m
 
 func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.merged(cfg.themes[theme], true)
 
 ## Foliage. Photographed cards keep their own colour, tinted by `high`, unless this world dyes its leaves.
-func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float) -> ShaderMaterial:
-	var key := "%s%s%s%s%s" % [cards, low, high, reach, sway]
+func _leaf_mat(cards: bool, low: String, high: String, sway: float, reach: float, dye := -1.0) -> ShaderMaterial:
+	var key := "%s%s%s%s%s%s" % [cards, low, high, reach, sway, dye]
 	if not _mats.has(key):
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", float(cfg.get("dye", 0.0)))
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/leaf.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("cards", 1.0 if cards else 0.0); m.set_shader_parameter("dye", dye if dye >= 0.0 else float(cfg.get("dye", 0.0))); m.set_shader_parameter("calm", float(cfg.get("calm", 0.0))); m.set_shader_parameter("snow", float(cfg.get("snow_b", 0.0)))
 		m.set_shader_parameter("low", Color(low)); m.set_shader_parameter("high", Color(high)); m.set_shader_parameter("sway", sway); m.set_shader_parameter("reach", reach); _mats[key] = m
 	return _mats[key]
 
@@ -255,10 +279,34 @@ func _decal_mat() -> ShaderMaterial:
 ## Trodden ground: a web of tracks, 1 in the middle of one.
 func path_at(p: Vector3) -> float:
 	if kind == "halls" or cfg.get("paths", 1.0) <= 0.0: return 0.0
+	if land and land.p.size(): return land.worn(p.x, p.z)
 	var q := p * 0.5 if kind != "terrain" else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if kind == "terrain" else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
 
 func _shade(p: Vector3, _n: Vector3) -> Color:
 	return Color(1.0 + 0.16 * noise.get_noise_3dv(p * 9.0), path_at(p), 1.0)
+
+## What a point on a surface is made of, for dust, marks and sounds: "earth", "snow", "stone" or "metal", and the colour of its dust.
+func surface(p: Vector3, n: Vector3) -> Array:
+	var ground := false; var dust := Color(cfg.get("path_col", cfg.get("fog_col", "a09a90")))
+	match kind:
+		"terrain": ground = p.y - height(p.x, p.z) < 0.16
+		"belt": if bodies.size(): var b: Dictionary = bodies[body_at(p)]; ground = p.distance_to(b.c) < float(b.r) + 0.6 and n.dot((p - (b.c as Vector3)).normalized()) > 0.6
+		"cyl": ground = Vector2(p.x, p.y).length() > float(cfg.get("radius", 56.0)) - 0.4
+	if ground: return ["snow", Color("e8eef4")] if cfg.id == "whiteout" else ["earth", Color(cfg.get("dirt", "6a5238")).lerp(dust, 0.10 + 0.55 * path_at(p))] # soil flies up from under turf, dust from a path
+	if kind == "halls": return ["metal" if hash(Vector3i((p * 0.5).round())) % 5 < 2 else "stone", Color("b8b6b0")]
+	if cfg.get("style", "human") == "stone": return ["stone", dust.lerp(Color("cfc4ae"), 0.5)]
+	return ["metal" if hash(Vector3i((p * 0.4).round())) % 5 < 3 else "stone", Color("b4aea4")]
+
+## A breath of wind, where there is air to blow.
+func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if kind == "terrain" else Vector3.ZERO
+
+## The way to the sun, its light, and the light of the shade, for whatever is drawn without the engine's own lamps.
+func daylight() -> Array:
+	var h := Color(cfg.get("fog_col", "808080")).srgb_to_linear() * 0.8; h.a = float(cfg.get("fog", 0.0))
+	var s := Color(cfg.get("sun", "ffffff")).srgb_to_linear(); var a := Color(cfg.get("amb", "909090")).srgb_to_linear(); var e: float = (sun.light_energy if sun else 1.0) * (0.22 if kind == "halls" else 0.85)
+	var to := sun.global_basis.z if sun else Vector3.UP
+	if kind == "cyl" and is_inside_tree(): var c := get_viewport().get_camera_3d(); if c: to = -Vector3(c.global_position.x, c.global_position.y, 0.0001).normalized(); e *= 0.8
+	return [to, Color(s.r * e, s.g * e, s.b * e), Color(a.r, a.g, a.b) * float(cfg.get("amb_e", 1.0)) * (0.9 if kind == "halls" else 1.1), h]
 
 static func frame(pos: Vector3, up: Vector3, yaw := 0.0) -> Transform3D:
 	var r := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
@@ -292,7 +340,7 @@ func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void
 		if part in ["base", "det"]: mi.material_override = _build_mat(theme)
 		elif part == "dec": mi.material_override = _decal_mat()
 		else: mi.material_override = _leaf_mat(true, "20300f", cfg.get("ivy", "e8f0d8"), 0.05, 90.0)
-		if part != "base" or far: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part != "base" or far or d.get("plain", false): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part == "det": mi.visibility_range_end = 42.0
 		elif part != "base": mi.visibility_range_end = 75.0
 		_solid.add_child(mi)
@@ -301,11 +349,15 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
 		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
-		_rec = d; _blocks(what, Transform3D.IDENTITY); _rec = null
-		if not what.begins_with("wall") and not what.begins_with("lid"): d.kit.dress(what)
+		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
+		if not city: _blocks(what, Transform3D.IDENTITY)
+		_rec = null
+		if city: Facade.draw(d.kit, what, variant)
+		elif not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
 		else: d.kit.panel(what, variant)
-		d.lamps = d.kit.lamps
+		d.lamps = d.kit.lamps; d.plain = what in Facade.FLUSH
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
+		if d.kit.whole: d.base = d.kit.whole
 		_cache[key] = d
 	return _cache[key]
 
@@ -316,10 +368,11 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	for b: Array in d.boxes: _hit(b[0], f * b[1])
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
-	for l: Array in d.lamps: _lamp(f * l[0], Color(_theme(theme).build[2]), l[1], 11.0)
+	if d.has("trails"): Built.trail(self, f, d)
+	for l: Array in d.lamps: _lamp(f * l[0], Color(l[2] if l.size() > 2 else _theme(theme).build[2]), l[1], 11.0 if kind != "stack" else 8.0)
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
-	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2
+	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35
 	l.distance_fade_enabled = true; l.distance_fade_begin = 38.0; l.distance_fade_length = 14.0; add_child(l)
 
 func _blocks(what: String, f: Transform3D) -> void:
@@ -390,10 +443,13 @@ func _blocks(what: String, f: Transform3D) -> void:
 			_box(f, Vector3(0, 3.4, 0), Vector3(5.6, 0.4, 5.6), 1); _box(f, Vector3(0, 1.55, 5.9), Vector3(2.8, 0.35, 7.4), 1, Vector3(0.52, 0, 0))
 			for s in 4: _box(f, Vector3((s % 2 - 0.5) * 4.8, 1.5, (s / 2 - 0.5) * 4.8), Vector3(0.45, 3.4, 0.45))
 			_spot(f, Vector3(0, 3.8, 0))
-		_: if Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
+		_:
+			if Built.has(what): Built.solid(_rec, what)
+			elif Relic.has(what): Relic.solid(_rec, what)
+			elif Wild.KINDS.has(what) and _rec != null: Wild.solid(_rec, what)
 
 ## Room each kind of structure needs around it.
-const ROOM := {"cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
+const ROOM := {"horn_e": 4.0, "horn_t": 4.5, "horn_s": 14.0, "monolith_38_0": 15.0, "flare_24": 7.0, "flare_26": 7.5, "saucer": 13.0, "ledge": 8.0, "gate": 9.0, "cover": 4.0, "twall": 5.0, "viaduct": 10.0, "keep": 11.0, "helix": 8.0, "mushroom": 7.5, "dish": 5.0, "obelisk": 7.5}
 
 func _free(p: Vector3, r: float) -> bool:
 	for t: Array in _taken:
@@ -403,14 +459,59 @@ func _free(p: Vector3, r: float) -> bool:
 func _pad(pos: Vector3, up: Vector3, vel: Vector3, land := Vector3.INF) -> void:
 	pads.append({pos = pos, up = up, vel = vel, land = land})
 	_taken.append([pos, 5.0])
-	_box(frame(pos, up), Vector3(0, -0.5, 0), Vector3(3.6, 1.2, 3.6), 1)
+	var f := frame(pos, up); var go := vel - up * vel.dot(up); var how: String = cfg.get("pad", "ring")
+	if how == "ramp" and go.length() > 1.0: # a tilted plate, facing where it throws you
+		f = Transform3D(Basis(up.cross(go.normalized()), up, go.normalized()), pos); var P := PackedVector3Array()
+		for x: float in [-1.75, 1.75]: P.append_array([Vector3(x, -1.0, -2.0), Vector3(x, 0.12, -2.0), Vector3(x, 1.16, 1.9), Vector3(x, 0.8, 2.0), Vector3(x, -1.0, 2.0)])
+		var h := ConvexPolygonShape3D.new(); h.points = P; _hit(h, f)
+	else: var c := CylinderShape3D.new(); c.radius = 1.9; c.height = 1.2; _hit(c, f.translated_local(Vector3(0, -0.5, 0)))
+	pads[-1].f = f
 
+static var _pad_mesh := {}
+## Launch pads look the same wherever the sport goes: a dark plate, a lit face, a column of light. What differs is the rim.
 func _pad_visual(p: Dictionary) -> void:
-	var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 1.35; c.height = 2.6; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 20; c.rings = 1
-	var m := MeshInstance3D.new(); m.mesh = c; m.material_override = Fx.mat(2)
-	m.set_instance_shader_parameter("tint", Color(cfg.build[2]))
-	m.transform = frame(p.pos + p.up * 1.35, p.up); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
+	var how: String = cfg.get("pad", "ring"); var hue := Color(cfg.get("pad_col", "35b8ff")); var f: Transform3D = p.f
+	if not _pad_mesh.has(how): _pad_mesh[how] = _pad_shape(how)
+	var body := MeshInstance3D.new(); body.mesh = _pad_mesh[how][0]; body.material_override = _build_mat(""); body.transform = f; body.visibility_range_end = 160.0; add_child(body)
+	var face := MeshInstance3D.new(); face.mesh = _pad_mesh[how][1]; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/pad.gdshader"); sm.set_shader_parameter("mode", {"ramp": 1, "octa": 2}.get(how, 0)); sm.set_shader_parameter("hue", hue); face.material_override = sm; face.transform = f; face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(face)
+	var c := CylinderMesh.new(); c.top_radius = 1.15; c.bottom_radius = 1.0; c.height = 6.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 24; c.rings = 1
+	var m := MeshInstance3D.new(); m.mesh = c; m.material_override = Fx.mat(2); m.set_instance_shader_parameter("tint", hue); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.transform = frame(p.pos + p.up * (3.1 if how != "ramp" else 3.6), p.up); add_child(m); _lamp(p.pos + p.up * 1.2, hue, 0.8, 7.0)
+
+static func _pad_shape(how: String) -> Array: # [frame, lit face with UV -1..1]
+	var b := Parts.Builder.new(); var g := Parts.Builder.new(); var dark := Parts.solid("2b3034"); var mid := Parts.solid("565c5e"); var pale := Parts.solid("8d9290"); var I := Transform3D.IDENTITY; var lit := Parts.glow("35b8ff", 0.9)
+	var fan := func(R: Array) -> void: # the lit face, a flat fan
+		for q in R.size(): for v: Vector3 in [Vector3.ZERO, R[q], R[(q + 1) % R.size()]]: g.v.append(Vector3(v.x, 0.115, v.z)); g.n.append(Vector3.UP); g.c.append(Color.WHITE); g.uv.append(Vector2(v.x, v.z) / R[0].length()); g.uv2.append(Vector2.ZERO)
+	if how == "ramp":
+		var t := Transform3D(Basis(Vector3.RIGHT, -0.26), Vector3(0, 0.62, 0)) # up towards +z
+		Built.cube(b, t, Vector3(0, -0.10, 0), Vector3(3.3, 0.14, 3.9), dark, Kit.STEEL)
+		for s: float in [-1.0, 1.0]:
+			Built.cube(b, t, Vector3(s * 1.62, 0.02, 0), Vector3(0.26, 0.30, 4.1), mid, Kit.PLATED); Built.cube(b, t, Vector3(0, 0.0, s * 1.94), Vector3(3.1, 0.24, 0.22), mid, Kit.PLATED); Built.cube(b, t, Vector3(s * 1.62, 0.18, 0), Vector3(0.08, 0.04, 3.7), lit, Kit.LIT)
+			Built.cube(b, I, Vector3(s * 1.45, 0.05, 1.7), Vector3(0.24, 2.0, 0.24), dark, Kit.STEEL); Built.strut(b, Vector3(s * 1.45, -0.6, 0.0), Vector3(s * 1.45, 0.9, 1.6), 0.12, mid, Kit.STEEL); Built.cube(b, I, Vector3(s * 1.45, -0.02, 1.7), Vector3(0.6, 0.14, 0.7), pale, Kit.STEEL)
+			for q in 4: b.bolt(Vector3.ZERO, 0.05, pale, Kit.STEEL, t * Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(s * 1.62, 0.17, -1.8 + q * 1.2)))
+		var P := [Vector3(-1.46, -0.015, -1.82), Vector3(1.46, -0.015, -1.82), Vector3(1.46, -0.015, 1.82), Vector3(-1.46, -0.015, 1.82)]
+		for i: int in [0, 1, 2, 0, 2, 3]: g.v.append(t * P[i]); g.n.append(t.basis.y); g.c.append(Color.WHITE); g.uv.append(Vector2(P[i].x / 1.46, P[i].z / 1.82)); g.uv2.append(Vector2.ZERO)
+	else:
+		var n := 8 if how == "octa" else 40; var turn := Transform3D(Basis(Vector3.UP, PI / n), Vector3.ZERO); var R := []; var r1 := 1.42 if how == "octa" else 1.12
+		b.lathe([[-1.1, 1.96], [-0.10, 1.96], [0.02, 1.90], [0.02, r1 + 0.02], [0.10, r1 + 0.02], [0.10, r1 - 0.06], [0.02, r1 - 0.08]], n, dark, Kit.STEEL, turn)
+		if how == "octa":
+			for q in 8: var a := q * TAU / 8; Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.05, 1.61), Vector3(1.20, 0.12, 0.28), mid, Kit.PLATED); Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.10, 1.47), Vector3(1.14, 0.05, 0.05), lit, Kit.LIT)
+		else:
+			for q in 16: # plates round the rim
+				var a0 := (q + 0.06) * TAU / 16; var a1 := (q + 0.94) * TAU / 16; var warn := how == "hazard"; var col := (Parts.solid("d9a51c") if q % 2 else Parts.solid("1d1e1e")) if warn else (pale if q % 4 == 0 else mid); var y := 0.09
+				for k in 2:
+					var u0 := lerpf(a0, a1, k / 2.0); var u1 := lerpf(a0, a1, (k + 1) / 2.0); var C := [Vector3(cos(u0), 0, sin(u0)), Vector3(cos(u1), 0, sin(u1))]; var up := Vector3.UP * y
+					Built.quad(b, C[0] * 1.42 + up, C[1] * 1.42 + up, C[1] * 1.88 + up, C[0] * 1.88 + up, Vector3(0, -9, 0), col, Kit.PLATED); Built.quad(b, C[0] * 1.88 + up, C[1] * 1.88 + up, C[1] * 1.97 - Vector3.UP * 0.08, C[0] * 1.97 - Vector3.UP * 0.08, (C[0] + C[1]) * 0.5, col, Kit.PLATED); Built.quad(b, C[0] * 1.42 + up, C[1] * 1.42 + up, C[1] * 1.40, C[0] * 1.40, (C[0] + C[1]) * 1.5, col, Kit.PLATED)
+			b.lathe([[0.03, 1.36], [0.07, 1.34], [0.07, 1.24], [0.03, 1.22]], 40, lit, Kit.LIT)
+			for q in 4: var a := (q + 0.5) * TAU / 4; Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, -0.12, 2.02), Vector3(0.5, 0.30, 0.34), mid, Kit.STEEL); Built.cube(b, Transform3D(Basis(Vector3.UP, a), Vector3.ZERO), Vector3(0, 0.04, 2.04), Vector3(0.28, 0.05, 0.18), lit, Kit.LIT)
+		for q in n: var a := (q + 0.5) * TAU / n; R.append(Vector3(cos(a), 0, sin(a)) * r1)
+		fan.call(R)
+	if (g.v[1] - g.v[0]).cross(g.v[2] - g.v[0]).dot(g.n[0]) > 0.0: # clockwise is the front
+		for i in range(0, g.v.size(), 3): var t := g.v[i + 1]; g.v[i + 1] = g.v[i + 2]; g.v[i + 2] = t; var u := g.uv[i + 1]; g.uv[i + 1] = g.uv[i + 2]; g.uv[i + 2] = u
+	return [b.done(), g.done()]
+
+## Is this knee-deep in lava?
+func hot(p: Vector3) -> bool: return cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
 
 func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void:
 	if xs.is_empty(): return
@@ -427,7 +528,7 @@ func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false)
 func _place_at(s: Dictionary, k0: float, k1: float) -> Transform3D:
 	var f := frame(s.pos, s.up, rng.randf() * TAU); return Transform3D(f.basis.scaled(Vector3.ONE * rng.randf_range(k0, k1)), f.origin)
 
-const CARD := {bough = 0, feather = 1, grass = 2, vine = 3, ivy = 4, fern = 5, fern2 = 6, shrub = 7, hay = 8, frond = 9, bloom = 10}
+const CARD := {bough = 0, feather = 1, grass = 2, vine = 3, ivy = 4, fern = 5, spray = 6, shrub = 7, hay = 8, frond = 9, bloom = 10, willow = 11, meadow = 12, seeds = 13, clover = 14, thorn = 15}
 static func _cards(b: Parts.Builder, xf: Transform3D, w: float, h: float, tone: float, shrink: float, bend := 1.0, cell := 0, normal := Vector3.ZERO) -> void:
 	var o := Vector2(cell % 4, cell / 4) * 0.25; var flip := (b.v.size() / 6) % 2 == 1
 	for i: int in [0, 1, 2, 0, 2, 3]:
@@ -441,14 +542,23 @@ func _scatter(spots: Array) -> void:
 		"crystal":
 			for k in 6: b.loft([[-0.5, 0.09, 0.09, 0.04], [0.5 + k * 0.22, 0.16, 0.13, 0.06], [0.95 + k * 0.34, 0.01, 0.01, 0.004]], cr if k % 3 == 0 else Parts.solid(cfg.build[1]), Kit.LIT if k % 3 == 0 else Kit.PEARL, Transform3D(Basis.from_euler(Vector3(0.45 * cos(k * 1.7), 0, 0.5 * sin(k * 1.7))), Vector3(cos(k * 1.1), 0, sin(k * 1.1)) * 0.24))
 		_:
+			if cfg.has("slabs"): # splinters of the same rock
+				for k in 3: _multi(Rock.design("block", k)[0], _ground_mat(), spots.map(func(s): var x := _place_at(s, 0.18, 0.62); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 1.3 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); x.basis *= Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)); return x), 130.0, true)
+				return
 			for k in 3:
 				var rows := [] # lumpy boulder
-				for y in 6:
-					var row := PackedVector3Array(); var v := y / 5.0
-					for q in 9: var a := q * TAU / 9; var rr := sin(clampf(0.16 + v * 0.82, 0, 1) * PI) * (0.62 + 0.5 * noise.get_noise_3d(cos(a) * 60.0 + k * 90.0, v * 70.0, sin(a) * 60.0)); row.append(Vector3(cos(a) * rr, (v - 0.35) * 1.1, sin(a) * rr))
+				for y in 9:
+					var row := PackedVector3Array(); var v := y / 8.0
+					for q in 14:
+						var a := q * TAU / 14; var rr := pow(sin(clampf(0.10 + v * 0.86, 0, 1) * PI), 0.62) * (0.66 + 0.55 * noise.get_noise_3d(cos(a) * 60.0 + k * 90.0, v * 70.0, sin(a) * 60.0) + 0.22 * noise.get_noise_3d(cos(a) * 190.0 + k * 40.0, v * 210.0, sin(a) * 190.0))
+						rr *= 1.0 - 0.16 * smoothstep(0.25, 0.9, cos(a * 2.0 + k * 1.9)) # split faces
+						row.append(Vector3(cos(a) * rr, (v - 0.35) * 1.1 + 0.07 * noise.get_noise_3d(cos(a) * 120.0, v * 90.0, sin(a) * 120.0 + k * 50.0), sin(a) * rr))
 					rows.append(row)
 				var tall := 1.0 if cfg.scatter == "rock" else 1.9
-				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2)), Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k))
+				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2))))
+				if kind == "terrain": # each stone finds its own footing
+					_multi(b.done(), _build_mat(""), spots.map(func(s): var x := _place_at(s, 0.45, 1.7); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); return x), 130.0); b = Parts.Builder.new()
+			if kind == "terrain": return
 	_multi(b.done(), _build_mat(""), spots.map(func(s): return _place_at(s, 0.45, 1.7)), 130.0)
 
 func _grass(spots: Array) -> void:
@@ -459,10 +569,52 @@ func _grass(spots: Array) -> void:
 		for k in 3: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 3 + 0.2 + v) * Basis(Vector3.RIGHT, 0.14 * (k - 1)), Vector3(cos(k * 2.1 + v), -0.07, sin(k * 2.1 + v)) * 0.17), 0.80 + 0.10 * k, [0.66, 0.50, 0.74][v] + k * 0.06, 0.8 + k * 0.1, 1.0, 1.0, CARD.hay if v == 2 else CARD.grass)
 		_multi(b.done(), mat, piles[v], 62.0)
 
+## Dense low cover around the camera (terrain only): see shaders/meadow.gdshader.
+func _meadow() -> void:
+	if not cfg.has("meadow"): return
+	var g: Dictionary = cfg.meadow; var n := 384; var size: float = half.x * 2.0 + 5.0; var d := PackedFloat32Array(); d.resize(n * n * 2); var st := size / n; var wet: float = cfg.get("water", -99.0); var y := PackedFloat32Array(); y.resize(n * n)
+	for z in n: for x in n: y[z * n + x] = height((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5)
+	for z in n:
+		for x in n:
+			var i := z * n + x; var px := (x + 0.5) * st - size * 0.5; var pz := (z + 0.5) * st - size * 0.5; var gx := (y[mini(i + 1, n * n - 1)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, n * n - 1)] - y[maxi(i - n, 0)]) / (2.0 * st)
+			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i])
+	for t: Array in _taken: # nothing grows through a floor
+		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
+		if r < 2.2 and t.size() < 3: continue
+		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
+		for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
+	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
+	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): _mats[k].set_shader_parameter("land", tx); _mats[k].set_shader_parameter("land_size", size); _mats[k].set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
+	_meadow_show(tx, size)
+
+## The same on the inside of a cylinder: around it, and along it.
+func _meadow_round() -> void:
+	var R: float = cfg.radius; var L: float = cfg.length; var na := 512; var nz := 320; var d := PackedFloat32Array(); d.resize(na * nz * 2)
+	for z in nz:
+		for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := (z * na + x) * 2; d[i] = R - Vector2(p.x, p.y).length(); d[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+	for t: Array in _taken:
+		var r: float = float(t[1]) * 0.72; if r < 2.2: continue
+		var q: Vector3 = t[0]; var ax := (q.z / L + 0.5) * nz; var cx := fposmod(atan2(q.y, q.x), TAU) / TAU * na; var sx := TAU * R / na; var sz := L / nz
+		for z in range(maxi(0, int(ax - r / sz)), mini(nz, int(ax + r / sz) + 2)): for x in range(int(cx - r / sx) - 1, int(cx + r / sx) + 2): d[(z * na + posmod(x, na)) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2((x + 0.5 - cx) * sx, (z + 0.5 - ax) * sz).length())
+	var m := _meadow_show(ImageTexture.create_from_image(Image.create_from_data(na, nz, false, Image.FORMAT_RGF, d.to_byte_array())), L * 2.0); var c: float = cfg.meadow.get("cell", 0.40)
+	m.set_shader_parameter("round_r", R); m.set_shader_parameter("long_", L); m.set_shader_parameter("cell", TAU * R / roundf(TAU * R / c))
+
+func _meadow_show(tx: Texture2D, size: float) -> ShaderMaterial:
+	var g: Dictionary = cfg.meadow
+	var side: int = 84 if Game.data.set.get("detail", 1) == 0 else int(g.get("side", 124))
+	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		for q: Vector2 in [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 0)]: st2.set_uv(Vector2(q.x + 0.5, 1.0 - q.y)); st2.set_uv2(Vector2(0, q.y)); st2.set_normal(Vector3.UP); st2.add_vertex(Vector3(q.x if k == 0 else 0.0, q.y, q.x if k == 1 else 0.12))
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/meadow.gdshader"); m.set_shader_parameter("tex", _tex("leaves")); m.set_shader_parameter("ground", tx); m.set_shader_parameter("half_size", size * 0.5); m.set_shader_parameter("side", side); m.set_shader_parameter("cell", float(g.get("cell", 0.40)))
+	for k: String in ["tall", "dry", "bloom", "lay", "much", "desert", "sere"]: if g.has(k): m.set_shader_parameter(k, float(g[k]))
+	for k: String in ["high", "straw"]: if g.has(k): m.set_shader_parameter(k, Color(g[k]))
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st2.commit(); mm.instance_count = side * side; var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.custom_aabb = AABB(Vector3(-size, -60, -size), Vector3(size * 2, 160, size * 2)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); return m
+
 ## Two kinds of tree: a round broadleaf hung with creepers, and a flat-topped feathery one.
 func _trees(spots: Array) -> void:
 	var t: Dictionary = cfg.trees; var r := RandomNumberGenerator.new(); r.seed = 5; var bark := Parts.solid(t.bark); var piles := [[], []]
-	for s: Dictionary in spots: piles[rng.randi() % 2].append(_place_at(s, 0.75, 1.5))
+	for s: Dictionary in spots: piles[1 if s.has("bush") else rng.randi() % 2].append(_place_at(s, 0.34, 0.6) if s.has("bush") else _place_at(s, 0.75, float(t.get("big", 1.5))))
 	for v in 2:
 		var w := Parts.Builder.new(); var l := Parts.Builder.new(); var ends := []; var H: float = [6.2, 7.4][v]; var mid := Vector3(0.2, [5.6, 7.6][v], 0.1)
 		var P := []; var R := []; for q in 7: var f := q / 6.0; P.append(Vector3(sin(f * 4.0 + v) * 0.28 * f, f * (H + 0.8) - 0.8, cos(f * 3.0) * 0.22 * f)); R.append(lerpf([0.42, 0.34][v], 0.09, pow(f, 0.7)) + (0.24 if q == 0 else 0.0))
@@ -473,40 +625,85 @@ func _trees(spots: Array) -> void:
 			var bend := root + Vector3(cos(a) * L * 0.5, up * [0.28, 0.62][v], sin(a) * L * 0.5); w.sweep([root, bend, e], [0.15, 0.09, 0.03], bark, Kit.BARK, Transform3D.IDENTITY, 7, 4); ends.append(e)
 			var e2 := bend + Vector3(cos(a + 0.9) * L * 0.45, up * 0.5, sin(a + 0.9) * L * 0.45); w.sweep([bend, bend.lerp(e2, 0.5) + Vector3.UP * 0.1, e2], [0.07, 0.05, 0.02], bark, Kit.BARK, Transform3D.IDENTITY, 5, 2); ends.append(e2)
 		for e: Vector3 in ends:
-			for k in 4:
-				var o := Vector3(r.randfn(), r.randfn() * [0.55, 0.22][v], r.randfn()) * 0.52; var s := r.randf_range(1.7, 2.6); var at := e + o; var n := ((at - mid) * Vector3(1, 1.3, 1)).normalized()
+			for k in [6, 4][v]:
+				var o: Vector3 = Vector3(r.randfn(), r.randfn() * [0.55, 0.22][v], r.randfn()) * [0.62, 0.52][v]; var s: float = r.randf_range(1.15, 1.9) if v == 0 else r.randf_range(1.7, 2.6); var at := e + o; var n := ((at - mid) * Vector3(1, 1.3, 1)).normalized()
 				var bs := Basis.from_euler(Vector3(r.randf_range(-1.3, 0.3), r.randf() * TAU, r.randf() * TAU)) if v == 0 else Basis.from_euler(Vector3(r.randf_range(-1.5, -0.9), r.randf() * TAU, 0))
-				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, CARD.bough if v == 0 else CARD.feather, (n + Vector3.UP * 0.35).normalized())
+				_cards(l, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.62 + n.y * 0.25 + (at - mid).length() * 0.10, 0.3, 1.0), 0.0, 0.35, (CARD.bough if k % 4 == 2 else CARD.spray) if v == 0 else (CARD.feather if k % 2 else CARD.spray), (n + Vector3.UP * 0.35).normalized())
 		if v == 0 and t.get("vines", 0.0) > 0.0:
 			for k in 14: var e: Vector3 = ends[k % ends.size()]; var s := r.randf_range(1.0, 1.9); _cards(l, Transform3D(Basis(Vector3.UP, r.randf() * TAU), e * Vector3(0.85, 1, 0.85) + Vector3(0, 0.1 - s * 1.35, 0)), s * 0.8, s * 1.35, 0.75, 0.0, 0.0, CARD.vine, Vector3.UP)
-			for k in 7: var y := 0.6 + k * 0.55; var a := k * 2.2; _cards(l, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * 0.42, y - 0.5, cos(a) * 0.42)), 0.95, 1.0, 0.8, 0.0, 0.0, CARD.ivy, Vector3(sin(a), 0.4, cos(a)).normalized())
+			for k in 15: # creepers that lie against the trunk, and tufts where they take hold
+				var y := 0.30 + k * 0.29; var a := k * 2.2; var out := Vector3(sin(a), 0, cos(a)); var f := clampf((y + 0.8) / (H + 0.8) * 6.0, 0.0, 5.99); var c := (P[int(f)] as Vector3).lerp(P[int(f) + 1], fmod(f, 1.0)); var rr := lerpf(R[int(f)], R[int(f) + 1], fmod(f, 1.0)); var n := (out + Vector3.UP * 0.4).normalized()
+				if k % 2: var s := r.randf_range(0.9, 1.4); _cards(l, Transform3D(Basis(Vector3.UP, a), c + out * (rr + 0.03) - Vector3.UP * s * 0.5), 0.40, s, 0.50, 0.0, 0.0, CARD.vine, n)
+				var s2 := r.randf_range(0.34, 0.60); _cards(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.BACK, k * 1.7), c + out * (rr + 0.05)), s2, s2, 0.42 + 0.05 * (k % 4), 0.0, 0.0, CARD.spray, n)
 		_multi(w.done(), _build_mat(""), piles[v], 220.0, true); _multi(l.done(), _leaf_mat(true, t.low, t.high, 0.08, 400.0), piles[v], 260.0, true)
 		for x: Transform3D in piles[v]: var c := CapsuleShape3D.new(); c.radius = 0.4 * x.basis.x.length(); c.height = 5.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.05, 1.8, 0.1)))
 
 func _plant(e: Array, spots: Array) -> void:
-	var xs := spots.map(func(s): return _place_at(s, e[2], e[3])); var mat := _leaf_mat(true, e[4], e[5], 0.16 if e[0] in ["palm", "twist"] else 0.05, 70.0)
+	var xs := spots.map(func(s): return _place_at(s, e[2], e[3])); var mat := _leaf_mat(not e[0] in ["broad", "rosette"], e[4], e[5], 0.16 if e[0] in ["palm", "twist"] else 0.05, 70.0, float(e[6]) if e.size() > 6 else -1.0)
 	match e[0]:
+		"pine":
+			for v in 2:
+				var ys := xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 2 == v); var m := Wild.pine(v); _multi(m[0], _build_mat(""), ys, 240.0, true); _multi(m[1], _leaf_mat(true, e[4], e[5], 0.05, 400.0), ys, 300.0, true)
+			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.24 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0, 1.5, 0)))
 		"palm", "twist":
 			var m := Wild.palm(1.0, e[0] == "twist"); _multi(m[0], _build_mat(""), xs, 220.0, true); _multi(m[1], mat, xs, 260.0, true)
 			for x: Transform3D in xs: var c := CapsuleShape3D.new(); c.radius = 0.32 * x.basis.x.length(); c.height = 4.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.08, 1.4, 0.04)))
+		"shroom":
+			for v in 3:
+				var ys := xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 3 == v); _multi(Wild.shroom(v), _build_mat(""), ys, 200.0, true)
+				for x: Transform3D in ys:
+					var k := x.basis.x.length(); var f := x.basis.orthonormalized(); var c := CapsuleShape3D.new(); c.radius = 0.40 * k; c.height = 3.4 * k; _hit(c, Transform3D(f, x * Vector3(0.12, 1.5, 0))); var cap := CylinderShape3D.new(); cap.radius = 1.45 * k; cap.height = 0.62 * k; _hit(cap, Transform3D(f, x * Vector3(0.45, 3.52, 0)))
+		"broad": _multi(Wild.blades(false), mat, xs, 70.0)
+		"rosette": _multi(Wild.blades(true), mat, xs, 70.0)
 		"fern": _multi(Wild.fern(), mat, xs, 62.0)
 		"shrub":
-			var b := Parts.Builder.new(); for k in 5: _cards(b, Transform3D(Basis(Vector3.UP, k * TAU / 5) * Basis(Vector3.RIGHT, 0.32 if k else 0.0), Vector3(sin(k * TAU / 5), 0, cos(k * TAU / 5)) * 0.16 - Vector3.UP * 0.05), 1.35, 1.15 + 0.1 * (k % 3), 0.85, 0.0, 0.3, CARD.shrub)
-			_multi(b.done(), mat, xs, 85.0)
+			# small sprays over uneven heads, darker inside and underneath, a few twigs sticking out
+			for v in 2: # one broad-leaved, one with fine leaves on bare twigs
+				var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 11 + v; var cell: int = CARD.spray
+				for c: Array in [[Vector3(0, 0.24, 0), 0.46, 0.62, 12], [Vector3(0.44, 0.12, 0.16), 0.32, 0.40, 7], [Vector3(-0.28, 0.10, -0.36), 0.36, 0.46, 8]]: # three heads of different height make an uneven outline
+					for k in int(c[3]):
+						var yaw := k * 2.39996 + v; var el := asin(clampf(-0.10 + 1.08 * (k + 0.5) / float(c[3]), -0.2, 1.0)); var n := Vector3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el)); var s: float = r.randf_range(0.50, 0.80) * [1.0, 0.72][v]
+						var at: Vector3 = c[0] + n * Vector3(c[1], c[2], c[1]) * r.randf_range(0.72, 1.12); var bs := frame(Vector3.ZERO, n).basis * Basis(Vector3.RIGHT, PI * 0.5 + r.randf_range(-0.75, 0.75)) * Basis(Vector3.UP, r.randf_range(-0.75, 0.75)) * Basis(Vector3.BACK, r.randf() * TAU)
+						_cards(b, Transform3D(bs, at - bs.y * s * 0.5), s, s, clampf(0.40 + (at.y - 0.1) * 0.62 + r.randf_range(-0.08, 0.16), 0.30, 1.0), 0.0, 0.3, cell, (n + Vector3.UP * 0.5).normalized())
+				for k in 4: var yaw := k * TAU / 4 + 0.4; _cards(b, Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.30 - 0.1 * (k % 2)), Vector3(sin(yaw), -0.05, cos(yaw)) * 0.14), 1.15, 1.10 + 0.22 * (k % 2), 0.55, 0.0, 0.6, CARD.thorn if v else CARD.shrub)
+				_multi(b.done(), mat, xs.filter(func(x: Transform3D): return int(absf(x.origin.x * 3.7) + absf(x.origin.z)) % 2 == v), 85.0)
+		"thorn": # bare branching scrub
+			var b := Parts.Builder.new(); for k in 4: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 4) * Basis(Vector3.RIGHT, 0.12 * (k % 2)), Vector3(0, -0.06, 0)), 1.5, 1.05 + 0.12 * (k % 3), 0.85 + 0.05 * k, 0.0, 0.25, CARD.thorn)
+			_multi(b.done(), mat, xs, 75.0)
 		"flower":
 			_multi(Wild.flower(), mat, xs, 50.0)
 
 func _water(half: float) -> void:
 	if cfg.has("water"):
 		var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2.ONE * half * 1.86; m.mesh = q; m.position.y = cfg.water; m.material_override = Wild.water_mat(0, cfg); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
-	var mat := Wild.water_mat(1, cfg) if cfg.has("falls") else null
-	for e: Array in cfg.get("falls", []): # [side 0-3, how far along it -1..1, width]
-		var into: Vector3 = [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK][e[0]]; var side := Vector3.UP.cross(into); Wild.fall(self, -into * half * 0.995 + side * float(e[1]) * half, into, e[2], mat)
 
-## Structures so large and far off that they are landscape.
+## Northern lights: [bearing it starts at, where it ends, distance, height of the hem at either end, how tall, colour below, colour above, strength].
+func _aurora() -> void:
+	for i in cfg.get("aurora", []).size():
+		var q: Array = cfg.aurora[i]; var b := Parts.Builder.new(); var n := 220; var P := []; var wide := absf(float(q[1]) - float(q[0]))
+		for k in n + 1: var u := k / float(n); var an := deg_to_rad(lerpf(q[0], q[1], u) + wide * 0.054 * sin(u * 21.0 + i * 1.3) + wide * 0.010 * sin(u * 57.0 + i)); var r: float = float(q[2]) * (1.0 + 0.10 * sin(u * 11.0 + i * 2.0)); P.append([Vector3(sin(an) * r, lerpf(q[3], q[4], smoothstep(0.0, 1.0, u) * 0.5 + u * 0.5) + float(q[2]) * 0.042 * sin(u * 15.0 + 1.2 + i * 2.6), cos(an) * r), u, an])
+		for k in n:
+			for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: b.v.append((P[e[0]][0] as Vector3) * (1.0 + 0.06 * e[1]) + Vector3.UP * float(q[5]) * e[1]); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(P[e[0]][1], e[1])); b.uv2.append(Vector2(clampf(absf(P[mini(e[0] + 1, n)][2] - P[maxi(e[0] - 1, 0)][2]) * n / (2.0 * deg_to_rad(wide)), 0.0, 1.0), 0)) # how much of it faces us
+		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 80.0
+		var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/aurora.gdshader"); sm.set_shader_parameter("low", Color(q[6])); sm.set_shader_parameter("high", Color(q[7])); sm.set_shader_parameter("power", q[8]); sm.set_shader_parameter("seed", i * 3.7); m.material_override = sm; add_child(m)
+
+## Lit mist and far lamps along the horizon: how far out, foot, height, two colours, strength.
+func _haze() -> void:
+	for q: Array in cfg.get("haze", []):
+		var b := Parts.Builder.new(); var n := 72; var r := float(q[0]); var at := func(k: int, e: int) -> void: var a := k * TAU / n; b.v.append(Vector3(sin(a) * r, float(q[1]) + float(q[2]) * e, cos(a) * r)); b.n.append(Vector3.UP); b.c.append(Color.WHITE); b.uv.append(Vector2(a * r, e)); b.uv2.append(Vector2.ZERO)
+		for k in n: for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: at.call(e[0], e[1])
+		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/haze.gdshader"); sm.set_shader_parameter("col", Color(q[3])); sm.set_shader_parameter("warm", Color(q[4])); sm.set_shader_parameter("power", q[5]); m.material_override = sm; add_child(m)
+
 func _backdrop() -> void:
+	_aurora(); _haze()
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
-		var a: float = e[1]; var d := _design(e[0], 0, ""); var at := Vector3(sin(a) * e[2], e[3], cos(a) * e[2])
+		var a: float = e[1]
+		if e[0] == "islet" and kind == "belt": Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
+		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
+		if kind == "terrain" and e[0] == "spire":
+			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)
+			continue
+		var d := _design(e[0], 0, ""); var at := Vector3(sin(a) * e[2], e[3], cos(a) * e[2])
 		_show(d.kit, Transform3D((Basis(Vector3.UP, a + PI + float(e[7] if e.size() > 7 else 0.0)) * Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])).scaled_local(Vector3.ONE * float(e[4])), at), "", d, true)
 
 func _motes() -> void: # pollen, snow, embers: whatever is in the air
@@ -518,8 +715,12 @@ func _motes() -> void: # pollen, snow, embers: whatever is in the air
 	motes.direction = Vector3(1, 0, 0.3); motes.spread = 40; motes.initial_velocity_min = m.drift * 0.4; motes.initial_velocity_max = m.drift; motes.gravity = Vector3(0, -float(m.fall) * 0.2, 0); motes.scale_amount_min = 0.4; motes.scale_amount_max = 1.4
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(motes)
 
+var _axis: Array[OmniLight3D] = [] # the lamps along the middle of the Spindle; only the nearest casts shadows, the next one takes over gently
 func _process(_dt: float) -> void:
 	if motes: var c := get_viewport().get_camera_3d(); if c: motes.global_position = c.global_position
+	if _axis.size() > 1:
+		var c := get_viewport().get_camera_3d(); var gap := absf(_axis[1].position.z - _axis[0].position.z) * 0.5
+		if c: for l in _axis: var near := smoothstep(gap + 3.0, gap - 3.0, absf(c.global_position.z - l.position.z)); l.shadow_enabled = near > 0.0; l.shadow_opacity = near
 
 # ---------------------------------------------------------------- belt
 
@@ -587,15 +788,46 @@ func _make_belt() -> void:
 	_scatter(scatter); _flora(func():
 		var i := rng.randi() % n; if rng.randf() > pow(float(bodies[i].r) / float(bodies[0].r), 2.0): return {}
 		var d := _rand_dir(); return {pos = _surf(i, d), up = d})
+	if cfg.has("turf"): _turf()
+
+## Short grass all over the planetoids, evenly strewn. Drawn in patches, so only what is near costs anything.
+func _turf() -> void:
+	var g: Dictionary = cfg.turf; var per: float = float(g.per) * (0.55 if Game.data.set.get("detail", 1) == 0 else 1.0); var r := RandomNumberGenerator.new(); r.seed = 9
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/turf.gdshader"); mat.set_shader_parameter("tex", _tex("leaves"))
+	for k: String in ["tall", "dry", "bloom", "sere", "reach"]: if g.has(k): mat.set_shader_parameter(k, float(g[k]))
+	for k: String in ["high", "straw"]: if g.has(k): mat.set_shader_parameter(k, Color(g[k]))
+	var tuft := _tuft(); var cell := 11.0
+	for i in bodies.size():
+		var c: Vector3 = bodies[i].c; var R: float = bodies[i].r; var n := int(12.566 * R * R * per); var near := _taken.filter(func(t): return float(t[1]) > 2.0 and (t[0] as Vector3).distance_to(c) < R * 1.4); var cells := {}; var loose := 0.8 / (R * sqrt(per))
+		for k in n:
+			var y := 1.0 - 2.0 * (k + 0.5) / n; var q := sqrt(1.0 - y * y); var th := k * 2.39996323; var d := (Vector3(cos(th) * q, y, sin(th) * q) + Vector3(r.randf() - 0.5, r.randf() - 0.5, r.randf() - 0.5) * loose).normalized(); var p := _surf(i, d); var grow := 1.0 - path_at(p) * 1.5
+			if grow < 0.3 or noise.get_noise_3dv(p * 1.7) + r.randf() * 0.5 < 0.02: continue
+			var ok := true
+			for t: Array in near: if p.distance_squared_to(t[0]) < float(t[1]) * float(t[1]) * 0.42: ok = false; break
+			if ok: cells.get_or_add(Vector3i(((p - c) / cell).floor()), []).append([p, d, r.randf() * TAU])
+		for w: Vector3i in cells:
+			var l: Array = cells[w]; var mid := c + (Vector3(w) + Vector3.ONE * 0.5) * cell; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tuft; mm.instance_count = l.size()
+			for k in l.size(): var f := frame(l[k][0] - mid, l[k][1], l[k][2]); mm.set_instance_transform(k, f)
+			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
+func _tuft() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		for q: Vector2 in [Vector2(-0.5, 1), Vector2(0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 1), Vector2(0.5, 0), Vector2(-0.5, 0)]: st.set_uv(Vector2(q.x + 0.5, 1.0 - q.y)); st.set_uv2(Vector2(0, q.y)); st.set_normal(Vector3.UP); st.add_vertex(Vector3(q.x if k == 0 else 0.0, q.y, q.x if k == 1 else 0.12))
+	return st.commit()
 
 ## pick returns a random point on the ground, or nothing.
+var _pick: Callable
 func _flora(pick: Callable) -> void:
+	_pick = pick
 	if cfg.has("trees"):
 		var l := []
 		for k in int(cfg.trees.n) * 6:
 			if l.size() >= int(cfg.trees.n): break
 			var s: Dictionary = pick.call()
+			if s.size() and cfg.trees.has("groves") and noise.get_noise_3dv((s.pos as Vector3) * 1.1) < float(cfg.trees.groves): continue # woods and clearings
 			if s.size() and _free(s.pos, 3.4) and spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): l.append(s); _taken.append([s.pos, 1.0])
+		for q in perches: l.append({pos = q, up = Vector3.UP, bush = true})
 		_trees(l)
 	for e: Array in cfg.get("plants", []): # [kind, how many, smallest, largest, low colour, high colour]
 		var l := []
@@ -603,8 +835,8 @@ func _flora(pick: Callable) -> void:
 			if l.size() >= int(e[1]): break
 			var s: Dictionary = pick.call()
 			if s.is_empty(): continue
-			if e[0] in ["palm", "twist"]:
-				if not _free(s.pos, 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
+			if e[0] in ["palm", "twist", "shroom", "pine"]:
+				if not _free(s.pos, 2.6 if e[0] == "shroom" else 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
 				_taken.append([s.pos, 0.6])
 			l.append(s)
 		_plant(e, l)
@@ -635,26 +867,12 @@ func _sphere(i: int, n: int) -> void:
 
 # ---------------------------------------------------------------- terrain
 
-func height(x: float, z: float) -> float:
-	var m: float = cfg.mesa
-	var n := noise.get_noise_2d(x * 0.9, z * 0.9)
-	var ramp := m * 0.0062 + 0.17 * (0.5 + 0.5 * noise.get_noise_2d(x * 0.6 + 900.0, z * 0.6))
-	var h := smoothstep(0.02, 0.02 + ramp, n) * m + smoothstep(0.24, 0.24 + ramp, n) * m * 0.8
-	h += noise.get_noise_2d(x * 5.0 + 50.0, z * 5.0) * 0.9
-	if cfg.has("river"): h -= float(cfg.river) * (1.0 - smoothstep(0.012, 0.075, absf(noise.get_noise_2d(x * 0.42 + 300.0, z * 0.42 - 300.0)))) * (1.0 - smoothstep(-0.03, 0.03, n))
-	var e := maxf(absf(x), absf(z)) / (float(cfg.size) * 0.5)
-	return h + smoothstep(0.86, 1.0, e) * 46.0
+func height(x: float, z: float) -> float: return land.at(x, z)
 
 func _make_terrain() -> void:
-	var size: float = cfg.size; var half := size * 0.5; var step := 2.0; var n := int(size / step)
+	var size: float = cfg.size; var half := size * 0.5; var m: float = cfg.mesa
 	limit = half + 30.0; self.half = Vector2.ONE * (half - 2.5); roof = 46.0 + float(cfg.mesa) + 24.0
-	var g := PackedVector3Array()
-	for z in range(-1, n + 2):
-		for x in range(-1, n + 2):
-			var wx := x * step - half; var wz := z * step - half
-			g.append(Vector3(wx, height(wx, wz), wz))
-	var m: float = cfg.mesa; var st := _fresh()
-	_sheet(st, g, n, n, false, _shade); _land(st)
+	land = Land.new(self); land.show()
 	var pt := func(r: float) -> Vector3:
 		var x := rng.randf_range(-half * r, half * r); var z := rng.randf_range(-half * r, half * r)
 		return Vector3(x, height(x, z), z)
@@ -663,9 +881,16 @@ func _make_terrain() -> void:
 		if p.y < wet_y + 0.15: return false
 		for k in 6: if absf(height(p.x + cos(k * TAU / 6) * r, p.z + sin(k * TAU / 6) * r) - p.y) > 1.6: return false
 		return true
+	if land.p.size():
+		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		for q: Array in land.p.get("tables", []): Rock.table(self, q)
+		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
+		Built.lay_out(self); Rock.water(self)
+		var firm := _solid; _solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0; _solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a body of their own, put together before the world sees it: many times quicker
+		Rock.terrace(self); Rock.strew(self, float(cfg.get("rocks", 1.0))); add_child(_solid); _solid = firm
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground
-		if made >= 12: break
+		if made >= int(land.p.get("pads", 12)): break
 		var p: Vector3 = pt.call(0.75)
 		if p.y > m * 0.5 or not _free(p, 10.0) or not level.call(p, 3.0): continue
 		var away := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * 34.0
@@ -673,7 +898,7 @@ func _make_terrain() -> void:
 		if q.y < m * 0.8 or maxf(absf(q.x), absf(q.z)) > half * 0.8 or not level.call(q, 3.0): continue
 		_throw(p, q); made += 1
 	var kinds: Array = cfg.get("kinds", ["podium", "tower", "alley", "viaduct", "cover", "arch", "bunker", "cover", "fins", "cover"])
-	for k in 78:
+	for k in int(land.p.get("fill", 78)):
 		var what: String = kinds[k % kinds.size()]
 		if what == "podium" and k >= 40: what = "tower"
 		var r: float = ROOM.get(what, 8.0)
@@ -686,23 +911,22 @@ func _make_terrain() -> void:
 		var p: Vector3 = pt.call(0.8)
 		if _free(p, 2.0) and level.call(p, 1.5):
 			spawns.append({pos = p + Vector3.UP * 0.4, up = Vector3.UP}); if t % 3 == 0: item_spots.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
-	var sc := []
+	_water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
 	for k in 420:
 		var p: Vector3 = pt.call(0.9)
 		if _free(p, 0.5): sc.append({pos = p, up = Vector3.UP})
-	_scatter(sc); _water(half)
+	_scatter(sc)
 	_flora(func():
 		var x := rng.randf_range(-half * 0.92, half * 0.92); var z := rng.randf_range(-half * 0.92, half * 0.92)
-		var ix := int((x + half) / step); var iz := int((z + half) / step); var i := (iz + 1) * (n + 3) + ix + 1; var fx := (x + half) / step - ix; var fz := (z + half) / step - iz
-		var a := g[i].y; var b := g[i + 1].y; var c := g[i + n + 3].y; var d := g[i + n + 4].y
-		if maxf(absf(b - a), absf(c - a)) > 1.3 or minf(a, d) < wet_y + 0.05: return {}
-		return {pos = Vector3(x, lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz), z), up = Vector3.UP})
+		if maxf(absf(height(x + 1.0, z) - height(x - 1.0, z)), absf(height(x, z + 1.0) - height(x, z - 1.0))) > 1.3: return {}
+		var y := height(x, z); return {} if y < wet_y + 0.05 or (cfg.has("lava") and y < float(cfg.lava) + 0.5) else {pos = Vector3(x, y, z), up = Vector3.UP})
+	_meadow()
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
 	for z in grid_n:
 		for x in grid_n:
 			var wx := (x - grid_n * 0.5) * grid_step; var wz := (z - grid_n * 0.5) * grid_step
 			var p := Vector3(wx, height(wx, wz), wz)
-			grid.add_point(z * grid_n + x, p, 1.0 if _free(p, 0.0) else 4.0)
+			grid.add_point(z * grid_n + x, p, 45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
 	for z in grid_n:
 		for x in grid_n:
 			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
@@ -777,6 +1001,30 @@ func _cyl(a: float, z: float) -> Vector3:
 	r -= maxf(0.0, noise.get_noise_3d(cos(a) * r * 1.6, sin(a) * r * 1.6, z * 1.6)) * 5.0
 	return Vector3(cos(a) * r, sin(a) * r, z)
 
+## The end of the drum: rings of hull plates in several makes, girders, rows of lit ports and a round hub.
+func _bulkhead(R: float, z0: float, in_: float) -> void:
+	var b := Parts.Builder.new(); var up := Vector3(0, 300, 0); var P := func(r: float, a: float, d: float) -> Vector3: return Vector3(cos(a) * r, sin(a) * r, z0 + in_ * d) + up # kept high in its own space, where the dirt near a floor does not reach
+	var greys := [Parts.solid("8f9896"), Parts.solid("7c8684"), Parts.solid("a3a89f"), Parts.solid("66706f"), Parts.solid("86776a")]; var h := RandomNumberGenerator.new(); h.seed = 77 + int(in_)
+	var rings := []; var r0 := 8.0
+	while r0 < R + 1.0: rings.append(r0); r0 += 4.6 + 1.8 * fmod(rings.size() * 0.62, 1.0)
+	rings.append(R + 2.0)
+	for j in rings.size() - 1:
+		var a0: float = rings[j]; var a1: float = rings[j + 1]; var n := maxi(8, int(TAU * a0 / 7.0) / 8 * 8); var ports := j % 3 == 1
+		for q in n:
+			var g := 0.05 / a0; var x0 := q * TAU / n + g; var x1 := (q + 1) * TAU / n - g; var d := 0.10 + 0.34 * h.randf(); var col: Color = greys[h.randi() % (5 if h.randf() < 0.3 else 3)]; var m: Vector2 = [Kit.PLATED, Kit.STEEL, Kit.PLATED, Kit.PLATED][h.randi() % 4]
+			var o := [P.call(a0 + 0.05, x0, 0.0), P.call(a0 + 0.05, x1, 0.0), P.call(a1 - 0.05, x1, 0.0), P.call(a1 - 0.05, x0, 0.0)]; var bev := 0.10; var bx := bev / a0
+			var i_ := [P.call(a0 + 0.05 + bev, x0 + bx, d), P.call(a0 + 0.05 + bev, x1 - bx, d), P.call(a1 - 0.05 - bev, x1 - bx, d), P.call(a1 - 0.05 - bev, x0 + bx, d)]; var mid: Vector3 = (o[0] + o[2]) * 0.5 - Vector3(0, 0, in_ * 3.0)
+			b.tri(i_[0], i_[1], i_[2], mid, Transform3D.IDENTITY, col, m); b.tri(i_[0], i_[2], i_[3], mid, Transform3D.IDENTITY, col, m)
+			for e in 4: var w := (e + 1) % 4; b.tri(o[e], o[w], i_[w], mid, Transform3D.IDENTITY, col, m); b.tri(o[e], i_[w], i_[e], mid, Transform3D.IDENTITY, col, m)
+			if ports: for e in 2: var ax := lerpf(x0, x1, 0.32 + 0.36 * e); var rr := lerpf(a0, a1, 0.5); var c: Vector3 = P.call(rr, ax, d + 0.02); var X := Vector3(-sin(ax), cos(ax), 0) * 0.42; var Y := Vector3(cos(ax), sin(ax), 0) * 0.85; var lit := h.randf() < 0.62; var cc: Color = Parts.glow("ffdcae", 0.5) if lit else Parts.solid("12181c"); b.tri(c - X - Y, c + X - Y, c + X + Y, mid, Transform3D.IDENTITY, cc, Kit.LIT if lit else Kit.CLEAN); b.tri(c - X - Y, c + X + Y, c - X + Y, mid, Transform3D.IDENTITY, cc, Kit.LIT if lit else Kit.CLEAN)
+		if j % 2 == 0:
+			var ring := []
+			for q in 73: ring.append(P.call(a0, q * TAU / 72, 0.42))
+			b.sweep(ring, 0.34, Parts.solid("4c5556"), Kit.STEEL, Transform3D.IDENTITY, 6, 1)
+	for q in 16: var a := (q + 0.5) * TAU / 16; b.sweep([P.call(8.0, a, 0.5), P.call(R * 0.5, a, 0.62), P.call(R + 1.0, a, 0.5)], 0.42, Parts.solid("5a6463"), Kit.STEEL, Transform3D.IDENTITY, 4, 1)
+	b.lathe([[0.0, 8.4], [1.2, 8.2], [1.5, 7.6], [1.5, 6.4], [0.9, 6.1], [0.9, 2.6], [2.4, 2.2], [2.6, 0.05]], 48, Parts.solid("99a19c"), Kit.PLATED, Transform3D(Basis(Vector3.RIGHT, PI / 2 * in_), Vector3(0, 300, z0)))
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = _build_mat(""); mi.position = -up; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
 func _make_cyl() -> void:
 	var R: float = cfg.radius; var L: float = cfg.length; limit = L
 	var na := 160; var nz := 100; var g := PackedVector3Array(); var st := _fresh()
@@ -787,11 +1035,12 @@ func _make_cyl() -> void:
 		var f := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, s * (L / 2 + 0.5)))
 		_box(f, Vector3.ZERO, Vector3(R * 2.2, 2, R * 2.2), 1)
 		for k in 8: _box(f * Transform3D(Basis(Vector3.UP, k * TAU / 8), Vector3.ZERO), Vector3(R * 0.55, -s * 1.1, 0), Vector3(R * 0.7, 0.3, 0.5), 2, Vector3.ZERO, false)
+		_bulkhead(R, s * (L / 2 - 0.5), -s)
 	var rod := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.7; cm.bottom_radius = 0.7; cm.height = L
-	rod.mesh = cm; rod.rotation.x = PI / 2; rod.material_override = Fx.mat(0); rod.set_instance_shader_parameter("tint", Color(cfg.sun)); add_child(rod)
+	rod.mesh = cm; rod.rotation.x = PI / 2; rod.material_override = Fx.mat(0); rod.set_instance_shader_parameter("tint", Color(cfg.sun)); rod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(rod)
 	for k in 5:
-		var l := OmniLight3D.new(); l.position.z = (k - 2) * L / 5; l.omni_range = 95; l.omni_attenuation = 0.6; l.light_energy = 1.5; l.light_color = Color(cfg.sun); l.light_specular = 0.2
-		add_child(l)
+		var l := OmniLight3D.new(); l.position.z = (k - 2) * L / 5; l.omni_range = 71; l.omni_attenuation = 0.42; l.light_energy = 4.4 * float(cfg.sun_e); l.light_color = Color(cfg.sun); l.light_specular = 0.3; l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; l.shadow_bias = 0.10; l.shadow_normal_bias = 2.0; l.shadow_blur = 1.0
+		add_child(l); _axis.append(l)
 	for k in 14:
 		var a := k * 2.4 + 0.3; var z := (k / 13.0 - 0.5) * L * 0.85; var p := _cyl(a, z); var up := -Vector3(cos(a), sin(a), 0)
 		_pad(p + up * 0.1, up, up * sqrt(2.0 * grav * (R - 6.0)) * 1.06)
@@ -814,6 +1063,7 @@ func _make_cyl() -> void:
 	_scatter(sc)
 	_flora(func():
 		var a := rng.randf() * TAU; var z := rng.randf_range(-0.48, 0.48) * L; return {pos = _cyl(a, z), up = -Vector3(cos(a), sin(a), 0)})
+	if cfg.has("meadow"): _meadow_round()
 
 # ---------------------------------------------------------------- halls
 
@@ -822,6 +1072,21 @@ const TALL := {"a": 4.8, "b": 9.0, "c": 4.8, "d": 10.8, "o": 10.8}
 
 func _cell(x: int, y: int) -> String:
 	var L: Array = cfg.layout; return L[y][x] if y >= 0 and y < L.size() and x >= 0 and x < L[y].length() else "#"
+
+## The laboratories' plants have had the place to themselves: along the foot of the walls, and palms where the roof is high.
+func _overgrow(open: Array, at: Callable) -> void:
+	var r := RandomNumberGenerator.new(); r.seed = 77; var got := {fern = [], broad = [], rosette = [], shrub = [], palm = []}
+	for c: Vector2i in open:
+		var k := _cell(c.x, c.y); if not k in "ab": continue
+		var p: Vector3 = at.call(c.x, c.y); var walls := []
+		for o: Vector2i in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]: if _cell(c.x + o.x, c.y + o.y) == "#": walls.append(Vector3(o.x, 0, o.y))
+		for w: Vector3 in walls:
+			var side := Vector3.UP.cross(w); var mid := r.randf_range(-1.8, 1.8)
+			for q in r.randi_range(1, 6): # they grow in company, not in rows
+				var s := {pos = p + w * r.randf_range(1.9, 2.55) + side * clampf(mid + r.randfn() * 0.7, -2.6, 2.6), up = Vector3.UP}; if _free(s.pos, -0.2): got[["fern", "fern", "broad", "shrub", "rosette", "fern"][r.randi() % 6]].append(s)
+		if k == "b" and walls.size() == 2 and walls[0].dot(walls[1]) == 0.0 and r.randf() < 0.6: var s := {pos = p + (walls[0] + walls[1]) * 1.5, up = Vector3.UP}; if _free(s.pos, 1.0): got.palm.append(s); _taken.append([s.pos, 0.8])
+	for e: Array in [["fern", 1, 0.8, 1.7, "1d3014", "dce2c0"], ["broad", 1, 0.45, 0.95, "16280f", "6c7c40"], ["rosette", 1, 0.5, 1.0, "1c3018", "7c8c58"], ["shrub", 1, 0.45, 0.95, "1d3014", "d8dcb8"], ["palm", 1, 0.75, 1.15, "24401a", "eaf4cc"]]:
+		if got[e[0]].size(): _plant(e, got[e[0]])
 
 func _make_halls() -> void:
 	var L: Array = cfg.layout; var W: int = L[0].length(); var H: int = L.size(); limit = maxf(W, H) * CELL; half = Vector2(W, H) * CELL * 0.5; roof = 10.3 # below the top of the walls, so the open yard isn't a way out
@@ -833,7 +1098,8 @@ func _make_halls() -> void:
 		_structure("lid_floor", Transform3D(Basis(Vector3.UP, (rng.randi() % 4) * PI / 2), p), th, 3)
 		if k != "o":
 			_structure("lid_roof", Transform3D(Basis(Vector3.UP, PI / 2 if _cell(c.x - 1, c.y) == "#" else 0.0), p + Vector3.UP * h), th, 3)
-			if (c.x + c.y) % 2 == 0: _lamp(p + Vector3.UP * (h - 0.9), Color(_theme(th).lamp), 1.5 if h < 6.0 else 2.4, 10.0 if h < 6.0 else 15.0)
+			if h < 6.0 and (c.x + c.y) % 2 == 0: _lamp(p + Vector3.UP * (h - 0.9), Color(_theme(th).lamp), 0.9 if th == "lab" else 1.5, 8.5)
+			elif h > 6.0 and c.x % 2 == 0 and c.y % 2 == 0: _lamp(p + Vector3.UP * (h - 2.2), Color(_theme(th).lamp), 1.8 if th == "lab" else 3.2, 13.5)
 		for o: Array in [[Vector2i(0, 1), PI], [Vector2i(0, -1), 0.0], [Vector2i(1, 0), -PI / 2], [Vector2i(-1, 0), PI / 2]]:
 			var q := _cell(c.x + o[0].x, c.y + o[0].y); var f := Transform3D(Basis(Vector3.UP, o[1]), p + Vector3(o[0].x, 0, o[0].y) * CELL * 0.5)
 			if q == "#":
@@ -843,6 +1109,7 @@ func _make_halls() -> void:
 			elif TALL[q] < h: _structure("wall_top_%d" % int((h - TALL[q]) * 10), Transform3D(f.basis, f.origin + Vector3.UP * TALL[q]), th, 2)
 	var oc := ArrayOccluder3D.new(); oc.set_arrays(occ_v, occ_i); var oi := OccluderInstance3D.new(); oi.occluder = oc; add_child(oi); get_viewport().use_occlusion_culling = true
 	for e: Array in cfg.furnish: var p: Vector3 = at.call(e[1], e[2]); _taken.append([p, 3.4 if e[0] in ["podium", "catwalk", "bunker"] else 1.7]); _structure(e[0], Transform3D(Basis(Vector3.UP, e[3]), p), "lab" if _cell(roundi(e[1]), roundi(e[2])) in "ab" else "soot")
+	_overgrow(open, at)
 	for c: Vector2i in open:
 		var k := _cell(c.x, c.y); var p: Vector3 = at.call(c.x, c.y) + Vector3(rng.randf_range(-1.6, 1.6), 0, rng.randf_range(-1.6, 1.6)); var r := rng.randf()
 		if r < 0.16 and _free(p, 2.2): var side := _cell(c.x + 1, c.y) == "#"; p = at.call(c.x, c.y) + Vector3(1.9 if side else -1.9, 0, 0); _taken.append([p, 1.6]); _structure("crates", Transform3D(Basis(Vector3.UP, r * 30.0), p), "lab" if k in "ab" else "soot")

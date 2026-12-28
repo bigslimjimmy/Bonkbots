@@ -11,7 +11,7 @@ signal state_in(data: PackedByteArray, from: int)
 signal left(id: int)                 # host: this player is gone
 signal ended(why: String)            # client: thrown back to the garage
 
-const VERSION := 1                   # raise when the messages or arenas change: both Decks must match
+const VERSION := 8                   # raise when the messages or arenas change: both Decks must match
 const PORT := 27466
 const FIND := 27467
 const MAX := 4
@@ -51,7 +51,7 @@ func name_of(id: int) -> String:
 	return "Someone"
 func ping(id := 1) -> int: return int((peers[id] as ENetPacketPeer).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)) if peers.has(id) else 0
 
-func card() -> Dictionary: return {id = me, name = Game.data.callsign, look = Game.my_look(), skin = Game.data.skin, loadout = Game.data.loadout.duplicate(), traits = Game.data.traits.duplicate()}
+func card() -> Dictionary: return {id = me, name = Game.data.callsign, look = Game.my_look(), skin = Game.line.skin, loadout = Game.my_loadout(), traits = Game.line.traits.duplicate()}
 
 # ---------------------------------------------------------------- codes
 
@@ -266,7 +266,7 @@ func _message(p: ENetPacketPeer, from: int, m: Array) -> void:
 			for i in people.size(): if people[i].id == from: people[i] = safe(a[0]); people[i].id = from
 			_lobby(); return
 		if m[2] == 0: # pass it on
-			for id: int in peers: if id != from: _put(peers[id], m, not m[0] in ["shot", "snd", "ring"])
+			for id: int in peers: if id != from: _put(peers[id], m, not m[0] in ["shot", "snd", "ring", "zap"])
 		elif m[2] != 1:
 			if peers.has(m[2]): _put(peers[m[2]], m)
 			return
@@ -311,10 +311,14 @@ static func safe(d: Dictionary) -> Dictionary:
 	var look: Dictionary = d.look if d.get("look") is Dictionary else {}; var lo: Dictionary = d.loadout if d.get("loadout") is Dictionary else {}; var tr: Dictionary = d.traits if d.get("traits") is Dictionary else {}
 	var pick := func(v: Variant, from: Variant, other: Variant) -> Variant: return v if v is String and v in from else other
 	var tint := func(v: Variant, other: String) -> String: return v if v is String and Color.html_is_valid(v) else other
-	var out := {id = 0, name = str(d.get("name", "PILOT")).strip_edges().left(16), skin = pick.call(d.get("skin"), Defs.SKINS, "factory"), traits = {}}
+	var kind: String = pick.call(look.get("kind"), Defs.KINDS, "anthro"); var out := {id = 0, name = str(d.get("name", "PILOT")).strip_edges().left(16), skin = pick.call(d.get("skin"), Defs.SKINS[kind], "factory"), traits = {}}
 	if out.name == "": out.name = "PILOT"
-	out.look = {body = pick.call(look.get("body"), Defs.BODIES, "infantry"), head = pick.call(look.get("head"), Models.HEADS, "sensor"), a = tint.call(look.get("a"), "d8d2c2"), b = tint.call(look.get("b"), "34383a"), glow = tint.call(look.get("glow"), "36e0ff")}
+	out.look = {kind = kind, a = [], b = [], glow = tint.call(look.get("glow"), "36e0ff")}
+	for i in 4:
+		out.look[Models.SLOTS[i]] = pick.call(look.get(Models.SLOTS[i]), Defs.SETS, "base")
+		for k: String in ["a", "b"]: var c: Variant = look.get(k); out.look[k].append(tint.call(c[i] if c is Array and c.size() == 4 else null, "d8d2c2" if k == "a" else "34383a"))
 	out.loadout = {main = pick.call(lo.get("main"), Defs.MAINS, "rifle"), side = pick.call(lo.get("side"), Defs.SIDES, "pistol"), mun = pick.call(lo.get("mun"), Defs.MUNITIONS, "explosive")}
+	for k: String in ["main", "side"]: out.loadout["sight_" + k] = Defs.sight(out.loadout[k], lo.get("sight_" + k))
 	for t: String in Defs.TRAITS: out.traits[t] = clampi(int(tr[t]) if tr.get(t) is int or tr.get(t) is float else 0, 0, Defs.TRAIT_MAX)
 	return out
 
@@ -322,7 +326,7 @@ static func safe_pack(p: Dictionary) -> Dictionary:
 	if not p.get("rules") is Dictionary or not p.get("order") is Array or not p.get("roster") is Array: return {}
 	var num := func(v: Variant, lo: float, hi: float, other: float) -> float: return clampf(float(v), lo, hi) if v is int or v is float else other
 	var r: Dictionary = p.rules; var out := {rules = {}, order = [], roster = [], mallet_round = int(num.call(p.get("mallet_round"), -1, 99, -1))}
-	for k: Array in [["mode", 0, 1, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, 3, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["pals", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
+	for k: Array in [["mode", 0, 1, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, Defs.TIERS.size() - 1, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["pals", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
 	out.rules.minutes = num.call(r.get("minutes"), 0.1, 60, 5)
 	for i: Variant in p.order: if i is int and i >= 0 and i < Defs.MAPS.size(): out.order.append(i)
 	for e: Variant in p.roster: if e is Dictionary: var s := safe(e); s.id = int(num.call(e.get("id"), 0, 9999, 0)); s.team = int(num.call(e.get("team"), 0, 1, 0)); out.roster.append(s)

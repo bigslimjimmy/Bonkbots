@@ -50,18 +50,21 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; out.roster.append(e)
 	var bots := mini(int(r.bots), 12 - people.size()); if r.mode == 0 and not split: bots = maxi(bots, people.size()) # friends on one team need someone to fight
 	var names := Defs.BOT_NAMES.duplicate(); names.shuffle()
+	var lot := randi() % 2 # as many of one kind as of the other
 	for i in bots:
-		var c: Dictionary = Defs.PAINTS.values().pick_random(); var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = Defs.SKINS.keys().pick_random(), traits = {}}; count[e.team] += 1
-		e.look = {body = Defs.BODIES.keys().pick_random(), head = Models.HEADS.pick_random(), a = c.a, b = c.b, glow = Defs.GLOWS.values().pick_random()}
+		var kind: String = Models.KINDS[(i + lot) % 2]; var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = "factory" if randf() < 0.5 else Defs.SKINS[kind].keys().pick_random(), traits = {}}; count[e.team] += 1
+		e.look = Models.whole(kind, Models.SETS.pick_random()); if randf() < 0.4: for s: String in Models.SLOTS: e.look[s] = Models.SETS.pick_random() # most have saved up for a whole set
+		var c := Defs.coat(kind, "works" if randf() < 0.5 else Defs.PAINTS[kind].keys().pick_random(), e.look); e.look.merge({a = c[0], b = c[1], glow = Defs.GLOWS.values().pick_random()})
 		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
-		for k in int([0, 4, 9, 16][r.diff]): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
+		for s: String in ["main", "side"]: e.loadout["sight_" + s] = Defs.sights(e.loadout[s]).pick_random() if not (e.loadout[s] == "sniper") else "scope"
+		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
 		out.roster.append(e)
 	return out
 
 func _ready() -> void:
 	if link: add_child(link)
 	for e: Dictionary in roster:
-		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(); r.skin = Defs.SKINS[e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
+		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
 		if e.id == Net.me:
 			player = r; r.pilot = Pilot.new(r)
 			if use_ai_player: r.brain = Bot.new(r, 2)
@@ -70,7 +73,10 @@ func _ready() -> void:
 		if not ffa:
 			var tc: Color = Defs.TEAM_COL[r.team]
 			r.look_def.glow = tc.to_html(false)
-			if r != player: r.look_def.a = Color(r.look_def.a).lerp(tc, 0.62).to_html(false)
+			if r != player:
+				for i in 4:
+					var own := Color(r.look_def.a[i]); var lum := own.get_luminance(); var alt := Color(r.look_def.b[i]); var lb := alt.get_luminance()
+					r.look_def.a[i] = own.lerp(Color(lum, lum, lum * 0.94), 0.45).lerp(Defs.TEAM_PAINT[r.team], 0.68).to_html(false); r.look_def.b[i] = alt.lerp(Color(lb, lb, lb), 0.5).lerp(Color("2a2c2c"), 0.45).to_html(false)
 		robots.append(r)
 
 func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)
@@ -85,7 +91,7 @@ func begin_round(n := 0, m := false) -> void:
 	pickups.clear(); feed.clear()
 	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
-	fx = Fx.new(); fx.arena = arena; add_child(fx)
+	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
 	if host: _pickups()
 	team_kills = [0, 0]
 	for r: Robot in robots:
@@ -97,7 +103,7 @@ func begin_round(n := 0, m := false) -> void:
 	else: Net.send("ready", [round_no, arena.fingerprint()], 1)
 
 func go() -> void: # every Deck has the arena up
-	state = "intro"; clock = 4.0; _beep = 4
+	state = "intro"; clock = 4.0; _beep = 4; Sfx.radio.round_(clock)
 	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
 
 func begin_play() -> void:
@@ -107,7 +113,7 @@ func begin_play() -> void:
 func _spawn_for(r: Robot) -> Dictionary:
 	var best := {}; var bs := -1e9
 	for i in 14:
-		var s := arena.random_spot(); var near := 1e9; var friend := 1e9
+		var s: Dictionary = arena.spawns.pick_random(); var near := 1e9; var friend := 1e9
 		for o: Robot in robots:
 			if o == r or not o.alive: continue
 			var d: float = o.global_position.distance_to(s.pos)
@@ -138,8 +144,8 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 	var col: Color = Defs.PICKUPS[kind].col; var m := MeshInstance3D.new(); var b := Parts.Builder.new(); var G := Parts.glow(col); var D := Parts.solid("2a3038"); var W := Parts.solid("dfe5ea")
 	m.material_override = Parts.material("body"); m.position.y = 0.95; m.name = "item"
 	match kind:
-		"gun": m.mesh = Models.gun(gun.id); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
-		"missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity": m.mesh = Models.gun(kind); Models.skin(m, Defs.SKINS.service); m.scale = Vector3.ONE * 1.5
+		"gun": var gk := Models.key(gun.id, gun.get("make", "")); m.mesh = Models.gun(gk); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); Models.fit(m, gk, gun.get("sight", "")); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
+		"missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity": m.mesh = Models.gun(kind); Models.skin(m, Defs.NEUTRAL); m.scale = Vector3.ONE * 1.5
 		"repair": b.box(Vector3.ZERO, Vector3(0.5, 0.5, 0.2), W, Parts.ARMOR, 0.05); b.box(Vector3.ZERO, Vector3(0.36, 0.11, 0.24), G, Parts.GLOW, 0.0); b.box(Vector3.ZERO, Vector3(0.11, 0.36, 0.24), G, Parts.GLOW, 0.0)
 		"ammo": b.box(Vector3.ZERO, Vector3(0.56, 0.34, 0.34), D, Parts.ARMOR, 0.04); for s in 3: b.box(Vector3(-0.16 + s * 0.16, 0.2, 0), Vector3(0.08, 0.12, 0.2), G, Parts.GLOW, 0.02)
 		"munition": b.loft([[-0.22, 0.1, 0.1], [-0.1, 0.2, 0.2], [0.1, 0.2, 0.2], [0.22, 0.1, 0.1]], D); b.loft([[-0.05, 0.21, 0.21], [0.05, 0.21, 0.21]], G, Parts.GLOW)
@@ -153,6 +159,7 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 		var c := CylinderMesh.new(); c.top_radius = 0.75; c.bottom_radius = 0.6; c.height = 0.7; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 14; c.rings = 1
 		var ring := MeshInstance3D.new(); ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
 	m.visibility_range_end = 160.0; n.add_child(m)
+	if Energy.is_one(gun.get("id", kind)): Energy.dress(m, gun.get("id", kind), robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" and robots.size() else Defs.NEUTRAL)
 	var p := {kind = kind, pos = pos, up = up, on = true, t = 0.0, node = n, gun = gun, by = by, id = id}; pickups.append(p); return p
 
 func _process(dt: float) -> void:
@@ -168,6 +175,7 @@ func _process(dt: float) -> void:
 			if clock <= 0.0 and host: begin_play()
 		"live":
 			var was := clock; clock -= dt
+			Sfx.rush = clock < 30.0
 			if clock < 10.0 and int(was) != int(clock): Sfx.play("beep", null, -6.0, 1.3)
 			var top := 0
 			if ffa: for r: Robot in robots: top = maxi(top, r.kills)
@@ -191,7 +199,7 @@ func _physics_process(dt: float) -> void:
 	for r: Robot in robots: r.near = {}
 	if host and link: _patrol()
 	if not host: # only what you could pick up; the host hands things out
-		if player.alive and player.cur != "mallet":
+		if player.alive and player.cur != "mallet" and player.lost < 0:
 			for p: Dictionary in pickups:
 				if p.on and (p.kind == "gun" or p.kind in Defs.HEAVIES) and player.global_position.distance_squared_to(p.pos) <= 5.5 and (player.near.is_empty() or player.global_position.distance_squared_to(p.pos) < player.global_position.distance_squared_to(player.near.pos)): player.near = p
 			if player.brain and player.near and _bot_wants(player, player.near): grab(player, player.near)
@@ -206,6 +214,7 @@ func _physics_process(dt: float) -> void:
 		if p.kind in ["scrap", "gun"]: p.t -= 0.06; if p.t < -18.0: p.on = false; continue
 		if (p.kind == "gun" or p.kind in Defs.HEAVIES): # weapons are picked up by hand
 			for r: Robot in robots:
+				if r.lost >= 0: continue # both hands are busy
 				if not r.alive or r.cur == "mallet" or r.global_position.distance_squared_to(p.pos) > 5.5: continue
 				if r.brain:
 					if _bot_wants(r, p): grab(r, p); break
@@ -224,7 +233,7 @@ func _patrol() -> void:
 
 func _wants(r: Robot, kind: String) -> bool:
 	match kind:
-		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max
+		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max or r.lost >= 0
 		"munition": return r.mun < Defs.MUN_MAX
 	return true
 
@@ -232,14 +241,14 @@ func _wants(r: Robot, kind: String) -> bool:
 func give(r: Robot, p: Dictionary) -> void:
 	if host: tell("took", [p.id, r.idx])
 	p.on = false; p.t = Defs.PICKUPS[p.kind].wait; p.node.visible = false; r.near = {}
-	var gun: bool = (p.kind == "gun" or p.kind in Defs.HEAVIES); Sfx.play("pickup", p.pos, 0.0, 0.7 if gun else 1.0)
+	var gun: bool = (p.kind == "gun" or p.kind in Defs.HEAVIES); Sfx.play("pickup", p.pos, -10.0, 0.7 if gun else 1.0)
 	if not r.mine: return
 	if gun: _equip(r, p)
 	else: _take(r, p.kind); if r == player and p.kind != "scrap": toast(Defs.PICKUPS[p.kind].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
 
 func _take(r: Robot, kind: String) -> void:
 	match kind:
-		"repair": r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
+		"repair": r.regrow(); r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
 		"ammo", "scrap":
 			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
 			if kind == "scrap": r.hull = minf(r.hull_max, r.hull + 20.0)
@@ -250,7 +259,11 @@ func _take(r: Robot, kind: String) -> void:
 
 func _bot_wants(r: Robot, p: Dictionary) -> bool:
 	var s: Dictionary = r.slots[r.cur]
+	if r.cur == "side" and r.slots.main.mag + r.slots.main.res == 0 and not p.gun.get("id", p.kind) in Defs.SIDES: return true # dropped the big one along with the leg
 	return s.mag + s.res == 0 if p.kind == "gun" else Defs.WEAPONS[s.id].slot != "heavy"
+
+## A gun as it changes hands: what it is, who made it, what is on it and what is left in it.
+static func as_found(s: Dictionary) -> Dictionary: return {id = s.id, mag = int(s.mag), res = int(s.res), make = String(s.get("make", "")), sight = String(s.get("sight", ""))}
 
 ## Swap the weapon in your hands for the one on the ground.
 func grab(r: Robot, p: Dictionary) -> void:
@@ -260,19 +273,19 @@ func grab(r: Robot, p: Dictionary) -> void:
 
 func _equip(r: Robot, p: Dictionary) -> void:
 	var gun: Dictionary = p.gun if p.kind == "gun" else {id = p.kind, mag = Defs.WEAPONS[p.kind].mag, res = 0}
-	var old := r.trade({id = gun.id, mag = gun.mag, res = gun.res})
+	var old := r.trade(as_found(gun))
 	if old.mag + old.res > 0:
-		var left := {id = old.id, mag = old.mag, res = old.res}; var at := r.global_position + r.up * 0.05
+		var left := as_found(old); var at := r.global_position + r.up * 0.05
 		if host: _add_pickup("gun", at, r.up, left, r.idx)
 		else: Net.send("drop", [r.idx, at, r.up, left], 1)
-	if r == player: toast(Defs.WEAPONS[gun.id].name.to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
+	if r == player: toast(Defs.gun_name(gun.id, gun.get("make", "")).to_upper(), "", 1.3, Defs.PICKUPS[p.kind].col)
 
 # ---------------------------------------------------------------- combat services
 
 func launch(kind: String, pos: Vector3, vel: Vector3, who: Robot, ghost := false) -> Shell:
 	if not pos.is_finite() or not vel.is_finite(): pos = who._good.origin + who.up * 2.0; vel = who.up
 	_sid += 1; if not ghost: tell("launch", [who.idx, kind, pos, vel, _sid])
-	var s := Shell.new(); s.ghost = ghost; s.id = _sid; s.kind = kind; s.game = self; s.who = who; s.vel = vel; s.add_to_group("temp"); add_child(s); s.global_position = pos; s.reset_physics_interpolation(); return s
+	var s: Shell = Energy.Orb.new() if Energy.SHELLS.has(kind) else Shell.new(); s.ghost = ghost; s.id = _sid; s.kind = kind; s.game = self; s.who = who; s.vel = vel; s.add_to_group("temp"); add_child(s); s.global_position = pos; s.reset_physics_interpolation(); return s
 var _sid := 0
 
 func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, self_mul: float) -> void:
@@ -284,7 +297,7 @@ func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, se
 		var k := 1.0 - (d / radius) * 0.75; var dir := to.normalized() if d > 0.05 else r.up
 		r.shove(dir * 8.5 * k + r.up * 4.0 * k)
 		var amt := dmg * k * (self_mul if r == who else 1.0) * (who.dmg_mul if who and r != who else 1.0)
-		if amt > 0.5: r.hurt(amt, who, with, "limb", dir)
+		if amt > 0.5: r.hurt(amt, who, with, "leg" if r.at_feet(p) else "limb", dir)
 
 func firewall(xf: Transform3D, echo := false) -> void:
 	if not echo: tell("wall", [xf])
@@ -302,12 +315,31 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
 	elif with == "core blast": verb = "caught in the blast of"
-	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else "scrapped themself")), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
+	elif with == "bled dry": verb = "left to leak:"
+	elif v.lost >= 0: verb = "finished off"
+	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
 	if not mallet and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
 		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
 	if who == player and not own and state == "live": _reward(v, with, zone)
+
+## Somebody lost a leg. No kill yet, but whoever did it gets the first line.
+func swept(v: Robot, who: Robot, with: String) -> void:
+	var own := who == null or who == v
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = "stepped on something" if own else ("blew a leg off" if with in ["explosive", "missile", "self-destruct", "core blast"] else "swept"), b = v.callsign, bt = v.team, t = 5.0, own = own, mine = who == player or v == player})
+	if feed.size() > 5: feed.pop_back()
+	if v == player: toast("LEG LOST", "Repair Cell or Hot Patch puts it back. Until then: crawl", 3.4, Color("ff9a4a"))
+	elif who == player and state == "live": _xp(40); watching += 6000.0; toast("+40 XP", ["LEGLESS", "TIMBER", "THAT'S A FLOOR ROBOT NOW"][v.idx % 3], 1.8, Color("ffd166"))
+
+## What a robot can't hold with one hand stays where it falls.
+func drop_main(r: Robot) -> void:
+	var s: Dictionary = r.slots.main; if s.mag + s.res <= 0: return
+	var gun := as_found(s); var at := r.global_position + r.up * 0.05 - r.aim_basis.z * 0.7; s.mag = 0; s.res = 0
+	if Defs.WEAPONS[s.id].slot == "heavy": s.id = r.loadout.main
+	if host: _add_pickup("gun", at, r.up, gun, r.idx)
+	elif link: Net.send("drop", [r.idx, at, r.up, gun], 1)
 
 func _reward(v: Robot, with: String, zone: String) -> void:
 	var p := player; var xp := 100; var tags := []; var dist := p.global_position.distance_to(v.global_position)
@@ -317,13 +349,16 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	if zone == "core": add.call("CORE BREACH", 25)
 	if with == "core blast": add.call("CHAIN REACTION", 75)
 	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
-	if with == "fist": add.call("FISTICUFFS", 60)
+	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
+	if with == "bled dry": add.call("PATIENCE", 25)
+	elif v.lost >= 0: add.call("KICKED WHILE DOWN", 10)
+	if p.lost >= 0 and p.alive: add.call("NOT A LEG TO STAND ON", 75)
 	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); Game.bump("air_kills")
 	if p.pilot.walljump_t > 0.0: add.call("WALL JUMP", 40)
 	if dist > 80.0: add.call("%d METRES" % dist, 60)
 	if dist >= 100.0: Game.bump("far_kills")
 	if p.streak >= 3: add.call("%d IN A ROW" % p.streak, 20 * p.streak)
-	Game.data.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
+	Game.line.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
 	watching += 9000.0 * (1 + tags.size()); xp = int(xp * (1.0 + clampf((watching - 48000.0) / 400000.0, 0.0, 1.0)))
 	_xp(xp); toast("+%d XP" % xp, "  ·  ".join(tags), 2.0, Color("ffd166")); _ach()
 
@@ -383,6 +418,6 @@ func _end_match() -> void:
 
 func apply_match(head: String, winner: int) -> void:
 	state = "done"; headline = head; var won := winner >= 0 and winner == (player.idx if ffa else player.team)
-	_xp(600 if won else 250); Game.data.tokens += 3 if won else 1; tokens_match += 3 if won else 1
+	_xp(600 if won else 250); Game.line.tokens += 3 if won else 1; tokens_match += 3 if won else 1
 	if won: Game.bump("wins")
 	Game.bump("matches"); _ach(); Game.save(); Sfx.play("win" if won else "lose"); finished.emit()

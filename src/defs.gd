@@ -2,7 +2,7 @@ class_name Defs
 ## All tunable game data lives here.
 
 const WEAPONS := {
-	"rifle": {name = "AR-6 Solaris", slot = "main", dmg = 13.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.6, spread = 0.45, ads = 0.22, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
+	"rifle": {name = "AN-04 Carbine", slot = "main", dmg = 13.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.6, spread = 0.45, ads = 0.22, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
 	"shotgun": {name = "C-14 Breacher", slot = "main", dmg = 11.0, rpm = 85.0, mag = 7, reserve = 35, reload = 2.0, spread = 4.0, ads = 3.6, kick = 3.2, falloff = 13.0, auto = true, pellets = 9, head = 1.25, zoom = 1.3, move = 1.03, note = "Two blasts up close"},
 	"sniper": {name = "LR-9 Longwave", slot = "main", dmg = 80.0, rpm = 50.0, mag = 5, reserve = 25, reload = 2.4, spread = 1.1, ads = 0.0, kick = 3.8, falloff = 900.0, auto = false, pellets = 1, head = 2.25, zoom = 4.0, move = 0.96, note = "Planet to planet"},
 	"lmg": {name = "H-24 Heavy", slot = "main", dmg = 14.0, rpm = 540.0, mag = 90, reserve = 270, reload = 3.4, spread = 1.0, ads = 0.65, kick = 0.6, falloff = 80.0, auto = true, pellets = 1, head = 1.4, zoom = 1.5, move = 0.92, note = "Heavy, but never empty"},
@@ -12,11 +12,16 @@ const WEAPONS := {
 	"machpistol": {name = "P-8A Stutter", slot = "side", dmg = 8.5, rpm = 1000.0, mag = 22, reserve = 110, reload = 1.2, spread = 1.9, ads = 1.4, kick = 0.6, falloff = 18.0, auto = true, pellets = 1, head = 1.3, zoom = 1.15, move = 1.1, note = "Panic button"},
 	"missile": {name = "Comet Launcher", slot = "heavy", dmg = 120.0, rpm = 55.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 4.0, falloff = 900.0, auto = false, pellets = 1, head = 1.0, zoom = 1.4, move = 0.92, note = "Arena pickup"},
 	"minigun": {name = "Tempest Minigun", slot = "heavy", dmg = 11.0, rpm = 1500.0, mag = 220, reserve = 0, reload = 1.0, spread = 1.7, ads = 1.4, kick = 0.3, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.15, move = 0.82, spin = 0.55, note = "Arena pickup"},
-	"coil": {name = "SCL-8 Coil-Lance", slot = "heavy", energy = true, dmg = 95.0, rpm = 60.0, mag = 8, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.6, falloff = 900.0, auto = true, pellets = 1, head = 1.5, zoom = 1.8, move = 0.94, note = "Arena pickup"},
-	"pulse": {name = "PAR-4 Pulse-Arc", slot = "heavy", energy = true, dmg = 10.0, rpm = 720.0, mag = 120, reserve = 0, reload = 1.0, spread = 0.8, ads = 0.4, kick = 0.3, falloff = 22.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 1.0, note = "Arena pickup"},
-	"thermal": {name = "TBR-12 Rupturer", slot = "heavy", energy = true, dmg = 9.0, rpm = 900.0, mag = 160, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.1, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.5, move = 0.92, note = "Arena pickup"},
-	"chrono": {name = "CPB-6 Chrono-Plasma", slot = "heavy", energy = true, dmg = 26.0, rpm = 420.0, mag = 48, reserve = 0, reload = 1.0, spread = 1.0, ads = 0.6, kick = 0.8, falloff = 900.0, auto = true, pellets = 1, head = 1.2, zoom = 1.4, move = 0.9, note = "Arena pickup"},
-	"gravity": {name = "GAP-1 Gravity-Arc", slot = "heavy", energy = true, dmg = 45.0, rpm = 50.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 0.94, note = "Arena pickup"},
+	"coil": {name = "SCL-8 Coil-Lance", slot = "heavy", energy = true, dmg = 115.0, rpm = 110.0, mag = 8, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 3.4, falloff = 900.0, auto = true, pellets = 1, head = 1.5, zoom = 1.8, move = 0.94, note = "Arena pickup",
+		charge = 0.7, tap = 0.10, pierce = 5, keep = 0.88, wide = 0.10, reach = 420.0}, # seconds to full; damage of an uncharged tap; robots it goes through; what each one leaves of it; beam radius
+	"pulse": {name = "PAR-4 Pulse-Arc", slot = "heavy", energy = true, dmg = 10.0, rpm = 600.0, mag = 110, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.22, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 1.0, note = "Arena pickup",
+		reach = 16.0, cone = 8.0, hop = 7.0, hops = 2, keep = 0.72, on_shield = 2.0, on_hull = 0.5}, # metres; degrees off the crosshair it still finds; jump length, how many, what each leaves; damage times
+	"thermal": {name = "TBR-12 Rupturer", slot = "heavy", energy = true, dmg = 5.5, rpm = 600.0, mag = 120, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.05, falloff = 900.0, auto = true, pellets = 1, head = 1.25, zoom = 1.5, move = 0.92, note = "Arena pickup",
+		reach = 60.0, wide = 0.16, ramp = 3.8, ramp_t = 1.6, grace = 0.25, hold = 3.0, vent = 1.5}, # damage grows to `ramp` times in ramp_t seconds on one target, and may lose it for `grace`; seconds until it overheats, and to cool off
+	"chrono": {name = "CPB-6 Chrono-Plasma", slot = "heavy", energy = true, dmg = 24.0, rpm = 100.0, mag = 48, reserve = 0, reload = 1.0, spread = 0.9, ads = 0.45, kick = 0.8, falloff = 900.0, auto = true, pellets = 1, head = 1.2, zoom = 1.4, move = 0.9, note = "Arena pickup",
+		wind_t = 0.45, burst = 3, gap = 0.085, speed = 42.0, wide = 0.22, splash = 1.9, slow = 0.55, slow_t = 0.9}, # seconds to spin up; bolts in a burst and between them; metres a second; splash radius; run speed times, for how long
+	"gravity": {name = "GAP-1 Gravity-Arc", slot = "heavy", energy = true, dmg = 90.0, rpm = 48.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.4, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 0.94, note = "Arena pickup",
+		speed = 25.0, lob = 3.0, reach = 8.5, pull = 36.0, drift = 11.0, life = 1.5, blast = 5.5, push = 13.0}, # throw; metres it reaches; how hard and how fast it draws you in; seconds; the collapse: radius and shove
 }
 ## Weapons that lie about in the arena and are never chosen in the garage.
 const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity"]
@@ -37,9 +42,29 @@ const MOVE := {
 	fall = 1.2,         # extra pull on the way down
 	climb = 2.3,        # highest ledge a robot can haul itself onto
 }
+## Legs come off below the knee. A robot that loses one drops to its belly and crawls until somebody finishes it, it runs dry,
+## or a Repair Cell or Hot Patch puts the leg back.
+const LEG := {
+	pool = 22.0,        # hull damage below the knees before one can give way
+	share = 0.5,        # and it has to be at least this much of all the hull damage taken
+	at = 0.40,          # hull left when it happens, as a share of a full one
+	over = 45.0,        # a hit that would leave less than minus this simply scraps the robot
+	hull = 26.0,        # what is left to crawl with
+	bleed = 1.25,       # hull lost every second from then on
+	speed = 1.6,        # metres a second, in short lunges
+	beat = 0.80,        # seconds from one lunge to the next
+	eye = 0.55,         # height of the eye
+	fall = 0.6,         # seconds of falling, no shooting
+	rise = 0.7,         # seconds of getting up again
+	reload = 1.7,       # reloading with one hand takes this much longer
+	lies = 14.0,        # seconds the lost leg stays where it fell
+}
+## How heavy each gun feels in the hands: 1 is a rifle. Only moves the picture, never the shot.
+const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6}
+const INKED := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"] # the order of every table of guns
 const MAINS := ["rifle", "shotgun", "sniper", "lmg", "smg"]
 const SIDES := ["pistol", "magnum", "machpistol"]
-const MUNITIONS := {"explosive": "Explosive", "stun": "Stun"}
+const MUNITIONS := {"explosive": "Explosive grenade", "stun": "Stun grenade"}
 const MUN_START := 2
 const MUN_MAX := 4
 
@@ -80,96 +105,163 @@ const PICKUPS := {
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
 }
 
-## The five archetypes. All human sized and on one skeleton (Models.RIG).
-const BODIES := {
-	"scout": {name = "Scout", role = "Recon", cost = 0, note = "Light frame, long aerials, first one there"},
-	"loader": {name = "Loader", role = "Breacher", cost = 0, note = "Warehouse stock. Doors are a suggestion"},
-	"infantry": {name = "Infantry", role = "Tactical", cost = 0, note = "Helmet, plates, pouches. The one in all the posters"},
-	"synth": {name = "Synthetic", role = "Infiltrator", cost = 0, ach = "ace", note = "Smooth white shell, two blue eyes, no small talk"},
-	"enforcer": {name = "Enforcer", role = "Shock", cost = 8, note = "Two metres of shoulder and a visor"},
+## The two kinds of robot. Each has its own experience, tokens, traits, records and shop, and nothing earned with one counts for the
+## other. Whatever one of them has, the other has too, at the same price: every table below holds both, key for key.
+const KINDS := {
+	"anthro": {name = "Anthrobot", arms = "MODULAR MILITARY ARMS", note = "Built by people, after people: two knees, ten fingers, spare parts everywhere"},
+	"xeno": {name = "Xenobot", arms = "BIOMECHANICAL ALIEN ARMS", note = "Grown for this sport by somebody who had never seen a human. Same rules, more leg"},
 }
-## What the bodies were called before round 6, for old saves.
-const OLD_BODIES := {"bulwark": "infantry", "vector": "scout", "relic": "loader", "wraith": "synth"}
-const HEADS := {
-	"sensor": {name = "M-09 Sensor", cost = 0, note = "Six lenses in an armored box, and a jaw that turns"},
-	"louver": {name = "Angular", cost = 0, note = "Folded plate, two slits to look through, one tall aerial"},
-	"tinker": {name = "Dual-Lens", cost = 0, note = "Two lenses that never matched, over a grille that hums"},
-	"visor": {name = "Visor Helmet", cost = 0, note = "Smooth shell with a slit visor and an ear for trouble"},
-	"mirror": {name = "Dome Helmet", cost = 0, note = "Black glass. You'll see yourself in it last"},
-	"garden": {name = "Greenhouse", cost = 0, note = "A clear dome with something growing in it"},
+const SLOTS := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"}
+## Four sets of four parts for each kind. Parts of different sets go together, parts of different kinds don't. cost: tokens a part.
+const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost = 2}, "stealth": {name = "Stealth", cost = 4}, "proto": {name = "Prototype", cost = 6}, "heavy": {name = "Heavy", cost = 8}}
+## The two coats of paint each set leaves the works in.
+const COATS := {
+	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"], "heavy": ["d29a1c", "1d1c1a"]},
+	"xeno": {"base": ["b8ac92", "553473"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"], "heavy": ["b9b2a0", "3b3a3e"]},
 }
+const PART_NOTES := {
+	"anthro": {
+		"head": {"base": "Steel helmet, one wide visor, one aerial", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it", "heavy": "A miner's lamp with a helmet round it"},
+		"torso": {"base": "Rolled plate over a ribbed suit, and a belt full of pouches", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window", "heavy": "A loading dock's old chest, winch included"},
+		"arms": {"base": "Round pauldrons and plain bracers", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside", "heavy": "Pistons, clevis pins and a spare tank on the left"},
+		"legs": {"base": "Thigh plates, knee caps, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions", "heavy": "Knee guards, toe caps, tread. Mind your feet"}},
+	"xeno": {
+		"head": {"base": "A swept crest of bone over two narrow eyes", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye", "heavy": "Glass from brow to chin under one long arch of plate"},
+		"torso": {"base": "Bare ribs under a back of overlapping plates", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside", "heavy": "A ring of sawn-off spines, and ribs nobody bothered to cover"},
+		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing", "heavy": "Plate on the outside, pistons on the inside"},
+		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath", "heavy": "A disc at every joint, an exhaust at the heel"}},
+}
+## Paints and weapon finishes. An empty colour leaves every part the way its set was built.
 const PAINTS := {
-	"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
-	"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
-	"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
-	"sunroom": {name = "Sunroom", a = "d6caac", b = "35584a", cost = 0},
-	"terrace": {name = "Terracotta", a = "c06a44", b = "e6d8b8", cost = 4},
-	"canopy": {name = "Canopy", a = "4c7340", b = "d8c48e", cost = 4},
-	"cobalt": {name = "Cobalt", a = "2f62d9", b = "d8dee8", cost = 4},
-	"rose": {name = "Rose Chrome", a = "e88fae", b = "4a2f45", cost = 4},
-	"toxic": {name = "Toxic", a = "b6e02c", b = "23262b", cost = 6},
-	"midnight": {name = "Midnight", a = "1c2233", b = "8a94a8", cost = 6},
-	"gold": {name = "Champion Gold", a = "e2b13c", b = "2a2320", cost = 0, ach = "champion"},
+	"anthro": {
+		"works": {name = "As Built", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
+		"guard": {name = "Violet Guard", a = "683f7a", b = "4d5636", cost = 0},
+		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
+		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
+		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
+		"sunroom": {name = "Sunroom", a = "d6caac", b = "35584a", cost = 0},
+		"terrace": {name = "Terracotta", a = "c06a44", b = "e6d8b8", cost = 4},
+		"canopy": {name = "Canopy", a = "4c7340", b = "d8c48e", cost = 4},
+		"cobalt": {name = "Cobalt", a = "2f62d9", b = "d8dee8", cost = 4},
+		"rose": {name = "Rose Chrome", a = "e88fae", b = "4a2f45", cost = 4},
+		"toxic": {name = "Toxic", a = "b6e02c", b = "23262b", cost = 6},
+		"midnight": {name = "Midnight", a = "1c2233", b = "8a94a8", cost = 6},
+		"gold": {name = "Champion Gold", a = "e2b13c", b = "2a2320", cost = 0, ach = "champion"}},
+	"xeno": {
+		"works": {name = "As Grown", a = "", b = "", cost = 0, note = "Every part in the color of its set"},
+		"guard": {name = "Brood Guard", a = "e3dccb", b = "7a5aa0", cost = 0},
+		"bone": {name = "Ivory", a = "ece4d2", b = "2c2438", cost = 0},
+		"signal": {name = "Ember Shell", a = "d9623a", b = "2b1c30", cost = 0},
+		"olive": {name = "Lichen", a = "7c8a5e", b = "28302a", cost = 0},
+		"sunroom": {name = "Nectar", a = "e0c48a", b = "6a3f5e", cost = 0},
+		"terrace": {name = "Coral", a = "cc7460", b = "f0dcc8", cost = 4},
+		"canopy": {name = "Moss Wing", a = "3c6a50", b = "c8b4e0", cost = 4},
+		"cobalt": {name = "Abyss", a = "274ba8", b = "bfe4ee", cost = 4},
+		"rose": {name = "Orchid", a = "c57acb", b = "3a2448", cost = 4},
+		"toxic": {name = "Venom", a = "9fe038", b = "2a1840", cost = 6},
+		"midnight": {name = "Eclipse", a = "1d1730", b = "8f7fc0", cost = 6},
+		"gold": {name = "Amber Queen", a = "dc9a2c", b = "2c1a10", cost = 0, ach = "champion"}},
 }
 const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "white": "f4f8ff", "crimson": "ff3040"}
 const SKINS := {
-	"factory": {name = "Solaris Olive", a = "7a8468", b = "34383a", g = "ff9a2e", cost = 0},
-	"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
-	"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
-	"arctic": {name = "Arctic", a = "e9f1f6", b = "8fa9ba", g = "7fe3ff", cost = 4},
-	"magma": {name = "Magma", a = "2a1512", b = "120a0a", g = "ff5a14", cost = 8},
-	"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
-	"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"},
+	"anthro": {
+		"factory": {name = "Field Olive", a = "686a53", b = "43545d", g = "ff9a2e", cost = 0, note = "Tactical matte, straight from the works"},
+		"service": {name = "Blackout", a = "2c2e30", b = "1b1c1e", g = "6fd8ff", cost = 0},
+		"desert": {name = "Desert Tan", a = "a08a62", b = "3a3428", g = "ffb45a", cost = 0},
+		"hazard": {name = "Hazard", a = "f2c21a", b = "1b1b1d", g = "ff7a1a", cost = 4},
+		"arctic": {name = "Arctic", a = "e9f1f6", b = "8fa9ba", g = "7fe3ff", cost = 4},
+		"magma": {name = "Magma", a = "2a1512", b = "120a0a", g = "ff5a14", cost = 8},
+		"void": {name = "Void", a = "171029", b = "0b0815", g = "a14bff", cost = 0, ach = "sharp"},
+		"gilded": {name = "Gilded", a = "d8a83a", b = "f1e6cf", g = "fff0b0", cost = 0, ach = "hundred"}},
+	"xeno": {
+		"factory": {name = "Bone", a = "b5ad9f", b = "453758", g = "ad50ff", cost = 0, note = "The color they hatch in"},
+		"service": {name = "Deep Purple", a = "5a3a86", b = "2a1c3e", g = "9a8cff", cost = 0},
+		"desert": {name = "Dune Shell", a = "c4a578", b = "4a3040", g = "ffc27a", cost = 0},
+		"hazard": {name = "Wasp", a = "e8b020", b = "221428", g = "ff8a2a", cost = 4},
+		"arctic": {name = "Frostbone", a = "dcebf2", b = "6f86b8", g = "8fe8ff", cost = 4},
+		"magma": {name = "Emberglass", a = "33121c", b = "14080e", g = "ff4a2a", cost = 8},
+		"void": {name = "Nebula", a = "141036", b = "3a1a5c", g = "c04bff", cost = 0, ach = "sharp"},
+		"gilded": {name = "Royal Jelly", a = "d99e34", b = "f2dfc0", g = "ffe9a0", cost = 0, ach = "hundred"}},
 }
+## Whatever lies about in the arena belongs to neither kind.
+const NEUTRAL := {a = "2c2e30", b = "1b1c1e", g = "6fd8ff"}
+
+## Every gun takes the same sights, but the sniper: it has its scope, or the holo. mul: how much closer it brings things than the gun does by itself. up: how fast it comes to the eye.
+const SIGHTS := {
+	"iron": {name = "Iron", cost = 0, mul = 0.92, up = 1.25, note = "Nothing in the way, and the quickest to the eye"},
+	"dot": {name = "Dot", cost = 1, mul = 1.0, up = 1.0, note = "One lit dot. Where it is, the shot goes"},
+	"holo": {name = "Holo", cost = 2, mul = 1.14, up = 0.85, note = "A lit cross in a wide window. A little closer, a little slower"},
+	"scope": {name = "Scope", cost = 0, mul = 1.0, up = 0.9, note = "Four times closer. The sniper is born with it"},
+}
+static func sights(id: String) -> Array: return ["scope", "holo"] if id == "sniper" else (["iron", "dot", "holo"] if id in MAINS or id in SIDES else [])
+static func sight(id: String, want: Variant) -> String: var l := sights(id); return "" if l.is_empty() else (want if want is String and want in l else l[0])
+static func zoom(id: String, with: String) -> float:
+	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.holo.mul)
+	return float(WEAPONS[id].zoom) * float(SIGHTS.get(with, {mul = 1.0}).mul)
+## What the Xenobots call the same guns.
+const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}
+const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol"}
+static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String(WEAPONS[id].name)
 
 const ACHIEVEMENTS := {
-	"first": {name = "Hello, World", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
-	"ace": {name = "Unhandled Exception", note = "5 kills without being scrapped (unlocks the Synthetic)", stat = "best_streak", goal = 5, tokens = 3},
-	"sharp": {name = "Headless Mode", note = "25 headshot kills (unlocks Void skin)", stat = "headshots", goal = 25, tokens = 4},
-	"hundred": {name = "Garbage Collector", note = "100 kills (unlocks Gilded skin)", stat = "kills", goal = 100, tokens = 6},
-	"champion": {name = "Root Access", note = "Win 3 matches (unlocks Champion Gold paint)", stat = "wins", goal = 3, tokens = 6},
-	"airborne": {name = "Flight Mode", note = "10 kills while airborne", stat = "air_kills", goal = 10, tokens = 4},
-	"boom": {name = "Core Dump", note = "3 kills with self-destruct", stat = "sd_kills", goal = 3, tokens = 4},
-	"far": {name = "Long-Distance Call", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
+	"first": {name = "Hello, World", alien = "First Light", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
+	"ace": {name = "Unhandled Exception", alien = "Unbroken Shell", note = "5 kills without being scrapped", stat = "best_streak", goal = 5, tokens = 3},
+	"sharp": {name = "Headless Mode", alien = "Skull Collector", note = "25 headshot kills (unlocks the %s finish)", gives = ["SKINS", "void"], stat = "headshots", goal = 25, tokens = 4},
+	"hundred": {name = "Garbage Collector", alien = "Apex Predator", note = "100 kills (unlocks the %s finish)", gives = ["SKINS", "gilded"], stat = "kills", goal = 100, tokens = 6},
+	"champion": {name = "Root Access", alien = "Hive Mother", note = "Win 3 matches (unlocks %s paint)", gives = ["PAINTS", "gold"], stat = "wins", goal = 3, tokens = 6},
+	"airborne": {name = "Flight Mode", alien = "Pounce", note = "10 kills while airborne", stat = "air_kills", goal = 10, tokens = 4},
+	"boom": {name = "Core Dump", alien = "Burst Pod", note = "3 kills with self-destruct", stat = "sd_kills", goal = 3, tokens = 4},
+	"far": {name = "Long-Distance Call", alien = "Song Across The Void", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
 }
+static func ach_name(id: String, kind: String) -> String: return ACHIEVEMENTS[id].alien if kind == "xeno" else ACHIEVEMENTS[id].name
+static func ach_note(id: String, kind: String) -> String:
+	var a: Dictionary = ACHIEVEMENTS[id]; if not a.has("gives"): return a.note
+	return a.note % (SKINS if a.gives[0] == "SKINS" else PAINTS)[kind][a.gives[1]].name
 
-## The story the default playlist tells: open air, laboratories, industry, the alien liturgy, and the end of it all.
-const JOURNEY := [5, 6, 1, 0, 4]
+## Two lists of four colours, head to legs, for a look of this kind in this paint.
+static func coat(kind: String, paint: String, look: Dictionary) -> Array:
+	var p: Dictionary = PAINTS[kind].get(paint, PAINTS[kind].works); var a := []; var b := []
+	for s: String in SLOTS: var c: Array = COATS[kind][look[s]]; a.append(c[0] if p.a == "" else p.a); b.append(c[1] if p.b == "" else p.b)
+	return [a, b]
+
+## The story the default playlist tells: the green valley, the jungle, the laboratories the plants took back, the river of fire, the spires by night, the burning worlds, and gardens above the clouds.
+const JOURNEY := [5, 9, 8, 7, 10, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
-	{id = "shatterbelt", name = "SHATTERBELT", kind = "belt", style = "alien", note = "An alien liturgy, still being sung on a broken moon.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
-		soil = [5, 6, 4, 6], path_col = "b8a8e0", ground = ["b8a8e4", "a898d0", "a89cd0"], vein = "ff5edb", veinp = 1.2, build = ["a688e8", "5cc4c8", "36e0ff"], third = "d8b25a", sun = "ffe2c4", sun_e = 1.9, amb = "9a94cc", amb_e = 1.35,
-		sky = ["080a1c", "1c1440", "a03cb8", "2a78d0"], stars = 1.0, hud = "tech", moon = [150.0, 24.0, 0.24, "e2d6ee", "LITANY"], giant = [70.0, 38.0, 0.12, "e8b98a", "THE CANTOR"], moonlet = [205.0, 50.0, 0.05, "9fd8e0", "ECHO"], tilt = 0.5, fog = 0.0, scatter = "crystal",
-		dye = 1.0, kinds = ["cover", "alley", "mushroom", "tower", "bunker", "arch", "fins", "mushroom", "cover"], grass = {n = 9000, low = "1c1238", high = "8a5fd8"}, trees = {n = 34, low = "1d0f3a", high = "b44fd0", bark = "4a3f66"},
-		motes = {col = "9fe8ff", glow = 1.6, size = 0.05, n = 70, drift = 0.8, fall = 0.0}, backs = [["islet", 0.2, 170.0, 34.0, 3.2, 0.1, 0.05], ["islet", 1.5, 215.0, -30.0, 4.2, -0.08, 0.0], ["islet", 3.1, 190.0, 58.0, 2.6, 0.0, 0.1], ["islet", 4.6, 230.0, 10.0, 5.0, 0.05, -0.05], ["arch", 0.6, 330.0, 60.0, 14.0, 0.5, 0.3], ["tower", 2.4, 380.0, -120.0, 16.0, 0.9, 0.2], ["arch", 3.9, 420.0, 90.0, 18.0, -0.7, -0.3], ["tower", 5.2, 340.0, 40.0, 13.0, -1.3, 0.4]]},
-	{id = "redline", name = "REDLINE CITADEL", kind = "terrain", style = "human", note = "Rust, floodlights and a double dusk over the refinery mesas.", grav = 24.0, seed = 5, size = 300.0, mesa = 9.0,
-		hue = 0.9, soil = [17, 6, 11, 10], strata = 0.7, ground = ["e8c4a8", "c09878", "f0d0bc"], path_col = "d8b090", photo = ["dusk", 0.6011, 0.95, "ffe6d4"], amb_sky = 0.6, bounce = "5a3a28", vein = "ffb020", build = ["8f9668", "56564a", "ffa826"], third = "8a4a2a", sun = "ffd2a4", sun_e = 2.3, sun_up = 24.0, amb = "948ca0", amb_e = 0.85,
-		sky = ["353a5e", "d8a080", "c89a90", "5a4a78"], stars = 0.7, hud = "tech", moon = [48.0, 24.0, 0.21, "f0dcc6", "MOON-01"], giant = [84.0, 36.0, 0.085, "ecc79c", "OLD COPPER"], moonlet = [108.0, 42.0, 0.03, "e6dccc", "MOON-02"], tilt = 0.4, clouds = 0.22, cloud_col = "e0a88c", fog = 0.0030, fog_col = "c89878", aerial = 0.45, mist = [1.5, 0.05], river = 1.6,
-		kinds = ["podium", "tower", "twall", "alley", "keep", "cover", "viaduct", "obelisk", "twall", "arch", "fins", "bunker", "cover"], scatter = "rock", soot_b = 0.35, grade = [1.0, 1.06, 0.94],
-		motes = {col = "e8c090", size = 0.035, n = 90, drift = 3.0, fall = 0.4}, backs = [["tower", 0.7, 235.0, 20.0, 9.0, 0.0, 0.0], ["arch", 1.9, 260.0, 10.0, 10.0, 0.0, 0.0], ["tower", 2.6, 280.0, 10.0, 12.0, 0.04, 0.0], ["bunker", 3.6, 240.0, 34.0, 9.0, 0.0, 0.0], ["obelisk", 4.6, 215.0, 26.0, 5.5, 0.0, 0.0], ["spire", 5.3, 205.0, 22.0, 6.0, 0.0, 0.0], ["rockarch", 0.1, 215.0, 34.0, 5.5, 0.0, 0.0], ["spire", 3.0, 210.0, 24.0, 5.0, 0.0, 0.0, 2.0]]},
+	{id = "shatterbelt", name = "SHATTERBELT", kind = "belt", style = "stone", note = "Gardens on what is left of a moon. The clouds are a long way down.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
+		hue = 1.0, soil = [5, 17, 4, 10], path_col = "bc9e7a", ssao = false, ground = ["a2a47e", "969070", "d2c6b4"], patchy = 0.36, sere = 0.6, calm = 0.45, vivid = 0.74, dirt = "6e5236", photo = ["warm", 0.6001, 0.95, "f4f6ff"], air = 0.75, amb_sky = 0.6, bounce = "8c96a0", vein = "ffd27a", veinp = 0.0, build = ["dccfb4", "a89c82", "ffcf82"], third = "94866a", sun = "ffe4c0", sun_e = 2.9, sun_up = 34.0, amb = "b4bcc0", amb_e = 1.4, agx = 1.2, grade = [1.0, 1.10, 1.06],
+		sky = ["4a7fae", "dcd6cc", "3a6a98", "6a90b0"], stars = 0.0, hud = "sun", moon = [150.0, 20.0, 0.24, "f2efe8", "LITANY"], giant = [64.0, 30.0, 0.10, "ecd4b0", "THE CANTOR"], moonlet = [205.0, 46.0, 0.05, "eef0ee", "ECHO"], body = 1.0, veil_amt = 0.2, tilt = 0.5, clouds = 0.4, cloud_col = "f4ece0", fog = 0.0024, fog_col = "c8ccca", aerial = 0.4, scatter_sun = 0.15, scatter = "rock", moss_b = 0.8, leafy = 1.0, ivy = "a4ae84",
+		kinds = ["cover", "alley", "flare_24", "ledge", "bunker", "gate", "fins", "ruin", "cover"], cast = "a59a88", growth = "7e8440", plants = [["fern", 700, 0.7, 1.5, "1d3014", "dce2c0"], ["shrub", 420, 0.6, 1.5, "1d3014", "e4e6c2"], ["thorn", 160, 0.6, 1.1, "4a3a24", "d8c8a4"], ["flower", 220, 0.8, 1.4, "8a2a50", "ffffff"]], turf = {per = 2.1, tall = 0.23, dry = 0.10, bloom = 0.22, reach = 72.0, high = "d0d8ac", straw = "ecdcb0"}, grass = {n = 5000, low = "22300f", high = "c4c69c", dry = 0.25}, trees = {n = 40, low = "17280c", high = "eeeecb", bark = "d8ccba", vines = 1.0},
+		motes = {col = "fff6c8", size = 0.035, n = 90, drift = 0.8, fall = 0.0}, backs = [["islet", 0.2, 170.0, 34.0, 3.2, 0.1, 0.05], ["islet", 1.5, 215.0, -30.0, 4.2, -0.08, 0.0], ["islet", 3.1, 190.0, 58.0, 2.6, 0.0, 0.1], ["islet", 4.6, 230.0, 10.0, 5.0, 0.05, -0.05], ["islet", 0.9, 330.0, 60.0, 7.0, 0.05, 0.1], ["islet", 2.4, 380.0, -90.0, 9.0, -0.1, 0.05], ["islet", 3.9, 420.0, 80.0, 8.0, -0.05, -0.05], ["islet", 5.2, 340.0, -20.0, 6.0, 0.08, 0.0]]},
+	{id = "redline", name = "REDLINE CITADEL", kind = "terrain", style = "human", note = "Drowned in rust and dusk: concrete giants over a river of fire.", grav = 24.0, seed = 5, size = 300.0, mesa = 9.0, plan = "redline",
+		hue = 0.95, vivid = 0.74, body = 1.0, veil_amt = 0.25, soil = [17, 6, 11, 10], strata = 0.7, ground = ["dcc0a4", "bc9a7c", "ecd2c0"], path_col = "d2b496", photo = ["dusk", 0.6011, 1.0, "ffffff"], paint = 1.0, rise = 0.55, moss_b = 0.38, leafy = 0.8, ivy = "c8b860", cast = "95897c", growth = "6e6a2a", lava = -2.2, pad = "ramp", amb_sky = 0.6, bounce = "5a3a28", vein = "4cbcff", build = ["8d8374", "57504a", "4cbcff"], third = "8a4a2a", sun = "ffdcb4", sun_e = 2.7, agx = 1.4, sun_up = 27.0, amb = "a49aa4", amb_e = 1.15,
+		sky = ["5c4a78", "f0bc8c", "c89a90", "5a4a78"], arc = [-150.0, 56.0, 0.02, 0.055, "f0d4c0"], stars = 0.7, hud = "tech", moon = [40.0, 24.0, 0.25, "f6e6d8", "MOON-01"], giant = [84.0, 36.0, 0.085, "ecc79c", "OLD COPPER"], moonlet = [108.0, 42.0, 0.03, "e6dccc", "MOON-02"], tilt = 0.4, clouds = 0.22, cloud_col = "f0b09c", fog = 0.0022, fog_col = "d4a484", aerial = 0.45, mist = [1.5, 0.05], river = 1.6,
+		kinds = ["podium", "ledge", "twall", "gate", "keep", "cover", "ledge", "twall", "alley", "fins", "gate", "cover"], scatter = "rock", soot_b = 0.35, plants = [["twist", 14, 0.55, 0.95, "3c4a26", "b8b492"], ["thorn", 620, 0.7, 1.7, "3a2e20", "ffe8cc"], ["shrub", 150, 0.4, 0.9, "2c331c", "d0ccaa"]], meadow = {high = "dcc8a8", straw = "e8d0a8", tall = 0.30, dry = 0.6, desert = 1.0, much = 0.16}, grade = [1.0, 1.15, 1.14],
+		motes = {col = "e8c090", size = 0.035, n = 90, drift = 3.0, fall = 0.4}, backs = [["spire", 5.3, 205.0, 22.0, 6.0, 0.0, 0.0], ["rockarch", 0.1, 215.0, 34.0, 5.5, 0.0, 0.0], ["spire", 3.0, 210.0, 24.0, 5.0, 0.0, 0.0, 2.0]]},
 	{id = "spindle", name = "THE SPINDLE", kind = "cyl", style = "human", clean = true, note = "Inside a spinning habitat. The ceiling is also the floor.", grav = 18.0, seed = 21, radius = 56.0, length = 230.0,
-		hue = 1.0, soil = [5, 5, 4, 14], ground = ["b8c494", "9ca070", "b8b8b0"], patchy = 0.5, path_col = "e8e4dc", vein = "36e0ff", build = ["dce2e2", "8a959c", "ff9f43"], third = "8a6a4a", sun = "fff0cc", sun_e = 1.5, amb = "b0bcbc", amb_e = 1.3,
-		sky = ["04070d", "0a1420", "123048", "1f5fa8"], stars = 1.0, hud = "sun", moon = [30.0, 5.0, 0.2, "c8d8e8", "HARBOUR"], fog = 0.0022, fog_col = "8fb0c0", scatter = "rock", grass = {n = 24000, low = "26400f", high = "f0f8d8"}, trees = {n = 46, low = "1d3410", high = "f0f8dc", bark = "c8bca8", vines = 1.0}, moss_b = 0.25,
-		kinds = ["tower", "alley", "dish", "bunker", "helix", "cover", "arch", "dish", "alley", "cover", "podium"], plants = [["palm", 26, 0.6, 1.0, "26421a", "f0f8d8"], ["fern", 320, 0.7, 1.4, "1f3a16", "f4fce4"], ["shrub", 260, 0.6, 1.3, "1f3a16", "f0f4e0"], ["flower", 260, 0.8, 1.4, "7a2a48", "ffffff"]]},
+		hue = 1.0, soil = [5, 17, 4, 14], vivid = 0.74, ground = ["a2aa84", "988a6a", "b8b8b0"], patchy = 0.28, sere = 0.7, calm = 0.42, aged = 0.45, meadow = {high = "ccd6aa", straw = "ecdcb0", tall = 0.24, dry = 0.09, bloom = 0.30}, path_col = "e8e4dc", vein = "36e0ff", build = ["cdc6b2", "7d868a", "ff9f43"], third = "8a6a4a", sun = "ffe8bc", sun_e = 1.8, amb = "b0b4b0", amb_e = 1.10, ssao = false, agx = 1.35, grade = [1.0, 1.12, 1.10], dirt = "6a5a40",
+		sky = ["04070d", "0a1420", "123048", "1f5fa8"], stars = 1.0, hud = "sun", moon = [30.0, 5.0, 0.2, "c8d8e8", "HARBOUR"], fog = 0.0030, fog_col = "d6d0b8", scatter = "rock", grass = {n = 7000, low = "26400f", high = "d4d8b8"}, trees = {n = 170, groves = 0.02, low = "1d3410", high = "eeeecb", bark = "c8bca8", vines = 1.0}, moss_b = 0.35,
+		kinds = ["tower", "alley", "dish", "bunker", "helix", "cover", "arch", "dish", "alley", "cover", "podium"], plants = [["palm", 26, 0.6, 1.0, "26421a", "f0f8d8"], ["fern", 700, 0.7, 1.6, "1f3a16", "dce4c4"], ["shrub", 620, 0.6, 1.6, "1f3a16", "e0e4c4"], ["broad", 260, 0.5, 1.0, "14260c", "5a7038"], ["flower", 260, 0.8, 1.4, "7a2a48", "ffffff"]]},
 	{id = "whiteout", name = "WHITEOUT MOON", kind = "terrain", style = "human", note = "Lighter gravity, longer jumps, nowhere to hide.", grav = 13.0, seed = 33, size = 285.0, mesa = 11.0,
-		hue = 0.6, soil = [8, 8, 4, 6], photo = ["cold", 0.6372, 0.85, "ffeedd"], amb_sky = 0.6, bounce = "8a98a8", ground = ["d8e4ec", "a8c4d8", "8296a8"], vein = "36e0ff", build = ["7f8a86", "3b464e", "ff6a3a"], third = "7a5038", sun = "e4f0ff", sun_e = 1.7, sun_up = 28.0, amb = "8c9eb8", amb_e = 1.15,
-		sky = ["060d1e", "2f5b7e", "1fae98", "3b5fd0"], stars = 0.8, hud = "tech", moon = [130.0, 15.0, 0.20, "dfeaf4", "MOTHER"], giant = [60.0, 30.0, 0.09, "9fc4d8", "BLUE ANVIL"], air = 0.5, mist = [1.0, 0.04], kinds = ["podium", "tower", "keep", "alley", "viaduct", "cover", "obelisk", "arch", "twall", "bunker", "cover", "fins", "cover"], fog = 0.0030, fog_col = "5f88a8", scatter = "crystal", snow_b = 1.0,
-		motes = {col = "ffffff", size = 0.045, n = 160, drift = 3.0, fall = 3.0}, backs = [["tower", 0.9, 245.0, 14.0, 10.0, 0.25, 0.1], ["arch", 2.7, 260.0, 6.0, 12.0, 0.0, 0.0], ["bunker", 4.3, 240.0, 34.0, 8.0, 0.2, 0.0], ["spire", 5.4, 205.0, 22.0, 5.5, 0.0, 0.0], ["obelisk", 1.8, 215.0, 24.0, 5.0, 0.0, 0.06]]},
+		hue = 0.6, vivid = 0.75, body = 1.0, veil_amt = 0.25, strata = 0.45, soil = [8, 8, 11, 6], photo = ["cold", 0.6372, 0.85, "ffeedd"], amb_sky = 0.6, bounce = "8a98a8", ground = ["e6eaee", "ccd8e0", "9aa2aa"], vein = "36e0ff", build = ["7f8a86", "3b464e", "ff6a3a"], third = "7a5038", sun = "fff0e0", sun_e = 2.2, sun_up = 28.0, amb = "a2acba", amb_e = 1.6, agx = 1.25, grade = [1.0, 1.10, 1.08], dirt = "b8c0c8",
+		sky = ["060d1e", "2f5b7e", "1fae98", "3b5fd0"], stars = 0.8, hud = "tech", moon = [130.0, 15.0, 0.20, "dfeaf4", "MOTHER"], giant = [60.0, 30.0, 0.09, "9fc4d8", "BLUE ANVIL"], air = 0.5, mist = [1.0, 0.04], kinds = ["podium", "ledge", "keep", "alley", "gate", "cover", "monolith_38_0", "arch", "twall", "ledge", "cover", "fins", "viaduct", "flare_26", "cover"], cast = "8a9096", pad_col = "49d2ff", fog = 0.0030, fog_col = "8fa4b8", scatter = "rock", snow_b = 1.0, calm = 0.75,
+		plants = [["pine", 190, 0.75, 1.75, "101a14", "a0b0a0"], ["thorn", 700, 0.6, 1.5, "3a322a", "c8bca8"], ["shrub", 160, 0.5, 1.1, "141c12", "b0b098"]], meadow = {high = "dccdb2", straw = "e8dcc0", tall = 0.30, dry = 0.6, desert = 1.0, much = 0.065},
+		motes = {col = "ffffff", size = 0.045, n = 160, drift = 3.0, fall = 3.0}, backs = [["monolith_60_0", 0.9, 225.0, 20.0, 1.5, 0.12, 0.0], ["monolith_52_1", 2.7, 235.0, 16.0, 1.8, 0.0, 0.0], ["monolith_60_2", 4.3, 225.0, 24.0, 1.5, 0.0, 0.0], ["monolith_44_2", 3.4, 215.0, 26.0, 1.4, -0.10, 0.0], ["spire", 5.4, 205.0, 22.0, 5.5, 0.0, 0.0], ["obelisk", 1.8, 215.0, 24.0, 5.0, 0.0, 0.06]]},
 	{id = "cinder", name = "CINDER TWINS", kind = "belt", style = "stone", note = "Charred ruins on two burning worlds, under what is left of the ring.", grav = 18.0, seed = 8, sizes = [44, 40, 14, 17, 13, 18, 12, 16], amp = 0.06,
-		hue = 0.5, soil = [6, 17, 4, 6], path_col = "c8b8b0", ground = ["d0c0b8", "8a7a72", "d8c8bc"], vein = "ff5a14", veinp = 2.6, build = ["b4a698", "6a625c", "ff7a1a"], third = "82766c", sun = "ffa468", sun_e = 1.9, amb = "a08c98", amb_e = 1.5,
-		sky = ["181218", "3a2426", "8a4630", "4a3450"], stars = 0.1, ring = 2.0, hud = "tech", moon = [165.0, 30.0, 0.22, "d8907a", "THE WITNESS"], moonlet = [100.0, 48.0, 0.05, "e0b8a0", "CINDER III"], kinds = ["cover", "alley", "obelisk", "tower", "bunker", "arch", "fins", "cover"], clouds = 0.0, fog = 0.0012, fog_col = "5a2a20", scatter = "shard", soot_b = 0.6, grade = [1.0, 1.1, 0.95],
+		hue = 0.5, soil = [6, 17, 4, 6], path_col = "c8b8b0", ground = ["d0c0b8", "8a7a72", "d8c8bc"], vein = "ff5a14", veinp = 2.6, build = ["b4a698", "6a625c", "ff7a1a"], third = "82766c", sun = "ffa468", sun_e = 3.0, amb = "b0a0a4", amb_e = 2.1, agx = 1.35,
+		sky = ["221c20", "4a3230", "8a5440", "4a3c50"], stars = 0.1, ring = 2.0, hud = "tech", moon = [165.0, 30.0, 0.22, "d8907a", "THE WITNESS"], moonlet = [100.0, 48.0, 0.05, "e0b8a0", "CINDER III"], kinds = ["cover", "alley", "flare_24", "ledge", "bunker", "gate", "fins", "cover"], cast = "6e645e", pad = "hazard", pad_col = "ff8a3a", clouds = 0.0, fog = 0.0012, fog_col = "5a2a20", scatter = "shard", soot_b = 0.6, grade = [1.0, 1.1, 0.95],
 		motes = {col = "ff9a4a", glow = 2.2, size = 0.04, n = 150, drift = 1.6, fall = -0.9, a = 0.9}, backs = [["arch", 0.4, 300.0, 40.0, 16.0, 0.4, 0.2], ["arch", 1.7, 360.0, -80.0, 20.0, -0.9, 0.3], ["tower", 2.9, 330.0, 70.0, 15.0, 0.7, -0.4], ["viaduct", 4.0, 320.0, -30.0, 14.0, 0.5, 0.5], ["arch", 5.3, 380.0, 60.0, 22.0, 1.4, 0.1]]},
-	{id = "verdant", name = "VERDANT REACH", kind = "terrain", style = "stone", note = "White spires, terraces and falling water, under a moon that fills the morning.", grav = 21.0, seed = 14, size = 300.0, mesa = 8.0,
-		hue = 1.0, soil = [5, 5, 11, 10], strata = 0.5, ledge = 0.8, ledge_col = "5a6a2c", ground = ["b8c494", "9ca070", "f0e2d0"], patchy = 0.5, path_col = "e8dccb", photo = ["warm", 0.6001, 1.15, "fff4e4"], amb_sky = 0.7, bounce = "4a4630", vein = "7fffd0", build = ["ece2cc", "b8ab92", "5fffd8"], third = "a89a80", sun = "ffe2ae", sun_e = 2.7, sun_up = 36.0, amb = "a8b4b0", amb_e = 0.95,
-		sky = ["4a7fae", "d6dcc8", "3a6a98", "6a90b0"], stars = 0.0, hud = "sun", moon = [62.0, 27.0, 0.24, "f2f2ec", "MOON-01"], giant = [90.0, 19.0, 0.085, "f0dcb8", "AMBER"], moonlet = [38.0, 20.0, 0.035, "f0f0ec", "MOON-03"], tilt = 0.42, clouds = 0.42, cloud_col = "fff2dc", fog = 0.0019, fog_col = "d6d0b4", aerial = 0.45, scatter_sun = 0.14, mist = [0.6, 0.05], river = 2.1, water = -0.95, falls = [[0, -0.35, 13.0], [0, 0.45, 9.0], [1, 0.1, 15.0], [2, -0.5, 11.0], [2, 0.3, 8.0], [3, 0.35, 14.0]],
-		kinds = ["podium", "helix", "alley", "viaduct", "mushroom", "dish", "arch", "cover", "bunker", "mushroom", "tower", "dish", "cover", "fins"], plants = [["palm", 26, 0.7, 1.25, "24401a", "eaf4cc"], ["fern", 1300, 0.8, 1.7, "1d3a14", "f4fce0"], ["shrub", 900, 0.6, 1.5, "1d3a14", "f0f4dc"], ["flower", 700, 0.8, 1.4, "8a2a50", "ffffff"]], scatter = "rock", moss_b = 0.8, leafy = 1.0, grade = [1.0, 1.05, 1.12],
-		grass = {n = 52000, low = "22380f", high = "f0f4d0", dry = 0.12}, trees = {n = 80, low = "17300c", high = "f4f8dc", bark = "d8ccba", vines = 1.0}, motes = {col = "fff6c8", size = 0.035, n = 90, drift = 0.7, fall = 0.05},
-		backs = [["rockarch", 0.5, 205.0, 38.0, 6.0, 0.0, 0.0], ["helix", 1.2, 190.0, 34.0, 3.2, 0.0, 0.0], ["viaduct", 1.7, 220.0, 24.0, 8.0, 0.0, 0.0, 1.57], ["spire", 2.4, 200.0, 26.0, 6.0, 0.0, 0.0], ["dish", 2.9, 185.0, 44.0, 5.0, 0.0, 0.0], ["helix", 3.5, 215.0, 30.0, 4.0, 0.0, 0.0], ["rockarch", 4.1, 210.0, 36.0, 6.5, 0.0, 0.0, 0.3], ["dish", 4.7, 190.0, 44.0, 6.0, 0.0, 0.0, 0.5], ["spire", 5.3, 205.0, 28.0, 6.5, 0.0, 0.0, 1.0], ["helix", 5.8, 200.0, 32.0, 3.0, 0.0, 0.0], ["islet", 0.9, 160.0, 96.0, 3.0, 0.0, 0.0], ["islet", 3.9, 175.0, 108.0, 3.6, 0.0, 0.0, 2.0]]},
-	{id = "quarantine", name = "QUARANTINE", kind = "halls", style = "human", note = "Spotless laboratories at one end. Nobody talks about the other end.", grav = 21.0, seed = 3,
-		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "7dff5a", build = ["dfe6e8", "59646a", "7dff9a"], sun = "a8c0d8", sun_e = 1.6, sun_up = 58.0, amb = "78848c", amb_e = 0.75,
-		sky = ["1a2430", "4a5a64", "2a3a48", "3a4a50"], stars = 0.0, hud = "tech", ring = 1.0, clouds = 0.8, cloud_col = "7a8890", fog = 0.004, fog_col = "3a4850", vol = [0.022, "c8d4d8", 0.35], ssr = true, scale = 0.88, scatter = "rock", expose = 1.15, grade = [1.0, 1.08, 1.0],
+	{id = "verdant", name = "VERDANT REACH", kind = "terrain", style = "stone", note = "Rope bridges, holed cliffs and falling water in the last gold of the day.", grav = 21.0, seed = 14, size = 300.0, mesa = 8.0, plan = "verdant", sun_az = -24.0,
+		hue = 1.0, soil = [5, 17, 11, 10], strata = 0.5, ledge = 0.45, vivid = 0.72, ledge_col = "545836", ground = ["9ca27e", "9c8764", "c2b49e"], patchy = 0.40, sere = 0.8, calm = 0.45, path_col = "bc9e7a", still = 0.4, water_col = ["8c9a80", "26483f"], dirt = "6e5236", photo = ["dusk", 0.6011, 1.0, "ffffff"], paint = 1.0, rise = 0.40, root_col = "a08c74", amb_sky = 0.7, bounce = "4a4630", vein = "7fffd0", build = ["ece2cc", "b8ab92", "5fffd8"], third = "a89a80", sun = "ffcf94", sun_e = 3.0, agx = 1.2, sun_up = 24.0, amb = "b0a8b4", amb_e = 1.3,
+		sky = ["6a7cb0", "ffcf9a", "3a6a98", "6a90b0"], arc = [160.0, 48.0, 0.0, 0.05, "ffe6cc"], stars = 0.0, hud = "sun", moon = [-40.0, 20.0, 0.17, "f4f4f0", "MOON-01"], giant = [-21.0, 26.0, 0.045, "f0e6d6", "AMBER"], moonlet = [-6.0, 36.0, 0.022, "f0f0ec", "MOON-03"], tilt = 0.42, clouds = 0.42, cloud_col = "ffbfa2", fog = 0.0019, fog_col = "e6c2a0", aerial = 0.45, scatter_sun = 0.18, mist = [0.6, 0.05], water = -0.6,
+		kinds = ["ruin", "cover", "arch", "vat", "alley", "cover", "ruin", "bunker", "cover", "fins"], plants = [["palm", 8, 0.7, 1.1, "24401a", "eaf4cc"], ["fern", 1500, 0.8, 1.7, "1d3014", "dce2c0"], ["shrub", 1200, 0.6, 1.8, "1d3014", "e4e6c2"], ["thorn", 260, 0.6, 1.1, "4a3a24", "d8c8a4"], ["flower", 500, 0.8, 1.4, "8a2a50", "ffffff"]], scatter = "rock", moss_b = 0.8, leafy = 1.0, grade = [1.0, 1.12, 1.12],
+		ivy = "a4ae84", body = 1.0, veil_amt = 0.25, meadow = {high = "a4ac84", straw = "d8c090", tall = 0.24, dry = 0.13, bloom = 0.35}, grass = {n = 16000, low = "22300f", high = "ccccac", dry = 0.22}, trees = {n = 80, low = "17280c", high = "eeeecb", bark = "d8ccba", vines = 1.0}, motes = {col = "fff6c8", size = 0.035, n = 90, drift = 0.7, fall = 0.05},
+		backs = []},
+	{id = "quarantine", name = "QUARANTINE", kind = "halls", style = "human", note = "The plants in the laboratories got out first. Nobody talks about the other end.", grav = 21.0, seed = 3,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "7dff5a", build = ["dfe6e8", "59646a", "7dff9a"], sun = "ffe2b8", sun_e = 2.7, sun_up = 50.0, amb = "98988c", amb_e = 0.62, agx = 1.25, photo = ["warm", 0.6001, 0.95, "f6f6ff"], bounce = "4a463a",
+		sky = ["4a7fae", "e2dccb", "3a6a98", "6a90b0"], stars = 0.0, hud = "tech", moon = [150.0, 44.0, 0.12, "f4f4f0", "MOON-01"], giant = [-120.0, 40.0, 0.06, "f0e6d6", "AMBER"], body = 1.0, veil_amt = 0.25, tilt = 0.42, clouds = 0.42, cloud_col = "fff2dc", fog = 0.0016, fog_col = "b4ae9e", vol = [0.008, "efe8da", 0.5], ssr = false, scale = 0.88, scatter = "rock", ivy = "b0b88c", grade = [1.0, 1.08, 1.04],
 		motes = {col = "c8d8d0", size = 0.022, n = 60, drift = 0.3, fall = 0.05},
-		themes = {"lab": {build = ["b4bab6", "4e585c", "7dff9a"], third = "7c868a", clean = true, wet = 0.7, lamp = "cfe4f0"}, "soot": {build = ["8a8a6c", "56534a", "ff9a26"], third = "6e3c22", soot = 0.55, wet = 1.0, lamp = "ff9a38"}},
+		themes = {"lab": {build = ["b2ad9c", "5c625a", "9cd8b4"], third = "77705f", clean = true, leafy = 1.0, wet = 0.45, moss = 0.8, aged = 1.0, lamp = "f4e6c8"}, "soot": {build = ["8a8a6c", "56534a", "ff9a26"], third = "6e3c22", soot = 0.55, wet = 1.0, lamp = "ff9a38"}},
 		furnish = [["podium", 10.0, 5.5, 0.0], ["podium", 18.5, 2.5, 0.0], ["podium", 11.0, 10.5, 0.0], ["podium", 17.0, 15.0, 0.0], ["catwalk", 8.0, 9.0, 0.0], ["catwalk", 14.0, 12.0, 3.14], ["catwalk", 20.0, 10.0, 0.0], ["tank", 1.4, 1.4, 0.0], ["tank", 3.6, 1.4, 0.0], ["tank", 1.4, 2.8, 0.0], ["tank", 3.8, 3.0, 1.0], ["tank", 4.0, 8.0, 0.0], ["tank", 8.3, 4.2, 0.0], ["tank", 11.8, 4.2, 0.0], ["tank", 8.3, 6.8, 0.0], ["tank", 11.8, 6.8, 0.0], ["tank", 1.5, 13.8, 0.0], ["tank", 3.6, 15.2, 0.0], ["cover", 14.0, 9.4, 0.4], ["cover", 8.4, 11.6, 1.2], ["cover", 16.4, 3.8, 0.3], ["cover", 20.4, 1.6, 1.2], ["cover", 19.0, 14.4, 0.2], ["cover", 2.6, 14.6, 1.57]],
 		layout = [
 			"########################",
@@ -190,11 +282,55 @@ const MAPS := [
 			"#bbbbaaaa####ccdddddccc#",
 			"#bbbb##a######cddddd####",
 			"########################"]},
+	{id = "overgrowth", name = "OVERGROWTH", kind = "terrain", style = "stone", note = "Something grew through the drowned city. It is still growing.", grav = 21.0, seed = 31, size = 300.0, mesa = 8.0, plan = "overgrowth", sun_az = -62.0,
+		hue = 0.9, soil = [5, 17, 4, 10], strata = 0.35, ledge = 0.95, vivid = 0.74, ledge_col = "3c4a26", ground = ["86946a", "7c6c50", "b8ac98"], patchy = 0.42, sere = 0.25, calm = 0.42, path_col = "8f7e62", dirt = "56432e", water_col = ["93a4a4", "3c5158"], still = 1.0, cast = "8a8a80", growth = "6a7440", shell_col = "9d8ca6", pad = "hazard", amb_sky = 0.45, bounce = "4a5240", vein = "6fe8c8", build = ["c0b498", "8f8670", "6ff0d0"], third = "8a7c64", sun = "ffe2c0", sun_e = 2.2, agx = 1.3, sun_up = 27.0, amb = "a8b0b4", amb_e = 1.75,
+		sky = ["9dabb0", "f6ead6", "1a5a66", "1a3c54"], rise = 0.42, stars = 0.0, photo = ["warm", 0.6001, 1.0, "ffffff"], paint = 1.0, hud = "tech", moon = [-26.0, 17.0, 0.20, "f0eee6", "MOON-A"], giant = [12.0, 31.0, 0.10, "ece0cc", "LUNAR-1"], moonlet = [16.0, 15.0, 0.020, "eef0ee", "MOON-B"], body = 1.0, veil_amt = 0.2, tilt = 0.35, clouds = 0.20, cloud_col = "f0e4d6", fog = 0.0040, fog_col = "c6cac4", aerial = 0.35, scatter_sun = 0.12, mist = [3.8, 0.075], water = -0.6,
+		kinds = ["ruin", "cover", "vat", "ruin", "cover", "fins"], scatter = "rock", moss_b = 1.0, leafy = 1.6, grade = [1.0, 1.10, 1.08], ivy = "b4c290",
+		plants = [["palm", 14, 0.7, 1.25, "1c3414", "dcecc0"], ["twist", 10, 0.5, 0.8, "2a1830", "a878b0", 0.75], ["shroom", 12, 0.55, 1.4, "ffffff", "ffffff"], ["fern", 2600, 1.0, 2.6, "16300f", "e0eec8"], ["shrub", 1100, 0.7, 1.9, "18300f", "d8e4bc"], ["broad", 900, 0.5, 1.15, "0e200a", "4e6830"], ["rosette", 260, 0.7, 1.7, "0c2428", "4c747a"], ["rosette", 130, 0.5, 1.0, "24102a", "7c4a74"], ["broad", 150, 0.5, 0.9, "341010", "a04a2c"], ["flower", 260, 0.8, 1.4, "8a2a50", "ffffff"]],
+		meadow = {high = "92a472", straw = "c8b080", tall = 0.27, dry = 0.05, bloom = 0.12, sere = 0.15}, grass = {n = 9000, low = "1a300f", high = "c8d4a8", dry = 0.05}, trees = {n = 46, low = "142a0c", high = "dce8c0", bark = "a8987c", vines = 1.0, big = 1.7}, motes = {col = "fff0c0", size = 0.035, n = 90, drift = 0.5, fall = 0.03},
+		backs = [["rockarch", 5.9, 235.0, 30.0, 5.5, 0.0, 0.0], ["spire", 0.35, 225.0, 24.0, 6.5, 0.0, 0.0], ["spire", 5.4, 260.0, 24.0, 7.5, 0.0, 0.0], ["spire", 3.4, 215.0, 24.0, 6.0, 0.0, 0.0], ["rockarch", 2.5, 230.0, 30.0, 6.0, 0.0, 0.0], ["spire", 1.7, 220.0, 24.0, 6.5, 0.0, 0.0]]},
+	{id = "vesper", name = "VESPER SPIRES", kind = "terrain", style = "alien", note = "Nobody has met whoever built these. The lamps are still on.", grav = 19.0, seed = 47, size = 300.0, mesa = 11.0, plan = "vesper", sun_az = 128.0,
+		hue = 0.06, soil = [4, 17, 11, 4], strata = 0.85, slabs = 1.0, vivid = 0.72, ground = ["b98b9a", "83616e", "cca0ac"], patchy = 0.40, path_col = "c0a0a8", dirt = "664a5e", amb_sky = 0.35, bounce = "3a2a5a", vein = "40d8ff", build = ["787c9e", "2e2d40", "40d0ff"], third = "564f78", cast = "8a80a0", growth = "5a4a78", sun = "ece0ff", sun_e = 2.15, sun_up = 36.0, amb = "8478bc", amb_e = 1.08, agx = 1.45,
+		sky = ["1c1d3a", "aa80ea", "48307c", "5c2c60"], rise = 0.21, deep = 1.0, stars = 4.2, arc = [82.8, 59.0, -0.350, 0.180, "bca79e", 0.92], air = 0.15, glare = 0.25, hud = "tech", moon = [-174.0, 12.0, 0.030, "e6dcf4", "PALE EYE"], moonlet = [-111.0, 28.0, 0.020, "d8c8f0", "SPLINTER"], body = 0.4, veil_amt = 0.0, clouds = 0.0, fog = 0.0015, fog_col = "9a86d0", aerial = 0.22, scatter_sun = 0.1, mist = [2.6, 0.16],
+		haze = [[152.0, 5.0, 30.0, "58d8f0", "a878f0", 1.3], [215.0, 4.0, 48.0, "60c8f0", "b080f0", 1.0]],
+		aurora = [[26.0, -52.0, 900.0, 265.0, 590.0, 420.0, "40ffb0", "a03cff", 1.9], [10.0, -56.0, 1010.0, 205.0, 400.0, 300.0, "38f0c0", "8a50ff", 1.1], [120.0, 205.0, 940.0, 300.0, 520.0, 460.0, "40ffc8", "a048ff", 1.7], [62.0, 118.0, 1040.0, 560.0, 330.0, 420.0, "50ffb8", "e048d8", 1.3]],
+		kinds = ["horn_e", "horn_t", "cover", "horn_e", "horn_t", "horn_e", "horn_t"], scatter = "rock", pad = "octa", grade = [1.0, 1.18, 1.12], ivy = "a890d8",
+		plants = [["rosette", 60, 0.5, 1.2, "1c2450", "6a8ad8"]],
+		motes = {col = "a8e8ff", glow = 1.6, size = 0.035, n = 110, drift = 0.5, fall = -0.05}, backs = []},
+	{id = "narrows", name = "THE NARROWS", kind = "stack", plan = "narrows", style = "human", note = "Eight metres across and thirty up. The rent is murder.", grav = 21.0, seed = 61, sun_az = 24.0,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "3affd0", build = ["6e737c", "343a42", "ffc890"], third = "7a4a34", face = 12, flush = 1.0, wet = 1.0, rain = 1.0, pour = 1.0, dirt = "4a4e56", path_col = "8a909a",
+		themes = {"conc": {build = ["7c8088", "343a42", "cfe6ff"], third = "5c4a40", face = 23, finish = "conc", windows = 0.36, wet = 0.35, rain = 0.0}, "plaster": {build = ["9a7466", "3a3634", "ffc080"], third = "3c625c", face = 22, finish = "plaster", windows = 0.46, wet = 0.25, rain = 0.0},
+			"iron": {build = ["4c666a", "2c3236", "ffa8d0"], third = "8a4a2a", face = 18, finish = "iron", windows = 0.32, wet = 0.45, rain = 0.0}, "white": {build = ["b4b8b6", "424a50", "8affdc"], third = "4a7a70", face = 11, finish = "white", aged = 0.7, windows = 0.42, wet = 0.3, rain = 0.0}},
+		sky = ["101c4c", "a06aa0", "2a2a6a", "7a4a7a"], rise = 0.42, stars = 0.4, clouds = 0.55, cloud_col = "6a5a86", air = 0.6, bounce = "1c2030", hud = "tech", moon = [150.0, 46.0, 0.05, "dfe6f6", "NIGHT SHIFT"], body = 0.4, veil_amt = 0.0, fog = 0.0095, fog_col = "50649a", aerial = 0.2, scatter_sun = 0.0,
+		sun = "a8b8ff", sun_e = 1.5, sun_up = 58.0, shade = 48.0, amb = "7c92c4", amb_e = 1.5, amb_sky = 0.2, agx = 1.75, ssao = false, grade = [1.0, 1.14, 1.14], scatter = "rock", pad = "ring", backs = []},
+	{id = "longdrop", name = "LONGDROP", kind = "stack", plan = "longdrop", style = "human", note = "Everybody starts at the bottom. The way out is up.", grav = 15.0, seed = 73, sun_az = 14.0,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "ffb84a", build = ["d8c0a8", "7a5238", "ffc27a"], third = "b87848", face = 10, finish = "timber", flush = 1.0, dirt = "a08a74", path_col = "d8c0a8",
+		themes = {"cut": {build = ["f0d4c0", "7a5238", "ffc27a"], third = "c08a68", face = 2, finish = "cut", windows = 0.55, moss = 0.08}, "rosa": {build = ["e8aca0", "5e4232", "ffc27a"], third = "d8884e", face = 22, finish = "clay", windows = 0.5}, "ocker": {build = ["e29a62", "5a3c2c", "ffc27a"], third = "e8b0a4", face = 22, finish = "clay", windows = 0.5}, "chalk": {build = ["e6b9a4", "604636", "ffc27a"], third = "d8788a", face = 22, finish = "clay", windows = 0.5}},
+		sky = ["e698f4", "ffbaf4", "ecaaea", "f6b4d6"], lift = 1.5, rise = 0.7, stars = 0.0, clouds = 0.0, cloud_col = "fff0fa", air = 0.9, bounce = "b08c8c", hud = "sun", suns = [[0.0, 38.0, 0.115, "ffd860", "OLD GOLD"], [-13.0, 29.0, 0.062, "f0104a", "THE EMBER"]], body = 0.4, veil_amt = 0.0, fog = 0.0030, fog_col = "eac6e2", aerial = 0.3, scatter_sun = 0.1,
+		sun = "fff0c8", sun_e = 2.7, sun_up = 40.0, shade = 80.0, amb = "e0c0d8", amb_e = 1.8, amb_sky = 0.4, agx = 1.12, ssao = false, grade = [1.0, 1.10, 1.08], scatter = "rock", pad = "ramp", backs = [], motes = {col = "ffe8c8", size = 0.022, n = 60, drift = 0.3, fall = 0.05}},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]
-const DIFFS := ["Rookie", "Regular", "Veteran", "Nightmare"]
+const DIFFS := ["Rookie", "Standard", "Veteran", "Hardened", "Ace"]
+## How the pilots behind the bots play. Nobody hits harder or takes more: they only see, think and aim differently.
+## Pairs are ranges, picked anew each time. Times in seconds, angles in degrees.
+## see: how far, and how wide a view (cosine). notice: from an enemy coming into view to acting on it. again: the same for one
+## that had just slipped out of sight. tell: stands and aims, eyes lit, before the first shot. cone: how far the aim wanders
+## once settled. first: how much worse it starts. settle: how long that takes. track: how much moving targets throw it off.
+## lead: how well it aims ahead. turn: fastest turn, in radians a second. slack: shoots when the aim is this near (degrees).
+## burst, rest: shooting and pausing. dodge: how much it moves in a fight. hop: jumps while at it. grit: keeps its distance to
+## suit the weapon, and backs off when the shield is down. flank: comes from another side than its mates. nade: throws when it
+## could. push: follows a mate's grenade in. tricks: uses tactics when it could. reload: tops up in a lull. fist: how near it
+## starts punching. crowd: how many may gang up on one enemy. points: trait points it has saved up.
+const TIERS := [
+	{see = [55.0, 0.60], notice = [0.70, 1.30], again = [0.85, 1.60], tell = [0.45, 0.80], cone = 5.0, first = 2.6, settle = 1.8, track = 1.7, lead = 0.0, turn = 2.7, slack = 7.0, burst = [0.22, 0.60], rest = [0.75, 1.60], dodge = 0.35, hop = 0.05, grit = 0.0, flank = 0.0, nade = 0.10, push = 0.0, tricks = 0.15, reload = 0.35, fist = 1.7, crowd = 1, points = 0},
+	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3},
+	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 6},
+	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 10},
+	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14},
+]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]
+const TEAM_PAINT := [Color("8c3a28"), Color("3a5c7c")] # what the machines themselves are sprayed with: red primer and slate blue, not toy colours. Lamps and chips keep the bright ones
 const TEAM_NAME := ["RED", "BLUE"]
 
 static func lin(hex: String) -> Color: return Color(hex).srgb_to_linear()

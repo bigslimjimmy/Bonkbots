@@ -70,13 +70,13 @@ class Builder:
 		return 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
 
 	## Smooth-shaded skin over rows of points. Every row is a closed ring.
-	func skin(rows: Array, col: Color, m: Vector2, xf := Transform3D.IDENTITY, caps := true) -> void:
+	func skin(rows: Array, col: Color, m: Vector2, xf := Transform3D.IDENTITY, caps := true, inward := false) -> void:
 		var R := rows.size(); var C: int = rows[0].size(); var P := PackedVector3Array(); var N := PackedVector3Array(); var T := PackedVector2Array(); var mids := []
 		for r in R:
 			var c := Vector3.ZERO
 			for q: Vector3 in rows[r]: c += q / C
 			mids.append(c)
-		var along := 0.0
+		var along := 0.0; var out := 0.0
 		for r in R:
 			if r: along += rows[r][0].distance_to(rows[r - 1][0])
 			var around := 0.0
@@ -86,8 +86,9 @@ class Builder:
 				var a: Vector3 = rows[r][(i + 1) % C] - rows[r][(i + C - 1) % C]; var b: Vector3 = rows[mini(r + 1, R - 1)][i] - rows[maxi(r - 1, 0)][i]
 				var nn := a.cross(b)
 				if nn.length_squared() < 1e-14: nn = p - mids[r]
-				if nn.dot(p - mids[r]) < 0.0: nn = -nn
-				P.append(xf * p); N.append((xf.basis * nn).normalized()); T.append(Vector2(around, along))
+				out += nn.dot(p - mids[r]); P.append(xf * p); N.append((xf.basis * nn).normalized()); T.append(Vector2(around, along))
+		if (out < 0.0) != inward: # one answer for the whole surface: a nearly flat top may lean inwards and still be an outside
+			for i in N.size(): N[i] = -N[i]
 		for r in R - 1:
 			for q in C:
 				var i := r * (C + 1) + q; _face(P, N, T, i, i + 1, i + C + 2, col, m); _face(P, N, T, i, i + C + 2, i + C + 1, col, m)
@@ -120,7 +121,7 @@ class Builder:
 				rows.append(row)
 		rows.append(rings[-1]); skin(rows, col, m, xf)
 
-	## Turned shape: profile is [[y, radius], ...].
+	## Turned shape: profile is [[y, radius], ...]. Going up it shows its outside, going down its inside, so list a bowl from the foot to the rim and back down into it.
 	func lathe(profile: Array, segs: int, col: Color, m := METAL, xf := Transform3D.IDENTITY) -> void:
 		for i in profile.size() - 1: # each step gets its own hard edge
 			var rows := []
@@ -131,7 +132,7 @@ class Builder:
 			if absf(profile[i][0] - profile[i + 1][0]) < 0.0005:
 				var up := signf(profile[i][1] - profile[i + 1][1]) * (1.0 if profile[i][0] >= 0.0 or true else -1.0); var ref := Vector3(0, profile[i][0] - up * 9.0, 0)
 				for q in segs: var e := (q + 1) % segs; tri(rows[0][q], rows[0][e], rows[1][e], ref, xf, col, m); tri(rows[0][q], rows[1][e], rows[1][q], ref, xf, col, m)
-			else: skin(rows, col, m, xf, false)
+			else: skin(rows, col, m, xf, false, profile[i + 1][0] < profile[i][0])
 
 	## Round tube along a smooth curve. radii may be one number or one per point.
 	func sweep(pts: Array, radii: Variant, col: Color, m := METAL, xf := Transform3D.IDENTITY, segs := 8, sub := 4, flat := 1.0) -> void:
@@ -146,9 +147,11 @@ class Builder:
 				rows.append(row)
 		skin(rows, col, m, xf)
 
-	## Raised plate on the local z = 0 plane, facing +z.
+	## Raised plate on the local z = 0 plane, facing +z. Its rim starts a little below that plane, so it stays shut where it hangs over a chamfered edge.
 	func plate(cx: float, cy: float, w: float, h_: float, t: float, bev: float, col: Color, m: Vector2, xf: Transform3D) -> void:
 		var o := [Vector3(cx - w / 2, cy - h_ / 2, 0), Vector3(cx + w / 2, cy - h_ / 2, 0), Vector3(cx + w / 2, cy + h_ / 2, 0), Vector3(cx - w / 2, cy + h_ / 2, 0)]; var i_ := []; bev = minf(bev, minf(w, h_) * 0.4)
+		if t > 0.0:
+			for q in 4: o[q].z = -0.06
 		for q in 4: i_.append(o[q] + Vector3(bev if q in [0, 3] else -bev, bev if q < 2 else -bev, t))
 		var mid := Vector3(cx, cy, -1.0)
 		tri(i_[0], i_[1], i_[2], mid, xf, col, m); tri(i_[0], i_[2], i_[3], mid, xf, col, m)
@@ -164,6 +167,12 @@ class Builder:
 	## Same mesh with automatic simpler versions for when it is small on screen.
 	func done_lod() -> ArrayMesh:
 		var st := SurfaceTool.new(); st.create_from(done(), 0); st.index(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(50.0, 25.0, []); return im.get_mesh()
+
+	## Same mesh with a plain hand-made version for far away. `size` is how much detail that one leaves out, in metres: about distance / 530 is where it takes over.
+	func done_far(far: Builder, size: float) -> ArrayMesh:
+		var n0 := v.size(); var a := []; a.resize(Mesh.ARRAY_MAX); var near_i := PackedInt32Array(range(n0)); var far_i := PackedInt32Array(range(n0, n0 + far.v.size()))
+		a[Mesh.ARRAY_VERTEX] = v + far.v; a[Mesh.ARRAY_NORMAL] = n + far.n; a[Mesh.ARRAY_COLOR] = c + far.c; a[Mesh.ARRAY_TEX_UV] = uv + far.uv; a[Mesh.ARRAY_TEX_UV2] = uv2 + far.uv2; a[Mesh.ARRAY_INDEX] = near_i
+		var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {size: far_i}); return mesh
 
 	func done() -> ArrayMesh:
 		var a := []; a.resize(Mesh.ARRAY_MAX)

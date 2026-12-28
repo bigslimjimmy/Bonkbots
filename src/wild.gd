@@ -201,40 +201,79 @@ static func palm(k: float, twist := false) -> Array: # trunk, crown
 		for q in 9: var t := q / 8.0; var o := Vector3(cos(t * 9.0 + s * TAU / 3), 0, sin(t * 9.0 + s * TAU / 3)) * 0.34 * (1.0 - t * 0.6) if twist else Vector3.ZERO; P.append(Vector3(t * t * 1.9, t * (H + 0.8) - 0.8, t * 0.5) + o); R.append(lerpf(0.36, 0.17, pow(t, 0.6)) * (0.72 if twist else 1.0) * (1.0 + 0.08 * (q % 2)))
 		w.sweep(P, R, bark, Kit.BARK, Transform3D.IDENTITY, 9, 3)
 	var top := Vector3(1.9, H, 0.5); for q in 5: Models.ball(w, top + Vector3(cos(q * 1.3) * 0.26, -0.22, sin(q * 1.3) * 0.26), 0.16, Parts.solid("9a6a34"), Kit.ROCK, 8)
-	for q in 17: var a := q * 2.4; var y := q / 16.0; _frond(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.55 - y * 1.1), top), 3.9, 0.62, 0.75 + (1.0 - y) * 0.25, 7, 0.62 + 0.38 * y, 5 + q % 2)
+	for q in 17: var a := q * 2.4; var y := q / 16.0; _frond(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.55 - y * 1.1), top), 3.9, 0.62, 0.75 + (1.0 - y) * 0.25, 7, 0.62 + 0.38 * y, 5)
+	return [w.done(), l.done()]
+
+## A conifer: whorls of drooping boughs round a straight trunk, wide at the bottom, some of them broken off. v picks one of two.
+static func pine(v: int) -> Array:
+	var w := Parts.Builder.new(); var l := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 41 + v; var bark := Parts.solid("5e5044"); var H: float = [9.5, 7.6][v]; var P := []; var R := []
+	for q in 7: var t := q / 6.0; P.append(Vector3(sin(t * 2.6 + v) * 0.10, t * (H + 0.6) - 0.6, cos(t * 3.1) * 0.08)); R.append(lerpf(0.24, 0.03, pow(t, 0.85)) + (0.10 if q == 0 else 0.0))
+	w.sweep(P, R, bark, Kit.BARK, Transform3D.IDENTITY, 8, 3); var y: float = [1.7, 0.7][v]; var turn := 0.0
+	while y < H - 0.25:
+		var t := (y - 0.6) / (H - 0.6); var reach := lerpf([2.7, 2.3][v], 0.40, pow(t, 0.85)) * r.randf_range(0.85, 1.12); var n := int(lerpf(7.0, 4.0, t)); turn += 0.9
+		for k in n:
+			if r.randf() < 0.10: continue
+			var a := turn + k * TAU / n + r.randf_range(-0.25, 0.25); var out := Vector3(cos(a), 0, sin(a)); var L := reach * r.randf_range(0.80, 1.15); var fall := lerpf(-0.42, 0.25, t) + r.randf_range(-0.12, 0.12)
+			var dir := (out + Vector3.UP * fall).normalized(); var side := dir.cross(Vector3.UP).normalized(); var up := side.cross(dir).normalized(); var at := Vector3(0, y + r.randf_range(-0.15, 0.15), 0) + out * 0.05
+			if t < 0.75: w.sweep([at, at + dir * L * 0.7], [0.045 * (1.0 - t) + 0.012, 0.008], bark, Kit.BARK, Transform3D.IDENTITY, 4, 1)
+			for q in 2: var tilt := Basis(dir, r.randf_range(0.15, 0.5) * (1.0 if q else -1.0)); Arena._cards(l, Transform3D(tilt * Basis(side, dir, up), at + dir * L * 0.10 * q - up * 0.04 * q), L * 0.78, L * (1.0 - 0.15 * q), 0.55 + 0.35 * t - 0.12 * q, 0.0, 0.15, Arena.CARD.shrub, (out * 0.55 + Vector3.UP * 0.8).normalized())
+		y += lerpf(0.62, 0.36, t)
+	for k in 3: Arena._cards(l, Transform3D(Basis(Vector3.UP, k * PI / 3), Vector3(P[6].x, H - 0.75, P[6].z)), 0.55, 1.15, 0.9, 0.0, 0.1, Arena.CARD.shrub, Vector3.UP)
 	return [w.done(), l.done()]
 
 static func fern() -> ArrayMesh:
-	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5 + q % 2)
+	var l := Parts.Builder.new(); for q in 11: _frond(l, Transform3D(Basis(Vector3.UP, q * 2.4) * Basis(Vector3.RIGHT, 0.1 - 0.25 * (q % 3)), Vector3(0, 0.02, 0)), 1.05, 0.15, 0.52, 4, 0.7 + 0.1 * (q % 4), 5)
 	return l.done()
 
+## Painted leaves with a fold down the middle, no picture needed. broad: a clump of big ones on stalks. spiky: a rosette of swords.
+static func blades(spiky: bool) -> ArrayMesh:
+	var b := Parts.Builder.new(); var n := 26 if spiky else 10
+	for q in n:
+		var u := q / float(n); var a := q * 2.39996; var L := lerpf(1.0, 0.55, u) if spiky else 0.95 + 0.35 * fmod(q * 0.37, 1.0); var w := 0.055 if spiky else 0.26 * L; var lift := lerpf(0.25, 1.35, u) if spiky else 0.75 + 0.35 * fmod(q * 0.61, 1.0); var fw := Vector3(cos(a), 0, sin(a)); var sd := Vector3.UP.cross(fw); var P := []; var W := []; var m := 5; var stalk := 0.0 if spiky else 0.55
+		for k in m + 1:
+			var t := k / float(m); var r := (stalk + t) * L * cos(lift) * (1.0 if spiky else 0.9); P.append(fw * (0.05 + r) + Vector3.UP * ((stalk + t) * L * sin(lift) - (0.10 if spiky else 0.62) * L * t * t - 0.04)); W.append(w * (pow(1.0 - t, 0.7) + (0.1 if k == 0 else 0.0) if spiky else sin(PI * pow(clampf(t * 0.94 + 0.05, 0.0, 1.0), 0.72))))
+		if not spiky:
+			var s0 := Vector3(fw.x * 0.05, -0.05, fw.z * 0.05); var top: Vector3 = P[0]
+			for e: Array in [[s0 - sd * 0.02, s0 + sd * 0.02, top + sd * 0.012], [s0 - sd * 0.02, top + sd * 0.012, top - sd * 0.012]]: for v: Vector3 in e: b.v.append(v); b.n.append((fw + Vector3.UP).normalized()); b.c.append(Color(0.35, 0.3, 0.0)); b.uv.append(Vector2.ZERO); b.uv2.append(Vector2.ZERO)
+		for k in m:
+			for s: float in [-1.0, 1.0]:
+				var rise := func(i: int) -> Vector3: var q2: Vector3 = (P[mini(i + 1, m)] - P[maxi(i - 1, 0)]).cross(sd).normalized(); return -q2 if q2.y < 0.0 else q2
+				var g := func(i: int, o: float) -> Vector3: return P[i] + sd * s * W[i] * o + (rise.call(i) as Vector3) * absf(W[i]) * o * 0.28
+				for e: Array in [[k, 0.0], [k, 1.0], [k + 1, 1.0], [k, 0.0], [k + 1, 1.0], [k + 1, 0.0]]: b.v.append(g.call(e[0], e[1])); b.n.append(((rise.call(e[0]) as Vector3) + sd * s * -0.35).normalized()); b.c.append(Color(clampf((0.34 + 0.5 * e[0] / float(m)) * (1.12 if s > 0.0 else 0.88) + (0.16 if float(e[1]) < 0.5 else 0.0), 0.0, 1.0), 0.3 + 0.7 * e[0] / float(m), 0.0)); b.uv.append(Vector2(s * float(e[1]), e[0] / float(m))); b.uv2.append(Vector2.ZERO)
+	return b.done()
+
+## A mushroom as tall as a house: ribbed stem, gills under a sagging cap, smaller ones at its foot.
+static func shroom(v: int) -> ArrayMesh:
+	var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 40 + v; var stem := Parts.solid("a08a66"); var cap := Parts.solid(["7c7a4e", "8a7450", "6e7a56"][v % 3]); var gill := Parts.solid("9a7c54"); var dim := Parts.solid("7c6240")
+	for e: Array in [[Vector3.ZERO, 1.0, 0.9], [Vector3(1.25, 0, 0.55), 0.44, -0.5], [Vector3(-0.75, 0, 1.15), 0.30, 0.6]]:
+		var s: float = e[1]; var at: Vector3 = e[0]; var H := 3.3 * s; var lean: float = float(e[2]) * 0.5 * s; var P := []; var R := []
+		for q in 7: var t := q / 6.0; P.append(at + Vector3(lean * t * t, t * (H + 0.4) - 0.4, 0.12 * sin(t * 5.0) * s)); R.append(s * (0.30 + 0.20 * pow(1.0 - t, 2.0) + 0.16 * pow(t, 6.0)) * (1.0 + 0.05 * (q % 2)))
+		b.sweep(P, R, stem, Kit.BARK, Transform3D.IDENTITY, 12, 3); var top: Vector3 = P[-1]; var W := 1.72 * s; var tilt := Basis(Vector3.BACK, -0.10 * signf(e[2])) * Basis(Vector3.RIGHT, 0.06)
+		var rows := []; var C := 26
+		var lip := func(an: float, x: float, y: float) -> Vector3: var wob := 1.0 + 0.07 * sin(an * 3.0 + v) * x + 0.035 * sin(an * 7.0 + v * 2.0) * x; return top + tilt * (Vector3(cos(an) * x * wob, y * 0.72 + 0.05 * sin(an * 5.0 + v) * x * x, sin(an) * x * wob) * W)
+		for i in 7: # the cap, from the lip up to the middle
+			var row := PackedVector3Array(); var pr: Vector2 = [Vector2(0.95, -0.10), Vector2(1.0, -0.05), Vector2(0.97, 0.06), Vector2(0.82, 0.27), Vector2(0.58, 0.46), Vector2(0.30, 0.58), Vector2(0.02, 0.62)][i]
+			for k in C: row.append(lip.call(k * TAU / C, pr.x, pr.y))
+			rows.append(row)
+		b.skin(rows, cap, Kit.EARTH, Transform3D.IDENTITY, false); var over := top + Vector3.UP * W * 4.0
+		for k in C * 3: # gills
+			var a0 := k * TAU / (C * 3.0); var a1 := (k + 1) * TAU / (C * 3.0); var c := gill if k % 2 else dim; var P0: Vector3 = lip.call(a0, 0.95, -0.10); var P1: Vector3 = lip.call(a1, 0.95, -0.10); var Q0: Vector3 = lip.call(a0, 0.16, 0.03 + 0.03 * (k % 2)); var Q1: Vector3 = lip.call(a1, 0.16, 0.03 + 0.03 * ((k + 1) % 2))
+			b.tri(P0, P1, Q1, over, Transform3D.IDENTITY, c, Kit.BARK); b.tri(P0, Q1, Q0, over, Transform3D.IDENTITY, c, Kit.BARK)
+	return b.done_lod()
+
 static func flower() -> ArrayMesh:
-	var b := Parts.Builder.new(); for k in 2: Arena._cards(b, Transform3D(Basis(Vector3.UP, k * PI / 2 + 0.3), Vector3(0, -0.04, 0)), 0.62, 0.62, 1.0, 1.0, 0.6, Arena.CARD.bloom)
+	var b := Parts.Builder.new(); var r := RandomNumberGenerator.new(); r.seed = 5 # a loose drift of small heads at different heights, not one bouquet
+	for k in 7:
+		var d := 0.12 + 0.17 * k; var a := k * 2.39996; var s := r.randf_range(0.26, 0.42)
+		Arena._cards(b, Transform3D(Basis(Vector3.UP, r.randf() * PI) * Basis(Vector3.RIGHT, r.randf_range(-0.2, 0.2)), Vector3(cos(a) * d, r.randf_range(-0.03, 0.16), sin(a) * d)), s, s, r.randf_range(0.45, 0.75), 1.0, 0.6, Arena.CARD.bloom)
 	return b.done()
 
 # ---------------------------------------------------------------- water
 
 static func water_mat(mode: int, cfg: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader"); m.set_shader_parameter("mode", mode); var c: Array = cfg.get("water_col", ["7fd6c4", "0f4a54"]); m.set_shader_parameter("shallow", Color(c[0])); m.set_shader_parameter("deep", Color(c[1])); m.render_priority = mode; return m
-
-## Ribbon of falling water following the ground from the top of the cliff at `from`, heading `into` the valley.
-static func fall(a: Arena, from: Vector3, into: Vector3, w: float, mat: Material) -> void:
-	var side := Vector3.UP.cross(into).normalized(); var pts := []; var p := from; var step := 1.0
-	for k in 60:
-		p += into * step; p.y = a.height(p.x, p.z); pts.append(p)
-		if k > 8 and pts[k - 4].y - p.y < 0.8: break
-	var st := Parts.Builder.new(); var n := 8; var run := 0.0; var rows := []; var uy := []
-	for i in pts.size():
-		if i: run += pts[i].distance_to(pts[i - 1])
-		var row := []; var t := i / float(pts.size() - 1); var ww := w * lerpf(0.8, 1.15, t)
-		for q in n + 1: var x := (q / float(n) - 0.5) * ww; var g: Vector3 = pts[i] + side * x; g.y = a.height(g.x, g.z); g.y = lerpf(pts[i].y, g.y, 0.55); row.append(g + (into * 0.9 + Vector3.UP * 0.55) * (1.0 - pow(absf(q / float(n) - 0.5) * 2.0, 3.0) * 0.8))
-		rows.append(row); uy.append(run)
-	for i in rows.size() - 1:
-		for q in n:
-			for e: Array in [[i, q], [i, q + 1], [i + 1, q + 1], [i, q], [i + 1, q + 1], [i + 1, q]]: st.v.append(rows[e[0]][e[1]]); st.n.append((into + Vector3.UP * 0.4).normalized()); st.uv.append(Vector2(e[1] / float(n), uy[e[0]])); st.uv2.append(Vector2.ZERO); st.c.append(Color(1, 1, 1, smoothstep(0.0, 3.0, uy[e[0]]) * smoothstep(run, run - 3.0, uy[e[0]])))
-	var m := MeshInstance3D.new(); m.mesh = st.done(); m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(m); mist(a, pts[-1] + Vector3.UP * 1.5, w * 0.55, 9, 7.0)
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader"); m.set_shader_parameter("mode", mode); var c: Array = cfg.get("water_col", ["7fd6c4", "0f4a54"]); m.set_shader_parameter("shallow", Color(c[0])); m.set_shader_parameter("deep", Color(c[1])); m.set_shader_parameter("still", float(cfg.get("still", 0.0))); m.render_priority = mode; return m
 
 static func mist(a: Node3D, at: Vector3, spread: float, n: int, size_: float) -> void: # soft spray
-	var p := CPUParticles3D.new(); var q := QuadMesh.new(); q.size = Vector2.ONE * size_; p.mesh = q; var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; sm.billboard_keep_scale = true; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; sm.albedo_color = Color(0.92, 0.96, 0.96, 0.22); sm.vertex_color_use_as_albedo = true
+	var p := CPUParticles3D.new(); var q := QuadMesh.new(); q.size = Vector2.ONE * size_; p.mesh = q; var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; sm.billboard_keep_scale = true; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; sm.albedo_color = Color(0.80, 0.79, 0.74, 0.13); sm.vertex_color_use_as_albedo = true
 	var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(0.5, 0.0); gt.width = 32; gt.height = 32; gt.gradient = Gradient.new(); gt.gradient.colors = [Color.WHITE, Color(1, 1, 1, 0)]; sm.albedo_texture = gt; p.material_override = sm
 	var cr := Gradient.new(); cr.colors = [Color(1, 1, 1, 0), Color.WHITE, Color(1, 1, 1, 0)]; cr.offsets = [0.0, 0.35, 1.0]; p.color_ramp = cr; p.amount = n; p.lifetime = 5.0; p.preprocess = 5.0; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(spread, 0.8, spread); p.direction = Vector3.UP; p.spread = 50; p.gravity = Vector3.ZERO; p.initial_velocity_min = 0.3; p.initial_velocity_max = 1.0; p.scale_amount_min = 0.7; p.scale_amount_max = 1.5; p.position = at; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(p)

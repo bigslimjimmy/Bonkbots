@@ -50,8 +50,8 @@ No PIL, numpy, node, gcc or blender here. `dev/grid.gd` makes contact sheets, ff
   `src/pilot.gd` the player's camera, viewmodel and input. `src/bot.gd` the AI. `src/rig.gd` the jointed body. `src/fx.gd` effects.
   `src/arena.gd` builds a map from its entry in `Defs.MAPS` and answers: which way is down, where can things stand, how do I get there.
   `src/kit.gd` building pieces, `src/parts.gd` mesh builder and materials, `src/wild.gd` plants and rocks, `src/menu.gd` the garage, `src/hud.gd` the HUD.
-- `Models.RIG[body]` holds each archetype's proportions; the rig, the hitboxes (`Robot.zone_at`) and `dev/forge_bots.gd` read it.
-- Robot and gun meshes are modelled in code (`dev/forge_bots.gd`, `dev/forge_guns.gd` with the tools in `dev/smith.gd`) and baked by
+- `Models.FRAME[kind][slot][set]` holds each part's proportions; the rig, the hitboxes (`Robot.zone_at`) and the forge scripts read it.
+- Robot and gun meshes are modelled in code (`dev/forge_anthro.gd`, `forge_loader.gd`, `forge_xeno.gd`, `forge_mk2.gd`, `forge_guns.gd`, `forge_xguns.gd`, with the tools in `dev/smith.gd`) and baked by
   `$G --headless --path . --script dev/forge.gd -- [name filter]` into `models/*.res`. Vertex data: UV.x = metal + 2*code (1 paint A,
   2 paint B, 3 glow, +4 worn edge, +8 stencil), UV.y roughness, COLOR.rgb = sqrt of the tint, COLOR.a = occlusion.
   Shader `shaders/mech.gdshaderinc`; instance uniforms `paint_a paint_b glow_c mud finish flash shield shield_col`.

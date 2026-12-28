@@ -3,13 +3,22 @@ extends Node
 
 const SAVE := "user://pilot.json"
 var data := {
-	callsign = "PILOT", xp = 0, tokens = 6, traits = {speed = 0, perception = 0, agility = 0, strength = 0, software = 0},
-	owned = {}, done = {}, stats = {}, look = {body = "infantry", head = "", paint = "bone", glow = "cyan"}, skin = "factory",
-	loadout = {main = "rifle", side = "pistol", mun = "explosive"},
+	v = 0, # which round of changes the save has been through
+	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig"},
 }
+
+static func fresh(kind: String) -> Dictionary:
+	return {xp = 0, tokens = 6, traits = {speed = 0, perception = 0, agility = 0, strength = 0, software = 0}, owned = {}, done = {}, stats = {}, skin = "factory",
+		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "cyan"},
+		loadout = {main = "rifle", side = "pistol", mun = "explosive", sights = {}}}
+## The career of the robot in use.
+var line: Dictionary:
+	get: return data.lines[data.kind]
+## The career of either: an empty kind is the one in use.
+func of(kind := "") -> Dictionary: return data.lines[kind if kind != "" else data.kind]
 
 ## Input. Steam's desktop layout turns the Deck's controls into mouse and keyboard events while the game
 ## also reads the controller itself, so outside Steam every press would arrive twice. While the controller
@@ -28,19 +37,47 @@ var _nav_t := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; add_child(box)
 	from_steam = OS.get_environment("SteamGameId") != "" or OS.get_environment("SteamClientLaunch") != ""
-	_load(); if not data.look.head in Models.HEADS: data.look.head = Models.HEAD_FOR.get(data.look.body, "sensor")
+	_load(); _modernise()
 	_find_pad(); Input.joy_connection_changed.connect(func(_d, _c): _find_pad())
 
 func _load() -> void:
 	if not FileAccess.file_exists(SAVE): return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if d is Dictionary: _merge(data, d); _modernise()
+	if d is Dictionary: _merge(data, d)
 	else: DirAccess.copy_absolute(SAVE, SAVE + ".broken")
 
-## Saves from before the five archetypes.
+## Saves from before the five bot tiers, and from before there were two kinds of robot. Everything earned until then goes to the
+## Anthrobot: the old bodies and heads become the parts that grew out of them, and nothing has to be bought twice.
+const WAS_BODY := {"bulwark": "base", "vector": "scout", "relic": "proto", "wraith": "stealth", "infantry": "base", "scout": "scout", "loader": "heavy", "synth": "stealth", "enforcer": "proto", "xeno": "base"}
+const WAS_HEAD := {"recon": "scout", "sensor": "scout", "mask": "stealth", "mirror": "stealth", "cyclops": "heavy", "tinker": "proto", "garden": "proto"}
 func _modernise() -> void:
-	data.look.body = Defs.OLD_BODIES.get(data.look.body, data.look.body); if not Defs.BODIES.has(data.look.body): data.look.body = "infantry"
-	for old: String in Defs.OLD_BODIES: if data.owned.has("body:" + old): data.owned.erase("body:" + old); data.owned["body:" + Defs.OLD_BODIES[old]] = true
+	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
+	if int(data.v) < 7 and data.set.get("visor", "") == "arena": data.set.visor = "robot" # that was the way it came; now the light goes with the robot
+	if data.has("look") and data.look is Dictionary:
+		if FileAccess.file_exists(SAVE) and not "--sandbox" in OS.get_cmdline_user_args() and not FileAccess.file_exists(SAVE + ".v6"): DirAccess.copy_absolute(SAVE, SAVE + ".v6") # the save as it was
+		var a: Dictionary = data.lines.anthro; var l: Dictionary = data.look
+		for k: String in ["xp", "tokens"]: if data.has(k): a[k] = int(data[k])
+		for k: String in ["traits", "owned", "done", "stats"]: if data.get(k) is Dictionary: a[k].merge(data[k], true)
+		if data.get("skin") is String: a.skin = data.skin
+		if data.get("loadout") is Dictionary: a.loadout.merge(data.loadout, true)
+		for s: String in Defs.SLOTS: for q: String in ["scout", "proto"] + (["stealth"] if s == "head" or a.done.has("ace") else []): a.owned["%s:%s" % [s, q]] = true # these were free or won
+		for g: String in ["rifle:dot", "lmg:holo", "smg:holo"]: a.owned["sight:" + g] = true; a.loadout.sights[g.get_slice(":", 0)] = g.get_slice(":", 1) # and these were bolted on
+		if a.owned.has("body:loader") or l.get("body", "") == "loader": for s: String in Defs.SLOTS: a.owned[s + ":heavy"] = true # the loader is still itself
+		for k: String in a.owned.keys(): if k.begins_with("body:"): a.owned.erase(k)
+		var was: String = WAS_BODY.get(l.get("body", ""), "base"); if was == "stealth" and not a.done.has("ace"): was = "base"
+		for s: String in ["torso", "arms", "legs"]: a.look[s] = was
+		a.look.head = WAS_HEAD.get(l.get("head", ""), "base"); if a.look.head == "heavy": a.owned["head:heavy"] = true
+		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
+		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
+	data.v = 7; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
+	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
+		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
+		for s: String in Defs.SLOTS: ok.call(q.look, s, Defs.SETS, "base")
+		ok.call(q.look, "paint", Defs.PAINTS[kind], "works"); ok.call(q.look, "glow", Defs.GLOWS, "lime"); ok.call(q, "skin", Defs.SKINS[kind], "factory"); ok.call(q.loadout, "mun", Defs.MUNITIONS, "explosive")
+		if q.owned.has("sight:sniper:dot"): q.owned.erase("sight:sniper:dot"); q.tokens = int(q.tokens) + int(Defs.SIGHTS.dot.cost) # the sniper no longer takes one: money back
+		for g: Variant in q.loadout.sights.keys(): if not q.loadout.sights[g] in Defs.sights(str(g)): q.loadout.sights.erase(g)
+		if not q.loadout.main in Defs.MAINS: q.loadout.main = "rifle"
+		if not q.loadout.side in Defs.SIDES: q.loadout.side = "pistol"
 
 func _merge(into: Dictionary, from: Dictionary) -> void:
 	for k: String in from:
@@ -56,37 +93,41 @@ func save() -> void:
 	f.store_string(JSON.stringify(data, "\t")); f.close()
 	DirAccess.rename_absolute(SAVE + ".new", SAVE)
 
-func level() -> int: return 1 + int(data.xp / 1000)
-func stat(k: String) -> float: return float(data.stats.get(k, 0))
-func bump(k: String, n := 1.0) -> void: data.stats[k] = stat(k) + n
+func level() -> int: return 1 + int(line.xp / 1000)
+func stat(k: String) -> float: return float(line.stats.get(k, 0))
+func bump(k: String, n := 1.0) -> void: line.stats[k] = stat(k) + n
 
 ## Adds XP; every 250 XP pays one token. Returns tokens earned.
 func add_xp(n: int) -> int:
-	var before := int(data.xp / 250); data.xp += n
-	var t := int(data.xp / 250) - before
-	data.tokens += t
+	var before := int(line.xp / 250); line.xp += n
+	var t := int(line.xp / 250) - before
+	line.tokens += t
 	return t
 
 func check_achievements() -> Array:
 	var out := []
 	for id: String in Defs.ACHIEVEMENTS:
 		var a: Dictionary = Defs.ACHIEVEMENTS[id]
-		if not data.done.has(id) and stat(a.stat) >= a.goal:
-			data.done[id] = true; data.tokens += a.tokens; out.append(a)
+		if not line.done.has(id) and stat(a.stat) >= a.goal:
+			line.done[id] = true; line.tokens += a.tokens; out.append({name = Defs.ach_name(id, data.kind), tokens = a.tokens})
 	return out
 
-func has_item(group: String, id: String, d: Dictionary) -> bool:
-	if d.has("ach"): return data.done.has(d.ach)
-	return d.cost == 0 or data.owned.has(group + ":" + id)
+func has_item(group: String, id: String, d: Dictionary, kind := "") -> bool:
+	if d.has("ach"): return of(kind).done.has(d.ach)
+	return d.cost == 0 or of(kind).owned.has(group + ":" + id)
 
-func buy(group: String, id: String, d: Dictionary) -> bool:
-	if d.has("ach") or data.tokens < d.cost: return false
-	data.tokens -= d.cost; data.owned[group + ":" + id] = true; save()
+func buy(group: String, id: String, d: Dictionary, kind := "") -> bool:
+	var l := of(kind); if d.has("ach") or l.tokens < d.cost: return false
+	l.tokens -= d.cost; l.owned[group + ":" + id] = true; save()
 	return true
 
 func my_look() -> Dictionary:
-	var p: Dictionary = Defs.PAINTS[data.look.paint]
-	return {body = data.look.body, head = data.look.head, a = p.a, b = p.b, glow = Defs.GLOWS[data.look.glow]}
+	var l: Dictionary = line.look; var c := Defs.coat(data.kind, l.paint, l)
+	return {kind = data.kind, head = l.head, torso = l.torso, arms = l.arms, legs = l.legs, a = c[0], b = c[1], glow = Defs.GLOWS[l.glow]}
+func my_skin(kind := "") -> Dictionary: return Defs.SKINS[kind if kind != "" else data.kind][of(kind).skin]
+## What a match needs to know of the loadout: the two guns with their sights, and the grenades.
+func my_loadout() -> Dictionary: var l: Dictionary = line.loadout; return {main = l.main, side = l.side, mun = l.mun, sight_main = sight(l.main), sight_side = sight(l.side)}
+func sight(id: String, kind := "") -> String: return Defs.sight(id, of(kind).loadout.sights.get(id))
 
 func _find_pad() -> void:
 	var l := Input.get_connected_joypads(); pad_dev = l[0] if l.size() else -1
@@ -98,13 +139,18 @@ func use_pad(on: bool) -> void:
 
 func echoes() -> bool: return pad and not from_steam
 
+## A key and a stick push in the same frame used to switch back and forth for ever, each one sent again by the other: the game
+## froze with the music still playing. A press that was sent again never switches, and there is a pause between switches.
+var _switched := -1000
 func _input(e: InputEvent) -> void:
 	var was := pad
-	if e is InputEventJoypadButton and e.device == pad_dev: use_pad(true)
+	if e.has_meta("again") or Time.get_ticks_msec() - _switched < 300: pass
+	elif e is InputEventJoypadButton and e.device == pad_dev: use_pad(true)
 	elif e is InputEventJoypadMotion and e.device == pad_dev and absf(e.axis_value) > 0.5: use_pad(true)
 	elif e is InputEventKey and e.pressed and not (echoes() and (e.physical_keycode in EMULATED or e.keycode in EMULATED)): use_pad(false)
 	if pad != was: # the press that switched devices arrived before its binding existed: deliver it again
-		get_viewport().set_input_as_handled(); Input.parse_input_event(e.duplicate()); return
+		_switched = Time.get_ticks_msec(); var again := e.duplicate() as InputEvent; again.set_meta("again", true)
+		get_viewport().set_input_as_handled(); Input.parse_input_event(again); return
 	if not echoes(): return
 	if e is InputEventMouseMotion and _stick_t < 0.2: get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and (not menu_open or maxf(axis(JOY_AXIS_TRIGGER_LEFT), axis(JOY_AXIS_TRIGGER_RIGHT)) > 0.05): get_viewport().set_input_as_handled()
@@ -132,7 +178,7 @@ func _navigate(dt: float) -> void:
 		if absf(v.y) > absf(v.x) * 1.3: want = "ui_down" if v.y > 0 else "ui_up"
 		elif absf(v.x) > absf(v.y) * 1.3: want = "ui_right" if v.x > 0 else "ui_left"
 		else: want = _nav
-	_nav_t -= dt
+	_nav_t -= minf(dt, 0.05) # a page that takes a moment to change must not count as holding the button down
 	if want == _nav and (want == "" or _nav_t > 0.0): return
 	_nav_t = 0.13 if want == _nav else 0.42
 	_nav = want
@@ -146,7 +192,7 @@ const BINDS := {
 	"fire": ["m1", "+5"], "ads": ["m2"], "zoom": [JOY_BUTTON_RIGHT_STICK], "throw": [KEY_G, "+4"], "tactic": [KEY_E, JOY_BUTTON_X],
 	"next_tactic": [KEY_X, JOY_BUTTON_DPAD_RIGHT], "prev_tactic": [KEY_Z, JOY_BUTTON_DPAD_LEFT], "melee": [KEY_V, JOY_BUTTON_B],
 	"selfdestruct": [KEY_K, JOY_BUTTON_DPAD_DOWN], "board": [KEY_TAB, JOY_BUTTON_BACK], "pause": [KEY_ESCAPE, JOY_BUTTON_START],
-	"tab_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER], "tab_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
+	"kind": [KEY_X, JOY_BUTTON_Y], "tab_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER], "tab_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
 	"ui_accept": [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, JOY_BUTTON_A], "ui_cancel": [KEY_ESCAPE, JOY_BUTTON_B], "ui_select": [KEY_SPACE],
 	"ui_up": [KEY_UP], "ui_down": [KEY_DOWN], "ui_left": [KEY_LEFT], "ui_right": [KEY_RIGHT], "ui_focus_next": [KEY_TAB], "ui_focus_prev": [], "ui_page_up": [KEY_PAGEUP], "ui_page_down": [KEY_PAGEDOWN],
 }
@@ -160,7 +206,7 @@ const CLASSIC := {
 ## Name of the control for an action, for whatever device and layout is in use.
 func label(k: String) -> String:
 	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "E", "swap": "Q", "reload": "R", "next": "Z X", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab"}[k]
-	return {"fire": "RT", "swap": "Y", "next": "◄ ►", "sd": "hold ▼", "jump": "A", "sprint": "L3", "board": "View"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "▲"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
+	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "View"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
 	for a: String in BINDS:
