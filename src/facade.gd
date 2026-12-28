@@ -15,6 +15,7 @@ static func off(c: Color, a: float) -> Color: return Color(c.r, c.g, c.b, a)
 # ---------------------------------------------------------------- what you bump into, besides the blocks and floors City makes itself
 
 static func solid(rec: Dictionary, what: String, v: int) -> void:
+	if Plant.solid(rec, what, v): return
 	match what:
 		"city_rail": Built.box(rec, Vector3(0, 0.52, -0.08), Vector3(4.0, 1.04, 0.12))
 		"city_parapet": Built.box(rec, Vector3(0, 0.55, -0.22), Vector3(4.0, 1.1, 0.44))
@@ -96,11 +97,13 @@ static func tube(k: Kit, pts: Array, r: Variant, c: Color, m := STEEL, segs := 8
 
 ## Leaves out of a box or over an edge.
 static func green(k: Kit, x: float, y: float, z: float, w: float, hang := 0.5) -> void:
+	if k.barren: return
 	for q in int(w / 0.28) + 1:
 		var s := k.rng.randf_range(0.42, 0.85); var p := Vector3(x + k.rng.randf_range(-0.5, 0.5) * w, y + s * 0.38, z + k.rng.randf_range(-0.10, 0.12))
 		k.grow([2, 7, 9, 6, 10][q % 5], p, s, s, Basis(Vector3.UP, k.rng.randf_range(-0.9, 0.9)) * Basis(Vector3.RIGHT, k.rng.randf_range(-0.1, 0.5)), k.rng.randf_range(0.5, 0.85))
 	if hang > 0.0: for q in int(w / 0.6) + 1: k.strand(Vector3(x + k.rng.randf_range(-0.5, 0.5) * w, y + 0.06, z + 0.16 + k.rng.randf() * 0.05), k.rng.randf_range(0.5, 0.9), hang * k.rng.randf_range(0.6, 1.5), Basis(Vector3.UP, k.rng.randf_range(-0.4, 0.4)), k.rng.randf_range(0.6, 0.9))
 static func planter(k: Kit, x: float, y: float, z: float, w: float, hang := 0.6) -> void:
+	if k.barren: return
 	bar(k, Vector3(x, y - 0.16, z), Vector3(w, 0.34, 0.32), k.vary(k.extra), STEEL, 0.03); bar(k, Vector3(x, y - 0.008, z), Vector3(w - 0.06, 0.06, 0.26), Parts.solid("2a1e14"), Kit.EARTH, 0.0); green(k, x, y, z, w - 0.2, hang)
 
 static func cooler(k: Kit, x: float, y: float, z := 0.0) -> void: # the box that hums under every window
@@ -618,6 +621,7 @@ static func sign(y: City, op: Array) -> void:
 	y.glow_at(f * (mid + Vector3(s.x * 0.5 + 0.5, 0, 0)), tone, 1.7, 10.0)
 
 static func draw(k: Kit, what: String, v: int) -> void:
+	if Plant.draw(k, what, v): return
 	if what.begins_with("city_hewn"): hewn(k, int(what.right(1)), v); return
 	match what:
 		"city_dirt": dirt(k, v)

@@ -5,6 +5,7 @@ class_name Plans
 ## A hole in the ground (rim: the storey the ground is on) also has: ledge: storey, x, z, side of the cell its wall is on. hole: storeys from and to,
 ## x, z of a chimney through a room's floor. hook: height in storeys, x, z, the cell it throws you to, side its crane stands on. mark, lantern: height, x, z, side.
 ## thing: what, storey, x, z, quarter turns. heavy: storey, x, z. sign: words, storey, x, z, side of the cell it hangs on, shape, colour.
+## sea: the lowest storey is a sea of molten rock, and this is the storey people walk on. line: x0, x1, z, the way it runs, what it does. Plant reads those.
 ## Later lines overrule earlier ones.
 
 const ALL := {
@@ -66,4 +67,23 @@ const ALL := {
 		["thing", "jars", 4, 8, 9, 0], ["thing", "jars", 4, 12, 12, 1], ["thing", "jars", 4, 16, 7, 0], ["thing", "crates", 4, 8, 12, 1], ["thing", "crates", 4, 12, 7, 0], ["thing", "crates", 4, 16, 17, 1], ["thing", "tub", 4, 6, 6, 0], ["thing", "tub", 4, 13, 1, 0], ["thing", "tub", 4, 12, 20, 0], ["thing", "tub", 4, 1, 20, 0], ["thing", "tub", 4, 20, 16, 0], ["thing", "kiosk", 4, 13, 5, 0], ["thing", "tank", 4, 20, 3, 0], ["thing", "tank", 4, 1, 12, 0], ["thing", "tank", 4, 7, 20, 0],
 		["thing", "tank", 6, 18, 9, 0], ["thing", "solar", 6, 20, 12, 0], ["thing", "solar", 6, 19, 12, 0], ["thing", "solar", 5, 10, 18, 0], ["thing", "solar", 5, 9, 4, 0], ["thing", "tank", 5, 16, 15, 0], ["thing", "jars", 5, 14, 14, 0],
 		["thing", "crates", 0, 7, 7, 0], ["thing", "jars", 0, 9, 6, 1], ["thing", "crates", 0, 14, 13, 1], ["thing", "jars", 0, 12, 15, 0], ["thing", "crates", 0, 11, 9, 1], ["thing", "jars", 2, 8, 11, 1]]},
+	"plant": {size = [26, 20, 4], tall = 4.5, sea = 1, coats = ["forge", "works"], root = [13, 10], sky = 5.0, hall = [2, 23, 8, 13, [1.5, 5.5, 8.5, 11.5, 14.5, 17.5, 20.5, 23.5]], floors = 8, lamp_e = 2.6, lamp_r = 9.0, lamp_gap = 9.0, lamps = ["ffd9a8", "ffc88a", "d8ecff"], gaps = 30, ops = [
+		# three piers over the melt: furnaces to the north, the hall in the middle, dispatch to the south
+		["block", 1, 2, 2, 23, 5, "forge"], ["block", 1, 2, 8, 23, 13, "forge"], ["block", 1, 2, 16, 23, 18, "forge"],
+		["deck", 1, 4, 6, 4, 7], ["deck", 1, 12, 6, 13, 7], ["deck", 1, 21, 6, 21, 7], ["deck", 1, 3, 14, 3, 15], ["deck", 1, 9, 14, 9, 15], ["deck", 1, 16, 14, 16, 15], ["deck", 1, 22, 14, 22, 15],
+		# west end of the hall: offices, with the control room above. East end: the press shop
+		["block", 4, 2, 9, 4, 12, "works"], ["room", 1, 3, 9, 3, 12], ["room", 1, 4, 10, 4, 11], ["room", 2, 2, 10, 4, 11], ["room", 3, 3, 10, 4, 11],
+		["block", 3, 21, 9, 23, 12, "works"], ["room", 1, 22, 9, 22, 12], ["room", 1, 21, 10, 21, 11], ["room", 2, 21, 10, 22, 11],
+		["block", 2, 2, 17, 4, 18, "works"], ["room", 1, 3, 17, 4, 17], ["block", 2, 21, 17, 23, 18, "works"], ["room", 1, 21, 17, 22, 17],
+		# gantries round and across the lines
+		["deck", 2, 5, 8, 15, 8], ["deck", 2, 10, 13, 20, 13], ["deck", 2, 5, 8, 5, 11], ["deck", 2, 10, 9, 10, 13], ["deck", 2, 15, 8, 15, 13], ["deck", 2, 20, 10, 20, 13],
+		["stair", 1, 18, 8, "w"], ["stair", 1, 7, 13, "e"], ["deck", 2, 16, 8, 16, 8], ["deck", 2, 9, 13, 9, 13],
+		# over the north channel to the charging floor, over the south one to the yard
+		["deck", 2, 10, 5, 10, 7], ["deck", 2, 9, 5, 16, 5], ["stair", 1, 19, 5, "w"], ["deck", 2, 17, 5, 17, 5], ["deck", 2, 15, 14, 15, 16], ["deck", 2, 13, 16, 15, 16], ["stair", 1, 18, 16, "w"], ["deck", 2, 16, 16, 16, 16],
+		# the high road, hung from the roof
+		["stair", 2, 13, 8, "w"], ["deck", 3, 11, 8, 11, 9], ["deck", 3, 5, 10, 20, 10], ["deck", 2, 16, 10, 19, 10], ["stair", 2, 20, 12, "n"], ["deck", 3, 8, 11, 8, 11], ["stair", 3, 7, 11, "w"], ["deck", 4, 5, 11, 5, 11],
+		["line", 6, 9, 9, 1, "body"], ["line", 11, 14, 9, 1, "arms"], ["line", 16, 19, 9, 1, "head"], ["line", 16, 19, 12, -1, "paint"], ["line", 11, 14, 12, -1, "wake"], ["line", 6, 9, 12, -1, "gun"],
+		["furnace", 6.0, 3.2], ["furnace", 12.5, 3.2], ["furnace", 19.0, 3.2],
+		["pad", 1, 2, 5, 2, 9, 5], ["pad", 1, 23, 8, 3, 22, 10], ["pad", 1, 8, 16, 2, 10, 13], ["pad", 1, 6, 18, 2, 3, 18], ["pad", 1, 19, 18, 2, 22, 18], ["pad", 1, 11, 18, 2, 13, 16], ["pad", 1, 9, 2, 2, 11, 5],
+		["heavy", 4, 3, 10], ["heavy", 3, 22, 10], ["heavy", 1, 16, 3], ["heavy", 1, 12, 17], ["heavy", 2, 10, 6], ["heavy", 3, 13, 10], ["heavy", 1, 3, 10]]},
 }

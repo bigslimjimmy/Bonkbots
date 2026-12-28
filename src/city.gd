@@ -4,7 +4,7 @@ class_name City
 ## The pieces themselves are drawn in Facade.
 
 const C := 4.0          # metres to a cell
-const AIR := 0; const STREET := 1; const DECK := 2; const ROOM := 3; const ROOF := 4; const STAIR := 5 # what one stands on in a cell
+const AIR := 0; const STREET := 1; const DECK := 2; const ROOM := 3; const ROOF := 4; const STAIR := 5; const LAVA := 6 # what one stands on in a cell
 const SIDES := {"n": Vector2i(0, -1), "s": Vector2i(0, 1), "e": Vector2i(1, 0), "w": Vector2i(-1, 0)}
 const WAYS := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 
@@ -46,11 +46,14 @@ func build() -> void:
 	for op: Array in P.ops: _op(op)
 	for c in W * H: # the ground, and every roof
 		var q := Vector2i(c % W, c / W)
-		if rock[0][c] == 0 and on[0][c] == AIR: on[0][c] = STREET
+		if rock[0][c] == 0 and on[0][c] == AIR: on[0][c] = LAVA if P.has("sea") else STREET
 		for l in range(1, L + 1): if (rock[l - 1][c] == 1 or on[l - 1][c] == ROOM) and (l == L or rock[l][c] == 0) and on[l][c] == AIR and not holes.has([l, q]) and not q.x in [0, W - 1] and not q.y in [0, H - 1]: on[l][c] = ROOF
 	a.half = Vector2(W, H) * C * 0.5; a.limit = maxf(W, H) * C; a.roof = L * T + float(P.get("sky", 12.0))
-	_shapes(); _faces(); _floors(); _paths(); _launchers(); _climbs(); _things(); _spots(); _lamps(); _rain()
-	Facade.lines(self); if R > 0: Facade.shaft(self)
+	_shapes(); _faces(); _floors(); _paths(); _launchers(); _climbs(); if P.has("sea"): Plant.site(self)
+	_things(); _spots(); _lamps(); _rain()
+	if P.has("sea"): Plant.furnish(self)
+	else: Facade.lines(self)
+	if R > 0: Facade.shaft(self)
 	Facade.skyline(self); Facade.plain(self)
 
 func _each(op: Array, from: int, f: Callable) -> void: # x0, z0, x1, z1 starting at op[from]
@@ -146,6 +149,7 @@ func railed(l: int, c: Vector2i, w: Vector2i) -> bool:
 func _floors() -> void:
 	for l in L + 1:
 		for i in W * H:
+			if on[l][i] == LAVA: continue
 			var c := Vector2i(i % W, i / W); var k: int = on[l][i]; var th: String = coat_at(l - (1 if k == ROOF else 0), i)
 			if l > 0 and k == AIR and rock[l][i] == 0 and rock[l - 1][i] == 1: # the tops of the outermost houses, where nobody has any business
 				put("city_roof", l, c, Basis(), Vector3.ZERO, th, 3)
@@ -159,7 +163,7 @@ func _floors() -> void:
 			else: match k:
 				STREET: put("city_road", l, c, turn, Vector3.ZERO, "", 3)
 				ROOM: put("city_tile", l, c, turn, Vector3.ZERO, th, 2)
-				ROOF: put("city_roof", l, c, turn, Vector3.ZERO, th, 3)
+				ROOF: put("city_roof", l, c, turn, Vector3.ZERO, th, P.get("floors", 3))
 				DECK: put("city_deck", l, c, Basis(Vector3.UP, PI * 0.5) if solid(l, c + Vector2i(1, 0)) or solid(l, c + Vector2i(-1, 0)) else Basis(), Vector3.ZERO, "", 3)
 			if k == ROOM and (l + 1 > L or solid(l + 1, c) or on[l + 1][i] != AIR): put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, th, 2)
 			for w: Vector2i in WAYS:
@@ -171,13 +175,20 @@ func _floors() -> void:
 	for f: Array in flights: put("city_stair", f[0], f[1], turned(f[2]), Vector3(0, 0, -C * 0.5), "", 1)
 	for e: Array in perch: put("city_ledge", e[0], e[1], turned(-e[2]), Vector3(0, 0, -C * 0.5), "", 3)
 
+## Something as wide as a post stands where four cells meet, so nobody cuts that corner.
+func post(l: int, x: int, z: int) -> void: # the corner north-west of cell x, z
+	var q := [Vector2i(x - 1, z - 1), Vector2i(x, z), Vector2i(x, z - 1), Vector2i(x - 1, z)]
+	for i: int in [0, 2]: if ids.has([l, q[i]]) and ids.has([l, q[i + 1]]) and a.grid.are_points_connected(ids[[l, q[i]]], ids[[l, q[i + 1]]]): a.grid.disconnect_points(ids[[l, q[i]]], ids[[l, q[i + 1]]])
+## Nobody walks here.
+func shut(l: int, c: Vector2i) -> void: full[[l, c]] = true; if ids.has([l, c]): a.grid.set_point_disabled(ids[[l, c]], true)
+
 # ---------------------------------------------------------------- getting about
 
 func _paths() -> void:
 	a.grid = AStar3D.new(); var g := a.grid; var n := 0
 	for l in L + 1:
 		for i in W * H:
-			if on[l][i] == AIR: continue
+			if on[l][i] in [AIR, LAVA]: continue
 			var c := Vector2i(i % W, i / W); var p := pos(l, c)
 			if on[l][i] == STAIR:
 				for f: Array in flights:
@@ -290,7 +301,7 @@ func _lamps() -> void:
 		for l in L:
 			for i in W * H:
 				var c := Vector2i(i % W, i / W); var roofed: bool = on[l + 1][i] in [DECK, ROOM, ROOF] or rock[l + 1][i] == 1
-				if on[l][i] in [AIR, STAIR] or not roofed or (on[l][i] == ROOM) != (k == ROOM): continue
+				if on[l][i] in [AIR, STAIR, LAVA] or not roofed or (on[l][i] == ROOM) != (k == ROOM): continue
 				var p := at(l + 1, c.x, c.y) - Vector3.UP * 0.95; var near := false
 				for q: Vector3 in lit: if q.distance_to(p) < gap: near = true; break
 				if near: continue
@@ -319,7 +330,7 @@ func _rain() -> void:
 
 ## For the dev tools: which standing places can't be reached from the street, or not be left again.
 func report() -> Array:
-	var bad := []; var g := a.grid; var root: int = ids[[0, Vector2i(P.root[0], P.root[1])]]; var into := a._flood(root, []); var rev := []
+	var bad := []; var g := a.grid; var root: int = ids[[int(P.get("sea", 0)), Vector2i(P.root[0], P.root[1])]]; var into := a._flood(root, []); var rev := []
 	for i in g.get_point_count(): rev.append([])
 	for i in g.get_point_count(): for j in g.get_point_connections(i): rev[j].append(i)
 	var out := a._flood(root, rev)
@@ -334,6 +345,6 @@ func show_plan() -> String:
 		s += "storey %d\n" % l
 		for z in H:
 			var t := ""
-			for x in W: var c := Vector2i(x, z); t += "#" if rock[l][ix(c)] else [" ", ".", "=", "o", "^", "/"][on[l][ix(c)]]
+			for x in W: var c := Vector2i(x, z); t += "#" if rock[l][ix(c)] else [" ", ".", "=", "o", "^", "/", "~"][on[l][ix(c)]]
 			s += "  %2d %s\n" % [z, t]
 	return s

@@ -159,7 +159,7 @@ static func _noise3() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
 	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
 	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
-	for n: String in ["ground", "build", "leaf", "water", "lava", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+	for n: String in ["ground", "build", "leaf", "water", "lava", "magma", "melt", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
 
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
 	if _nz.is_empty(): _noise3()
@@ -511,7 +511,7 @@ static func _pad_shape(how: String) -> Array: # [frame, lit face with UV -1..1]
 	return [b.done(), g.done()]
 
 ## Is this knee-deep in lava?
-func hot(p: Vector3) -> bool: return cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
+func hot(p: Vector3) -> bool: return p.y < float(cfg.get("lava", -99.0)) + 0.25 if city else cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
 
 func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void:
 	if xs.is_empty(): return

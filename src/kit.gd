@@ -23,6 +23,7 @@ var dec := Parts.Builder.new()   # stencils
 var vine := Parts.Builder.new()
 var far := Parts.Builder.new()   # what stands in for `base` a long way off, for small things there are many of
 var leafy := 0.0
+var barren := false       # nothing grows here
 var pool := "3c7d78"      # still water in a channel
 var shell_col := "bfa9c9" # tendrils
 var root_col := "c8a488"  # arches of living rock
@@ -32,7 +33,7 @@ var lamps: Array = []
 var rng := RandomNumberGenerator.new()
 
 func _init(c: Dictionary, s: int) -> void:
-	style = c.style; clean = c.get("clean", false); face = Vector2(c.get("face", 12), 0.0); finish = c.get("finish", ""); lamp_at = c.get("windows", 0.4); leafy = c.get("leafy", 0.0); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
+	style = c.style; clean = c.get("clean", false); face = Vector2(c.get("face", 12), 0.0); finish = c.get("finish", ""); lamp_at = c.get("windows", 0.4); leafy = c.get("leafy", 0.0); barren = c.get("barren", false); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
 	main = Parts.solid(c.build[0]); trim = Parts.solid(c.build[1]); lit = Parts.glow(c.build[2]); extra = Parts.solid(c.get("third", {"human": "7a4a2c", "alien": "c9a04a", "stone": "8d8473"}[style]))
 
 static func sides(s: Vector3) -> Array:
@@ -56,6 +57,7 @@ func leaf(at: Vector3, size: float, b: Basis, tone := 1.0) -> void: _card(at, si
 func grow(cell: int, at: Vector3, w: float, h: float, b := Basis(), tone := 0.8) -> void: _card(at, w, h, b, tone, Vector2(cell % 4, cell / 4) * 0.25)
 func strand(at: Vector3, w: float, h: float, b: Basis, tone := 0.9) -> void: _card(at - Vector3.UP * h * 0.5, w, h, b, tone, Vector2(0.75, 0.0)) # creepers hanging from `at`
 func _card(at: Vector3, w: float, h: float, b: Basis, tone: float, o: Vector2) -> void:
+	if barren: return
 	for i: int in [0, 1, 2, 0, 2, 3]:
 		var q := Vector2([-0.5, 0.5, 0.5, -0.5][i], [0.5, 0.5, -0.5, -0.5][i]); vine.v.append(at + b * Vector3(q.x * w, q.y * h, 0)); vine.n.append((b.z + Vector3.UP * 0.6).normalized()); vine.c.append(Color(tone, 0.4 * (0.5 - q.y), 0.0)); vine.uv.append(o + Vector2(q.x + 0.5, 0.5 - q.y) * 0.246 + Vector2(0.002, 0.002)); vine.uv2.append(Vector2.ZERO)
 
