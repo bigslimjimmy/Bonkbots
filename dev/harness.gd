@@ -27,7 +27,9 @@ func _ready() -> void:
 	if a.has("menu"):
 		if a.has("place"): Game.data.rules.map = int(a.place)
 		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
+		if a.has("as"): Game.data.kind = a.as
 		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
+		if a.has("row"): get_tree().create_timer(1.5).timeout.connect(func() -> void: var B: Array = m.menu.buttons(); (B[posmod(int(a.row), B.size())] as Button).grab_focus()) # --row=-3: the third from the end
 		if a.has("press"): get_tree().create_timer(2.0).timeout.connect(func() -> void: # --press="Your name": presses that row
 			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or str(b.get("cap")) == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.grab_focus(); b.pressed.emit(); return
 			print("RESULT ERROR no such row"))

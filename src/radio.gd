@@ -34,7 +34,7 @@ func _ready() -> void:
 	for i in 2: var p := AudioStreamPlayer.new(); p.bus = "Music"; p.volume_db = -80.0; add_child(p); _p.append(p)
 	var l := CanvasLayer.new(); l.layer = 60; add_child(l); _card = Card.new(); _card.radio = self; l.add_child(_card)
 
-static func skipped(id: String) -> bool: return id in Game.data.set.get("skip", [])
+static func skipped(id: String) -> bool: return id in Game.data.set.skip
 ## The next tune for the hangar or the arena. Left out are the ones the pilot has switched off, unless that is all of them.
 func pick(w: int) -> String:
 	var fit := func(k: String) -> bool: return int(LIST[k][4]) & w and not skipped(k)
@@ -64,7 +64,7 @@ func _process(dt: float) -> void:
 		if p.playing: p.volume_db = linear_to_db(maxf(0.0001, _vol[i])) + _level; if _vol[i] <= 0.0: p.stop(); p.stream = null
 	if now != "" and _want == "" and (not _p[_i].playing or _p[_i].get_playback_position() > _p[_i].stream.get_length() - 1.3): tune(pick(where) if where else "")
 
-## What is playing, and who made it: a line at the foot of the screen for a few seconds.
+## What is playing, and who made it: in the top right corner of the hangar, at the foot of the screen in the arena, for a few seconds.
 class Card extends Control:
 	var radio: Radio
 	var t := 99.0
@@ -74,6 +74,9 @@ class Card extends Control:
 	func _process(dt: float) -> void: if visible: t += dt; queue_redraw(); visible = t < 6.0
 	func _draw() -> void:
 		var a := smoothstep(0.0, 0.35, t) * smoothstep(6.0, 5.2, t); var F := Style.font("-Bold"); var G := Style.font("-Semibold"); var s := title.to_upper(); var u := "   " + by; var w := Style.wide(F, s, 17) + Style.wide(G, u, 16) + 58.0
+		if radio.where == Radio.HANGAR: # there is room for two lines there
+			w = maxf(Style.wide(F, s, 17), Style.wide(G, by, 15)) + 60.0; var e := size.x - 46.0 - w; draw_rect(Rect2(e, 44, w, 46), Color(P.dark, 0.72 * a)); draw_rect(Rect2(e, 44, 3, 46), Color(P.line, a)); for i in 5: var h := 5.0 + 24.0 * absf(sin(t * (5.1 + i * 1.7) + i * 1.3)); draw_rect(Rect2(e + 14 + i * 5, 81.0 - h, 3, h), Color(P.line, 0.9 * a))
+			draw_string(F, Vector2(e + 48, 64), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(P.ink, a)); draw_string(G, Vector2(e + 48, 82), by, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(P.line, a)); return
 		var x := size.x - w - 34.0; var y := size.y - 40.0; draw_rect(Rect2(x, y, w, 27), Color(P.dark, 0.72 * a)); draw_rect(Rect2(x, y, 3, 27), Color(P.line, a))
 		for i in 5: var h := 4.0 + 13.0 * absf(sin(t * (5.1 + i * 1.7) + i * 1.3)); draw_rect(Rect2(x + 14 + i * 5, y + 22.0 - h, 3, h), Color(P.line, 0.9 * a))
 		draw_string(F, Vector2(x + 46, y + 19), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(P.ink, a)); draw_string(G, Vector2(x + 46 + Style.wide(F, s, 17), y + 19), u, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(P.line, a))

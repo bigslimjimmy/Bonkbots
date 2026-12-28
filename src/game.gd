@@ -7,7 +7,7 @@ var data := {
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig"},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig", skip = []},
 }
 
 static func fresh(kind: String) -> Dictionary:
@@ -69,6 +69,7 @@ func _modernise() -> void:
 		a.look.head = WAS_HEAD.get(l.get("head", ""), "base"); if a.look.head == "heavy": a.owned["head:heavy"] = true
 		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
 		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
+	if not data.set.skip is Array: data.set.skip = []
 	data.v = 7; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
@@ -121,9 +122,10 @@ func buy(group: String, id: String, d: Dictionary, kind := "") -> bool:
 	l.tokens -= d.cost; l.owned[group + ":" + id] = true; save()
 	return true
 
-func my_look() -> Dictionary:
-	var l: Dictionary = line.look; var c := Defs.coat(data.kind, l.paint, l)
-	return {kind = data.kind, head = l.head, torso = l.torso, arms = l.arms, legs = l.legs, a = c[0], b = c[1], glow = Defs.GLOWS[l.glow]}
+func my_look(kind := "") -> Dictionary:
+	if kind == "": kind = data.kind
+	var l: Dictionary = of(kind).look; var c := Defs.coat(kind, l.paint, l)
+	return {kind = kind, head = l.head, torso = l.torso, arms = l.arms, legs = l.legs, a = c[0], b = c[1], glow = Defs.GLOWS[l.glow]}
 func my_skin(kind := "") -> Dictionary: return Defs.SKINS[kind if kind != "" else data.kind][of(kind).skin]
 ## What a match needs to know of the loadout: the two guns with their sights, and the grenades.
 func my_loadout() -> Dictionary: var l: Dictionary = line.loadout; return {main = l.main, side = l.side, mun = l.mun, sight_main = sight(l.main), sight_side = sight(l.side)}
