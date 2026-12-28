@@ -468,9 +468,10 @@ static func mountain(b: Parts.Builder, at: Vector3, h: float, R: float, c: Color
 		return at + Vector3(sin(e) * rad, h * (w + w * (0.05 * sin(e + tilt) + 0.02 * sin(e * 5.0 + ph[1]))), cos(e) * rad)
 	for i in N + 1: var row := PackedVector3Array(); for m in M + 1: row.append(surf.call(i % N, m / float(M))); if m == M: row.append(at + (row[-1] - at) * Vector3(0.7, 0.90, 0.7)); rows.append(row)
 	b.skin(rows, c, ROCK, I, false)
-	var hot := Parts.glow(String(a.cfg.magma.get("flow", "ff5a1a")), 1.6)
-	for q in 2 + r.randi() % 3: # what runs down it
-		var i := r.randi() % N; var pts := []; var rad := []; var w := 1.0; var to := r.randf_range(0.05, 0.5); while w > to: var p: Vector3 = surf.call(i, w); pts.append(p + (p - at) * Vector3(1, 0, 1) * 0.012 + Vector3.UP * h * 0.004); rad.append(h * lerpf(0.028, 0.012, w) * r.randf_range(0.6, 1.2)); w -= 0.09; if r.randf() < 0.3: i = (i + [-1, 1][r.randi() % 2] + N) % N
+	var hot := Parts.glow(String(a.cfg.magma.get("flow", "ff5a1a")), 0.55)
+	for q in 4 + r.randi() % 3: # what runs down it
+		var i := r.randi() % N; var pts := []; var rad := []; var w := 1.0; var to := r.randf_range(0.05, 0.5); while w > to: # on the very rows the mountain is made of, or it dips in and out of the rock
+			var p: Vector3 = surf.call(i, w); pts.append(p + (p - at) * Vector3(1, 0, 1) * 0.010 + Vector3.UP * h * 0.006); rad.append(h * lerpf(0.028, 0.012, w) * r.randf_range(0.6, 1.2)); w -= 1.0 / M
 		if pts.size() > 2: b.sweep(pts, rad, hot, ON, I, 6, 3, 0.5)
 
 static func outpost(a: Arena, b: Parts.Builder, k: Kit, f: Transform3D, r: RandomNumberGenerator) -> void:

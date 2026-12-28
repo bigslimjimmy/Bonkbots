@@ -29,7 +29,7 @@ const OUT := 1.75       # how far a ledge sticks out
 func _init(arena: Arena) -> void: a = arena
 func ix(c: Vector2i) -> int: return c.y * W + c.x
 func inside(c: Vector2i) -> bool: return c.x >= 0 and c.y >= 0 and c.x < W and c.y < H
-func coat_at(l: int, i: int) -> String: return P.coats[0] if l < int(P.get("rim", 0)) else coat[i] # below ground every house is rock
+func coat_at(l: int, i: int) -> String: return P.coats[0] if l < int(P.get("rim", P.get("sea", 0))) else coat[i] # below ground every house is rock, and a pier in the melt is a pier
 func solid(l: int, c: Vector2i) -> bool: return not inside(c) or (l >= 0 and l < L and rock[l][ix(c)] == 1) or l < 0
 func stands(l: int, c: Vector2i) -> int: return on[l][ix(c)] if inside(c) and l >= 0 and l <= L else AIR
 func at(l: float, x: float, z: float) -> Vector3: return Vector3((x - W * 0.5 + 0.5) * C, l * T, (z - H * 0.5 + 0.5) * C)
