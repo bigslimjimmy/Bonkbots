@@ -312,6 +312,7 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 		who.kills += 1; who.total += 1; who.streak += 1; team_kills[who.team] += 1
 	var verb := "scrapped"
 	if with == "mallet": verb = "BONKED"
+	elif with == "riposte": verb = "LAUNCHED"
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
 	elif with == "core blast": verb = "caught in the blast of"
@@ -348,6 +349,7 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	if zone == "head": add.call("HEAD POPPED", 50); Game.bump("headshots")
 	if zone == "core": add.call("CORE BREACH", 25)
 	if with == "core blast": add.call("CHAIN REACTION", 75)
+	if with == "riposte": add.call("FORE!", 60)
 	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
 	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
 	if with == "bled dry": add.call("PATIENCE", 25)

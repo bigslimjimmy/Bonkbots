@@ -25,7 +25,23 @@ const WEAPONS := {
 }
 ## Weapons that lie about in the arena and are never chosen in the garage.
 const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity"]
-const MALLET := {name = "Rubber Mallet", slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Hold to wind up, let go to bonk"}
+const MALLET := {name = "Rubber Mallet", slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk",
+	duel = {reach = 2.55, carry = 4.4, guard = 0.15, full = 0.85, # how far the head of it gets, from how far a blow still carries you in, what a guard lets through, seconds until a heavy blow is fully wound
+		# up: seconds until it lands. down: until you are yourself again. arc: how square to it one has to stand (1 dead ahead, 0 beside). A pair runs from hardly wound to fully wound
+		light = [{up = 0.38, down = 0.32, dmg = 36.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
+			{up = 0.35, down = 0.32, dmg = 36.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
+			{up = 0.46, down = 0.50, dmg = 52.0, cost = 18.0, push = 10.0, lift = 2.6, weight = 26.0, arc = 0.55, zone = "head"}],
+		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.50, zone = "head"},
+		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}}
+## Fighting hand to hand, the same for every weapon that has a `duel` table of its own. Servo power is what blows, dodges and a held guard are paid with.
+const DUEL := {
+	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
+	parry = 0.20, again = 0.28, gain = 25.0, # a guard this young throws the blow back. It has to have been down this long, or it is only a guard
+	reel = 1.60, broken = 1.30, flinch = 0.30, clash = 0.40, # how long one is open after being parried, after a broken guard, after a hit, after hitting a guard
+	dodge = {cost = 20.0, t = 0.52, safe = [0.02, 0.32], speed = 12.0, back = 0.7},
+	face = 0.10, back = 1.7, armour = 0.55, # how far round a guard reaches; what a blow from behind is worth; wound up this far, a light blow no longer stops you
+	tell = 0.30, # this long before a blow lands on the player it glints: press now and it is a parry
+	buffer = 0.28, chain = 0.75, cancel = 0.45, tap = 0.17, turn = 9.0, see = 32.0, keep = 42.0}
 ## How robots move. Everything here is before upgrades.
 const SHIELD := 100.0     # comes back by itself
 const SHIELD_WAIT := 4.0  # seconds without a scratch before it does
@@ -323,12 +339,19 @@ const DIFFS := ["Rookie", "Standard", "Veteran", "Hardened", "Ace"]
 ## suit the weapon, and backs off when the shield is down. flank: comes from another side than its mates. nade: throws when it
 ## could. push: follows a mate's grenade in. tricks: uses tactics when it could. reload: tops up in a lull. fist: how near it
 ## starts punching. crowd: how many may gang up on one enemy. points: trait points it has saved up.
+## spar, hand to hand: wits: seconds before it reacts to a blow it sees coming. parry, guard, dodge: how often it answers with which. nerve: how
+## long its strings of blows are. wait: seconds between them. punish: how often it goes for somebody who left themselves open.
 const TIERS := [
-	{see = [55.0, 0.60], notice = [0.70, 1.30], again = [0.85, 1.60], tell = [0.45, 0.80], cone = 5.0, first = 2.6, settle = 1.8, track = 1.7, lead = 0.0, turn = 2.7, slack = 7.0, burst = [0.22, 0.60], rest = [0.75, 1.60], dodge = 0.35, hop = 0.05, grit = 0.0, flank = 0.0, nade = 0.10, push = 0.0, tricks = 0.15, reload = 0.35, fist = 1.7, crowd = 1, points = 0},
-	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3},
-	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 6},
-	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 10},
-	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14},
+	{see = [55.0, 0.60], notice = [0.70, 1.30], again = [0.85, 1.60], tell = [0.45, 0.80], cone = 5.0, first = 2.6, settle = 1.8, track = 1.7, lead = 0.0, turn = 2.7, slack = 7.0, burst = [0.22, 0.60], rest = [0.75, 1.60], dodge = 0.35, hop = 0.05, grit = 0.0, flank = 0.0, nade = 0.10, push = 0.0, tricks = 0.15, reload = 0.35, fist = 1.7, crowd = 1, points = 0,
+		spar = {wits = 0.40, parry = 0.05, guard = 0.25, dodge = 0.08, nerve = 0.35, wait = [1.3, 2.6], punish = 0.25}},
+	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3,
+		spar = {wits = 0.27, parry = 0.14, guard = 0.42, dodge = 0.14, nerve = 0.55, wait = [0.8, 1.8], punish = 0.50}},
+	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 6,
+		spar = {wits = 0.20, parry = 0.28, guard = 0.44, dodge = 0.18, nerve = 0.65, wait = [0.6, 1.4], punish = 0.75}},
+	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 10,
+		spar = {wits = 0.14, parry = 0.45, guard = 0.34, dodge = 0.18, nerve = 0.65, wait = [0.5, 1.2], punish = 0.90}},
+	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14,
+		spar = {wits = 0.10, parry = 0.66, guard = 0.18, dodge = 0.15, nerve = 0.65, wait = [0.4, 1.0], punish = 1.0}},
 ]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]
 const TEAM_PAINT := [Color("8c3a28"), Color("3a5c7c")] # what the machines themselves are sprayed with: red primer and slate blue, not toy colours. Lamps and chips keep the bright ones

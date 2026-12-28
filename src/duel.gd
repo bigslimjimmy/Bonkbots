@@ -1,0 +1,253 @@
+class_name Duel extends RefCounted
+## Fighting with something in your hands that isn't a gun: lock on, light and heavy blows, guard, parry, dodge, and the servo power all of it is
+## paid with. One of these belongs to every robot. It goes by the `duel` table of whatever is held, so a new weapon only needs its numbers there.
+## The Deck that owns a robot runs this; the others are told `act` and `t` along with its position and only show them. A blow is settled by whoever
+## it lands on, on their own Deck: a parry counts if it looked right to the one who made it.
+
+enum {IDLE, SLASH, BACKSLASH, SMASH, WIND, HEAVY, GUARD, DODGE, REEL, FLINCH, RIPOSTE, PARRY, BLOCK, CLASH}
+enum {HIT, BLOCKED, PARRIED, MISSED, BROKE} # what became of a blow
+const STRIKES := [SLASH, BACKSLASH, SMASH, HEAVY, RIPOSTE]
+
+var r: Robot
+var act := IDLE
+var t := 0.0               # seconds into it
+var last := 0.0            # how long it goes on, for those that aren't in the weapon's table
+var servo := 100.0
+var foe: Robot             # locked on to
+var way := Vector3.ZERO    # which way it dodges, in the world
+var serial := 0            # counts its blows, so that a bot thinks about each one once
+var stop := 0.0            # the moment both stand still when a blow connects
+var tired := 0.0           # just ran dry: for the read-out
+var raised := 9.0          # how long the guard has been up
+var lowered := 9.0         # how long it was down before that
+# intent
+var light := false
+var guard := false
+var dodge := false
+
+var _want := IDLE          # pressed a moment too early: done as soon as it can be
+var _want_t := 0.0
+var _fire := false
+var _hit := false
+var _power := 0.0
+var _rest := 0.0
+var _chain := 0
+var _chain_t := 9.0
+var _at: Robot             # who this blow is meant for
+var _due: Array = []       # blows from other Decks, waiting until they are seen to land
+
+func _init(robot: Robot) -> void: r = robot
+func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.0; raised = 9.0; lowered = 9.0; light = false; guard = false; dodge = false; _want = IDLE; _fire = false; _hit = false; _rest = 0.0; _chain_t = 9.0; _at = null; _due.clear(); tired = 0.0
+
+## Is it holding something to duel with?
+func on() -> bool: return r.cur == "mallet" or (r.slots.has(r.cur) and r.weapon().has("duel")) # before its first spawn a robot has nothing at all
+func table() -> Dictionary: return r.weapon().get("duel", Defs.MALLET.duel)
+func most() -> float: return float(Defs.DUEL.servo) + r.lvl("agility") * 8.0
+func striking() -> bool: return act in STRIKES
+func open() -> bool: return act == REEL and r.alive
+func guarding() -> bool: return act == GUARD or act == BLOCK
+func loose() -> bool: return act in [IDLE, GUARD, WIND, PARRY, BLOCK] # may turn as it likes
+func safe() -> bool: return (act == DODGE and t >= float(Defs.DUEL.dodge.safe[0]) and t <= float(Defs.DUEL.dodge.safe[1])) or (act == RIPOSTE and t < float(table().riposte.up) + 0.15)
+## The row of the table this blow goes by.
+static func row(w: Dictionary, a: int) -> Dictionary:
+	match a:
+		SLASH: return w.light[0]
+		BACKSLASH: return w.light[1]
+		SMASH: return w.light[2]
+		HEAVY: return w.heavy
+		RIPOSTE: return w.riposte
+	return {}
+static func worth(v: Variant, k: float) -> float: return lerpf(v[0], v[1], k) if v is Array else float(v)
+## Seconds until the blow that is under way lands. Under nought: it has.
+func due() -> float: return float(row(table(), act).up) - t if striking() else 9.0
+
+func _go(a: int, len_ := 0.0) -> void: act = a; t = 0.0; last = len_
+
+# ---------------------------------------------------------------- every tick, on the Deck that owns the robot
+
+func tick(dt: float) -> void:
+	for q: Array in _due.duplicate():
+		q[0] -= dt; if q[0] > 0.0: continue
+		_due.erase(q); if is_instance_valid(q[1]): struck(q[1], q[2], q[3], q[4], q[5])
+	if not r.alive: return
+	var D := Defs.DUEL; var w := table(); var edge := r.fire and not _fire; _fire = r.fire; tired = maxf(0.0, tired - dt)
+	if light or edge or dodge: _want = DODGE if dodge else (SLASH if light else WIND); _want_t = D.buffer
+	light = false; dodge = false; _want_t -= dt; if _want_t <= 0.0: _want = IDLE
+	if r.stun_t > 0.0 and act != REEL: act = FLINCH; t = 0.0; last = r.stun_t; r.wind = 0.0
+	if stop > 0.0: stop -= dt; dt *= 0.08
+	t += dt; _rest -= dt; _chain_t += dt
+	if guarding(): raised += dt
+	else: lowered += dt
+	if _rest <= 0.0: servo = minf(most(), servo + float(D.held if guarding() else D.regen) * dt)
+	match act:
+		IDLE, GUARD, PARRY, BLOCK:
+			if act in [PARRY, BLOCK] and t >= last: _go(GUARD if guard else IDLE)
+			if _take(w): return
+			if act == IDLE and guard and servo > 0.0 and not r.down(): _go(GUARD); if lowered >= float(D.again): raised = 0.0; lowered = 0.0; r._say("draw", r.chest(), -12.0, 1.25)
+			elif act == GUARD and not guard: _go(IDLE); lowered = 0.0
+		WIND:
+			if _want == DODGE and _take(w): r.wind = 0.0; return
+			if r.fire: r.wind = minf(1.0, r.wind + dt / float(w.full) * (1.0 + r.lvl("strength") * 0.08))
+			elif t < float(D.tap): r.wind = 0.0; _strike(w, _next())
+			else: _power = r.wind; r.wind = 0.0; _strike(w, HEAVY)
+		DODGE: if t >= float(D.dodge.t): _go(IDLE)
+		REEL, FLINCH, CLASH: if t >= last: _go(IDLE)
+		_:
+			var m := row(w, act); var left := float(m.up) - t
+			if left > 0.06 and is_instance_valid(_at) and _at.alive: _turn(_at, dt)
+			if not _hit and left <= 0.0: _hit = true; _land(w, m)
+			if t >= float(m.up) + float(m.down): _go(IDLE)
+			elif t >= float(m.up) + float(m.down) * float(D.cancel) and (_want != IDLE or guard): _go(IDLE); _take(w)
+
+## Does what was asked for, if that can be done now.
+func _take(w: Dictionary) -> bool:
+	if _want == IDLE or r.down(): return false
+	var a := _want
+	if a == DODGE:
+		if not r.on_floor: return false
+		if servo <= 0.0: _dry(); return false
+		_want = IDLE; _dodge(); return true
+	var o := opening(w)
+	if o: _want = IDLE; _at = o; foe = o if foe else null; _strike(w, RIPOSTE); return true
+	if servo <= 0.0: _dry(); return false
+	_want = IDLE
+	if a == WIND: _go(WIND); r.wind = 0.0
+	else: _strike(w, _next())
+	return true
+
+func _dry() -> void: _want = IDLE; tired = 0.5; if r.pilot: Sfx.play("deny", null, -12.0)
+func _pay(cost: float) -> void: servo = maxf(0.0, servo - cost); _rest = Defs.DUEL.rest if servo > 0.0 else Defs.DUEL.spent
+func _next() -> int: var n: int = [SLASH, BACKSLASH, SMASH][_chain if _chain_t < float(Defs.DUEL.chain) else 0]; return n
+
+func _strike(w: Dictionary, a: int) -> void:
+	var m := row(w, a); if a != RIPOSTE: _at = mark(w)
+	if a != HEAVY: _power = {SMASH: 0.45, RIPOSTE: 1.0}.get(a, 0.12)
+	_pay(worth(m.cost, _power)); _go(a); _hit = false; serial += 1; r.protect_t = 0.0; r.sliding = 0.0
+	if a in [SLASH, BACKSLASH, SMASH]: _chain = (a - SLASH + 1) % 3; _chain_t = -float(m.up)
+	r._say("swing", r.chest(), -3.0 + _power * 5.0, 1.22 - _power * 0.42)
+
+func _dodge() -> void:
+	var D: Dictionary = Defs.DUEL.dodge; way = r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y; var still := way.length() < 0.25
+	way = (r.aim_basis.z if still else way).normalized(); _power = float(D.back) if still else 1.0
+	_pay(D.cost); _go(DODGE); r.sliding = 0.0; r._say("dash", r.global_position, -17.0, 0.62); r._say("land", r.global_position, -13.0, 1.35)
+
+func _turn(o: Robot, dt: float) -> void:
+	var l := r.aim_basis.inverse() * (o.chest() - r.chest()); var most_ := float(Defs.DUEL.turn) * dt; r.look(clampf(atan2(-l.x, -l.z), -most_, most_), 0.0)
+
+## Who a blow is meant for: the one it is locked on to, or whoever stands nearest in front.
+func mark(w: Dictionary) -> Robot:
+	if foe and is_instance_valid(foe) and foe.alive and foe.chest().distance_to(r.chest()) < float(w.carry) * 1.6: return foe
+	var best: Robot = null; var bs := 1e9
+	for o: Robot in r.game.robots:
+		if not o.alive or not r.enemy_of(o): continue
+		var v := o.chest() - r.chest(); var d := v.length(); var ahead := v.dot(-r.aim_basis.z) / maxf(d, 0.1)
+		if d > float(w.carry) or ahead < 0.25: continue
+		var s := d * (1.6 - ahead * 0.6); if s < bs and not r._ray(r.chest(), o.chest(), 1): bs = s; best = o
+	return best
+
+## Somebody staggering within reach, there to be sent off for good.
+func opening(w: Dictionary) -> Robot:
+	for o: Robot in r.game.robots:
+		if o == r or not o.alive or not r.enemy_of(o) or not o.duel.open(): continue
+		var v := o.chest() - r.chest(); var d := v.length()
+		if d < float(w.riposte.reach) + 0.7 and (o == foe or v.dot(-r.aim_basis.z) > d * 0.25) and not r._ray(r.chest(), o.chest(), 1): return o
+	return null
+
+# ---------------------------------------------------------------- how it moves meanwhile
+
+## What is left of the run speed.
+func pace() -> float:
+	match act:
+		IDLE: return 1.0
+		GUARD, BLOCK, PARRY: return 0.52
+		WIND: return 0.50
+		DODGE, REEL: return 0.0
+		FLINCH, CLASH: return 0.25
+	return 0.30
+
+## Takes over the feet where the blow or the dodge does. hv: the speed along the ground.
+func steer(hv: Vector3, dt: float) -> Vector3:
+	if act == DODGE:
+		var D: Dictionary = Defs.DUEL.dodge; var k := t / float(D.t); var d := (way - r.up * way.dot(r.up)).normalized(); return d * float(D.speed) * _power * (1.0 - 0.72 * smoothstep(0.35, 1.0, k))
+	if act in [REEL, FLINCH, BLOCK, CLASH]: return hv.move_toward(Vector3.ZERO, 17.0 * dt) # slides on its heels
+	if striking() and not _hit: # steps into it
+		var f := -r.aim_basis.z; var left := maxf(due(), 0.05); var go := 2.4
+		if is_instance_valid(_at) and _at.alive:
+			var to := _at.global_position - r.global_position; to -= r.up * to.dot(r.up); var gap := to.length()
+			if gap > 0.1 and gap < float(table().carry) * 1.6: f = to / gap; go = clampf((gap - 1.55) / left, 0.0, 10.5)
+		return hv.move_toward(f * go, 85.0 * dt)
+	return hv
+
+# ---------------------------------------------------------------- blows
+
+func _land(w: Dictionary, m: Dictionary) -> void:
+	var f := -r.aim_basis.z; var from := r.chest(); var reach := float(m.get("reach", w.reach)) + (0.35 * _power if act == HEAVY else 0.0); var met := []
+	for o: Robot in r.game.robots:
+		if not o.alive or not r.enemy_of(o): continue
+		var v := o.chest() - from; var h := v.dot(r.up); var flat := v - r.up * h; var d := flat.length()
+		if d > reach or absf(h) > (1.9 if r.on_floor else 2.6) or (d > 0.6 and flat.dot(f) < d * float(m.arc)) or r._ray(from, o.chest(), 1): continue
+		met.append([d if o != _at else -1.0, o, flat / d if d > 0.05 else f])
+	met.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if act in [SMASH, HEAVY, RIPOSTE]: met = met.slice(0, 1) # straight down lands on one of them; a swing across meets everybody
+	for e: Array in met:
+		var o: Robot = e[1]; var behind: bool = act != RIPOSTE and (e[2] as Vector3).dot(-o.aim_basis.z) > 0.5
+		o.duel.struck(r, act, _power, worth(m.dmg, _power) * r.brawn("mallet") * r.dmg_mul * (float(Defs.DUEL.back) if behind else 1.0) * (1.0 if r.on_floor else 1.2), e[2])
+	if met.is_empty() and act in [HEAVY, SMASH]: _bounce(reach)
+
+## Rubber bounces: bonk a wall, or the ground when looking down at it or out of a jump, and off you go.
+func _bounce(reach: float) -> void:
+	var from := r.eye(); var d := r.view_dir() if r.on_floor else (-r.aim_basis.z - r.up * 1.7).normalized(); var h := r._ray(from, from + d * (reach + 1.1), 1); if h.is_empty(): return
+	r.shove(h.normal * lerpf(5.0, 17.0, _power)); r._ring(h.position, 1.6 + _power * 2.0, Color("ff8a7a"), 0.3); r._say("boing", h.position, 1.0, 1.3 - _power * 0.5)
+	if r.pilot: r.pilot.shake(0.3 + _power * 0.5)
+
+## A blow arrives. by: whose. kind: which of the acts. Asks the owner of this robot if that is another Deck.
+func struck(by: Robot, kind: int, power: float, amt: float, dir: Vector3) -> void:
+	if not r.alive or r.protect_t > 0.0 or r.game.state != "live": return
+	if not r.mine: r.game.link.ask(r, "blow", [r.idx, by.idx, kind, power, amt, dir]); return
+	var D := Defs.DUEL; var w: Dictionary = by.duel.table(); var m := row(w, kind); if m.is_empty(): return
+	var weight := worth(m.weight, power) * by.brawn("heave"); var push := worth(m.push, power) * by.brawn("heave"); var lift := worth(m.lift, power) * by.brawn("heave"); var at := r.chest() - dir * 0.45
+	if safe(): by.duel.felt(r, MISSED, power); return
+	if guarding() and dir.dot(-r.aim_basis.z) < -float(D.face) and kind != RIPOSTE:
+		if raised <= float(D.parry) + (0.0 if by.mine else 0.05):
+			servo = minf(most(), servo + float(D.gain)); _go(PARRY, 0.30); _rest = 0.0; stop = 0.09; r._say("parry", at, 3.0); r._ring(at, 1.5, Color("fff0b8"), 0.22); r.game.fx.sparks(at, -dir, Color("ffe08a"), true); r.game.fx.light(at, Color("ffe08a"), 4.0, 6.0, 0.14)
+			if r.pilot: r.pilot.felt(PARRIED, power)
+			by.duel.felt(r, PARRIED, power); return
+		servo -= weight; _rest = D.rest; r.rig.jolt(dir, 0.5 + power * 0.5); r.shove(dir * push * 0.45); r._say("block", at, 0.0 + power * 3.0, 1.12 - power * 0.25); r.game.fx.sparks(at, -dir, Color("ffc27a"), false)
+		if servo <= 0.0:
+			servo = 0.0; _rest = D.spent; _go(REEL, D.broken); r._say("shield_down", at, -4.0, 0.7); r._ring(at, 1.8, Color("ff8a5a"), 0.3); by.duel.felt(r, BROKE, power)
+			if r.pilot: r.pilot.felt(BROKE, power)
+			return
+		_go(BLOCK, 0.20); stop = 0.04; by.duel.felt(r, BLOCKED, power)
+		if r.pilot: r.pilot.felt(BLOCKED, power)
+		r.hurt(amt * float(w.guard), by, by.weapon_id(), "limb", dir); return
+	var tough: bool = act == WIND and r.wind >= float(D.armour) and kind in [SLASH, BACKSLASH]
+	if on() and not tough: r.wind = 0.0; _want = IDLE; _go(FLINCH, float(D.flinch) + power * 0.30); stop = 0.05 + power * 0.05
+	if not tough: r.shove(dir * push + r.up * lift)
+	r._ring(r.chest(), (1.0 + power * 2.2) * by.brawn("heave"), Color("ffe08a"), 0.25); r._say("bonk", r.chest(), 1.0 + power * 3.0, 1.32 - power * 0.5 - by.lvl("strength") * 0.03); by.duel.felt(r, HIT, power)
+	r.hurt(amt, by, by.weapon_id() if kind != RIPOSTE else "riposte", m.zone, dir)
+
+## From another Deck, where its owner still shows a moment in the past here: it lands when it is seen to.
+func later(wait: float, by: Robot, kind: int, power: float, amt: float, dir: Vector3) -> void:
+	if by == null or not by.alive or kind not in STRIKES: return
+	if on(): _due.append([clampf(wait, 0.0, 0.3), by, kind, power, amt, dir])
+	else: struck(by, kind, power, amt, dir)
+
+## What became of a blow of its own. Runs on the attacker's Deck.
+func felt(o: Robot, what: int, power: float) -> void:
+	if not r.alive: return
+	if not r.mine: r.game.link.ask(r, "felt", [r.idx, o.idx, what, power]); return
+	match what:
+		HIT, BROKE: stop = 0.05 + power * 0.05
+		BLOCKED: stop = 0.04; r.rig.jolt(o.chest() - r.chest(), -0.5); if act in [SLASH, BACKSLASH, SMASH]: _go(CLASH, Defs.DUEL.clash); _chain_t = 9.0 # rubber on a braced arm: it comes straight back
+		PARRIED: r.wind = 0.0; _want = IDLE; _go(REEL, Defs.DUEL.reel); _rest = Defs.DUEL.rest; r.shove((r.chest() - o.chest()).normalized() * 4.0); r.rig.jolt(r.chest() - o.chest(), 1.2)
+	if r.pilot: r.pilot.landed_blow(o, what, power)
+
+# ---------------------------------------------------------------- the others see
+
+## Another Deck says what its robot is up to.
+func seen(a: int, at: float, dt: float) -> void:
+	if a != act: act = a; t = at; if a in STRIKES: serial += 1
+	else: t = lerpf(t + dt, at, 0.12) if absf(at - t) < 0.15 else at
+	if act == WIND: way = Vector3.ZERO
+	elif act == DODGE and r.velocity.length() > 2.0: way = r.velocity.normalized()
+	elif act == GUARD: raised = t

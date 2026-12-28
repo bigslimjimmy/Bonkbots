@@ -67,7 +67,7 @@ func _process(dt: float) -> void:
 	_wear = move_toward(_wear, gone, dt * 1.6); var jolt := p.glitch if on and game.state != "loading" else 0.0; hud.wear = _wear if on else 0.0; hud.hit = jolt; var c := Style.tint(game.arena.cfg.id if game.arena else "")
 	fm.set_shader_parameter("tint", c); fm.set_shader_parameter("wear", hud.wear); fm.set_shader_parameter("glitch", jolt); fm.set_shader_parameter("dead", 0.0 if r.alive or game.state != "live" else 1.0); fm.set_shader_parameter("emf", clampf(r.light_t * 2.0, 0.0, 1.0) if r.alive else 0.0)
 	fm.set_shader_parameter("zoom", p._ads if r.alive else 0.0); fm.set_shader_parameter("hurt", clampf(1.0 - r.hull / r.hull_max, 0.0, 1.0) if r.alive else 0.6); _flare(dt)
-	var f := r.view_dir(); var tv := 1.0 if Game.data.set.get("crt", true) else 0.0; fm.set_shader_parameter("crt", tv); gm.set_shader_parameter("crt", tv); fm.set_shader_parameter("look", Vector2(atan2(f.x, f.z), f.y * 1.4)); gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
+	var f := r.view_dir() if not p._out else -p.cam.global_basis.z; var tv := 1.0 if Game.data.set.get("crt", true) else 0.0; fm.set_shader_parameter("crt", tv); gm.set_shader_parameter("crt", tv); fm.set_shader_parameter("look", Vector2(atan2(f.x, f.z), f.y * 1.4)); gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
 	var kin: String = r.build.get("kind", "anthro"); if kin == "anthro" and Game.data.set.get("hud", "rig") != "rig": kin = Game.data.set.hud
 	if _rimmed != kin + c.to_html(): _rimmed = kin + c.to_html(); rim.show_for(kin, Style.palette(c))
 	rim.visible = game.state != "loading"
@@ -107,6 +107,7 @@ func _pause() -> void:
 	var h := Label.new(); h.add_theme_font_size_override("font_size", 20); h.add_theme_color_override("font_color", P.ink); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var rows := []
 	var L := func(k: String) -> String: return Game.label(k).replace("hold ", "")
 	var keys := [["Left stick" if Game.pad else "WASD", "move"], [L.call("fire"), "fire"], [L.call("jump"), "jump, again off walls"], [L.call("zoom"), "zoom"], [L.call("sprint"), "sprint"], [L.call("reload"), "reload"], [L.call("sprint") + " again" if Game.pad else "Ctrl", "slide"], [L.call("swap"), "swap weapon"], [L.call("melee"), "melee lunge"], [L.call("interact"), "pick up a weapon"], [L.call("tactic"), "tactic"], [L.call("throw"), "munition"], [L.call("next"), "choose tactic"], [L.call("sd"), "self-destruct, hold"]]
+	if game and game.player and game.player.duel.on(): keys = [["Left stick" if Game.pad else "WASD", "move"], [L.call("lock"), "lock on, let go"], [L.call("light"), "light blow, 3 in a row"], [L.call("heavy"), "hold: heavy blow"], [L.call("guard"), "guard"], [L.call("guard") + " late", "parry"], [L.call("dodge"), "dodge"], [L.call("jump"), "jump"], [L.call("light"), "finish one who staggers"], [L.call("tactic"), "tactic"], ["Right stick" if Game.pad else "Mouse", "next opponent"], [L.call("sprint"), "sprint"]]
 	for i in range(0, keys.size(), 2): rows.append("%s  %s  %s  %s" % [String(keys[i][0]).lpad(10), String(keys[i][1]).rpad(21), String(keys[i + 1][0]).lpad(6), String(keys[i + 1][1]).rpad(19)])
 	h.text = "\n" + "\n".join(rows)
 	v.add_child(h)

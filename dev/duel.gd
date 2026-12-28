@@ -12,6 +12,7 @@ func _run() -> void:
 	get_parent().start({mode = 1, bots = 1, diff = 0, map = map, rounds = 1, minutes = 60.0, cap = 0, mallet = 1}, false); g = get_parent().game
 	while g.state != "live": await get_tree().physics_frame
 	dummy = g.player; bot = g.robots[1]; dummy.pilot.set_process(false); g.set_physics_process(false); dummy.traits = {}; bot.traits = {}
+	if "--mallets" in OS.get_cmdline_user_args(): await _mallets(n); return
 	for gun: String in arg("guns", "rifle,smg,sniper").split(","):
 		for s in Defs.TIERS.size():
 			var ttk := []; var acc := 0.0; var react := []; var never := 0
@@ -33,6 +34,39 @@ func _run() -> void:
 			if dummy.alive != bot.alive: w[int(dummy.alive)] += 1
 		print("DUEL %s v %s: %d to %d" % [Defs.DIFFS[s + 1], Defs.DIFFS[s], w[1], w[0]])
 	get_tree().quit()
+## --mallets: hand to hand. Every tier against somebody who only hammers the button, somebody who guards and answers, and the tier above.
+var style := ""; var seen_ := -1; var tally := {}
+func _mallets(n: int) -> void:
+	g.mallet = true; for r: Robot in [bot, dummy]: r.game.mallet = true
+	for who: String in arg("who", "mash,guard,parry,tier").split(","):
+		for s in Defs.TIERS.size():
+			if who == "tier" and s == Defs.TIERS.size() - 1: continue
+			var w := [0, 0]; var long := []; tally = {}
+			for k in n:
+				_place(s, "rifle", 7.0); for r: Robot in [bot, dummy]: r.cur = "mallet"; r.duel.reset()
+				bot.brain.target = dummy; dummy.brain = null; style = who; if who == "tier": dummy.brain = Bot.new(dummy, s + 1); dummy.brain.reset(); style = ""
+				t = 0.0; phase = "fight"
+				while t < 60.0 and dummy.alive and bot.alive: await get_tree().physics_frame; _hands()
+				if dummy.alive != bot.alive: w[int(dummy.alive)] += 1; long.append(t)
+			long.sort(); print("HANDS %-9s v %-6s  bot wins %2d of %d   median %4.1f s   %s" % [Defs.DIFFS[s], who, w[0], n, long[long.size() / 2] if long.size() else 60.0, tally])
+	get_tree().quit()
+## The stand-in for a player.
+func _hands() -> void:
+	for r: Robot in [bot, dummy]: # what each of them did
+		var a := r.duel.act; if a != r.get_meta("was", 0): r.set_meta("was", a); var k := ("bot " if r == bot else "you ") + String({Duel.PARRY: "parry", Duel.BLOCK: "block", Duel.DODGE: "dodge", Duel.REEL: "reel", Duel.HEAVY: "heavy", Duel.RIPOSTE: "finish"}.get(a, "")); if not k.ends_with(" "): tally[k] = tally.get(k, 0) + 1
+	if style == "" or not dummy.alive or not bot.alive: return
+	var d := dummy.duel; var e := bot.duel; var to := bot.chest() - dummy.chest(); var gap := to.length(); d.foe = bot
+	var l := dummy.aim_basis.inverse() * to; if d.loose(): dummy.look(clampf(atan2(-l.x, -l.z), -0.18, 0.18), 0.0)
+	dummy.mv = Vector2(0, 1.0 if gap > 2.2 else 0.0); d.guard = false
+	if style == "mash": d.light = gap < 3.4 and Engine.get_physics_frames() % 9 == 0; return
+	if e.open() and gap < 3.6: d.light = true; return
+	var hot := e.striking() and e.due() > 0.0
+	if style == "guard": d.guard = gap < 5.0 and d.act in [Duel.IDLE, Duel.GUARD, Duel.BLOCK] and d.servo > 25.0; if (e.act == Duel.CLASH or (e.striking() and e.due() < -0.05)) and gap < 3.4: d.guard = false; d.light = true
+	if style == "parry": # reads the glint, gets it right two times in three
+		if hot and e.serial != seen_ and e.due() < 0.14 and gap < 4.5: seen_ = e.serial; dummy.set_meta("go", 0.10 if randf() < 0.66 else 0.0)
+		var h: float = dummy.get_meta("go", 0.0); if h > 0.0: d.guard = true; dummy.set_meta("go", h - 1.0 / 60.0)
+		elif not hot and gap < 3.2 and randf() < 0.02: d.light = true
+
 func _place(s: int, gun: String, d: float) -> void:
 	for q in 200:
 		var a: Dictionary = g.arena.random_spot(); var b: Dictionary = a.duplicate(); var yaw := randf() * TAU; b.pos = a.pos + Vector3(sin(yaw), 0, cos(yaw)) * d

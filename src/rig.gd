@@ -16,7 +16,10 @@ var arms: Array = []   # [upper, lower]
 var legs: Array = []   # [thigh, shin, foot]
 var hocks: Array = []  # the third bone of a leg that stands on its toes, for those that have one
 var stem: MeshInstance3D # a neck that moves, likewise
-var swing := 0.0       # mallet pose: 1 wound up, -1 struck
+var fight: Duel        # whose fight it shows, if the thing in its hands is for hitting people
+var moves := Moves.new()
+var _wake: MeshInstance3D # the streak behind the head of a swung weapon
+var _been: Array = []     # where it has been: [end, middle, seconds ago]
 var holding := "rifle"
 var _hold := Vector3.ZERO
 var _butt := 0.0       # long guns: from the grip's origin back to the butt plate, which stays in the pocket of the shoulder
@@ -286,6 +289,9 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if not _close and _skip < 0.024: return
 		dt = _skip; _skip = 0.0
 	dt = minf(dt, 0.05); _t += dt; if live: _acts(dt)
+	var duel := fight != null and fight.on() and crawl <= 0.0; var mv := moves; var ball := 0.0
+	if duel: mv.step_on(dt, fight, easy or rush, clampf(-vel.z / 8.0, 0.0, 1.0), global_basis.orthonormalized().inverse() * transform.basis.orthonormalized()); ball = smoothstep(0.0, 1.0, mv.tuck); _twist = 0.0
+	if ball <= 0.0 and transform != Transform3D(): transform = Transform3D()
 	var sp := Vector2(vel.x, vel.z).length(); var size := float(R.hips) / 0.96; var toes := not hocks.is_empty(); var A: float = R.sole if toes else R.hips - R.thigh - R.shin
 	_air = move_toward(_air, 0.0 if floor_ or wall != 0.0 else 1.0, dt * 7.0); _slid = move_toward(_slid, 1.0 if sliding else 0.0, dt * 9.0)
 	# springs: knees after a landing, the whole body after a hit
@@ -305,7 +311,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var shy := absf(dz) * (1.0 - 0.35 * absf(dx))
 	_drop = lerpf(_drop, clampf(minf(_gnd[0], _gnd[1]), -0.34, 0.20) * (1.0 - _air) * (1.0 - _slid) * (1.0 - crawl), minf(1.0, dt * 16.0))
 	var ease_ := calm * still; var rest: Dictionary = REST[way if way != "" else style]
-	hips.position = Vector3(_knock.x * 0.22 - c * 0.020 * shy, R.hips - (stance * (0.055 if toes else 0.115) + ease_ * float(rest.low)) * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
+	var lowly := mv.sink if duel else 0.0; hips.position = Vector3(_knock.x * 0.22 - c * 0.020 * shy, R.hips - lowly * size - (stance * (0.055 if toes else 0.115) + ease_ * float(rest.low)) * size - amp * 0.095 + bob - 0.42 * size * _slid - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
 	var bank := clampf(_rate * sp * 0.0045, -0.16, 0.16) * (1.0 - _slid) * (1.0 - crawl) if live else 0.0 # into a turn, as anyone at speed
 	var drop := -c * 0.060 * shy; var turn_ := s_ * lerpf(0.10, 0.15, rl) * shy # the hip over the free leg sinks; the hip of the leading leg goes ahead
 	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + _yaw + turn_, _lean.y * (1.0 - _slid) + wall * 0.35 - _knock.x * 0.5 + drop + bank)
@@ -314,10 +320,11 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	hunch += (float(R.get("bow", 0.0)) + ease_ * float(rest.bow)) * (1.0 - _slid)
 	# a long gun wants its shoulder back and the other one forward, so the butt sits on the chest and not in it
 	var blade := (0.46 * (1.0 - _rush) * (1.0 - 0.25 * _ease) * (1.0 - 0.6 * smoothstep(0.0, 0.3, _toss)) * (1.0 - calm)) if _butt > 0.0 else 0.0
-	torso.rotation = Vector3(-hunch + _knock.z * 0.9, stance * 0.18 - blade - _yaw * 0.85 - turn_ + sway + _twist, -_knock.x * 0.8 - drop * 1.25 - bank * 0.35)
+	if duel: hips.position.z -= mv.step; hunch += mv.bend; hips.rotation.y += mv.twist * 0.30 * (1.0 - ball); hips.rotation.x -= 0.45 * ball
+	torso.rotation = Vector3(-hunch + _knock.z * 0.9, stance * 0.18 - blade - _yaw * 0.85 - turn_ + sway + _twist + (mv.twist * 0.70 if duel else 0.0), -_knock.x * 0.8 - drop * 1.25 - bank * 0.35)
 	if crawl > 0.0: _belly(sp, dt)
 	# legs
-	var X := get_global_transform_interpolated() if live else Transform3D(); var H := hips.position; var q := clampf(vel.y / 9.0, -1.0, 1.0); var standing := live and go < 0.5 and _air < 0.3 and _slid < 0.3 and crawl <= 0.0
+	var X := get_global_transform_interpolated() if live else Transform3D(); var H := hips.position; var q := clampf(vel.y / 9.0, -1.0, 1.0); var standing := live and go < 0.5 and _air < 0.3 and _slid < 0.3 and crawl <= 0.0 and ball <= 0.0
 	for i in 2:
 		var s := i * 2.0 - 1.0; var w: float = R.hipw
 		# running
@@ -334,7 +341,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		elif live: _plant[i] = X * a; _face[i] = X.basis * Vector3(-sin(turn), 0, -cos(turn)); _stept[i] = -1.0
 		else: lift *= go
 		a = st.lerp(a, go); turn = lerp_angle(sturn, turn, go); tip *= go
-		if live and _close and i == _foot:
+		if live and _close and i == _foot and ball <= 0.0:
 			_feelt -= dt
 			if _feelt <= 0.0: _feelt = 0.045; _foot = 1 - _foot; _feel(i, a if crawl < 0.5 else Vector3(-0.32, 0, -0.45) if i == 0 else Vector3(0, 0, 0.40))
 		if not _close: _gwant[i] = 0.0; _nwant[i] = Vector3.UP
@@ -344,6 +351,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if _air > 0.0: # one knee up, the other trailing; reaching for the ground on the way down
 			var up := smoothstep(-0.45, 0.35, q); var fwd := clampf(-vel.z / 7.0, -0.6, 1.0); var f := Vector3(s * (w + 0.02), H.y - (lerpf(0.80, 0.80, up) if i == 0 else lerpf(0.76, 0.60, up)) * size, (lerpf(0.10, 0.34, up) * (0.45 + 0.55 * fwd) if i == 0 else lerpf(-0.22, -0.16, up) * (0.6 + 0.4 * fwd)) * size); a = a.lerp(f, _air); tip = lerpf(tip, lerpf(-0.30, -0.95, up) if i == 0 else lerpf(-0.12, -0.42, up), _air); turn *= 1.0 - _air
 		if _slid > 0.0: a = a.lerp(Vector3(s * w, A + 0.02, (-0.34 if i == 0 else -0.82) * size), _slid); tip = lerpf(tip, 0.0 if i == 0 else 0.75, _slid); turn *= 1.0 - _slid
+		if ball > 0.0: a = a.lerp(H + Vector3(s * (w + 0.03), -0.24 * size, -0.30 * size), ball); tip = lerpf(tip, -0.5, ball); turn *= 1.0 - ball; pole = pole.lerp(Vector3(s * 0.1, 0.9, -1.0), ball); top = top.lerp(Vector3.UP, ball).normalized() # knees to the chest
 		if crawl > 0.0: # trailing behind; the good leg pushes
 			var push := sin(beat * TAU) * 0.5 + 0.5; var good := i != lost; var f := Vector3(s * (w + (0.13 if good else 0.05)), 0.10 + _gnd[1], H.z + (lerpf(0.80, 0.56, push * _drag) if good else 0.84) * size); a = a.lerp(f, crawl); pole = pole.lerp(Vector3(s, 0.15, -0.25) if good else Vector3(s * 0.3, -1, 0), crawl)
 		var z := Vector3(sin(turn), 0, cos(turn)); var x := top.cross(z).normalized(); _leg(i, a, pole, Basis(x, top, x.cross(top)) * Basis(Vector3.RIGHT, tip))
@@ -359,8 +367,9 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	if stem: # the long neck does part of the turning, and keeps the head where it was while the body works under it
 		stem.rotation = Vector3(clampf(nod * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + bob * 0.8 - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
 	if holding == "mallet":
-		aim.rotation = Vector3(tilt * 0.6, 0, 0); var a := lerpf(0.5, 1.9, maxf(0.0, swing)) + minf(0.0, swing) * 1.1
-		gun.rotation = Vector3(a, 0, 0)
+		aim.rotation = Vector3(clampf(tilt, -0.6, 0.6) * 0.5 * (1.0 - ball) if duel else tilt * 0.6, 0, 0)
+		if duel: gun.transform = mv.X; head.rotation *= 1.0 - ball * 0.6; head.rotation.x -= 0.5 * ball - 0.35 * mv.free
+		else: gun.position = _hold; gun.rotation = Vector3(0.5, 0, 0)
 	else:
 		aim.basis = (back * Basis.from_euler(Vector3(pitch, _twist * 0.55, 0.0))).slerp(Basis.from_euler(Vector3(tilt * 0.25, level * 0.2 + _twist * 0.55, 0.0)), _rush)
 		if calm > 0.0: aim.basis = aim.basis.orthonormalized().slerp(Basis.from_euler(Vector3(tilt - 0.55, 0.42, 0.0)) if _butt <= 0.0 else Basis(), calm)
@@ -368,6 +377,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if calm > 0.0 and _butt > 0.0: var B := back * Basis.looking_at(rest.dir, Vector3.UP); gun.transform = gun.transform.interpolate_with(Transform3D(B, back * (rest.butt as Vector3) - B * Vector3(0, 0, _butt)), calm) # across the chest, as on the sheets
 	var home := aim.basis.orthonormalized().inverse(); for i in 2: arms[i][0].position = home * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0) # the joints belong to the chest, wherever the gun points
 	var fore := _along(gun.transform, G.fore); var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
+	if duel: fore = fore.lerp(Vector3(-0.46, -0.24 + 0.05 * sin(_t * 9.0), 0.02), smoothstep(0.0, 1.0, mv.free)); out = Vector3(-1.0, -0.9, 0.1); elbow = Vector3(1.0, -0.8, 0.25)
 	if calm > 0.0: var down := aim.basis.inverse(); elbow = elbow.lerp(down * (rest.elbow as Vector3), calm); out = out.lerp(down * (rest.out as Vector3), calm) # standing easy, the elbows hang
 	if live and holding != "mallet":
 		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
@@ -383,6 +393,39 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	_reach(1, gun.transform * G.grip, elbow); _reach(0, fore, out)
 	for i in pads.size(): pads[i].basis = lie((aim.basis * arms[i][0].basis * Vector3.DOWN).normalized(), lerpf(0.45, 0.10, calm)) # at ease the plates sit level
 	if stem: head.basis = stem.basis.orthonormalized().transposed() * head.basis.orthonormalized()
+	if ball > 0.0: _over(mv.roll, ball)
+	if live and (duel or _been.size()): _streak(dt, duel)
+
+## The air behind the head of the weapon, for as long as a blow is coming round.
+func _streak(dt: float, duel: bool) -> void:
+	for q: Array in _been: q[2] += dt
+	while _been.size() and _been[0][2] > 0.13: _been.pop_front()
+	var on := duel and fight.striking() and visible; if on: var up := float(Duel.row(fight.table(), fight.act).up); on = fight.t > up * 0.55 and fight.t < up + 0.14
+	if on: var X := gun.global_transform; _been.append([X * Vector3(0, 0, -1.02), X * Vector3(0, 0, -0.62), 0.0])
+	if _been.size() < 3:
+		if not on: _been.clear()
+		if _wake: _wake.visible = false
+		return
+	if _wake == null: _wake = MeshInstance3D.new(); _wake.mesh = ImmediateMesh.new(); _wake.top_level = true; _wake.material_override = Fx.mat(4); _wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _wake.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; _wake.custom_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0); add_child(_wake)
+	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20))
+	var m: ImmediateMesh = _wake.mesh; m.clear_surfaces(); m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in n - 1: # rounded off between one frame and the next
+		var a: Array = _been[maxi(0, i - 1)]; var b: Array = _been[i]; var c: Array = _been[i + 1]; var d: Array = _been[mini(n - 1, i + 2)]
+		for k in (4 if i == n - 2 else 3):
+			var u := k / 3.0; var age := 1.0 - lerpf(b[2], c[2], u) / 0.13
+			for j in 2: m.surface_set_uv(Vector2(age, 1.0 - j)); m.surface_add_vertex((b[j] as Vector3).cubic_interpolate(c[j], a[j], d[j], u) - at)
+	m.surface_end()
+
+## Rolls over the ground: turns about its own middle, and whatever is lowest at the moment touches the floor.
+func _over(turn: Basis, k: float) -> void:
+	var T := hips.transform; var C := T * torso.transform; var nape := C * (stem.transform if stem else Transform3D()); var pts: Array[Vector3] = [T.origin, C * aim.position, nape * head.position, nape * head.transform * Vector3(0, 0.16, 0)]
+	for i in 2:
+		var a: Transform3D = T * legs[i][0].transform; pts.append(a * legs[i][1].position); a = a * legs[i][1].transform
+		if hocks: a = a * hocks[i].transform
+		pts.append(a * legs[i][2].position)
+	var c := Vector3.ZERO; for p in pts: c += p / pts.size()
+	var low := 9.0; for p in pts: low = minf(low, (turn * (p - c)).y)
+	transform = Transform3D().interpolate_with(Transform3D(turn, Vector3(c.x, 0.12 - low, c.z) - turn * c), k)
 
 ## Flat out: chest propped on the arms, hips dragging, rocking with every pull.
 func _belly(sp: float, dt: float) -> void:

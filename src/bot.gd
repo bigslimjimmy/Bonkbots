@@ -41,12 +41,22 @@ var _way_up := {}           # the wall jump it is busy with, until it lands
 var _off_wall := false
 var _brawl := 0.0           # seconds it would rather fight than climb out of the hole
 var _own := randf_range(0.85, 1.15) # nobody is exactly average
+# hand to hand
+var keen := false           # it is this one's turn to attack: the others circle
+var _seen := {}             # robot -> the last blow of its this one has thought about
+var _plan := ""             # what it will do about the blow that is coming: "parry", "guard", "dodge"
+var _plan_t := 0.0          # and in how many seconds
+var _from: Robot            # whose blow that is
+var _hold := 0.0            # keeps its guard up for so long
+var _idle := 1.0            # until it attacks again
+var _blows := 0             # left in this string
+var _heavy := 0.0           # how far it means to wind this one up
 const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0, "missile": 26.0, "minigun": 17.0, "coil": 36.0, "pulse": 9.0, "thermal": 22.0, "chrono": 24.0, "gravity": 22.0}
 
 const STEADY := {"sniper": 0.45, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time
 
 func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
-func reset() -> void: target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+func reset() -> void: _seen = {}; _plan = ""; _hold = 0.0; _idle = randf_range(0.3, 1.2); _blows = 0; _heavy = 0.0; keen = false; target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
 ## Still down where everybody starts, with somewhere better to be.
 func _below() -> bool: return _under(r.global_position)
 func _under(p: Vector3) -> bool: return r.arena.rim > 0.0 and p.y < r.arena.rim - 1.0
@@ -57,7 +67,7 @@ func hit_by(who: Robot) -> void:
 	target = who; seen_t = 0.0; _seen_at = who.global_position; _lost = 0.0; _wait = maxf(_wait, _pick("notice") * 0.6)
 
 func think(dt: float) -> void:
-	r.fire = r.fire and r.cur == "mallet"; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
+	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
 	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _brawl -= dt; _lost += dt
 	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around()
 	var fight := target != null and visible_ and _wait <= 0.0
@@ -67,12 +77,13 @@ func think(dt: float) -> void:
 	if out and _under(goal): _new_goal()
 	if fight and (_back <= 0.0 or out):
 		_fight(dt, want)
-		if out and not (r.cur == "mallet" and visible_ and target.global_position.distance_to(r.global_position) < 5.0): want.dir = r.arena.nav_dir(r.global_position, goal, r.up, memo) * (0.75 if firing else 1.0) # shoots on the way
+		if out and not (r.duel.on() and visible_ and target.global_position.distance_to(r.global_position) < 5.0): want.dir = r.arena.nav_dir(r.global_position, goal, r.up, memo) * (0.75 if firing else 1.0) # shoots on the way
 	else: _roam(want)
 	if r.on_floor: _way_up = memo.get("leap", {}) if not fight or out or absf(target.global_position.y - r.global_position.y) > 3.0 else {}; _off_wall = false
 	if _way_up.size() and r.on_floor and absf(_way_up.foot.y - r.global_position.y) > 2.0: _way_up = {}; memo = {} # fell off, start over
 	if _way_up.size(): _leap(dt, want)
 	r.alert = 2 if fight and (firing or _tell > 0.0) else (1 if visible_ or _lost < 3.0 else 0)
+	if r.duel.dodge: return # it is on its way already
 	_drive(dt, want.dir, want.face)
 
 # ---------------------------------------------------------------- fighting
@@ -80,12 +91,7 @@ func think(dt: float) -> void:
 func _fight(dt: float, out: Dictionary) -> void:
 	var up := r.up; var to := target.chest() - r.eye(); var dist := maxf(to.length(), 0.1); var flat := to - up * to.dot(up); flat = flat.normalized() if flat.length() > 0.05 else -r.aim_basis.z
 	var off := _aim(dt, to, dist, out)
-	if r.cur == "mallet":
-		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo)
-		if dist < 9.0 and r.wind < lerpf(0.45, 0.95, skill / 4.0): r.fire = true
-		elif dist < 3.5 and off < 0.5: r.fire = false
-		if dist > 7.0 and dist < 16.0 and _act <= 0.0: _act = randf_range(2.5, 6.0); r.jump = true
-		return
+	if r.duel.on(): _spar(dt, dist, flat, off, out); return
 	_tell -= dt; var busy := _crowded(); var held := _tell > 0.0 or busy
 	if _burst > 0.0: _burst -= dt; if _burst <= 0.0: _rest = _pick("rest") * (0.6 if dist < 7.0 else 1.0)
 	else: _rest -= dt; if _rest <= 0.0: _burst = _pick("burst")
@@ -108,6 +114,73 @@ func _fight(dt: float, out: Dictionary) -> void:
 	elif r.shield <= 0.0 and _had_shield: # one decision each time it goes
 		_had_shield = false
 		if randf() < T.grit * 0.6 and dist > 5.0 and _find_cover(): _back = randf_range(2.0, 4.0)
+
+## Hand to hand. It answers the blows it sees coming, goes for whoever left themselves open, and otherwise waits for its turn just out of reach.
+func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -> void:
+	var S: Dictionary = T.spar; var D := r.duel; var him := target.duel; var up := r.up; var w := D.table(); var reach := float(w.reach); D.foe = target; _idle -= dt; _hold -= dt; _plan_t -= dt
+	if dist > 6.5: # not there yet
+		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo); out.face = out.dir if dist > 14.0 else out.face; r.sprint = dist > 9.0; r.fire = false; _blows = 0
+		if dist < 16.0 and dist > 8.0 and _act <= 0.0: _act = randf_range(4.0, 9.0); if randf() < T.hop: r.jump = true
+		return
+	if D.act == Duel.REEL: _blows = 0; _idle = maxf(_idle, _pause(S)) # thrown back: takes its time before it tries that again
+	_watch_blows(S)
+	if _plan != "" and _plan_t <= 0.0:
+		var late: bool = not is_instance_valid(_from) or not _from.alive or (not _from.duel.striking() and _from.duel.act != Duel.WIND) or (_from.duel.striking() and _from.duel.due() < -0.02)
+		if late: _plan = ""
+		else:
+			match _plan:
+				"parry": if _from.duel.due() < 0.13: _hold = 0.24; _plan = "" # a flick of the guard, just before it lands
+				"guard": _hold = maxf(_hold, _from.duel.due() + 0.25 if _from.duel.striking() else 0.5); _plan = ""
+				"dodge": if _from.duel.due() < 0.24: _plan = ""; out.dir = up.cross(flat) * _strafe - flat * 0.3; _go_by(out.dir); D.dodge = true; return
+	if _hold > 0.0: D.guard = true; r.fire = false
+	if _strafet <= 0.0: _strafet = randf_range(0.8, 2.2); _strafe = -_strafe if randf() < 0.6 else _strafe
+	# somebody is open
+	if him.open() and dist < 5.5:
+		if _seen.get("open") != him.serial: _seen["open"] = him.serial; _idle = float(S.wits) + randf() * 0.15 if randf() < float(S.punish) else 1.2
+		out.dir = flat; r.fire = false
+		if dist < float(w.riposte.reach) and _idle <= 0.0 and off < 0.6: D.light = true; _idle = _pause(S)
+		return
+	var turn := _my_turn()
+	if (him.act == Duel.CLASH or (him.striking() and him.due() < -0.05)) and dist < reach + 1.4 and _idle > 0.12 and turn and _seen.get("miss") != him.serial: _seen["miss"] = him.serial; if randf() < float(S.punish) * 0.7: _idle = float(S.wits); _blows = 1 + int(randf() < float(S.nerve)); _heavy = 0.0
+	if r.fire: # winding one up
+		keen = true; out.dir = flat * (1.0 if dist > reach else 0.2) + up.cross(flat) * _strafe * 0.3
+		if (r.wind >= _heavy and dist < reach + 0.9) or (r.wind >= 1.0 and _idle < -2.2): r.fire = false; _blows -= 1; _idle = _pause(S) if _blows <= 0 else 0.1
+		return
+	if turn and _idle <= 0.0 and _hold <= 0.0 and D.servo > 32.0:
+		keen = true
+		if _blows <= 0: _blows = 1 + int(randf() < float(S.nerve)) + int(randf() < float(S.nerve) * 0.7); _heavy = 0.0; if randf() < (0.55 if him.guarding() else 0.24): _heavy = randf_range(0.45, 0.65 + skill * 0.09); _blows = 1
+		if dist > float(w.carry) * 0.92: out.dir = flat
+		elif _heavy > 0.0: r.fire = true
+		elif off < 0.7 and D.loose(): D.light = true; _blows -= 1; _idle = 0.0 if _blows > 0 else _pause(S)
+		return
+	# its turn will come: circles, guard half up
+	var ring := 3.7 if turn else 5.6; out.dir = up.cross(flat) * _strafe * (0.75 if D.servo > 25.0 else 0.4); if dist > ring + 0.8: out.dir += flat * 0.8
+	elif dist < ring - 0.7: out.dir -= flat * 0.9
+	if D.servo > 45.0 and dist < 4.4 and fmod(r.game.clock + r.idx * 1.7, 3.0) < 1.2 * float(S.guard) * 2.0: D.guard = true
+
+func _pause(S: Dictionary) -> float: return randf_range(S.wait[0], S.wait[1]) * _own
+func _go_by(d: Vector3) -> void: var l := r.aim_basis.inverse() * d.normalized(); r.mv = Vector2(l.x, -l.z).limit_length(1.0)
+
+## Thinks about every blow aimed this way once.
+func _watch_blows(S: Dictionary) -> void:
+	for o: Robot in r.game.robots:
+		if not o.alive or not r.enemy_of(o): continue
+		var d := o.duel; var on := d.striking() and d.due() > 0.0; if not on and not (d.act == Duel.WIND and o.wind > 0.35): continue
+		var key := d.serial * 2 + (1 if on else 0); if _seen.get(o, -1) == key: continue
+		var v := r.chest() - o.chest(); var n := v.length(); if n > float(d.table().carry) + 0.6 or v.dot(-o.aim_basis.z) < n * 0.4: continue
+		var D := r.duel; if not D.loose():
+			if not (D.act in [Duel.FLINCH, Duel.CLASH] and D.last - D.t < d.due() - 0.06): _seen[o] = key; continue # shaken, but on its feet again in time
+		_seen[o] = key
+		var roll := randf(); _from = o; _plan_t = float(S.wits) * randf_range(0.8, 1.25)
+		if not on: _plan = "guard" if roll < float(S.guard) * 0.7 else ""; continue # wound up and waiting: no telling when
+		if d.act == Duel.HEAVY and _plan == "guard" and _hold > 0.0: continue
+		_plan = "parry" if roll < float(S.parry) else ("guard" if roll < float(S.parry) + float(S.guard) else ("dodge" if roll < float(S.parry) + float(S.guard) + float(S.dodge) and r.duel.servo > 25.0 else ""))
+
+## No more than two go at the same robot at once; those already at it have the right of way.
+func _my_turn() -> bool:
+	var n := 0
+	for o: Robot in r.game.robots: if o != r and o.alive and o.brain and o.brain.target == target and o.brain.keen: n += 1
+	return n < mini(int(T.crowd), 2)
 
 ## Points the head and gun at the target the way a person would: late, wide at first, drifting, and thrown off by speed.
 ## Returns how far off the shot would be.
@@ -167,7 +240,7 @@ func _roam(out: Dictionary) -> void:
 		elif _hunt and target and target.alive: goal = target.global_position
 	out.dir = r.arena.nav_dir(pos, _way_round(goal, pos.distance_to(goal)) if _back <= 0.0 else goal, r.up, memo); out.face = out.dir
 	if visible_ and target and _wait > 0.0 and _lost > 90.0: out.face = target.chest() - r.eye()
-	if r.cur != "mallet":
+	if not r.duel.on():
 		var s: Dictionary = r.slots[r.cur]
 		if s.mag == 0 and s.res > 0: r.reload()
 		elif s.mag < r.weapon().mag * 0.5 and s.res > 0 and not visible_ and randf() < T.reload * 0.02: r.reload()
@@ -201,7 +274,7 @@ func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if face.length() > 0.05:
 		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = T.turn * dt; var ease_ := minf(0.5, dt * (6.0 + float(T.turn) * 2.0))
-		r.look(clampf(atan2(-l.x, -l.z) * ease_, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * ease_, -rate, rate))
+		if not r.duel.on() or r.duel.loose(): r.look(clampf(atan2(-l.x, -l.z) * ease_, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * ease_, -rate, rate))
 	_markt += dt
 	if visible_ or pos.distance_to(_mark) > 9.0: _mark = pos; _markt = 0.0
 	elif _markt > 4.0: # going nowhere: route around it, and give up on this goal for a while
@@ -237,7 +310,7 @@ func _look_around() -> void:
 func _pick_side_for(o: Robot) -> void: target = o; _pick_side()
 
 func _new_goal() -> void:
-	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.cur == "mallet" else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
+	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.duel.on() else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
 	if _below(): var top: Array = r.arena.places.filter(func(q: Dictionary) -> bool: return not _under(q.pos)); goal = top.pick_random().pos; return
 	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind != "scrap" and not _under(p.pos))
 	if not _hunt and spots.size():

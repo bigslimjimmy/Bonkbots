@@ -42,6 +42,7 @@ static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:
 	var tail := "" if g.bonk or g.rest == "---" else " / %s" % g.rest; var num: String = "" if g.bonk else "%02d" % g.mag; var z := 15; while z > 10 and Style.wide(h.font, g.nm + " // ", z) > 192.0 - Style.wide(h.bold, num, 22) - Style.wide(h.font, tail, 16): z -= 1
 	var x := 8.0 + h.text(Vector2(8, 89), (g.how if g.wait else g.nm) + " // ", z, P.pop if g.wait else h.INK); x += h.text(Vector2(x, 90), num, 22, g.col, 0, h.bold); h.text(Vector2(x, 89), tail, 16, h.DIM)
 	if not g.bonk: Style.cells(h, Vector2(6, 57), Vector2(192, 3), g.frac, P.pop if g.wait else g.col, g.n, 1.0)
+	if g.bonk: h.draw_set_transform(Vector2.ZERO); return # no grenades in a mallet round
 	# a grenade, and how many there are
 	var c := Vector2(234, 58); var gc: Color = P.ink if r.mun > 0 else Style.soft(h.DIM, 0.5); h.draw_circle(c, 9.0, gc, true, -1, true); h.draw_rect(Rect2(c + Vector2(-3.5, -14), Vector2(7, 6)), gc); h.draw_polyline(PackedVector2Array([c + Vector2(-3, -15), c + Vector2(6, -15), c + Vector2(11, -6)]), gc, 2.0, true); h.draw_arc(c + Vector2(-6, -14), 3.5, 0, TAU, 12, gc, 1.3, true)
 	for q: float in [-3.0, 3.0]: h.draw_line(c + Vector2(-8, q), c + Vector2(8, q), Style.soft(P.dark, 0.9), 1.3); h.draw_line(c + Vector2(q, -8), c + Vector2(q, 8), Style.soft(P.dark, 0.9), 1.3)
@@ -54,6 +55,7 @@ static func tube(h: Hud, r: Robot, k: float, kc: Color, sk: float, up: bool, bli
 	x += h.text(Vector2(x, 70), a, z, L, 0, f); x += h.text(Vector2(x, 70), b, z, h.P.life if k > 0.6 else kc, 0, f); x += h.text(Vector2(x, 70), c, z, L, 0, f); h.text(Vector2(x, 70), d, z, h.P.life if up else (h.P.hot if blink else h.DIM), 0, f)
 	x = 218.0; var y := H - 92.0
 	for e: Array in [["tactic", "%02d" % roundi(r.band / r.band_max * 100.0), r.band / r.band_max, 8, ok, String(t.name).to_upper()], ["throw", "%02d" % r.mun, r.mun / 4.0, 4, r.mun > 0, "STUN" if r.loadout.mun == "stun" else "FRAG"]]:
+		if e[0] == "throw" and r.duel.on(): continue
 		var col: Color = h.P.life if e[4] else h.DIM; h.text(Vector2(x, y), "%s :" % e[1], 19, col, 0, f); Style.cells(h, Vector2(x + 42, y - 13), Vector2(8 * 11, 14), e[2], col, e[3] if e[3] == 8 else 4, 3.0); h.text(Vector2(x + 138, y - 1), "[%s] %s" % [h.key(e[0]), e[5]], 14, h.INK if e[4] else h.DIM); y += 24.0
 static func tube_gun(h: Hud, _r: Robot, g: Dictionary) -> void:
 	var W := h.size.x; var H := h.size.y; var P := h.P; var F := PackedVector2Array([Vector2(W - 322, H - 29), Vector2(W - 322, H - 82), Vector2(W - 302, H - 104), Vector2(W - 42, H - 112), Vector2(W - 34, H - 60), Vector2(W - 62, H - 32)])

@@ -17,6 +17,7 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
 	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
+	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
 	"leg": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
@@ -30,6 +31,9 @@ func _ready() -> void:
 func tell(kind: String, args: Array, sure := true) -> void: Net.send(kind, args, 0, sure)
 ## A message for the Deck that owns this robot.
 func ask(r: Robot, kind: String, args: Array) -> void: Net.send(kind, args, r.pid if r.pid else 1)
+
+## How far behind another Deck's robots are shown here, in seconds.
+func lag(r: Robot) -> float: return 0.0 if r == null or r.mine or r.snaps.is_empty() else (DELAY + float(_clock.get(r.snaps[-1].from, [0.0, 0.0])[1]) * 1.3) / 1000.0
 
 func bot(i: int) -> Robot: return g.robots[i] if i >= 0 and i < g.robots.size() else null
 
@@ -69,7 +73,7 @@ func _physics_process(dt: float) -> void:
 		_score -= dt
 		if _score <= 0.0: _score = 0.5; tell("score", [g.clock, g.team_kills, g.robots.map(func(r: Robot) -> Array: return [r.kills, r.deaths, r.total, r.wins])])
 
-const SIZE := 38
+const SIZE := 41
 const CRAWLS := 1 << 12      # bits of the flags field: on its belly, and which leg is missing
 const LOST_RIGHT := 1 << 13
 const SLOWED := 1 << 14      # caught in a time lag
@@ -87,6 +91,7 @@ func _pack(to: int) -> PackedByteArray:
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
 		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
+		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255)
 		o += SIZE
 	return b
 
@@ -96,7 +101,7 @@ func _state(b: PackedByteArray, from: int) -> void:
 	c[0] = off if off < c[0] else lerpf(c[0], off, 0.004); c[1] = maxf(absf(off - c[0]), lerpf(c[1], absf(off - c[0]), 0.02)); c[1] = minf(c[1], 160.0)
 	for n in b[5]:
 		var o := 6 + n * SIZE; var r := bot(b[o]); if r == null or r.mine or (g.host and r.pid != from) or not r.alive or r.life != b[o + 1]: continue
-		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], from = from}
+		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
 		if not s.p.is_finite() or s.p.length_squared() > 4e6 or s.q.length_squared() < 1000.0: continue
 		s.q = s.q.normalized()
 		var l: Array = r.snaps; if l.size() and l[-1].t >= s.t: continue # arrived late
@@ -126,6 +131,7 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
+	r.duel.servo = s.servo; r.duel.seen(mini(s.act, Duel.CLASH), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
 	if s.gun != _pack_gun(r):
 		var id: String = guns[mini(s.gun & 31, guns.size() - 1)]
 		if id == "mallet": r.cur = "mallet"
@@ -178,6 +184,8 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"ring": g.fx.shell(a[0], clampf(a[1], 0.1, 30), a[2], clampf(a[3], 0.05, 2))
 		"wall": g.firewall(a[0], true)
 		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
+		"blow": if r and r.mine and bot(a[1]) and r.enemy_of(bot(a[1])): r.duel.later(lag(bot(a[1])), bot(a[1]), a[2], clampf(a[3], 0.0, 1.0), clampf(a[4], 0.0, 999.0), a[5].limit_length(1.0))
+		"felt": if r and r.mine and bot(a[1]): r.duel.felt(bot(a[1]), a[2], clampf(a[3], 0.0, 1.0))
 		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
 		"zap": if r.alive and Energy.is_one(a[1]) and a[2].size() <= 6 and a[2].all(func(q: Variant) -> bool: return q is Vector3 and q.is_finite()): r.energy.seen(a[1], a[2], clampf(a[3], 0.0, 1.0))
 		"slow": if r and r.mine: r.slow(clampf(a[1], 0.0, 2.0), clampf(a[2], 0.3, 1.0))

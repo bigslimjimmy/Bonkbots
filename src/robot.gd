@@ -112,6 +112,7 @@ var swept_by: Robot          # who gets the credit if it runs dry
 var _legwait := 0.0          # online: how long the "leg" message outranks reports that are older
 var _tactic_was := -1
 var energy := Energy.new(self) # its use of the five energy weapons
+var duel := Duel.new(self)     # and of anything held to hit people with
 var slow_t := 0.0            # seconds left of a plasma hit's time lag, and how much of the run speed it leaves
 var slow_k := 1.0
 
@@ -159,9 +160,9 @@ func spawn(spot: Dictionary) -> void:
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
 	_flung = false; home = -1; _whole()
-	slow_t = 0.0; energy = Energy.new(self)
+	slow_t = 0.0; energy = Energy.new(self); duel.reset(); rig.fight = duel
 	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
-	rig.visible = pilot == null; arm(); rig.flash(0.0); _flash = 0.0
+	rig.visible = pilot == null or pilot.outside(); arm(); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
 	if pilot: pilot.on_spawn()
 
@@ -221,6 +222,7 @@ func _physics_process(dt: float) -> void:
 	slow_t = maxf(0.0, slow_t - dt)
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
 	elif brain: brain.think(dt)
+	if game.state != "live": duel.light = false; duel.guard = false; duel.dodge = false
 	if brain: align(dt)
 	_move(dt)
 	if not alive or not _sound(): return
@@ -250,8 +252,7 @@ func _process(dt: float) -> void:
 		if swing_t > _swing_was + 0.1 and cur != "mallet": rig.strike()
 		if throw_t > _throw_was: rig.toss()
 		_fired_was = fired_t; _swing_was = swing_t; _throw_was = throw_t
-		rig.swing = lerpf(rig.swing, -1.0 if swing_t > 0.12 else wind, minf(1.0, dt * 22.0))
-		rig.animate(dt, global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side)
+		rig.animate(dt * (0.06 if duel.stop > 0.0 else 1.0), global_basis.inverse() * velocity, on_floor, pitch, sliding > 0.0, wall_side)
 	var up_ := shield > 0.0 # a hit lights up the shield, or the bare metal once it's gone
 	rig.shield(clampf(1.0 - hurt_t * 4.5, 0.0, 1.0) if up_ and hurt_t < 0.3 else (0.35 if hurt_t > Defs.SHIELD_WAIT and shield < shield_max else 0.0))
 	var f := 0.0 if up_ else clampf(1.0 - hurt_t * 7.0, 0.0, 1.0)
@@ -272,8 +273,9 @@ func _move(dt: float) -> void:
 	var M: Dictionary = Defs.MOVE
 	_heavy = maxf(0.0, _heavy - dt); _climb = maxf(0.0, _climb - dt)
 	var speed := (float(M.run) + lvl("speed") * 0.35) * float(weapon().move)
+	var melee_ := duel.on(); if melee_: speed *= duel.pace()
 	if boost_t > 0.0: speed *= 1.35
-	sprinting = sprint and mv.y > 0.45 and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and reload_t <= 0.0 and sd_fuse <= 0.0
+	sprinting = sprint and mv.y > 0.45 and (not melee_ or duel.act == Duel.IDLE) and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and reload_t <= 0.0 and sd_fuse <= 0.0
 	if sprinting: speed *= float(M.sprint)
 	if stun_t > 0.0: speed *= 0.35
 	if slow_t > 0.0: speed *= slow_k
@@ -282,6 +284,7 @@ func _move(dt: float) -> void:
 	if down(): speed = _haul(dt); sprinting = false; slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
 	var wish := (aim_basis.x * mv.x - aim_basis.z * mv.y).limit_length(1.0)
 	var vup := velocity.dot(up); var hv := velocity - up * vup
+	if melee_ and not duel.act in [Duel.IDLE, Duel.GUARD, Duel.WIND]: jump = false; slide = false
 	if jump: _jbuf = 0.13
 	var jv := sqrt(2.0 * arena.grav * (float(M.jump) + lvl("agility") * 0.13)) * (1.12 if boost_t > 0.0 else 1.0)
 	wall_side = 0.0
@@ -294,7 +297,7 @@ func _move(dt: float) -> void:
 			var goal := wish * speed; var acc: float = M.accel + lvl("speed") * 2.0
 			if goal.length() < 0.2 or hv.dot(goal) < 0.0: acc = M.brake
 			elif hv.length() > speed + 0.1: acc = 24.0
-			hv = hv.move_toward(goal, acc * dt)
+			hv = hv.move_toward(goal, acc * dt) if not melee_ or duel.act in [Duel.IDLE, Duel.GUARD, Duel.WIND, Duel.PARRY] else duel.steer(hv, dt)
 		vup = minf(vup, 0.0) - 0.5
 	else:
 		sliding = 0.0
@@ -403,12 +406,9 @@ func _combat(dt: float) -> void:
 	else: sd_hold = 0.0
 	bloom = maxf(0.0, bloom - dt * 7.0)
 	if fall_t > 0.0: fire = false; reload_t = maxf(reload_t, 0.0)
-	var edge := fire and not _fire_was; var letgo := _fire_was and not fire; _fire_was = fire
+	var edge := fire and not _fire_was; _fire_was = fire
+	if duel.on(): duel.tick(dt); return
 	if stun_t > 0.0: wind = 0.0; return
-	if cur == "mallet":
-		if fire and cool <= 0.0: wind = minf(1.0, wind + dt * (1.5 + lvl("strength") * 0.12))
-		elif letgo and wind > 0.0: _bonk(wind, true); wind = 0.0; swing_t = 0.3; cool = 0.38
-		return
 	var w := weapon(); var s: Dictionary = slots[cur]
 	if reload_t > 0.0:
 		if lost >= 0: reload_t += dt * (1.0 - 1.0 / float(Defs.LEG.reload)) # with one hand
@@ -482,7 +482,7 @@ func zone_at(hit: Vector3, dir: Vector3) -> String:
 	return "limb"
 
 func melee() -> void:
-	if swing_t > 0.0 or stun_t > 0.0 or cur == "mallet": return
+	if swing_t > 0.0 or stun_t > 0.0 or duel.on(): return
 	if fall_t > 0.0: return
 	swing_t = 0.62; cool = maxf(cool, 0.45); reload_t = 0.0; ads = false; _punch()
 	if pilot: pilot.punch()
@@ -509,31 +509,6 @@ func _strike(r: Robot) -> void:
 	if s > 2: _say("melee", r.chest(), 2.0, 0.92 - s * 0.05)
 	r.hurt(999.0 if behind else Defs.FIST * brawn("fist") * dmg_mul, self, "fist", z, dir)
 	if pilot: pilot.landed_one(s)
-
-func _bonk(power: float, mallet: bool) -> void:
-	var dir := view_dir(); var from := eye(); var hit := false
-	_say("swing" if mallet else "melee", global_position, 0.0, 1.2 - power * 0.4); protect_t = 0.0
-	var reach := (3.3 + power * 0.9) if mallet else 2.7
-	for r: Robot in game.robots:
-		if not r.alive or not enemy_of(r): continue
-		var to := r.chest() - from
-		if to.length() > reach or (to.length() > 1.0 and to.normalized().dot(dir) < 0.62) or _ray(from, r.chest(), 1): continue
-		var t := clampf(to.dot(dir), 0.0, reach); var y := (from + dir * t - r.global_position).dot(r.up)
-		var z := r.zone_tall(y, 1.5)
-		var amt := (lerpf(48.0, 175.0, power) if mallet else 55.0) * brawn("mallet") * (1.3 if z == "head" else 1.0) * dmg_mul
-		hit = true
-		r.shove((dir * (lerpf(9.0, 26.0, power) if mallet else 6.0) + r.up * (lerpf(4.0, 9.0, power) if mallet else 2.5)) * brawn("heave"))
-		_ring(r.chest(), (1.6 + power * 2.0) * brawn("heave"), Color("ffe08a"), 0.25)
-		_say("bonk", r.chest(), 4.0, 1.3 - power * 0.5 - lvl("strength") * 0.03)
-		r.hurt(amt, self, "mallet" if mallet else "fist", z, dir)
-	if hit:
-		if pilot: pilot.shake(0.4 + power)
-	elif mallet: # rubber bounces: bonk the ground or a wall to launch yourself
-		var h := _ray(from, from + dir * (reach + 0.4), 1)
-		if h:
-			shove(h.normal * lerpf(5.0, 17.0, power)); _ring(h.position, 2.0 + power * 2.0, Color("ff8a7a"), 0.3)
-			_say("boing", h.position, 2.0, 1.3 - power * 0.5)
-			if pilot: pilot.shake(0.3 + power * 0.5)
 
 func reload() -> void:
 	if cur == "mallet" or reload_t > 0.0 or swap_t > 0.0: return

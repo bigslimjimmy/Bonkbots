@@ -117,8 +117,9 @@ func _process(dt: float) -> void:
 			match str(a.act):
 				"throw": pl.throw_t = 0.3 * (1.0 - k)
 				"blow": pl.pilot.held._strike = 1.0 - k
-				"wind": pl.cur = "mallet"; pl.wind = k
-				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.swing_t = 0.3 * (1.0 - k)
+				"wind": pl.cur = "mallet"; pl.wind = k; pl.duel.act = Duel.WIND
+				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.duel.act = Duel.SLASH; pl.duel.t = k * 0.7
+				"guard": pl.cur = "mallet"; pl.duel.guard = true; pl.duel.act = Duel.GUARD; pl.duel.t = k
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
 	if a.has("hull") and g and g.state == "live" and t > 4.0: g.player.hull = g.player.hull_max * float(a.hull); g.player.shield = 0.0; g.player.hurt_t = 0.0 # hold the robot at so much of its hull

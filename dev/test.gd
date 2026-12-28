@@ -14,6 +14,56 @@ func ready_(m: Node) -> void:
 	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
 	await ticks(8)
 
+func _only_mallets(m: Node) -> void: # --test --mallets
+	await _mallets(m)
+
+## Hand to hand: one rule after the other, on a floor of its own high over the arena.
+func _mallets(m: Node) -> void:
+	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 2}); await ready_(m); var g: Match = m.game; var p := g.player; var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var x: Robot = g.robots[3]; var L := p.pilot; var d := p.duel; var D := Defs.DUEL; var T: Dictionary = Defs.MALLET.duel; p.traits = {}
+	for r: Robot in g.robots: if r != p: r.brain = null
+	g.clock = 0.01; await ticks(4); ok("a mallet round is seen from behind the robot", L.outside() and L._out and p.rig.visible and not L.held.visible and L.cam.global_position.distance_to(p.chest()) > 1.2, L.cam.global_position.distance_to(p.chest()))
+	var at := g.arena.global_position + Vector3(0, 260, 0); while at.y > 20.0 and g.arena.contain(at + Vector3.UP * 14.0, Vector3.ZERO)[0] != at + Vector3.UP * 14.0: at.y -= 2.0
+	var fl := StaticBody3D.new(); fl.collision_layer = 1; var bx := BoxShape3D.new(); bx.size = Vector3(90, 1, 90); var cs := CollisionShape3D.new(); cs.shape = bx; fl.add_child(cs); g.add_child(fl); fl.global_position = at - Vector3(0, 0.5, 0); await ticks(2)
+	var put := func(o: Robot, q: Vector3, face: float) -> void: o.duel.reset(); o.wind = 0.0; o.fire = false; o.stun_t = 0.0; o.global_position = at + q; o.velocity = Vector3.ZERO; o.aim_basis = Basis(Vector3.UP, face); o.pitch = 0.0; o.shield = o.shield_max; o.hull = o.hull_max; o.protect_t = 0.0
+	var set_up := func(gap := 2.0) -> void: put.call(p, Vector3.ZERO, 0.0); put.call(v, Vector3(0, 0, -gap), PI); put.call(w, Vector3(30, 0, 30), 0.0); put.call(x, Vector3(-30, 0, 30), 0.0); L.view = Basis(); L.tilt = -0.16; await ticks(12)
+	var left := func(o: Robot) -> float: return o.hull + o.shield
+	var until := func(f: Callable, most := 120) -> int: 
+		for i in most:
+			if f.call(): return i
+			await get_tree().physics_frame
+		return -1
+	await set_up.call(6.0); await tap("lock"); ok("the lock button locks on to who is in front", d.foe == v, d.foe); await ticks(40)
+	var q := L.cam.unproject_position(v.chest()); var S := L.cam.get_viewport().get_visible_rect().size; ok("and keeps them in the picture", not L.cam.is_position_behind(v.chest()) and absf(q.x / S.x - 0.5) < 0.2 and absf(q.y / S.y - 0.5) < 0.3, q / S)
+	put.call(v, Vector3(6, 0, 0), PI * 0.5); await ticks(45); ok("robot and camera follow the one they are locked on to", (-p.aim_basis.z).dot((v.chest() - p.chest()).normalized()) > 0.95 and (-L.view.z).dot(Vector3.RIGHT) > 0.95, [p.aim_basis.z, L.view.z])
+	put.call(w, Vector3(6, 0, 3), PI * 0.5); await ticks(4); L._switch(1.0); ok("a flick to the right takes the next one over", d.foe == w, d.foe); L._switch(-1.0); ok("and to the left the one before", d.foe == v); await tap("lock"); ok("the same button lets go", d.foe == null)
+	# blows
+	await set_up.call(); await tap("light"); ok("a light blow starts", d.act == Duel.SLASH, d.act); await until.call(func() -> bool: return d._hit); await ticks(2); var full: float = v.hull_max + v.shield_max; ok("and lands for what it says", absf(full - left.call(v) - float(T.light[0].dmg)) < 1.0 and v.duel.act == Duel.FLINCH, [full - left.call(v), v.duel.act]); ok("the first one hit is locked on to", d.foe == v)
+	await set_up.call(); var acts := []; for i in 90: Input.action_press("light") if i % 6 == 0 else Input.action_release("light"); await get_tree().process_frame; await get_tree().physics_frame; if d.striking() and (acts.is_empty() or acts[-1] != d.act): acts.append(d.act)
+	Input.action_release("light"); ok("three light blows make a combination", acts.slice(0, 3) == [Duel.SLASH, Duel.BACKSLASH, Duel.SMASH], acts)
+	await set_up.call(); Input.action_press("fire"); await ticks(60); ok("holding fire winds up", d.act == Duel.WIND and p.wind >= 1.0, p.wind); Input.action_release("fire"); await ticks(3); ok("letting go lets it fly", d.act == Duel.HEAVY, d.act); await until.call(func() -> bool: return d._hit); await ticks(2); ok("a full heavy blow is worth four light ones", full - left.call(v) > 130.0 and v.velocity.length() > 8.0, [full - left.call(v), v.velocity.length()])
+	await set_up.call(); await tap("fire", 4); await ticks(2); ok("a tap of the same button is a light blow", d.act == Duel.SLASH, d.act)
+	await set_up.call(); put.call(v, Vector3(0, 0, -2), 0.0); await ticks(1); await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("from behind it hurts more", full - left.call(v) > float(T.light[0].dmg) * 1.6, full - left.call(v))
+	# guard
+	await set_up.call(); v.duel.guard = true; await ticks(30); await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("a guard lets next to nothing through, and costs servo power", full - left.call(v) < 8.0 and v.duel.servo < v.duel.most() - 5.0, [full - left.call(v), v.duel.servo]); ok("a light blow bounces off it", d.act == Duel.CLASH, d.act)
+	await set_up.call(); v.duel.guard = true; await ticks(30); v.duel.servo = 5.0; await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("without servo power the guard breaks", v.duel.open(), v.duel.act); v.duel.guard = false
+	await set_up.call(); v.duel.guard = true; put.call(v, Vector3(0, 0, -2), 0.0); v.duel.guard = true; await ticks(20); await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("a guard covers the front only", full - left.call(v) > 30.0, full - left.call(v)); v.duel.guard = false
+	# parry
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.13); await tap("guard", 9); ok("a guard raised just before the blow parries it", v.duel.open() and left.call(p) >= p.hull_max + p.shield_max - 0.1 and L.word == "PARRIED", [v.duel.act, left.call(p), L.word])
+	await tap("light"); ok("who was parried can be finished", d.act == Duel.RIPOSTE, d.act); await until.call(func() -> bool: return d._hit); await ticks(2); ok("and flies", full - left.call(v) > 120.0 and v.velocity.length() > 10.0, [full - left.call(v), v.velocity.length()])
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); Input.action_press("guard"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); Input.action_release("guard"); ok("raised too early it is only a guard", not v.duel.open() and d.act in [Duel.BLOCK, Duel.GUARD], [v.duel.act, d.act])
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); for i in 60: Input.action_press("guard") if i % 6 < 3 else Input.action_release("guard"); await get_tree().process_frame; await get_tree().physics_frame; if v.duel._hit: break
+	Input.action_release("guard"); await ticks(3); ok("hammering the button does not parry", not v.duel.open(), v.duel.act)
+	# dodge
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.12); await tap("dodge"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); ok("a dodge goes through the blow", left.call(p) >= p.hull_max + p.shield_max - 0.1 and d.act == Duel.DODGE, [left.call(p), d.act])
+	await set_up.call(); Input.action_press("right"); await ticks(2); await tap("dodge"); await ticks(36); Input.action_release("right"); ok("and four metres to the side, on the ground", p.global_position.x - at.x > 2.5 and absf(p.global_position.y - at.y) < 0.4, p.global_position - at)
+	await set_up.call(); d.servo = 0.0; d._rest = 1.0; await tap("dodge"); ok("not without servo power", d.act == Duel.IDLE, d.act); await tap("light"); ok("nor a blow", d.act == Duel.IDLE, d.act); await ticks(130); ok("which comes back", d.servo > 40.0, d.servo)
+	# the ones that are left
+	await set_up.call(); put.call(w, Vector3(5, 0, -5), PI); await ticks(2); L._lock(v); v.shield = 0.0; v.hull = 1.0; v.hurt(50.0, p, "mallet", "core", Vector3.FORWARD); await ticks(12); ok("when one falls the lock goes on to the next", d.foe == w, d.foe)
+	var sounded := [L._told.size()]; await set_up.call(); put.call(w, Vector3(0, 0, -2), PI); w.duel.light = true; await until.call(func() -> bool: return w.duel._hit); ok("a blow on its way glints", L._told.size() > sounded[0] or L._told.has(w), L._told)
+	Game.data.set.melee_view = 1; await ticks(4); ok("or look out of its eyes", not L._out and L.held.visible and not p.rig.visible); Game.data.set.melee_view = 0; await ticks(4); ok("and back", L._out and p.rig.visible)
+	for r: Robot in [p]: r.shield = 0.0; r.hull = 1.0; r.hurt(90.0, w, "mallet", "core", Vector3.FORWARD); await ticks(4)
+	ok("the lock ends with the robot", d.foe == null and not L._out); fl.queue_free(); m.to_menu(); await ticks(3)
+
 func _only_energy(m: Node) -> void: # --test --energy
 	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ready_(m); var g: Match = m.game; for r: Robot in g.robots: if r != g.player: r.brain = null
 	g.clock = 0.01; await ticks(4); var p := g.player; var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var pad: Dictionary = g.arena.spawns[0]
@@ -112,6 +162,7 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
+	if "--mallets" in OS.get_cmdline_user_args(): await _only_mallets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
 	m.to_menu(); await ticks(2)
@@ -327,5 +378,6 @@ func _ready() -> void:
 				all += 1; var goal := A.grid.get_closest_point(A.spawns[j].pos); var path := A.grid.get_id_path(A.grid.get_closest_point(A.spawns[i].pos), goal, true)
 				if path.size() and path[-1] == goal: good += 1
 		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
-	p.pitch = -1.5; Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(8); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
+	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(24); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
+	m.to_menu(); await ticks(3); await _mallets(m)
 	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()

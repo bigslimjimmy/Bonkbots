@@ -1,5 +1,6 @@
 class_name Pilot extends Node3D
-## The player's link to a robot: camera, look input, held weapon and screen feel.
+## The player's link to a robot: camera, look input, held weapon and screen feel. With a gun you look out of its eyes; with something to
+## hit people with, the camera stands behind it and can be locked on to one opponent.
 
 var r: Robot
 var cam := Camera3D.new()
@@ -34,6 +35,19 @@ var _slideb := 0.0
 var _runp := 0.0
 var _roll := 0.0            # head over shoulder while falling
 var on_target := false      # crosshair is over an enemy
+# from outside
+var view := Basis()         # where the camera looks, level with the ground the robot stands on
+var tilt := -0.16           # and how far up or down
+var word := ""              # what just happened, for the read-out: PARRIED, GUARD BROKEN
+var word_t := 0.0
+var word_c := Color.WHITE
+var _out := false
+var _arm := 3.0             # how far back the camera is right now
+var _boom := Vector3.ZERO   # the point it turns about, which follows the robot a little late
+var _side := 0.62           # which shoulder it looks over
+var _lostt := 0.0           # how long the one it is locked on to has been out of sight
+var _flick := false
+var _wide := 0.0
 
 func _init(robot: Robot) -> void: r = robot; held = Held.new(r); hand = held.hand; gun = held.gun
 
@@ -41,11 +55,11 @@ func _ready() -> void:
 	top_level = true; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	process_priority = 10
 	add_child(cam); cam.near = 0.05; cam.far = 1600.0; cam.current = true; cam.fov = Game.data.set.fov
-	cam.add_child(held)
+	cam.add_child(held); _ball.radius = 0.24
 
 func on_spawn() -> void:
-	_zoom = false; _run = false; _help = null
-	cam.current = true; held.visible = true; hurts.clear(); _turn = Vector2.ZERO; glitch = 0.6; _eyeh = Robot.EYE; _kick = 0.0; _kick_v = 0.0; _shake = 0.0; show_gun(); _place(0.0)
+	_zoom = false; _run = false; _help = null; _out = false; word_t = 0.0; _go_out(outside())
+	cam.current = true; held.visible = not _out; hurts.clear(); _turn = Vector2.ZERO; glitch = 0.6; _eyeh = Robot.EYE; _kick = 0.0; _kick_v = 0.0; _shake = 0.0; show_gun(); _place(0.0)
 
 func show_gun() -> void: var id := r.weapon_id(); held.show_gun(); _window(); _dip = 1.0; Energy.fit(gun, id, r.skin, true, r)
 
@@ -80,27 +94,118 @@ func hurt(amt: float, dir: Vector3) -> void:
 func confirm(zone: String, dead: bool, _amt: float) -> void:
 	marker = {t = 0.35 if dead else 0.16, zone = zone, dead = dead}
 	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0)
-func on_death() -> void: held.visible = false; glitch = 1.0; orbit = 0.0; Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.9, 0.9, 0.35)
+## The camera stands behind the robot for as long as it holds something to hit people with, unless the pilot likes it better inside.
+func outside() -> bool: return r.duel.on() and not r.down() and int(Game.data.set.get("melee_view", 0)) == 0
+func _go_out(on: bool) -> void:
+	_out = on; held.visible = not on and r.alive; if r.alive: r.rig.visible = on
+	if on: view = r.aim_basis; tilt = clampf(r.pitch, -0.5, 0.2) - 0.14; _boom = r.global_position + r.up * 1.45; _arm = 1.2
+	else: r.duel.foe = null
+## Which way the pilot looks, level.
+func frame() -> Basis: return view if _out and r.alive else r.aim_basis
+func look(yaw: float, p: float) -> void:
+	if not _out: r.look(yaw, p); return
+	if is_finite(yaw) and is_finite(p): view = (view * Basis(Vector3.UP, yaw)).orthonormalized(); tilt = clampf(tilt + p, -1.25, 0.85)
+func say(s: String, c: Color) -> void: word = s; word_c = c; word_t = 1.1
+## Something came in: parried, blocked, or the guard went.
+func felt(what: int, power: float) -> void:
+	match what:
+		Duel.PARRIED: say("PARRIED", Color("ffe08a")); shake(0.35); _buzz(0.2, 1.0, 0.14)
+		Duel.BLOCKED: shake(0.18 + power * 0.4); _buzz(0.3 + power * 0.4, 0.2, 0.09)
+		Duel.BROKE: say("GUARD BROKEN", Color("ff6a4a")); shake(0.9); _buzz(1.0, 0.8, 0.30)
+## What became of a blow of one's own.
+func landed_blow(o: Robot, what: int, power: float) -> void:
+	match what:
+		Duel.HIT: shake(0.22 + power * 0.8); _buzz(0.25 + power * 0.5, 0.4 + power * 0.6, 0.09 + power * 0.10)
+		Duel.BLOCKED: Sfx.play("hit", null, -14.0, 0.7); _buzz(0.35, 0.1, 0.07)
+		Duel.BROKE: say("GUARD BROKEN", Color("ffd166")); shake(0.5); _buzz(0.5, 0.8, 0.16)
+		Duel.PARRIED: say("YOU WERE PARRIED", Color("ff6a4a")); glitch = maxf(glitch, 0.5); shake(0.7); _buzz(1.0, 0.4, 0.25)
+	if what in [Duel.HIT, Duel.BROKE] and r.duel.foe == null and _out and o.alive and int(Game.data.set.get("melee_lock", 0)) == 0: _lock(o)
+## A blow on its way here glints a moment before it lands. That is when to raise the guard to throw it back.
+func _tells() -> void:
+	for o: Robot in r.game.robots:
+		var d := o.duel; if not o.alive or not d.striking() or not r.enemy_of(o): continue
+		var left := d.due(); if left > float(Defs.DUEL.tell) or left < 0.05 or _told.get(o, -1) == d.serial: continue
+		var v := r.chest() - o.chest(); var n := v.length(); if n > float(d.table().carry) + 0.8 or v.dot(-o.aim_basis.z) < n * 0.5 or d.act == Duel.RIPOSTE: continue
+		_told[o] = d.serial; var at := o.rig.gun.get_global_transform_interpolated() * Vector3(0, 0, -0.92); var b := cam.global_basis; at += b.z * 0.25; var c := Color("fff2c8")
+		for q: Vector3 in [b.x * 0.42, b.y * 0.42, (b.x + b.y) * 0.16, (b.x - b.y) * 0.16]: r.game.fx.ribbon(at - q, at + q, c, 0.035, 0.13)
+		r.game.fx.light(at, c, 2.0, 3.0, 0.10); Sfx.play("glint", null, -11.0)
+var _told := {}
+func _buzz(a: float, b: float, t: float) -> void: if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), clampf(a, 0.0, 1.0), clampf(b, 0.0, 1.0), t)
+
+# ---------------------------------------------------------------- locked on
+
+func _lock(o: Robot) -> void: if o != r.duel.foe: r.duel.foe = o; _lostt = 0.0; Sfx.play("aim_in" if o else "aim_out", null, -9.0)
+
+## Everyone the camera could lock on to: [how far off the middle, how far to the right, robot].
+func _worth_it(wide: float) -> Array:
+	var l := []; var e := cam.global_position; var b := cam.global_basis
+	for o: Robot in r.game.robots:
+		if not o.alive or not r.enemy_of(o): continue
+		var d := o.chest().distance_to(r.chest()); var v := b.inverse() * (o.chest() - e); var x := atan2(v.x, -v.z); if d > float(Defs.DUEL.see) or (absf(x) > wide and d > 5.0) or (r._ray(e, o.chest(), 1) and r._ray(r.eye(), o.chest(), 1)): continue
+		l.append([absf(x) + d * 0.035, x, o])
+	l.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0]); return l
+
+func _toggle_lock() -> void:
+	if r.duel.foe: _lock(null); return
+	var l := _worth_it(0.75); if l.size(): _lock(l[0][2]); return
+	view = r.aim_basis; tilt = -0.16; Sfx.play("aim_out", null, -9.0) # nobody there: back behind the shoulder
+
+## The next one over, to the left or the right.
+func _switch(s: float) -> void:
+	var here := cam.global_basis.inverse() * (r.duel.foe.chest() - cam.global_position); var x0 := atan2(here.x, -here.z); var best: Robot = null; var bs := 9.0
+	for e: Array in _worth_it(1.3): var gap := (float(e[1]) - x0) * s; if e[2] != r.duel.foe and gap > 0.02 and gap < bs: bs = gap; best = e[2]
+	if best: _lock(best)
+
+func _mind_lock(dt: float) -> void:
+	var o := r.duel.foe; if o == null: return
+	if not is_instance_valid(o) or not o.alive:
+		r.duel.foe = null; var l := _worth_it(1.6).filter(func(e: Array) -> bool: return e[2].global_position.distance_to(r.global_position) < 13.0); if l.size(): _lock(l[0][2])
+		return
+	_lostt = 0.0 if not r._ray(r.eye(), o.chest(), 1) else _lostt + dt
+	if _lostt > 2.5 or o.global_position.distance_to(r.global_position) > float(Defs.DUEL.keep): _lock(null)
+
+## Turns the robot itself: to its opponent, or the way it is going.
+func _face(dt: float, wish: Vector3) -> void:
+	var d := r.duel; var to := Vector3.ZERO; var rate := 11.0
+	if d.foe and not (r.sprinting or _run): to = d.foe.chest() - r.chest()
+	elif wish.length() > 0.15: to = wish
+	r.pitch = clampf(asin(clampf((d.foe.chest() - r.eye()).normalized().dot(r.up), -1.0, 1.0)), -0.9, 0.9) if d.foe else lerpf(r.pitch, minf(tilt + 0.14, 0.7), minf(1.0, dt * 10.0))
+	if not d.loose() or r.stun_t > 0.0 or to.length() < 0.05: return
+	var l := r.aim_basis.inverse() * to; var a := atan2(-l.x, -l.z); var most := rate * dt; r.look(clampf(a * minf(1.0, dt * 16.0), -most, most), 0.0)
+
+func on_death() -> void: _out = false; r.duel.foe = null; held.visible = false; glitch = 1.0; orbit = 0.0; Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.9, 0.9, 0.35)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and r.alive and r.brain == null:
 		var s: float = 0.0017 * Game.data.set.mouse / lerpf(1.0, r.zoom(), _ads)
-		r.look(-e.screen_relative.x * s, -e.screen_relative.y * s * (-1.0 if Game.data.set.invert else 1.0))
+		if _out and r.duel.foe:
+			_wide += e.screen_relative.x; if absf(_wide) > 260.0: _switch(signf(_wide)); _wide = 0.0
+			return
+		look(-e.screen_relative.x * s, -e.screen_relative.y * s * (-1.0 if Game.data.set.invert else 1.0))
 
 func _process(dt: float) -> void:
+	word_t -= dt; if _out != outside() and r.alive: _go_out(outside()); if not _out: show_gun()
 	marker.t -= dt; walljump_t = maxf(0.0, walljump_t - dt); glitch = move_toward(glitch, 0.55 if r.stun_t > 0.0 and r.alive else 0.0, dt * 2.2)
 	for h: Dictionary in hurts.duplicate(): h.t -= dt; if h.t <= 0.0: hurts.erase(h)
 	_emf_t -= dt
 	if _emf_t <= 0.0:
 		_emf_t = 0.1
 		for o: Robot in r.game.robots: if o != r: o.rig.emf(r.alive and r.light_t > 0.0 and o.alive and r.enemy_of(o))
-	if r.alive and r.brain == null: r.align(dt); _drive(dt)
+	if r.alive and r.brain == null: r.align(dt)
+	if r.alive and _out:
+		if view.y.angle_to(r.up) > 0.0002: view = (Basis(Quaternion(view.y, r.up)) * view).orthonormalized()
+		if r.brain and r.duel.foe == null: view = view.slerp(r.aim_basis, minf(1.0, dt * 6.0)).orthonormalized()
+		_mind_lock(dt); _wide = move_toward(_wide, 0.0, dt * 500.0)
+	if r.alive and r.duel.on(): _tells()
+	if r.alive and r.brain == null: _drive(dt)
 	_place(dt)
 
 func _drive(dt: float) -> void:
 	if Game.menu_open: r.mv = Vector2.ZERO; r.fire = false; r.ads = false; r.sprint = false; r.jump_held = false; r.self_destruct = false; _run = false; _turn = Vector2.ZERO; return # the pause menu is up in a match with friends
 	var ls := Game.stick(false); var keys := Input.get_vector("left", "right", "back", "fwd")
-	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys
+	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys; var push := r.mv.length()
+	if _out: var w := view.x * r.mv.x - view.z * r.mv.y; _face(dt, w); var l := r.aim_basis.inverse() * w; r.mv = Vector2(l.x, -l.z)
+	if r.duel.on(): _spar(dt, push); return
 	if Input.is_action_just_pressed("jump"): r.jump = true
 	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire")
 	if Input.is_action_just_pressed("sprint"):
@@ -110,8 +215,8 @@ func _drive(dt: float) -> void:
 	r.sprint = _run
 	if Input.is_action_just_pressed("zoom"): _zoom = not _zoom; if _zoom: _run = false; _snap = 0.14
 	if Input.is_action_just_pressed("ads"): _snap = 0.14; _run = false
-	if r.reload_t > 0.0 or r.swing_t > 0.0 or r.cur == "mallet" or r.stun_t > 0.0: _zoom = false
-	var was := r.ads; r.ads = (_zoom or Input.is_action_pressed("ads")) and r.reload_t <= 0.0 and r.swing_t <= 0.0 and r.cur != "mallet"
+	if r.reload_t > 0.0 or r.swing_t > 0.0 or r.stun_t > 0.0: _zoom = false
+	var was := r.ads; r.ads = (_zoom or Input.is_action_pressed("ads")) and r.reload_t <= 0.0 and r.swing_t <= 0.0
 	if r.ads != was: Sfx.play("aim_in" if r.ads else "aim_out", null, -10.0)
 	r.self_destruct = Input.is_action_pressed("selfdestruct")
 	if Input.is_action_just_pressed("slide"): _slideb = 0.35
@@ -127,6 +232,30 @@ func _drive(dt: float) -> void:
 	if Input.is_action_just_pressed("melee"): _zoom = false; _run = false; r.melee()
 	_stick_look(dt)
 
+## The controls while there is something to hit people with in its hands.
+func _spar(dt: float, push: float) -> void:
+	var d := r.duel; var live := r.game.state == "live"; _zoom = false; r.ads = false
+	if Input.is_action_just_pressed("jump"): r.jump = true
+	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire") and live; d.guard = Input.is_action_pressed("guard") and live
+	if Input.is_action_just_pressed("sprint"):
+		if _run and r.velocity.length() > 5.0: _slideb = 0.35
+		else: _run = true
+	if push < 0.45 or r.fire or d.guard or d.act != Duel.IDLE or r.stun_t > 0.0: _run = false
+	r.sprint = _run; r.self_destruct = false; _slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0
+	if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
+	if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
+	if Input.is_action_just_pressed("lock"): _toggle_lock()
+	if live:
+		if Input.is_action_just_pressed("light"): d.light = true
+		if Input.is_action_just_pressed("dodge"): d.dodge = true
+		if Input.is_action_just_pressed("tactic"): r.use_tactic()
+	var v := Game.stick(true)
+	if d.foe and _out: # the stick has nothing to look for: a push to the side takes the next one
+		_turn = Vector2.ZERO; if absf(v.x) > 0.7 and not _flick: _flick = true; _switch(signf(v.x))
+		elif absf(v.x) < 0.35: _flick = false
+		return
+	_flick = absf(v.x) > 0.35; _stick_look(dt)
+
 ## Right stick aim: fine control near the middle, quick sweeps at the edge. Sideways is faster than up and
 ## down, and a mostly sideways push stays level instead of wandering.
 func _stick_look(dt: float) -> void:
@@ -136,12 +265,13 @@ func _stick_look(dt: float) -> void:
 	var want := Vector2.ZERO
 	if m > 0.0: want = v / m * (0.30 * m + 0.70 * pow(m, 2.6)) * (2.75 + 1.35 * _edge * (1.0 - _ads))
 	_slowt -= dt
-	if _slowt <= 0.0: _slowt = 0.06; _find_help()
+	if _slowt <= 0.0: _slowt = 0.06; if not _out: _find_help()
+	if _out: _help = null
 	var help := _aim_help(dt, m)
 	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.zoom(), _ads)
 	var rate: float = [1000.0, 34.0, 16.0][int(Game.data.set.smooth)]
 	_turn = _turn.lerp(want, 1.0 - exp(-dt * rate * (1.6 if want.length() < _turn.length() else 1.0)))
-	if _turn.length() > 0.0005: r.look(-_turn.x * dt, -_turn.y * dt * 0.62 * (-1.0 if Game.data.set.invert else 1.0))
+	if _turn.length() > 0.0005: look(-_turn.x * dt, -_turn.y * dt * 0.62 * (-1.0 if Game.data.set.invert else 1.0))
 
 ## Picks the enemy nearest the crosshair that is actually in view.
 func _find_help() -> void:
@@ -178,6 +308,7 @@ func _place(dt: float) -> void:
 		var h := r._ray(c, at); if h: at = h.position + h.normal * 0.3
 		if at.distance_to(c) > 0.1: cam.global_transform = Transform3D(Basis.looking_at(c - at, r.up), at)
 		cam.fov = 70.0; return
+	if _out: _place_out(dt, t); return
 	_eyeh = lerpf(_eyeh, Robot.EYE - (0.75 if r.sliding > 0.0 else 0.0), minf(1.0, dt * 14.0))
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0))
 	_dip = lerpf(_dip, 0.0, minf(1.0, dt * 9.0)); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0))
@@ -191,5 +322,26 @@ func _place(dt: float) -> void:
 	var base: float = Game.data.set.fov + clampf((speed - 8.5) * 1.1, 0.0, 11.0) * (1.0 - _ads)
 	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.zoom(), _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
 	held.place(dt, cam.global_basis, cam.fov, _ads, _runp, _dip, _bob)
+
+## Behind the shoulder. Locked on, it keeps both of them in the picture: the opponent near the middle, one's own robot in front and to the side.
+func _place_out(dt: float, t: Transform3D) -> void:
+	var up := r.up; var foe := r.duel.foe; var want := 2.85; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = 0.0; _kick = 0.0; _kick_v = 0.0
+	var at := t.origin + up * (1.42 - _drop * 0.25); var lag := at - _boom; if lag.length() > 4.0: _boom = at
+	_boom = _boom.lerp(at, 1.0 - exp(-dt * 15.0))
+	if foe and is_instance_valid(foe):
+		var ft := foe.get_global_transform_interpolated().origin + foe.up * 1.1; var to := ft - (t.origin + up * 1.1); var h := to.dot(up); var flat := to - up * h; var d := maxf(flat.length(), 0.6)
+		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, atan2(-b2.x, -b2.z) * k)).orthonormalized()
+		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.30, 0.13, smoothstep(1.5, 9.0, d)), -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
+	if r.sprinting: want += 0.25
+	_side = lerpf(_side, 0.72 if foe else 0.52, minf(1.0, dt * 4.0))
+	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.40 if foe else 0.32)
+	# a ball rolled back from the shoulder stops where the wall is
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
+	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
+	var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
+	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh)))).orthonormalized(), p)
+	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
+	r.rig.visible = p.distance_to(t.origin + up * 1.1) > 0.95 # squeezed into a corner, it looks past itself
+var _ball := SphereShape3D.new()
 
 func stepped(rise: float) -> void: _eyeh -= rise # the eye glides up a step instead of jumping

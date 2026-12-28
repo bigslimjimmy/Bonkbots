@@ -25,6 +25,8 @@ var _step := 0
 var _bolt := 0.0; var _shot_t := 9.0
 var _full := 0.0; var _was := 0.0; var _dry := false; var _said := 0
 var _strike := 0.0
+var _guard := 0.0          # a mallet held across, and one that hangs because its owner reels
+var _limp := 0.0
 var _id := ""
 var key := "rifle" # the model in hand, see Models.key()
 var _t := 0.0
@@ -106,8 +108,13 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 			var a := sin(k * PI); L = _mix(L, Transform3D(L.basis, L.origin + Vector3(-0.04, -0.12, 0.10)), a)
 	gun.set_instance_shader_parameter("mag", m); if _flip: _flip.rotation.x = -1.5 * smoothstep(0.25, 0.8, aim)
 	if mallet:
-		var sw := clampf(r.swing_t / 0.3, 0.0, 1.0); var hit := sin(sw * PI); pos = Vector3(0.20, -0.215 + r.wind * 0.050, -0.36 - hit * 0.24) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go; rot = Vector3(0.62 + r.wind * 0.70 - hit * 1.00, 0.16 + hit * 0.30, -0.35 - r.wind * 0.30 + hit * 0.30)
-		if r.wind >= 1.0: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
+		var du := r.duel; var m2 := Duel.row(du.table(), du.act); var up := 0.0; var hit := 0.0; var across := -1.0 if du.act == Duel.BACKSLASH else (0.0 if du.act in [Duel.SMASH, Duel.HEAVY, Duel.WIND] else 1.0)
+		if m2.size(): var a := float(m2.up); up = _s(0.0, a * 0.55, du.t) * (1.0 - _s(a * 0.62, a, du.t)); hit = _s(a * 0.62, a, du.t) * (1.0 - _s(a + 0.06, a + float(m2.down) * 0.85, du.t)); if du.act == Duel.HEAVY: up = 1.0 - _s(a * 0.4, a, du.t)
+		elif du.act == Duel.WIND: up = minf(1.0, r.wind * 1.2 + 0.1)
+		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
+		pos = Vector3(0.20, -0.215, -0.36) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
+		pos = pos.lerp(Vector3(0.17, -0.15 + (0.05 if du.act == Duel.PARRY else 0.0), -0.40 + (0.06 if du.act == Duel.BLOCK else 0.0)), g); rot = rot.lerp(Vector3(0.30, 0.25, 1.15), g); pos += Vector3(0.05, -0.20, 0.06) * w; rot += Vector3(-0.5, 0.2, -0.5) * w
+		if r.wind >= 1.0 and du.act == Duel.WIND: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2
 	hand.position = pos + _p; hand.rotation = rot + _q
 	hand.visible = not (r.sight() == "scope" and aim > 0.75); arms[0].visible = hand.visible; arms[1].visible = hand.visible
