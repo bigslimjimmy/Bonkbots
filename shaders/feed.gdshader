@@ -51,7 +51,7 @@ void fragment() {
 	if (emf + dead > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1));
 		c = mix(c, vec3(l * 0.35, l * 0.7, l) * 0.9 + vec3(0.0, 0.012, 0.03), emf * 0.6 * (1.0 - smoothstep(0.75, 1.0, c.b)));
 		c = mix(c, vec3(l) * vec3(1.0, 0.75, 0.7) * 0.6, dead * 0.8); }
-	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.24 * crt); c = max(mix(vec3(lum(c)), c, 1.0 + 0.05 * crt), 0.0); // a tube has deep blacks and rich colours
+	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * crt); // a tube has deep blacks and rich colours
 		// beam and grille: dark between the lines, less so where it is bright; three stripes of phosphor; a slow shimmer
 		float l = clamp(lum(c) * 1.25, 0.0, 1.0), row = mod(FRAGCOORD.y, 3.0), beam = row < 1.0 ? mix(0.90, 1.0, l) : (row < 2.0 ? 1.0 : mix(0.62, 0.90, l)); vec3 grille = mix(vec3(0.955), vec3(1.05), step(abs(vec3(0.5, 1.5, 2.5) - mod(FRAGCOORD.x, 3.0)), vec3(0.6)));
 		c = c * mix(vec3(1.0), beam * grille * mix(1.17, 1.01, l) * (1.0 + 0.010 * sin(TIME * 2.1 + SCREEN_UV.y * 5.0)), crt) + (h(floor(FRAGCOORD.xy * 0.5) + t) - 0.5) * 0.014 * crt; c *= 1.0 - 0.16 * crt * smoothstep(0.24, 0.50, edge); }

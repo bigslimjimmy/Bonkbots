@@ -112,6 +112,7 @@ func thumb(b, j: int, m: Array) -> void:
 		b.ball_(Vector3.ZERO, r * 1.22, S.D2, 1.0, 16, 9); b.cyl(v(0, 0, 0), v(0, -l, 0), r * 0.74, S.D, 12)
 		var ring := func(y: float, k: float) -> Array: return [v(-r * 0.4 * k, y, -r * 1.02 * k), v(r * 0.62 * k, y, -r * 1.02 * k), v(r * 1.16 * k, y, -r * 0.52 * k), v(r * 1.16 * k, y, r * 0.52 * k), v(r * 0.62 * k, y, r * 1.02 * k), v(-r * 0.4 * k, y, r * 1.02 * k)]
 		b.hull(ring.call(-r * 0.86, 0.84) + ring.call(-r * 1.25, 1.0) + ring.call(-l + r * 1.10, 0.98) + ring.call(-l + r * 0.80, 0.84), m, 0.0012); b.cap(v(r * 1.16, -l * 0.52, 0), X, r * 0.26, S.D2)
+		b.hull(ring.call(r * 0.98, 0.70) + ring.call(r * 0.52, 1.18) + ring.call(-r * 0.46, 1.24) + ring.call(-r * 0.76, 1.08), m, 0.0014); b.cap(v(r * 1.43, 0, 0), X, r * 0.24, S.D2) # a cup over the ball
 	else: phalanx(b, l, r, j, m)
 
 ## Palm and the back of the hand, wrist at the origin.
@@ -119,6 +120,7 @@ func palm(m: Array, m2: Array, _left: bool) -> RefCounted:
 	var S := Smith; var b = S.new(); var oct := func(y: float, xi: float, xo: float, w: float) -> Array: var c := 0.007; return [v(xi + c, y, -w), v(xo - c * 0.5, y, -w + 0.002), v(xo, y, -w + c), v(xo, y, w - c), v(xo - c * 0.5, y, w - 0.002), v(xi + c, y, w), v(xi, y, w - c), v(xi, y, c - w)]
 	# wrist: a cross pin in a dark barrel, with a bright cap on either side
 	b.cyl(v(0, 0, -0.0225), v(0, 0, 0.0225), 0.0165, S.D2, 20, 0.0016); b.hoop(v(0, 0, -0.012), Z, 0.0176, 0.003, 0.004, S.D, 20, 0.0008); b.hoop(v(0, 0, 0.012), Z, 0.0176, 0.003, 0.004, S.D, 20, 0.0008)
+	b.ball_(Vector3.ZERO, 0.0272, S.K, 1.0, 26, 14); for i in 3: b.hoop(v(0, -0.0045 - i * 0.0088, 0), Y, 0.0276 + i * 0.0008, 0.0100, 0.0084, S.U if i % 2 == 0 else S.K, 30, 0.0032) # rubber bellows over it; the other half is the forearm's
 	b.hull(oct.call(-0.010, -0.0115, 0.0100, 0.0210) + oct.call(-0.040, -0.0150, 0.0110, 0.0370) + oct.call(-0.086, -0.0135, 0.0105, 0.0455) + oct.call(-0.0955, -0.0070, 0.0085, 0.0450), S.D, 0.0024)
 	for i in 4: # knuckle forks
 		var k: Vector3 = R.KNUCKLE[i]; b.blk(k + v(-0.001, 0.012, 0), v(0.0160, 0.020, 0.0200), S.D2, 0.0022); for g: float in [-1.0, 1.0]: b.blk(k + v(0.0, 0.002, g * 0.01195), v(0.0150, 0.0180, 0.0022), S.D, 0.0008)
@@ -148,7 +150,7 @@ func fork(b) -> void: # of the wrist
 const CUT := {"base": 0.94, "scout": 0.88, "stealth": 0.87, "proto": 1.0}
 func forearm(kind: String, set_: String, left: bool) -> RefCounted:
 	var S := Smith; var b = S.new(); if set_ == "heavy": load("res://dev/forge_%s.gd" % ("mk2" if kind == "xeno" else "loader")).view(b, left); fork(b); return b
-	var k: float = CUT[set_]; var sq := 2.2 if set_ == "stealth" else 2.7; fork(b)
+	var k: float = CUT[set_]; var sq := 2.2 if set_ == "stealth" else 2.7; fork(b); for i in 4: b.hoop(v(0, 0.0055 + i * 0.0088, 0), Y, 0.0282 + i * 0.0010, 0.0100, 0.0084, S.K if i % 2 == 0 else S.U, 30, 0.0032)
 	# the neck: four fat ribs of rubber that run into the cuff
 	Bots.boot(b, v(0, 0.030, 0), v(0, 0.012, 0), 0.0245, 0.0200, 2); for i in 4: b.hoop(v(0, 0.036 + i * 0.0105, 0), Y, 0.0250 + i * (0.0400 * k - 0.0250) / 3.0, 0.012, 0.0098, S.K if i % 2 == 0 else S.D2, 28, 0.0034)
 	# the shell
