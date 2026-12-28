@@ -43,6 +43,7 @@ func _ready() -> void:
 			print("RESULT ERROR no such row"))
 	else:
 		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
+		Game.data.set.melee_view = int(a.has("eyes")) # --eyes: a mallet round through the robot's own eyes
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
 		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
 	next = float(a.get("first", "5"))

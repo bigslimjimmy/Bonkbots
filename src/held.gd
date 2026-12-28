@@ -27,6 +27,7 @@ var _full := 0.0; var _was := 0.0; var _dry := false; var _said := 0
 var _strike := 0.0
 var _guard := 0.0          # a mallet held across, and one that hangs because its owner reels
 var _limp := 0.0
+var _apart := 1.0          # how far the hands are apart on its handle
 var _id := ""
 var key := "rifle" # the model in hand, see Models.key()
 var _t := 0.0
@@ -38,6 +39,10 @@ func _init(robot: Robot) -> void:
 static func _pose(h: Dictionary) -> Dictionary: return {f = PackedFloat32Array(h.f), t = h.t, tb = h.tb}
 static func _at(h: Dictionary) -> Transform3D: return Transform3D(Basis(h.q as Quaternion), h.o)
 static func _mix(a: Transform3D, b: Transform3D, k: float) -> Transform3D: return Transform3D(Basis(a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), k)), a.origin.lerp(b.origin, k))
+## A big hammer by where the two hands are, and a hand somewhere along its handle.
+static func _span(right: Vector3, left: Vector3, face: Vector3) -> Transform3D: var h := Moves.hold(right, left, face, 0.0, 0.0, 0.0, 0.0); return Transform3D(Basis(Moves.turned(h[1], h[2])), h[0])
+static func _slid(h: Dictionary, hand_: int, apart: float) -> Transform3D: var t := _at(h); t.origin.z = Moves.along_handle(hand_, apart).z; return Transform3D(Basis(Vector3.BACK, ROLL[hand_] * apart), Vector3.ZERO) * t
+const ROLL := [0.0, 0.0]
 static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k)
 
 func show_gun() -> void:
@@ -112,8 +117,10 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 		if m2.size(): var a := float(m2.up); up = _s(0.0, a * 0.55, du.t) * (1.0 - _s(a * 0.62, a, du.t)); hit = _s(a * 0.62, a, du.t) * (1.0 - _s(a + 0.06, a + float(m2.down) * 0.85, du.t)); if du.act == Duel.HEAVY: up = 1.0 - _s(a * 0.4, a, du.t)
 		elif du.act == Duel.WIND: up = minf(1.0, r.wind * 1.2 + 0.1)
 		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
-		pos = Vector3(0.20, -0.215, -0.36) + Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
-		pos = pos.lerp(Vector3(0.17, -0.15 + (0.05 if du.act == Duel.PARRY else 0.0), -0.40 + (0.06 if du.act == Duel.BLOCK else 0.0)), g); rot = rot.lerp(Vector3(0.30, 0.25, 1.15), g); pos += Vector3(0.05, -0.20, 0.06) * w; rot += Vector3(-0.5, 0.2, -0.5) * w
+		pos = Vector3(0.20, -0.215, -0.36) + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
+		_apart = 1.0 - clampf(up + hit, 0.0, 1.0); var sway := Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go # held across the body, hands wide apart; the blow draws them together
+		var X := _mix(_mix(_span(Vector3(0.17, -0.275, -0.60) + sway, Vector3(-0.24, -0.405, -0.46) + sway * 0.6, Vector3(-0.5, 0.75, -0.6)), _span(Vector3(0.20, -0.10 + (0.07 if du.act == Duel.PARRY else 0.0), -0.56 + (0.08 if du.act == Duel.BLOCK else 0.0)), Vector3(-0.27, -0.185, -0.50), Vector3(0.0, 0.3, -1.0)), g), Transform3D(Basis.from_euler(rot), pos), 1.0 - _apart); pos = X.origin; rot = X.basis.get_euler()
+		pos += Vector3(0.05, -0.20, 0.06) * w; rot += Vector3(-0.5, 0.2, -0.5) * w
 		if r.wind >= 1.0 and du.act == Duel.WIND: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2
 	hand.position = pos + _p; hand.rotation = rot + _q
@@ -130,6 +137,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 	# hands
 	var worn := Vector4(0.0, 0.05 + 0.40 * clampf(1.0 - r.hull / maxf(r.hull_max, 1.0), 0.0, 1.0), 0.0, 0.31); for a: Arm in arms: a.mesh.set_instance_shader_parameter("state", worn)
 	var G := hand.transform; var RH := G * _at(Holds.R[key]); var LH := G * L
+	if mallet: RH = G * _slid(Holds.R[key], 0, _apart); LH = G * _slid(Holds.L[key], 1, _apart)
 	arms[1].want = _pose(Holds.R[key]); if r.fire and arms[1].want.f.size() and not Energy.is_one(id) and _shot_t < 0.07: arms[1].want.f[2] += 0.16; arms[1].want.f[3] += 0.12
 	if r.throw_t > 0.0: # the left arm lobs it
 		var k := 1.0 - clampf(r.throw_t / 0.3, 0.0, 1.0); var a := Transform3D(Basis.from_euler(Vector3(-1.1, 0.4, 0.9)), Vector3(-0.22, -0.16, -0.22)); var z := Transform3D(Basis.from_euler(Vector3(-2.2, 0.1, 0.6)), Vector3(-0.07, -0.01, -0.50)); LH = _mix(_mix(LH, a, _s(0.0, 0.25, k)), z, _s(0.20, 0.55, k)) if k < 0.6 else _mix(z, LH, _s(0.6, 1.0, k)); left_want = Arm.open_hand() if k > 0.3 and k < 0.9 else Arm.fist()

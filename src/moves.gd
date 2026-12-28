@@ -2,22 +2,28 @@ class_name Moves extends RefCounted
 ## How a robot looks while it fights hand to hand: where the weapon is, which way the shoulders turn, how deep the knees go. RobotRig asks for it
 ## every frame and bends the arms to fit. Purely for show: what a blow does is in duel.gd.
 
-## A pose: where the right hand is (from the middle of the shoulders), which way the handle points, which way its striking face looks,
-## then how far the shoulders turn (left is positive), how far the back bends forward, how far the knees go down and how far the hips go forward.
-## `free`: where the left hand is if it has let go.
-const CARRY := [Vector3(0.21, -0.27, -0.24), Vector3(0.34, 0.74, 0.58), Vector3(0.0, 0.62, -0.78), -0.10, 0.04, 0.0, 0.0] # over the shoulder, nobody about
-const READY := [Vector3(0.13, -0.33, -0.30), Vector3(0.16, 0.80, -0.58), Vector3(0.0, -0.58, -0.80), -0.22, 0.10, 0.05, 0.0]
-const COCK := [Vector3(0.10, 0.17, -0.08), Vector3(0.16, 0.58, 0.80), Vector3(0.0, 0.80, -0.58), -0.34, -0.10, 0.07, -0.05]       # wound up over the head
-const ON_GUARD := [Vector3(0.24, -0.10, -0.39), Vector3(-0.84, 0.50, -0.20), Vector3(0.0, -0.2, -1.0), -0.06, 0.14, 0.09, 0.0]
-const PUSHED := [Vector3(0.24, -0.09, -0.24), Vector3(-0.84, 0.52, 0.05), Vector3(0.0, -0.2, -1.0), -0.16, -0.06, 0.13, -0.09]
-const FLUNG := [Vector3(-0.02, 0.12, -0.45), Vector3(-0.80, 0.58, 0.16), Vector3(0.3, 0.2, 0.9), 0.62, -0.06, 0.03, 0.10]           # the parry: swept out and up
+## Along the handle, from the middle of the weapon: at rest the right hand holds it up by the head and the left down by the pommel, wide apart.
+## For a blow the right one slides down to the left, as with any big hammer. [right, left]
+const WIDE := [-0.52, 0.08]; const CLOSE := [-0.14, 0.13]
+
+## A pose: where the weapon's middle is (from the middle of the shoulders), which way the handle points, which way its striking face looks,
+## then how far the shoulders turn (left is positive), how far the back bends forward, how far the knees go down and how far the hips go forward,
+## and last how wide the hands are apart.
+static func hold(right: Vector3, left: Vector3, face: Vector3, turn: float, bend_: float, knees: float, fwd: float) -> Array: # held wide: goes by where the hands are
+	var d := (right - left).normalized(); return [right + d * float(WIDE[0]), d, face, turn, bend_, knees, fwd, 1.0]
+static var CARRY := hold(Vector3(0.27, -0.25, -0.30), Vector3(-0.23, -0.55, -0.27), Vector3(-0.5, 0.85, 0.0), -0.08, 0.04, 0.0, 0.0) # across the body, nobody about
+static var READY := hold(Vector3(0.27, -0.17, -0.37), Vector3(-0.20, -0.46, -0.31), Vector3(-0.5, 0.85, -0.2), -0.18, 0.12, 0.07, 0.0)
+const COCK := [Vector3(0.10, 0.17, -0.08), Vector3(0.16, 0.58, 0.80), Vector3(0.0, 0.80, -0.58), -0.34, -0.10, 0.07, -0.05, 0.0]       # wound up over the head
+static var ON_GUARD := hold(Vector3(0.30, -0.03, -0.42), Vector3(-0.28, -0.17, -0.40), Vector3(0.0, -0.2, -1.0), -0.04, 0.14, 0.09, 0.0)
+static var PUSHED := hold(Vector3(0.28, -0.03, -0.27), Vector3(-0.27, -0.15, -0.26), Vector3(0.0, -0.2, -1.0), -0.12, -0.06, 0.13, -0.09)
+static var FLUNG := hold(Vector3(0.14, 0.14, -0.50), Vector3(-0.28, -0.14, -0.36), Vector3(-0.4, 0.6, -0.6), 0.55, -0.06, 0.03, 0.10)   # the parry: swept out and up
 const DAZED := [Vector3(0.36, -0.30, 0.02), Vector3(0.66, -0.40, 0.63), Vector3(0.4, 0.9, 0.0), -0.52, -0.26, 0.17, -0.12]
-const HURT := [Vector3(0.18, -0.26, -0.14), Vector3(0.40, 0.66, 0.50), Vector3(0.0, 0.62, -0.78), -0.30, 0.22, 0.10, -0.08]
-const BALL := [Vector3(0.12, -0.34, -0.20), Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0), 0.0, 1.15, 0.50, -0.30]          # rolled up, the weapon along the line it rolls about
-const THROWN := [Vector3(0.16, -0.06, -0.20), Vector3(0.42, 0.88, 0.22), Vector3(0.0, 0.2, -1.0), -0.34, -0.08, 0.04, -0.04]        # its own blow bounced off
+static var HURT := hold(Vector3(0.26, -0.30, -0.24), Vector3(-0.22, -0.52, -0.20), Vector3(-0.5, 0.85, 0.0), -0.26, 0.22, 0.10, -0.08)
+static var BALL := hold(Vector3(0.30, -0.34, -0.20), Vector3(-0.30, -0.34, -0.20), Vector3(0.0, 0.0, 1.0), 0.0, 1.15, 0.50, -0.30)   # rolled up, the weapon along the line it rolls about
+static var THROWN := hold(Vector3(0.26, 0.02, -0.26), Vector3(-0.18, -0.28, -0.24), Vector3(-0.3, 0.2, -1.0), -0.34, -0.08, 0.04, -0.04)   # its own blow bounced off
 
 ## What each blow goes through: [when, pose]. 0 it begins, 1 it lands, 2 it is over.
-const BLOWS := {
+static var BLOWS := {
 	Duel.SLASH: [[0.0, READY], [0.52, [Vector3(0.27, -0.12, -0.10), Vector3(0.80, 0.34, 0.50), Vector3(0.50, 0.0, -0.86), -0.86, 0.02, 0.07, -0.05]],
 		[1.0, [Vector3(0.05, -0.17, -0.48), Vector3(0.16, 0.02, -0.98), Vector3(-1.0, 0.0, -0.1), 0.16, 0.20, 0.10, 0.10]],
 		[1.32, [Vector3(-0.17, -0.20, -0.30), Vector3(-0.92, -0.06, -0.24), Vector3(-0.2, 0.0, 1.0), 0.74, 0.22, 0.11, 0.09]], [1.55, [Vector3(-0.17, -0.20, -0.30), Vector3(-0.90, 0.10, -0.20), Vector3(-0.2, 0.0, 1.0), 0.70, 0.18, 0.09, 0.05]], [2.0, READY]],
@@ -42,7 +48,8 @@ var step := 0.0
 var free := 0.0            # how far the left hand has let go
 var tuck := 0.0            # how far it is rolled up
 var roll := Basis()        # and how far round
-var heat := 0.0            # 1 while it means business: decides whether the weapon rests on the shoulder
+var heat := 0.0            # 1 while it means business: the weapon comes up and the knees bend
+var wide := 1.0            # how far the hands are apart
 var _q := Quaternion()
 var _p := Vector3(0.13, -0.33, -0.30)
 
@@ -58,7 +65,8 @@ static func along(keys: Array, k: float) -> Array:
 
 static func mix(a: Array, b: Array, u: float) -> Array:
 	var qa := turned(a[1], a[2]); var qb := turned(b[1], b[2]); if qa.dot(qb) < 0.0: qb = -qb
-	return [(a[0] as Vector3).lerp(b[0], u), qa.slerp(qb, u), lerpf(a[3], b[3], u), lerpf(a[4], b[4], u), lerpf(a[5], b[5], u), lerpf(a[6], b[6], u)]
+	return [(a[0] as Vector3).lerp(b[0], u), qa.slerp(qb, u), lerpf(a[3], b[3], u), lerpf(a[4], b[4], u), lerpf(a[5], b[5], u), lerpf(a[6], b[6], u), lerpf(_apart(a), _apart(b), u)]
+static func _apart(a: Array) -> float: return a[7] if a.size() > 7 else 0.0
 
 ## d: the robot's duel. easy: nobody about. fwd: which way ahead is, in the world, for the roll.
 func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> void:
@@ -76,14 +84,17 @@ func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> voi
 			var len_: float = Defs.DUEL.dodge.t; got = mix(READY, BALL, 1.0); want_tuck = 1.0 if t < len_ * 0.72 else 0.0; fast = 26.0
 			var v := to_local * d.way; v.y = 0.0; v = v.normalized() if v.length() > 0.1 else Vector3.FORWARD
 			var ax := Vector3.UP.cross(v).normalized(); roll = Basis(ax, TAU * smoothstep(0.04, 0.86, t / len_)); var lie := ax if ax.x > 0.0 or (absf(ax.x) < 0.3 and ax.z < 0.0) else -ax
-			got[1] = turned(Basis(Vector3.RIGHT, bend + 0.3) * lie, Vector3.UP); got[0] += lie * 0.10
+			got[1] = turned(Basis(Vector3.RIGHT, bend + 0.3) * lie, Vector3.UP); got[0] = Vector3(0.0, -0.34, -0.20) - lie * 0.16
 		Duel.IDLE: got = mix(CARRY, READY, smoothstep(0.0, 1.0, heat)); fast = 14.0
 		_: var m := Duel.row(d.table(), a); var up := float(m.up); got = along(BLOWS[a], t / up if t < up else 1.0 + (t - up) / float(m.down)); fast = 70.0
 	if a != Duel.DODGE: roll = Basis()
 	var u := 1.0 - exp(-dt * fast); _p = _p.lerp(got[0], u); var q: Quaternion = got[1]; if q.dot(_q) < 0.0: q = -q
 	_q = _q.slerp(q, u).normalized(); X = Transform3D(Basis(_q), _p)
-	twist = lerpf(twist, got[2], u); bend = lerpf(bend, got[3] + 0.05 * run, u); sink = lerpf(sink, got[4], u); step = lerpf(step, got[5], u)
+	twist = lerpf(twist, got[2], u); bend = lerpf(bend, got[3] + 0.05 * run, u); sink = lerpf(sink, got[4], u); step = lerpf(step, got[5], u); wide = lerpf(wide, got[6], u)
 	free = move_toward(free, want_free, dt * 7.0); tuck = move_toward(tuck, want_tuck, dt / 0.09)
+
+## Where along the handle a hand is: 0 the right, 1 the left.
+static func along_handle(hand: int, apart: float) -> Vector3: return Vector3(0, 0, lerpf(CLOSE[hand], WIDE[hand], apart))
 
 ## Where the head of the weapon is, in the space of the arms.
 func tip(far := 0.99) -> Vector3: return X * Vector3(0, 0, -far)
