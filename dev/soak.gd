@@ -48,6 +48,7 @@ func _physics_process(dt: float) -> void:
 		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1
 		was_dead[r] = not r.alive
 		if r.alive and g.arena.hot(r.global_position): swims += 1
+		if opt.calm: _dive(r)
 		if opt.calm: _watch(r, dt); continue
 		if not r.alive or not r.mine: continue
 		if p.length() > 4000.0: say("%s got to %s" % [r.callsign, p])
@@ -83,6 +84,20 @@ func _climb(r: Robot, dt: float) -> void:
 	if r.on_floor: trace.erase(r)
 	if r.global_position.y > 17.6 and r.on_floor: outs.append(up_t[r]); up_t[r] = 0.0; now_at.erase(r); r.spawn(g.arena.spawns.pick_random()); r.brain.reset()
 	elif up_t[r] > 60.0: print("CALM gave up at %s, leap %s, mv %s" % [r.global_position, k, r.mv]); up_t[r] = 0.0; now_at.erase(r); r.spawn(g.arena.spawns.pick_random()); r.brain.reset()
+## How it came to be in the lava: where it last stood, and what it was doing.
+var dry := {}; var dives := {}; var where := {}; var swam := {}; var longest := 0.0
+var wet := {}; var ashore := []; var boiled := 0
+func _dive(r: Robot) -> void:
+	if not r.alive: boiled += int(wet.has(r)); wet.erase(r); dry.erase(r); swam.erase(r); return
+	var hot := g.arena.hot(r.global_position)
+	if r.on_floor and not hot: dry[r] = {p = r.global_position, v = r.velocity, hit = Engine.get_physics_frames() - r._hit_at < 45, jump = r.jump, fight = r.brain != null and r.brain.target != null and r.brain.visible_, up = r.brain != null and r.brain._way_up.size() > 0, mv = r.mv.length()}
+	if hot and swam.get(r, 0) == 0 and dry.has(r):
+		var d: Dictionary = dry[r]; var k := "pushed" if d.hit or Engine.get_physics_frames() - r._hit_at < 60 else ("flung by a pad" if r._flung else ("dashed" if d.v.length() > 11.0 else ("jumped" if d.v.y > 2.0 or d.jump else ("walked" if d.mv > 0.2 else "slid")))) + (" in a fight" if d.fight else " on its way")
+		dives[k] = dives.get(k, 0) + 1; var at := "%s:%s" % [Vector3i(d.p.round()), k.left(4)]; where[at] = where.get(at, 0) + 1
+	if hot and not wet.has(r): wet[r] = [t, r.global_position]
+	elif wet.has(r) and r.on_floor and not hot: ashore.append(t - wet[r][0]); if ashore[-1] > 4.0: print("CALM bathed %.1f s from %s to %s, shore %s" % [ashore[-1], wet[r][1].round(), r.global_position.round(), r.brain._shore if r.brain else {}])
+	if not (hot or wet.has(r) and not r.on_floor): wet.erase(r)
+	swam[r] = swam.get(r, 0) + 1 if hot else 0; longest = maxf(longest, swam[r] / 60.0)
 var lives := {}; var fate := {}
 ## Below or up top when it died, and who fell back in.
 func _rim(r: Robot) -> void:
@@ -95,6 +110,8 @@ func _rim(r: Robot) -> void:
 	if k != "": fate[k] = fate.get(k, 0) + 1
 	lives[r] = now
 func _tell() -> void:
+	if dives.size(): var ws := where.keys(); ws.sort_custom(func(x, y): return where[x] > where[y]); print("CALM into the lava: %s, longest bath %.1f s, from %s" % [dives, longest, ws.slice(0, 16).map(func(k): return "%s x%d" % [k, where[k]])])
+	ashore.sort(); if ashore.size(): print("CALM got ashore %d times, half within %.1f s, slowest %.1f s; %d did not" % [ashore.size(), ashore[ashore.size() / 2], ashore[-1], boiled])
 	if fate.size(): print("CALM ", fate)
 	if opt.peace: outs.sort(); print("CALM out %d times, best %.1f s, half within %.1f s, nine in ten within %.1f s" % [outs.size(), outs[0], outs[outs.size() / 2], outs[outs.size() * 9 / 10]] if outs.size() else "CALM nobody got out"); for k in tries: print("CALM leap %-36s %d tries, %d made it" % [k, tries[k], onto.get(k, 0)])
 	var ks := high.keys(); ks.sort(); var sum := 0.0; for k in ks: sum += high[k]

@@ -156,14 +156,14 @@ static func _forge_thing(k: Kit, what: String, v: int) -> void:
 		"column": _column(k)
 		"furnace": _furnace(k, v)
 		"leg": # under a walkway: one post, its foot and its shoe
-			var t := k.trim; bar(k, Vector3(0, -2.35, 0), Vector3(0.24, 4.3, 0.24), k.shade(t, 1.15), STEEL, 0.02); bar(k, Vector3(0, -4.42, 0), Vector3(0.52, 0.12, 0.52), t, STEEL, 0.02); bar(k, Vector3(0, -0.42, 0), Vector3(0.44, 0.16, 0.44), t, STEEL, 0.02); bar(k, Vector3(0, -3.75, 0), Vector3(0.262, 1.2, 0.262), Parts.solid(SAFE), CLEAN, 0.02)
+			var t := k.trim; bar(k, Vector3(0, -2.35, 0), Vector3(0.24, 4.3, 0.24), k.shade(t, 1.15), STEEL, 0.02); bar(k, Vector3(0, -4.42, 0), Vector3(0.52, 0.12, 0.52), t, STEEL, 0.02); bar(k, Vector3(0, -0.42, 0), Vector3(0.44, 0.16, 0.44), t, STEEL, 0.02); bar(k, Vector3(0, -2.65, 0), Vector3(0.262, 1.2, 0.262), Parts.solid(SAFE), CLEAN, 0.02)
 			for q in 4: k.det.bolt(Vector3(0.19 if q % 2 else -0.19, 0.19 if q < 2 else -0.19, -4.36), 0.03, k.extra, STEEL, UP)
 		"squares": # where the finished ones wait, painted on the floor
 			for q in 12: var x := (q % 6 - 2.5) * 1.25; var z := (q / 6 - 0.5) * 1.5; for s: float in [-1.0, 1.0]: k.base.plate(x + s * 0.46, -z, 0.07, 0.99, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP); k.base.plate(x, -z + s * 0.46, 0.85, 0.07, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP)
 		"pile": # the same over the melt: a cased pile with a crust round its foot
 			var b := k.base; var n0 := b.v.size(); b.lathe([[-4.6, 0.60], [-1.1, 0.60], [-1.1, 0.72], [-0.62, 0.72], [-0.62, 0.50], [-0.36, 0.50]], 18, k.main, OLD)
-			for y: float in [-3.1, -1.9]: b.lathe([[y - 0.10, 0.62], [y - 0.10, 0.67], [y + 0.10, 0.67], [y + 0.10, 0.62]], 18, k.trim, STEEL)
-			b.lathe([[-4.7, 1.10], [-4.2, 0.98], [-3.8, 0.76], [-3.55, 0.60]], 11, Parts.solid("3e312c"), ROCK); scorch(b, n0, -4.4, -1.4)
+			for y: float in [-2.2, -1.5]: b.lathe([[y - 0.10, 0.62], [y - 0.10, 0.67], [y + 0.10, 0.67], [y + 0.10, 0.62]], 18, k.trim, STEEL)
+			b.lathe([[-3.6, 1.10], [-3.1, 0.98], [-2.7, 0.76], [-2.45, 0.60]], 11, Parts.solid("3e312c"), ROCK); scorch(b, n0, -4.4, -1.4)
 
 static func _caisson(k: Kit) -> void: # rounds off the corner of a pier
 	var b := k.base; var n0 := b.v.size(); b.lathe([[-0.2, 0.84], [4.30, 0.84], [4.30, 0.95], [4.62, 0.95], [4.66, 0.88], [4.66, 0.0]], 24, k.shade(k.main, 0.95), k.face)

@@ -56,7 +56,7 @@ const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpi
 const STEADY := {"sniper": 0.45, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time
 
 func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
-func reset() -> void: _seen = {}; _plan = ""; _hold = 0.0; _idle = randf_range(0.3, 1.2); _blows = 0; _heavy = 0.0; keen = false; target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+func reset() -> void: _dry = Vector3.INF; _shore = {}; _seen = {}; _plan = ""; _hold = 0.0; _idle = randf_range(0.3, 1.2); _blows = 0; _heavy = 0.0; keen = false; target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
 ## Still down where everybody starts, with somewhere better to be.
 func _below() -> bool: return _under(r.global_position)
 func _under(p: Vector3) -> bool: return r.arena.rim > 0.0 and p.y < r.arena.rim - 1.0
@@ -131,7 +131,13 @@ func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -
 			match _plan:
 				"parry": if _from.duel.due() < 0.13: _hold = 0.24; _plan = "" # a flick of the guard, just before it lands
 				"guard": _hold = maxf(_hold, _from.duel.due() + 0.25 if _from.duel.striking() else 0.5); _plan = ""
-				"dodge": if _from.duel.due() < 0.24: _plan = ""; out.dir = up.cross(flat) * _strafe - flat * 0.3; _go_by(out.dir); D.dodge = true; return
+				"dodge":
+					if _from.duel.due() < 0.24:
+						_plan = ""
+						for side: float in [_strafe, -_strafe]:
+							out.dir = up.cross(flat) * side - flat * 0.3
+							if _runway(out.dir, 4.0): _go_by(out.dir); D.dodge = true; return
+						_hold = 0.35 # no room: takes it on the guard
 	if _hold > 0.0: D.guard = true; r.fire = false
 	if _strafet <= 0.0: _strafet = randf_range(0.8, 2.2); _strafe = -_strafe if randf() < 0.6 else _strafe
 	# somebody is open
@@ -267,9 +273,12 @@ func _leap(dt: float, out: Dictionary) -> void:
 
 func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	var pos := r.global_position
+	if r.arena.cfg.has("burn"):
+		if r.arena.hot(pos) or (r.arena.city and not r.on_floor and pos.y < r.arena.city.T - 0.4 and _drop(pos + r.up * 0.5)): _wade(pos); return # out, out, out
+		if r.on_floor: _dry = pos
 	if dir.length() > 0.05:
 		var k := minf(1.0, dir.length()); dir = _steer(dir.normalized()) if _way_up.is_empty() else dir.normalized()
-		if r.arena.rim > 0.0 and not _below() and _way_up.is_empty(): dir = _mind_the_gap(dir)
+		if (r.arena.rim > 0.0 and not _below() or r.arena.cfg.has("burn")) and _way_up.is_empty(): dir = _mind_the_gap(dir)
 		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if face.length() > 0.05:
@@ -334,16 +343,44 @@ func _extras(dist: float) -> void:
 	elif sw >= 3 and dist < 13.0: r.tactic = 4
 	elif sw >= 2: r.tactic = 3
 	else: r.tactic = 0
+	if r.tactic_id() == "dash" and not _runway(r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y if r.mv.length() > 0.2 else r.view_dir(), 9.0): return
 	r.use_tactic()
 
-## Somebody who climbed out of a hole doesn't step back into it while busy with something else.
+## Somebody who climbed out of a hole doesn't step back into it while busy with something else, and nobody walks into lava.
 func _mind_the_gap(d: Vector3) -> Vector3:
 	var p := r.global_position + r.up * 0.6; var ahead := 1.2 + r.velocity.length() * 0.28
 	for a: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]:
-		var q := d.rotated(r.up, a); if r._ray(p + q * ahead, p + q * ahead - r.up * 5.5) and (absf(a) > 2.0 or r._ray(p + q * 1.0, p + q * 1.0 - r.up * 5.5)):
+		var q := d.rotated(r.up, a); if not _drop(p + q * ahead) and (absf(a) > 2.0 or not _drop(p + q * 1.0)):
 			if a != 0.0: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
 			return q
-	return d
+	return (_dry - r.global_position).slide(r.up).normalized() if _dry.is_finite() and r.arena.cfg.has("burn") else d
+var _dry := Vector3.INF # where it last stood safely
+## In the lava: makes for the nearest edge it can haul itself onto, out from under any deck first.
+var _shore := {}
+func _wade(pos: Vector3) -> void:
+	var now := Engine.get_physics_frames(); var up := Vector3.UP; var c := r.arena.city; r.fire = false; r.ads = false; r.slide = false; r.duel.guard = false
+	if c and (_shore.is_empty() or now > _shore.until):
+		_shore = {until = now + 40, via = _dry if _dry.is_finite() else pos, at = _dry if _dry.is_finite() else pos}; var best := 1e9
+		for q in 9:
+			var from := pos + (Vector3(4.2, 0, 0).rotated(up, q * TAU / 8.0) if q < 8 else Vector3.ZERO)
+			if (q < 8 and r._ray(pos + up * 0.8, from + up * 0.8)) or r._ray(from + up * 0.4, Vector3(from.x, c.T + 1.4, from.z)): continue
+			for i in 12:
+				var f := Vector3.FORWARD.rotated(up, i * TAU / 12.0); var o := Vector3(from.x, c.T - 0.18, from.z); var h := r._ray(o, o + f * 14.0); if h.is_empty(): continue
+				var t := r._ray(h.position + f * 0.6 + up * 2.0, h.position + f * 0.6 - up * 0.3); var d: float = o.distance_to(h.position) + (2.0 if q < 8 else 0.0)
+				if d < best and t and absf(t.position.y - c.T) < 0.3: best = d; _shore.via = from; _shore.at = h.position
+	var roof := not r._ray(pos + up * 0.4, pos + up * (r.arena.city.T + 1.0 - pos.y)).is_empty() if c else false
+	var to: Vector3 = ((_shore.via if roof else _shore.at) as Vector3) - pos if c else (_dry - pos if _dry.is_finite() else -r.aim_basis.z); to = to.slide(r.up); var gap := to.length(); to = to / gap if gap > 0.05 else -r.aim_basis.z
+	var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf(-r.pitch * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.sprint = gap > 3.0
+	if r.on_floor: r.jump = gap < 2.2 or gap > 6.5
+	elif r._wall_t > 0.0 and r.velocity.y < 0.5 and r._climb <= 0.0: r.jump = true # off the wall for another go
+func _drop(p: Vector3) -> bool:
+	if not r.arena.cfg.has("burn"): return r._ray(p, p - r.up * 5.5).is_empty()
+	var h := r._ray(p, p - r.up * 40.0); return h.is_empty() or r.arena.hot(h.position)
+## Room to be thrown d metres that way without ending in the lava?
+func _runway(way: Vector3, d: float) -> bool:
+	if not r.arena.cfg.has("burn") or way.length() < 0.1: return true
+	var p := r.global_position + r.up * 0.8; var w := way.normalized(); var wall := r._ray(p, p + w * d); if wall: d = maxf(0.6, p.distance_to(wall.position) - 0.5)
+	return not (_drop(p + w * d * 0.5) or _drop(p + w * d))
 
 func _steer(d: Vector3) -> Vector3:
 	var up := r.up; var p := r.global_position

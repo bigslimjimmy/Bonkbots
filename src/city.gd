@@ -97,7 +97,7 @@ func _hitbox(r: Rect2i, y0: float, y1: float, shrink := 0.0) -> void:
 var _shade := Parts.Builder.new() # plain boxes that throw the shadows of all the walls
 func _dark(r: Rect2i, y0: float, y1: float, in_: float) -> void: Built.cube(_shade, Built.I, Vector3((r.position.x + r.size.x * 0.5 - W * 0.5) * C, (y0 + y1) * 0.5, (r.position.y + r.size.y * 0.5 - H * 0.5) * C), Vector3(r.size.x * C - in_, y1 - y0, r.size.y * C - in_), Color.WHITE, Vector2.ZERO)
 func _shapes() -> void:
-	_hitbox(Rect2i(-1, -1, W + 2, H + 2), -3.0, 0.0)
+	_hitbox(Rect2i(-1, -1, W + 2, H + 2), -3.0, 0.0 if not P.has("sea") else float(a.cfg.lava) - 0.42) # wading depth: from there a jump and a haul reach the edge
 	var up := {} # blocks that are the same on several storeys make one tall box
 	for l in L + 1:
 		var now := {}
