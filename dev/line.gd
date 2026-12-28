@@ -23,7 +23,25 @@ func go() -> void:
 			var f := "res://models/SM_Line_%s_%d.res" % [kind.capitalize(), st]; ResourceSaver.save(out, f, ResourceSaver.FLAG_COMPRESS)
 			var t := "LINE %s %d verts %d" % [kind, st, out.surface_get_array_len(0)]; for q in RenderingServer.mesh_get_surface(out.get_rid(), 0).get("lods", []): t += "  %.2f:%d" % [q.edge_length, q.index_data.size() / 6]
 			print(t, "  tris ", out.surface_get_array_index_len(0) / 3, "  ", FileAccess.get_file_as_bytes(f).size() / 1024, " kB ", out.get_aabb()); rig.free()
+		racks(kind)
 	quit()
+
+## Shelves full of parts, see Plant._rack: the shelf boards are at 0.18, 0.88 and 1.58 m.
+func racks(kind: String) -> void:
+	var P: Dictionary = load("res://src/models.gd").robot({kind = kind}); var r := RandomNumberGenerator.new(); r.seed = 5
+	for what: String in ["heads", "limbs", "bodies"]:
+		var M := []
+		for s in 3:
+			var y: float = [0.18, 0.88, 1.58][s]
+			match what:
+				"heads": for q in 7: if r.randf() < 0.86: M.append(lie(P.head, Basis(Vector3.UP, r.randf_range(-0.35, 0.35)), Vector3((q - 3) * 0.40, y, -0.10 + r.randf_range(-0.05, 0.05)), 1))
+				"bodies": for q in 4: if r.randf() < 0.85: M.append(lie(P.torso, Basis(Vector3.UP, r.randf_range(-0.15, 0.15)) * Basis(Vector3.RIGHT, PI * 0.5), Vector3((q - 1.5) * 0.70, y, 0.0), 2))
+				"limbs": for q in 11: if r.randf() < 0.88: M.append(lie(([P.arml, P.armu, P.shin if P.has("shin") else P.arml][s])[q % 2], Basis(Vector3.UP, r.randf_range(-0.08, 0.08)) * Basis(Vector3.RIGHT, PI * 0.5), Vector3((q - 5) * 0.262, y, 0.0), 2))
+		var out := bake(M.filter(func(e: Variant) -> bool: return e != null), 0.016); var f := "res://models/SM_Line_%s_%s.res" % [kind.capitalize(), what]; ResourceSaver.save(out, f, ResourceSaver.FLAG_COMPRESS)
+		print("LINE rack %s %s verts %d tris %d, %d kB" % [kind, what, out.surface_get_array_len(0), out.surface_get_array_index_len(0) / 3, FileAccess.get_file_as_bytes(f).size() / 1024])
+func lie(m: Mesh, b: Basis, at: Vector3, drop: int) -> Variant: # put down on its lowest point, its middle over `at`
+	if m == null: return null
+	var bb := Transform3D(b, Vector3.ZERO) * m.get_aabb(); return [m, Transform3D(b, at - Vector3(bb.get_center().x, bb.position.y, bb.get_center().z)), drop]
 
 ## Nothing in its hands: arms hanging, knees straight.
 func ease_off(rig: Node3D, kind: String) -> void:
@@ -42,17 +60,19 @@ func ints(d: PackedByteArray, wide: bool) -> PackedInt32Array:
 	if wide: return d.to_int32_array()
 	var o := PackedInt32Array(); o.resize(d.size() / 2); for i in o.size(): o[i] = d.decode_u16(i * 2)
 	return o
-func bake(M: Array) -> ArrayMesh:
+func bake(M: Array, near := 0.030) -> ArrayMesh:
 	var V := PackedVector3Array(); var N := PackedVector3Array(); var T := PackedFloat32Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var W := PackedVector2Array(); var I := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	for e: Array in M:
 		var a: Array = e[0].surface_get_arrays(0); var x: Transform3D = e[1]; var s := RenderingServer.mesh_get_surface(e[0].get_rid(), 0); var levels := [a[Mesh.ARRAY_INDEX]]
 		for q: Dictionary in s.get("lods", []): levels.append(ints(q.index_data, int(s.vertex_count) > 65535))
 		var vs: PackedVector3Array = x * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array); var ns: PackedVector3Array = Transform3D(x.basis.orthonormalized(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array); var ts: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]; var map := {}; var B := x.basis.orthonormalized()
 		for k in 3:
-			var ix: PackedInt32Array = levels[mini(DROP + k, levels.size() - 1)]
+			var ix: PackedInt32Array = levels[mini(DROP + k + (int(e[2]) if e.size() > 2 else 0), levels.size() - 1)]
 			for i in ix:
 				if not map.has(i):
 					map[i] = V.size(); V.append(vs[i]); N.append(ns[i]); var t := B * Vector3(ts[i * 4], ts[i * 4 + 1], ts[i * 4 + 2]); T.append_array([t.x, t.y, t.z, ts[i * 4 + 3]]); C.append(a[Mesh.ARRAY_COLOR][i]); U.append(a[Mesh.ARRAY_TEX_UV][i]); W.append(a[Mesh.ARRAY_TEX_UV2][i])
 				I[k].append(map[i])
 	var g := []; g.resize(Mesh.ARRAY_MAX); g[Mesh.ARRAY_VERTEX] = V; g[Mesh.ARRAY_NORMAL] = N; g[Mesh.ARRAY_TANGENT] = T; g[Mesh.ARRAY_COLOR] = C; g[Mesh.ARRAY_TEX_UV] = U; g[Mesh.ARRAY_TEX_UV2] = W; g[Mesh.ARRAY_INDEX] = I[0]
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g, [], {0.030: I[1], 0.085: I[2]}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES); return m
+	var lods := {}; if I[1].size() < I[0].size(): lods[near] = I[1]
+	if I[2].size() < I[1].size(): lods[near * 2.8] = I[2]
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES); return m

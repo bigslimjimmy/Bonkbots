@@ -159,7 +159,7 @@ static func _noise3() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
 	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
 	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
-	for n: String in ["ground", "build", "leaf", "water", "lava", "magma", "melt", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+	for n: String in ["ground", "build", "leaf", "water", "lava", "magma", "melt", "ridge", "plume", "pad", "aurora"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
 
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
 	if _nz.is_empty(): _noise3()
@@ -260,6 +260,7 @@ func _build_mat(theme: String) -> ShaderMaterial:
 	if _mats.has(theme): return _mats[theme]
 	var c := _theme(theme); var m := ShaderMaterial.new(); m.shader = load("res://shaders/build.gdshader"); textured(m)
 	for k in ["moss", "soot", "wet", "snow", "aged", "flush", "rain"]: m.set_shader_parameter(k, float(c.get(k + "_b", c.get(k, 0.0))))
+	if cfg.has("magma"): m.set_shader_parameter("under", Color(cfg.magma.get("under", "ff5a1a")) * 1.5); m.set_shader_parameter("under_y", float(cfg.lava)); m.set_shader_parameter("under_h", 1.7)
 	m.set_shader_parameter("moss_col", Color(c.get("moss_col", "44521f"))); _mats[theme] = m; return m
 
 func _theme(theme: String) -> Dictionary: return cfg if theme == "" else cfg.merged(cfg.themes[theme], true)

@@ -3,6 +3,7 @@ shader_type spatial;
 #include "noise.gdshaderinc"
 // Buildings. UV.x = material layer, plus the width of a thin bevel (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
 uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
+uniform vec3 under : source_color = vec3(1.0, 0.3, 0.1); uniform float under_y = 0.0; uniform float under_h = 0.0; // light from a sea of melt below, and how high it reaches
 uniform float flush = 0.0; uniform float rain = 0.0; uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0; uniform float aged = 0.0;
 uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size = 0.0; uniform vec3 soil : source_color = vec3(0.36, 0.27, 0.18); // height of the ground, where there is one: what stands in it gets dirty feet
 varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_; varying vec3 wn; varying flat vec3 org;
@@ -104,4 +105,5 @@ void fragment() {
 	NORMAL = K == 4 || K > 30 ? normalize((VIEW_MATRIX * vec4(normalize(W + dn * 1.1), 0.0)).xyz) : bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
 	vec3 lamps = vec3(0.0); if (open_ > 0.0) { vec2 g = vec2(mp.x * 0.95, mp.y * 1.35); vec2 id = floor(g), f = fract(g) - 0.5; float one = fract(sin(dot(id, vec2(41.3, 17.7))) * 9341.7), px = fwidth(g.y); lamps = open_ * mix(vec3(0.40, 0.75, 1.0), vec3(0.80, 0.72, 1.0), fract(one * 7.0)) * step(0.93, one) * smoothstep(0.07 + px, 0.05, abs(f.y)) * smoothstep(0.30, 0.24, abs(f.x)) * 1.3 / (1.0 + px * 4.0); }
 	EMISSION = K > 27 ? calm : lamps + COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
+	if (under_h > 0.0) EMISSION += ALBEDO * under * exp(-max(sh.y - under_y, 0.0) / under_h) * clamp(0.5 - 0.6 * W.y, 0.0, 1.0);
 }

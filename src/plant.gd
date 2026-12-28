@@ -9,7 +9,14 @@ const AMBER := "ffb45a"; const SAFE := "e8a01c"; const RIG := "e2661c"
 
 static func solid(rec: Dictionary, what: String, v: int) -> bool:
 	if what.begins_with("city_f_"): _forge_solid(rec, what.substr(7), v); return true
-	return false
+	match what:
+		"city_pod":
+			Built.box(rec, Vector3(0, 0.12, 0), Vector3(4.4, 0.24, 1.7)); Built.box(rec, Vector3(0, 1.4, -0.78), Vector3(4.4, 2.8, 0.14)); Built.box(rec, Vector3(0, 2.74, 0), Vector3(4.4, 0.16, 1.7)); for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(s * 2.13, 1.4, 0), Vector3(0.14, 2.8, 1.7))
+			for q in 4: Built.box(rec, Vector3((q - 1.5) * 1.0, 1.15, -0.25), Vector3(0.6, 1.8, 0.42))
+		"city_ladle": Built.box(rec, Vector3(0, 0.45, 0), Vector3(3.3, 0.9, 1.7)); Built.cone(rec, Vector3.ZERO, [[0.9, 1.05], [1.3, 1.25], [3.0, 1.42]]); for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(s * 1.55, 1.5, 0), Vector3(0.3, 1.6, 0.6))
+		"city_ingots": Built.box(rec, Vector3(0, 0.55, 0), Vector3(2.3, 1.1, 1.3))
+		_: return false
+	return true
 static func draw(k: Kit, what: String, v: int) -> bool:
 	if what.begins_with("city_f_"): _forge_thing(k, what.substr(7), v); return true
 	if k.finish != "forge": return false
@@ -17,6 +24,10 @@ static func draw(k: Kit, what: String, v: int) -> bool:
 		"city_shop": pier(k, v)
 		"city_roof": plates(k, v)
 		"city_curb": edge(k)
+		"city_rail": rail(k, v)
+		"city_pod": _pod(k, v)
+		"city_ladle": _ladle(k)
+		"city_ingots": _ingots(k)
 		_: return false
 	return true
 
@@ -109,23 +120,34 @@ static func edge(k: Kit) -> void: # a kerb in warning colours and a lamp, toward
 	stripes(k, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), -2.0, 2.0, 0.17, 0.30, 0.292); stripes(k, I, -2.0, 2.0, 0.12, 0.38, 0.012)
 	bar(k, Vector3(0, 0.55, -0.14), Vector3(0.13, 0.44, 0.13), t, STEEL, 0.02); bar(k, Vector3(0, 0.80, -0.14), Vector3(0.17, 0.08, 0.17), glow(AMBER, 1.3), ON, 0.02); bar(k, Vector3(0, 0.86, -0.14), Vector3(0.20, 0.04, 0.20), t, STEEL, 0.01)
 
+static func rail(k: Kit, v: int) -> void: # +z is the drop. 0 bars, 1 a panel of mesh with a plate wired to it
+	var t := k.trim; for s: float in [-1.96, 0.0, 1.96]: bar(k, Vector3(s, 0.45, -0.08), Vector3(0.06, 1.24, 0.08), t, STEEL); bar(k, Vector3(s, 0.02, -0.10), Vector3(0.16, 0.03, 0.16), k.shade(t, 0.8), STEEL)
+	k.base.sweep([Vector3(-2, 1.07, -0.08), Vector3(2, 1.07, -0.08)], 0.036, Parts.solid(SAFE), CLEAN, I, 8, 1); bar(k, Vector3(0, 0.08, -0.05), Vector3(4.0, 0.16, 0.025), Parts.solid(SAFE), CLEAN)
+	if v == 0: for y: float in [0.38, 0.72]: k.base.sweep([Vector3(-2, y, -0.08), Vector3(2, y, -0.08)], 0.022, k.shade(t, 1.6), STEEL, I, 6, 1)
+	else:
+		for s: float in [-1.0, 1.0]:
+			for q in 5: bar(k, Vector3(s * 0.98, 0.36 + q * 0.125, -0.08), Vector3(1.86, 0.012, 0.012), k.shade(t, 1.7), STEEL)
+			for e: Array in [[0.24, 0], [0.98, 0]]: bar(k, Vector3(s * 0.98, e[0], -0.08), Vector3(1.86, 0.03, 0.03), k.shade(t, 1.4), STEEL)
+			for q in 11: Built.strut(k.det, Vector3(s * 0.98 - 0.92 + q * 0.155, 0.24, -0.085), Vector3(s * 0.98 - 0.92 + (q + 2) * 0.155, 0.98, -0.085), 0.013, k.shade(t, 1.7)); Built.strut(k.det, Vector3(s * 0.98 - 0.92 + (q + 2) * 0.155, 0.24, -0.075), Vector3(s * 0.98 - 0.92 + q * 0.155, 0.98, -0.075), 0.013, k.shade(t, 1.7))
+		var x := k.rng.randf_range(-1.2, 1.2); for s: float in [0.0, PI]: var f := Transform3D(Basis(Vector3.UP, s), Vector3(x, 0.60, -0.08)); k.bx(k.base, f, Vector3(0, 0, 0.022), Vector3(0.62, 0.40, 0.012), k.shade(k.main, 1.1), CLEAN, 0.0); k.decal([4, 5, 7][k.rng.randi() % 3], 0, 0, 0.42, 0.42, f, Color(0.95, 0.9, 0.85), 0.031)
+
 # ---------------------------------------------------------------- the works: what stands on them
 
 static func _forge_solid(rec: Dictionary, what: String, _v: int) -> void:
 	if what.begins_with("line"):
 		Built.box(rec, Vector3(8, 0.29, 0), Vector3(15.9, 0.58, 1.80)); for x: float in [0.98, 15.02]: Built.box(rec, Vector3(x, 1.65, 0), Vector3(1.92, 3.3, 2.5))
-		var mid := AssemblyLine.at(AssemblyLine.MID).origin.x; for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(mid, 2.0, s * 1.42), Vector3(0.34, 4.0, 0.30))
+		var mid := AssemblyLine.at(AssemblyLine.MID).origin.x; for e: Array in [[-1.45, 1.42], [1.45, 1.42], [0.0, -1.42]]: Built.box(rec, Vector3(mid + float(e[0]), 2.0, e[1]), Vector3(0.34, 4.0, 0.30))
 		if what == "line_gun": Built.box(rec, Vector3(mid, 1.65, 0), Vector3(1.9, 3.3, 2.5))
 		else: for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(mid + s * 1.36, 0.6, -1.42), Vector3(0.62, 1.2, 0.62))
 		for i in range(1, AssemblyLine.BOTS): Built.box(rec, AssemblyLine.at(i).origin + Vector3(0, 0.92, 0), Vector3(0.62, 1.8, 0.42))
-		Built.box(rec, Vector3(mid + 2.5, 0.55, 1.42), Vector3(0.7, 1.1, 0.42)); return
+		Built.box(rec, Vector3(mid + 2.5, 0.55, 1.42), Vector3(0.7, 1.1, 0.42)); for x: float in RACKS: Built.box(rec, Vector3(x, 1.15, -1.47), Vector3(3.0, 2.3, 0.86))
+		return
 	match what:
 		"caisson": Built.drum(rec, Vector3.ZERO, 0.86, 4.62)
 		"column": Built.box(rec, Vector3(0, 9.2, 0), Vector3(0.50, 18.6, 0.62))
 		"furnace": Built.drum(rec, Vector3.ZERO, 4.5, 3.3); Built.cone(rec, Vector3.ZERO, [[3.2, 4.4], [6.6, 4.9], [15.0, 3.3], [18.6, 2.0]]); Built.box(rec, Vector3(0, 2.85, 6.9), Vector3(1.3, 0.75, 5.6))
 		"leg": Built.box(rec, Vector3(0, -2.4, 0), Vector3(0.34, 4.2, 0.34))
 		"pile": Built.drum(rec, Vector3(0, -4.6, 0), 0.62, 4.3)
-		"heads", "limbs": Built.box(rec, Vector3(0, 1.15, 0), Vector3(3.0, 2.3, 0.86))
 
 static func _forge_thing(k: Kit, what: String, v: int) -> void:
 	if what.begins_with("line"): _line(k, what.substr(5)); return
@@ -136,11 +158,12 @@ static func _forge_thing(k: Kit, what: String, v: int) -> void:
 		"leg": # under a walkway: one post, its foot and its shoe
 			var t := k.trim; bar(k, Vector3(0, -2.35, 0), Vector3(0.24, 4.3, 0.24), k.shade(t, 1.15), STEEL, 0.02); bar(k, Vector3(0, -4.42, 0), Vector3(0.52, 0.12, 0.52), t, STEEL, 0.02); bar(k, Vector3(0, -0.42, 0), Vector3(0.44, 0.16, 0.44), t, STEEL, 0.02); bar(k, Vector3(0, -3.75, 0), Vector3(0.262, 1.2, 0.262), Parts.solid(SAFE), CLEAN, 0.02)
 			for q in 4: k.det.bolt(Vector3(0.19 if q % 2 else -0.19, 0.19 if q < 2 else -0.19, -4.36), 0.03, k.extra, STEEL, UP)
+		"squares": # where the finished ones wait, painted on the floor
+			for q in 12: var x := (q % 6 - 2.5) * 1.25; var z := (q / 6 - 0.5) * 1.5; for s: float in [-1.0, 1.0]: k.base.plate(x + s * 0.46, -z, 0.07, 0.99, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP); k.base.plate(x, -z + s * 0.46, 0.85, 0.07, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP)
 		"pile": # the same over the melt: a cased pile with a crust round its foot
 			var b := k.base; var n0 := b.v.size(); b.lathe([[-4.6, 0.60], [-1.1, 0.60], [-1.1, 0.72], [-0.62, 0.72], [-0.62, 0.50], [-0.36, 0.50]], 18, k.main, OLD)
 			for y: float in [-3.1, -1.9]: b.lathe([[y - 0.10, 0.62], [y - 0.10, 0.67], [y + 0.10, 0.67], [y + 0.10, 0.62]], 18, k.trim, STEEL)
 			b.lathe([[-4.7, 1.10], [-4.2, 0.98], [-3.8, 0.76], [-3.55, 0.60]], 11, Parts.solid("3e312c"), ROCK); scorch(b, n0, -4.4, -1.4)
-		"heads", "limbs": _rack(k)
 
 static func _caisson(k: Kit) -> void: # rounds off the corner of a pier
 	var b := k.base; var n0 := b.v.size(); b.lathe([[-0.2, 0.84], [4.30, 0.84], [4.30, 0.95], [4.62, 0.95], [4.66, 0.88], [4.66, 0.0]], 24, k.shade(k.main, 0.95), k.face)
@@ -192,7 +215,7 @@ static func _furnace(k: Kit, _v: int) -> void: # taps towards +z
 	bar(k, Vector3(0, 2.72, 6.95), Vector3(1.26, 0.22, 4.9), k.shade(c, 0.6), OLD); bar(k, Vector3(0, 2.66, 9.42), Vector3(1.4, 0.34, 0.12), t, STEEL)
 	for z: float in [5.6, 7.3, 9.0]: bar(k, Vector3(0, 2.56, z), Vector3(1.55, 0.12, 0.18), t, STEEL)
 	for z: float in [9.0]: for s: float in [-1.0, 1.0]: bar(k, Vector3(s * 0.86, 1.30, z), Vector3(0.16, 2.6, 0.16), k.shade(t, 1.2), STEEL, 0.02); bar(k, Vector3(s * 0.86, 0.06, z), Vector3(0.36, 0.12, 0.36), t, STEEL, 0.02)
-	k.decal(4, 1.55, 2.0, 0.8, 0.8, Transform3D(Basis(Vector3.UP, 0.32), Vector3(0, 0, 0)), Color.WHITE, 4.40); k.decal(1, -2.3, 10.4, 2.6, 2.6, Transform3D(Basis(Vector3.RIGHT, -0.18) , Vector3(0, 0, 0)), Color(0.9, 0.86, 0.78), 6.05) if false else null
+	k.decal(4, 1.55, 2.0, 0.8, 0.8, Transform3D(Basis(Vector3.UP, 0.32), Vector3(0, 0, 0)), Color.WHITE, 4.40)
 	scorch(b, n0, 1.0, 9.0, 0.5)
 
 ## What stands still of one section of a line, see AssemblyLine: the bed, a booth at either end, and the frame over the station.
@@ -207,8 +230,13 @@ static func _line(k: Kit, job: String) -> void:
 	for e: Array in [[0.98, -1.0], [L - 0.98, 1.0]]: _booth(k, e[0], e[1], 1.92)
 	if job == "gun": _booth(k, mid, 0.0, 1.9)
 	# the frame over the station, with the hoist in it
-	for s: float in [-1.0, 1.0]: bar(k, Vector3(mid, 2.0, s * 1.42), Vector3(0.28, 4.0, 0.24), Parts.solid(SAFE), CLEAN, 0.02); bar(k, Vector3(mid, 0.06, s * 1.42), Vector3(0.52, 0.12, 0.44), t, STEEL, 0.02); bar(k, Vector3(mid, 0.72, s * 1.42), Vector3(0.292, 1.0, 0.252), k.shade(t, 0.6), CLEAN, 0.02)
-	bar(k, Vector3(mid, 4.05, 0), Vector3(0.34, 0.34, 3.2), Parts.solid(SAFE), CLEAN, 0.02)
+	for e: Array in [[-1.45, 1.42], [1.45, 1.42], [0.0, -1.42]]:
+		var px: float = mid + float(e[0]); var pz: float = e[1]; bar(k, Vector3(px, 2.0, pz), Vector3(0.19, 4.0, 0.19), Parts.solid(SAFE), CLEAN, 0.02); bar(k, Vector3(px, 0.06, pz), Vector3(0.48, 0.12, 0.44), t, STEEL, 0.02); bar(k, Vector3(px, 0.72, pz), Vector3(0.202, 1.0, 0.202), k.shade(t, 0.6), CLEAN, 0.02)
+		for q in 4: k.det.bolt(Vector3.ZERO, 0.028, k.extra, STEEL, Transform3D(UP.basis, Vector3(px + (0.18 if q % 2 else -0.18), 0.12, pz + (0.16 if q < 2 else -0.16))))
+	bar(k, Vector3(mid, 4.05, 1.42), Vector3(3.10, 0.24, 0.20), Parts.solid(SAFE), CLEAN, 0.02); bar(k, Vector3(mid, 4.05, 0), Vector3(0.30, 0.30, 2.84), Parts.solid(SAFE), CLEAN, 0.02); for s: float in [-1.0, 1.0]: Built.strut(b, Vector3(mid + s * 1.40, 3.2, 1.42), Vector3(mid + s * 0.72, 3.95, 1.42), 0.11, Parts.solid(SAFE))
+	bar(k, Vector3(mid, 4.50, 1.46), Vector3(3.0, 0.56, 0.08), Parts.solid("1b1c1e"), CLEAN, 0.02); for s: float in [-1.0, 1.0]: bar(k, Vector3(mid, 4.50 + s * 0.30, 1.47), Vector3(3.06, 0.05, 0.13), t, STEEL); bar(k, Vector3(mid + s * 1.0, 4.25, 1.42), Vector3(0.10, 0.2, 0.08), t, STEEL)
+	bar(k, Vector3(mid, 4.84, 1.60), Vector3(2.4, 0.05, 0.10), t, STEEL); bar(k, Vector3(mid, 4.81, 1.60), Vector3(2.3, 0.02, 0.06), glow("fff0d8", 1.6), ON); for s: float in [-1.0, 1.0]: bar(k, Vector3(mid + s * 0.9, 4.82, 1.53), Vector3(0.04, 0.04, 0.16), t, STEEL)
+	for x: float in RACKS: _rack(k, Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, -1.47)))
 	if job in ["body", "arms", "head"]:
 		for s: float in [-1.0, 1.0]: bar(k, Vector3(mid + s * 0.62, 4.0, 0), Vector3(0.06, 0.95, 1.1), paint, CLEAN, 0.02); bar(k, Vector3(mid, 4.0, s * 0.56), Vector3(1.28, 0.95, 0.06), paint, CLEAN, 0.02)
 		bar(k, Vector3(mid, 4.52, 0), Vector3(1.36, 0.10, 1.22), t, STEEL, 0.02); b.lathe([[4.55, 0.20], [5.0, 0.20], [5.0, 0.0]], 14, t, STEEL, Transform3D(Basis(), Vector3(mid, 0, 0))); stripes(k, I, mid - 0.62, mid + 0.62, 3.62, 0.18, 0.592)
@@ -218,26 +246,64 @@ static func _line(k: Kit, job: String) -> void:
 	# a desk with a screen, for whoever still looks at it
 	var x := mid + 2.5; bar(k, Vector3(x, 0.45, 1.42), Vector3(0.60, 0.90, 0.32), paint, CLEAN, 0.02); bar(k, Vector3(x, 0.97, 1.42), Vector3(0.68, 0.10, 0.44), t, STEEL, 0.02, Vector3(0.42, 0, 0)); bar(k, Vector3(x - 0.10, 1.035, 1.445), Vector3(0.36, 0.012, 0.26), glow("7fd8ff", 0.55), ON, 0.0, Vector3(0.42, 0, 0)); for q in 3: bar(k, Vector3(x + 0.22, 1.045 - q * 0.036, 1.37 + q * 0.08), Vector3(0.05, 0.03, 0.05), [glow("ff5a3a", 0.9), glow("ffd23a", 0.8), glow("7dff5a", 0.8)][q], ON, 0.0, Vector3(0.42, 0, 0))
 const FIRSTX := 1.1
+const RACKS := [3.9, 12.1] # along a line, behind it
 static func _booth(k: Kit, x: float, side: float, w: float) -> void: # hides what goes in and what comes out; side: which end is shut, 0 neither
-	var t := k.trim; var p := k.shade(k.main, 1.25); var b := k.base; var y := AssemblyLine.TOP; var black := Parts.solid("0a0a0b")
+	var t := k.trim; var p := k.shade(k.main, 1.25); var b := k.base; var y := AssemblyLine.TOP; var black := Parts.solid("0a0a0b"); var n0 := b.v.size()
 	for s: float in [-1.0, 1.0]:
 		bar(k, Vector3(x, 1.66, s * 1.18), Vector3(w, 3.28, 0.12), p, CLEAN, 0.02); bar(k, Vector3(x, 1.75, s * 1.11), Vector3(w - 0.1, 2.9, 0.02), black, CONC)
 		var f := Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3(x, 0, 0)); b.plate(0, 1.75, w - 0.5, 1.5, 0.03, 0.02, k.shade(p, 0.85), CLEAN, f.translated_local(Vector3(0, 0, 1.24))); stripes(k, f, -w * 0.5 + 0.06, w * 0.5 - 0.06, 0.24, 0.30, 1.262)
+		for e: float in [-1.0, 1.0]: k.bx(b, f, Vector3(e * w * 0.27, 1.75, 1.262), Vector3(0.05, 1.36, 0.03), k.shade(p, 0.6), CLEAN, 0.0)
+		for q in 10: k.det.bolt(Vector3([-1.0, 1.0][q % 2] * (w * 0.5 - 0.17), 0.52 + (q / 2) * 0.62, 1.242), 0.024, k.extra, STEEL, f)
+		k.decal(q_decal(x + s), 0.0, 1.75, 0.72, 0.72, f, Color(0.32, 0.31, 0.30, 0.9), 1.275); k.bx(b, f, Vector3(w * 0.5 - 0.30, 1.42, 1.29), Vector3(0.20, 0.34, 0.10), t, CLEAN, 0.02); k.bx(b, f, Vector3(w * 0.5 - 0.30, 1.50, 1.342), Vector3(0.05, 0.05, 0.02), glow("7dff5a", 1.0), ON, 0.0); tube(k, [f * Vector3(w * 0.5 - 0.30, 1.6, 1.28), f * Vector3(w * 0.5 - 0.30, 3.3, 1.28)], 0.025, black, STEEL, 6, 1)
 		for q in 5: k.bx(k.det, f, Vector3(0, 2.72 + q * 0.07, 1.25), Vector3(w - 0.6, 0.03, 0.05), t, STEEL, 0.0, Vector3(0.6, 0, 0))
 		for e: float in [-1.0, 1.0]: # the frame of each opening
 			bar(k, Vector3(x + e * (w * 0.5 - 0.05), 1.66, s * 1.06), Vector3(0.18, 3.28, 0.20), Parts.solid(SAFE) if e * side <= 0.0 else t, CLEAN, 0.02)
 	bar(k, Vector3(x, 3.32, 0), Vector3(w + 0.08, 0.16, 2.56), t, STEEL, 0.03); bar(k, Vector3(x, 3.22, 0), Vector3(w - 0.1, 0.02, 2.2), black, CONC); bar(k, Vector3(x, 3.52, 0.35), Vector3(w * 0.55, 0.30, 0.9), k.shade(p, 0.8), CLEAN, 0.03)
+	b.lathe([[3.66, 0.26], [3.78, 0.26], [3.82, 0.20], [3.82, 0.0]], 16, t, STEEL, Transform3D(Basis(), Vector3(x, 0, 0.35))); tube(k, [Vector3(x - w * 0.27, 3.52, 0.35), Vector3(x - w * 0.42, 3.52, 0.35), Vector3(x - w * 0.42, 3.52, -0.5), Vector3(x - w * 0.42, 3.36, -0.7)], 0.10, k.shade(t, 1.6), STEEL, 9, 3); b.lathe([[3.40, 0.07], [3.44, 0.07], [3.44, 0.055], [3.58, 0.055], [3.60, 0.03], [3.60, 0.0]], 10, glow("ffb03a", 1.5), ON, Transform3D(Basis(), Vector3(x + w * 0.38, 0, -0.9)))
 	for e: float in [-1.0, 1.0]:
 		if e * side > 0.0: # the shut end
 			bar(k, Vector3(x + e * (w * 0.5 - 0.02), 1.66, 0), Vector3(0.08, 3.26, 2.3), p, CLEAN, 0.02); var g := Transform3D(Basis(Vector3.UP, e * PI * 0.5), Vector3(x + e * (w * 0.5 + 0.02), 0, 0)); b.plate(0, 1.35, 1.1, 2.3, 0.03, 0.02, k.shade(t, 1.3), STEEL, g); k.decal(4, 0, 1.9, 0.6, 0.6, g, Color.WHITE, 0.035); bar(k, Vector3(x + e * (w * 0.5 + 0.05), 2.86, 0), Vector3(0.05, 0.07, 0.5), glow("7dff5a", 0.9), ON); bar(k, Vector3(x + e * (w * 0.5 + 0.07), 1.3, 0.42), Vector3(0.05, 0.05, 0.22), k.shade(t, 2.0), STEEL)
 		else: # a curtain of rubber strips; the ones in the middle have been pushed aside
 			for q in 9: if absi(q - 4) > 1: bar(k, Vector3(x + e * (w * 0.5 - 0.10), (y + 3.05) * 0.5, (q - 4) * 0.215), Vector3(0.02, 3.05 - y, 0.20), k.shade(t, 0.5), CLEAN, 0.0, Vector3(0, 0, 0))
 			bar(k, Vector3(x + e * (w * 0.5 - 0.05), 3.10, 0), Vector3(0.18, 0.22, 2.2), Parts.solid(SAFE), CLEAN, 0.02)
+	scorch(b, n0, -0.2, 3.0, 0.62)
+static func q_decal(x: float) -> int: return absi(int(x * 7.0)) % 4
 
-static func _rack(k: Kit) -> void: # shelves for spare parts; what lies on them is put there by furnish()
-	var t := Parts.solid("3c5a78"); for x: float in [-1.46, 0.0, 1.46]: for z: float in [-0.38, 0.38]: bar(k, Vector3(x, 1.15, z), Vector3(0.07, 2.3, 0.05), t, STEEL)
-	for y: float in [0.16, 0.86, 1.56, 2.26]: bar(k, Vector3(0, y, 0), Vector3(2.96, 0.035, 0.80), k.shade(k.trim, 1.5), STEEL); for z: float in [-0.40, 0.40]: bar(k, Vector3(0, y - 0.03, z), Vector3(2.96, 0.10, 0.035), Parts.solid(RIG), CLEAN)
-	for s: float in [-1.0, 1.0]: Built.strut(k.base, Vector3(s * 1.46, 0.2, -0.38), Vector3(s * 1.46, 1.5, 0.38), 0.035, t)
+static func _rack(k: Kit, f: Transform3D) -> void: # shelves for spare parts; what lies on them is put there by furnish()
+	var t := Parts.solid("3c5a78"); var b := k.base; for x: float in [-1.46, 0.0, 1.46]: for z: float in [-0.38, 0.38]: k.bx(b, f, Vector3(x, 1.15, z), Vector3(0.07, 2.3, 0.05), t, STEEL, 0.0); k.bx(b, f, Vector3(x, 0.02, z), Vector3(0.14, 0.04, 0.12), t, STEEL, 0.0)
+	for y: float in [0.16, 0.86, 1.56, 2.26]:
+		k.bx(b, f, Vector3(0, y, 0), Vector3(2.96, 0.035, 0.80), k.shade(k.trim, 1.5), STEEL, 0.0); for z: float in [-0.40, 0.40]: k.bx(b, f, Vector3(0, y - 0.03, z), Vector3(2.96, 0.10, 0.035), k.shade(Parts.solid(RIG), 0.85), CLEAN, 0.0)
+	for s: float in [-1.0, 1.0]: Built.strut(b, f * Vector3(s * 1.46, 0.2, -0.38), f * Vector3(s * 1.46, 1.5, 0.38), 0.035, t); Built.strut(b, f * Vector3(s * 0.05, 0.2, -0.40), f * Vector3(s * 1.42, 2.2, -0.40), 0.03, t)
+
+static func _pod(k: Kit, v: int) -> void: # a container with one side off and four finished robots in it, looking along +z
+	var b := k.base; var t := k.trim; var c := k.vary(Parts.solid(["2f5668", "8a3f1e", "6a6f52"][(v + k.rng.randi()) % 3]), 0.08); var n0 := b.v.size()
+	bar(k, Vector3(0, 0.12, 0), Vector3(4.4, 0.24, 1.7), t, STEEL, 0.02); b.plate(0, 0.02, 4.1, 1.5, 0.225, 0.0, k.shade(t, 1.6), DECK, UP)
+	for q in 14: bar(k, Vector3((q - 6.5) * 0.305, 1.45, -0.77 + (0.03 if q % 2 else -0.03)), Vector3(0.30, 2.45, 0.05), k.shade(c, 1.0 if q % 2 else 0.9), CLEAN)
+	for s: float in [-1.0, 1.0]:
+		for q in 5: bar(k, Vector3(s * (2.13 + (0.02 if q % 2 else -0.02)), 1.45, (q - 2) * 0.31), Vector3(0.05, 2.45, 0.30), k.shade(c, 1.0 if q % 2 else 0.9), CLEAN)
+		for z: float in [-0.80, 0.80]: bar(k, Vector3(s * 2.13, 1.42, z), Vector3(0.14, 2.78, 0.12), k.shade(c, 0.75), CLEAN, 0.01); bar(k, Vector3(s * 2.13, 0.10, z), Vector3(0.24, 0.22, 0.22), k.shade(t, 1.4), STEEL, 0.02); bar(k, Vector3(s * 2.13, 2.76, z), Vector3(0.24, 0.20, 0.22), k.shade(t, 1.4), STEEL, 0.02)
+	for z: float in [-0.80, 0.80]: bar(k, Vector3(0, 2.72, z), Vector3(4.2, 0.16, 0.12), k.shade(c, 0.75), CLEAN, 0.01)
+	bar(k, Vector3(0, 2.74, 0), Vector3(4.2, 0.06, 1.56), k.shade(c, 0.9), CLEAN); bar(k, Vector3(0, 2.66, 0.62), Vector3(3.6, 0.04, 0.10), glow("fff0d8", 1.3), ON)
+	for q in 4: # a cradle each: a mast, a bar across the hips and one across the chest
+		var x := (q - 1.5) * 1.0; bar(k, Vector3(x, 1.2, -0.62), Vector3(0.10, 2.1, 0.10), k.shade(t, 1.5), STEEL); bar(k, Vector3(x, 1.16, -0.48), Vector3(0.30, 0.08, 0.20), Parts.solid(SAFE), CLEAN); bar(k, Vector3(x, 0.26, -0.25), Vector3(0.62, 0.05, 0.5), Parts.solid(SAFE), CLEAN)
+		for s: float in [-1.0, 1.0]: bar(k, Vector3(x + s * 0.5, 1.45, -0.55), Vector3(0.04, 2.4, 0.40), k.shade(t, 1.2), STEEL)
+	k.decal(1, 0.9, 1.6, 0.9, 0.9, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), Color(0.9, 0.88, 0.82), 0.835); scorch(b, n0, -0.3, 2.0, 0.6)
+
+static func _ladle(k: Kit) -> void: # a pot of melt on a rail bogie, on its way somewhere
+	var b := k.base; var t := k.trim; var c := k.shade(k.main, 0.8); var n0 := b.v.size()
+	for z: float in [-0.62, 0.62]: bar(k, Vector3(0, 0.05, z), Vector3(4.0, 0.10, 0.10), k.shade(t, 1.8), STEEL)
+	for q in 6: bar(k, Vector3((q - 2.5) * 0.7, 0.02, 0), Vector3(0.22, 0.04, 1.7), k.shade(t, 0.7), STEEL)
+	bar(k, Vector3(0, 0.62, 0), Vector3(3.3, 0.36, 1.5), k.shade(t, 1.1), STEEL, 0.03); for s: float in [-1.0, 1.0]: for x: float in [-1.15, 1.15]: b.lathe([[-0.05, 0.0], [-0.05, 0.28], [0.03, 0.28], [0.03, 0.32], [0.06, 0.32], [0.06, 0.0]], 16, k.shade(t, 1.5), STEEL, Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * -s), Vector3(x, 0.40, s * 0.62)))
+	b.lathe([[0.86, 0.0], [0.90, 0.95], [1.3, 1.16], [2.9, 1.36], [2.9, 1.46], [3.06, 1.46], [3.06, 1.18], [2.72, 1.14]], 32, c, OLD); for y: float in [1.45, 2.35]: b.lathe([[y - 0.08, 1.18], [y - 0.08, 1.33 + (y - 1.45) * 0.12], [y + 0.08, 1.33 + (y - 1.45) * 0.12], [y + 0.08, 1.18]], 32, t, STEEL)
+	for s: float in [-1.0, 1.0]: bar(k, Vector3(s * 1.55, 1.5, 0), Vector3(0.18, 1.7, 0.5), k.shade(t, 1.2), STEEL, 0.03); b.lathe([[0.0, 0.0], [0.0, 0.20], [0.5, 0.20], [0.5, 0.0]], 16, k.shade(t, 1.6), STEEL, Transform3D(Basis(Vector3.BACK, PI * 0.5 * -s), Vector3(s * 1.20, 2.05, 0)))
+	for s: float in [-1.0, 1.0]: for q in 3: k.decal(8, (q - 1) * 1.0, 0.62, 0.9, 0.30, Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3.ZERO), Color.WHITE, 0.765)
+	b.sweep([Vector3(0.7, 3.04, 1.15), Vector3(0.75, 2.4, 1.24), Vector3(0.68, 1.7, 1.16)], [0.16, 0.13, 0.05], Parts.solid("4a3a34"), ROCK, I, 8, 4, 0.6); scorch(b, n0, 0.2, 2.6, 0.45)
+
+static func _ingots(k: Kit) -> void: # still hot
+	var t := k.trim; for x: float in [-0.85, 0.85]: bar(k, Vector3(x, 0.09, 0), Vector3(0.16, 0.18, 1.3), k.shade(t, 1.3), STEEL, 0.01)
+	for y in 4: for q in (4 if y % 2 == 0 else 5):
+		var heat := clampf(0.16 + 0.22 * y + k.rng.randf_range(-0.12, 0.12), 0.05, 1.0); var c := Parts.glow("ff5a1a", 0.0).lerp(Parts.glow("ffa04a", 1.0), heat); c.a = heat * 1.1; var at := Vector3(0, 0.30 + y * 0.225, (q - 1.5) * 0.31) if y % 2 == 0 else Vector3((q - 2.0) * 0.43, 0.30 + y * 0.225, 0)
+		bar(k, at, Vector3(2.15, 0.20, 0.24) if y % 2 == 0 else Vector3(0.24, 0.20, 1.24), c if heat > 0.45 else k.shade(Parts.solid("5a3a30"), 0.8 + heat), ON if heat > 0.45 else STEEL, 0.03)
 
 # ---------------------------------------------------------------- putting it all where it goes
 
@@ -246,6 +312,7 @@ static func site(y: City) -> void:
 	for op: Array in y.P.ops:
 		match op[0]:
 			"line": for x in range(op[1], int(op[2]) + 1): y.shut(1, Vector2i(x, op[3]))
+			"parade": for k: Array in y.ids: var d := y.pos(1, k[1]) - y.at(1, op[1], op[2]); if k[0] == 1 and absf(d.x) < int(op[3]) * 0.62 + 0.7 and absf(d.z) < int(op[4]) * 0.75 + 0.7: y.shut(1, k[1])
 			"furnace":
 				var at := y.at(1, op[1], op[2]); y.a._taken.append([at, 6.0]); for k: Array in y.ids: if k[0] == 1 and y.pos(1, k[1]).distance_to(at) < 5.4: y.shut(1, k[1])
 
@@ -260,9 +327,16 @@ static func furnish(y: City) -> void:
 		if op[0] == "furnace": a._structure("city_f_furnace", Transform3D(Basis(), y.at(1, op[1], op[2])), "round", 1); _pour(y, y.at(1, op[1], op[2]))
 		elif op[0] == "line":
 			var f := Transform3D(Basis(), y.at(1, float(op[1]) - 0.5, op[3])) if op[4] > 0 else Transform3D(Basis(Vector3.UP, PI), y.at(1, float(op[2]) + 0.5, op[3])); a._structure("city_f_line_" + op[5], f, "forge", 1)
+			for i in RACKS.size(): spares(a, y, f * Transform3D(Basis(Vector3.UP, PI), Vector3(RACKS[i], 0, -1.47)), {body = ["bodies", "bodies"], arms = ["limbs", "limbs"], head = ["heads", "heads"], paint = ["heads", "limbs"], wake = ["limbs", "bodies"], gun = ["heads", "bodies"]}[op[5]][i])
 			var n := AssemblyLine.new(); n.transform = f; a.add_child(n); n.setup(a, op[5], y.P.get("makes", "anthro"), float(op[1]) * 0.37 + float(op[3])); var mid := AssemblyLine.at(AssemblyLine.MID).origin.x
-			words(a, f * Transform3D(Basis(), Vector3(mid, 4.0, 1.63)), SIGNS[op[5]], 0.26, "f4ead8", 1.1, 60.0); a._lamp(f * Vector3(mid, 3.3, 0.9), Color("e8f0ff"), 1.5, 7.0)
-	hall(y); world(y)
+			words(a, f * Transform3D(Basis(), Vector3(mid, 4.50, 1.505)), SIGNS[op[5]], 0.32, "f4ead8", 1.1, 60.0); a._lamp(f * Vector3(mid, 3.0, 0.75), Color("e8f0ff"), 1.0, 6.5)
+		elif op[0] == "thing" and op[1] == "pod": var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(op[2], op[3], op[4])); for q in 4: finished(a, y, o * Transform3D(Basis(Vector3.UP, PI), Vector3((q - 1.5) * 1.0, 0.285, -0.22)))
+		elif op[0] == "thing" and op[1] == "ladle": var top := y.at(op[2], op[3], op[4]) + Vector3.UP * 2.80; pool(a, top, 1.16); a._lamp(top + Vector3.UP * 1.0, Color("ff9a4a"), 2.2, 9.0)
+		elif op[0] == "thing" and op[1] == "ingots": a._lamp(y.at(op[2], op[3], op[4]) + Vector3.UP * 1.7, Color("ff7a3a"), 1.3, 6.0)
+		elif op[0] == "parade": # x, z, how many across, how many deep, quarter turns
+			var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(1, op[1], op[2])); for q in int(op[3]) * int(op[4]): var p := Vector3((q % int(op[3]) - (int(op[3]) - 1) * 0.5) * 1.25, 0.0, (q / int(op[3]) - (int(op[4]) - 1) * 0.5) * 1.5); if q != 4: finished(a, y, o * Transform3D(Basis(), p + Vector3.UP * 0.02)); stand(a, o * p)
+			a._structure("city_f_squares", o, "", 1)
+	hall(y); overhead(y); world(y); horizon(y)
 
 const SIGNS := {body = "1  BODIES", arms = "2  ARMS", head = "3  HEADS", paint = "4  PAINT", wake = "5  WAKE UP", gun = "6  HAND IT A GUN"}
 
@@ -317,7 +391,10 @@ static func hall(y: City) -> void:
 	for i in n:
 		for s: float in [-1.0, 1.0]:
 			var x := x0 - 1.2 + (i + 0.5) * L / n; var from := Vector3(x, ROOFY + 1.02, (z0 - 1.0) if s < 0 else (z1 + 1.0)); var to := Vector3(x, ROOFY + 3.45, zm + s * 1.7); var d := to - from; var len_ := d.length(); var f := Transform3D(Basis(Vector3.RIGHT, (d / len_).cross(Vector3.RIGHT) * s * -1.0, Vector3.ZERO), (from + to) * 0.5); f.basis.z = f.basis.x.cross(f.basis.y)
-			if i % 3 == 1: continue
+			if i % 3 == 1: # glazing bars, and most of the glass is gone
+				for e in 6: Built.cube(b, f, Vector3(0, 0.05, (e - 2.5) * len_ / 6.0), Vector3(L / n, 0.05, 0.05), t, STEEL)
+				for e: float in [-0.5, 0.0, 0.5]: Built.cube(b, f, Vector3(e * L / n, 0.05, 0), Vector3(0.05, 0.06, len_), t, STEEL)
+				continue
 			Built.cube(b, f, Vector3(0, 0.05, 0), Vector3(L / n - 0.02, 0.06, len_), k.vary(k.shade(k.extra, 0.8) if (i * 7 + int(s)) % 5 == 0 else k.shade(k.main, 0.7), 0.10), RUST if (i * 7 + int(s)) % 5 == 0 else IRON)
 	# crane rails along both rows, the crane itself and its trolley
 	for z: float in [z0 + 1.05, z1 - 1.05]: girder(b, Vector3(x0 - 1.0, T + 13.65, z), Vector3(x1 + 1.0, T + 13.65, z), 0.62, 0.34, k.shade(t, 1.1)); Built.cube(b, I, Vector3((x0 + x1) * 0.5, T + 14.0, z), Vector3(L, 0.10, 0.08), k.shade(t, 1.8), STEEL)
@@ -327,6 +404,36 @@ static func hall(y: City) -> void:
 	Built.cube(b, I, Vector3(cx, T + 12.2, zm - 3.0), Vector3(0.6, 0.6, 0.35), or_, CLEAN); b.sweep([Vector3(cx, T + 11.95, zm - 3.0), Vector3(cx, T + 11.6, zm - 3.0), Vector3(cx + 0.22, T + 11.35, zm - 3.0), Vector3(cx, T + 11.12, zm - 3.0), Vector3(cx - 0.20, T + 11.3, zm - 3.0)], [0.06, 0.07, 0.08, 0.07, 0.03], k.trim, STEEL, I, 8, 4)
 	show(a, b, "forge", true)
 	for i in 3: a._lamp(Vector3(lerpf(x0, x1, [0.17, 0.5, 0.83][i]), T + 11.0, zm), Color("ffd2a0"), 2.0, 17.0)
+
+## Spare parts on a rack, and one finished robot: works paint, eyes on, waiting to be told something.
+static func paint(m: MeshInstance3D, c: Array, g: Variant) -> void: Models.dress(m, c[0], c[1], g); m.set_instance_shader_parameter("finish", 1.35); m.set_instance_shader_parameter("state", Vector4(0, 0, 0, 0.31))
+static func spares(a: Arena, y: City, f: Transform3D, what: String) -> void:
+	var m := MeshInstance3D.new(); m.mesh = Models.mesh("SM_Line_%s_%s" % [String(y.P.get("makes", "anthro")).capitalize(), what]); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 55.0; a.add_child(m); paint(m, AssemblyLine.PRIMER, Color.BLACK)
+static func finished(a: Arena, y: City, f: Transform3D) -> void:
+	var kind: String = y.P.get("makes", "anthro"); var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); var m := MeshInstance3D.new(); m.mesh = AssemblyLine.stage(kind, 4); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 90.0; m.lod_bias = 0.6; a.add_child(m); paint(m, [Color(c[0][1]), Color(c[1][1])], Color("ffb648"))
+	var s := MeshInstance3D.new(); s.mesh = AssemblyLine.shade(kind, 4); s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; s.visibility_range_end = 45.0; m.add_child(s)
+	var r := MeshInstance3D.new(); r.mesh = Models.gun("rifle" if kind == "anthro" else "xeno_rifle"); Models.skin(r, Defs.SKINS[kind].factory); r.transform = AssemblyLine.stage(kind, 4).get_meta("gun"); r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; r.visibility_range_end = 45.0; r.lod_bias = 0.22; m.add_child(r)
+static func stand(a: Arena, at: Vector3) -> void: var s := BoxShape3D.new(); s.size = Vector3(0.62, 1.8, 0.42); a._hit(s, Transform3D(Basis(), at + Vector3.UP * 0.9))
+static func pool(a: Arena, at: Vector3, r: float) -> void: # melt in something round
+	var b := Parts.Builder.new(); for q in 24: Built.quad(b, Vector3.ZERO, Vector3.ZERO, Vector3(sin(q * TAU / 24), 0, cos(q * TAU / 24)) * r, Vector3(sin((q + 1) * TAU / 24), 0, cos((q + 1) * TAU / 24)) * r, Vector3(0, -9, 0), Color(0, 0.25, 0, 1), Vector2.ZERO)
+	for i in b.v.size(): b.uv[i] = Vector2(0.5 + b.v[i].x / (r * 2.6), b.v[i].z)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = melt(a); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.position = at; a.add_child(mi)
+
+## The conveyor over the middle aisle: a rail on rods, and the parts that hang from it (Overhead moves them). Signs on the walls.
+static func overhead(y: City) -> void:
+	var a := y.a; var b := Parts.Builder.new(); var k := Kit.new(a._theme("forge"), 9); var t := Parts.solid("3c5a78"); var o := Overhead.new(); a.add_child(o); o.setup(y, k); var Y := o.high
+	var S := []; for i in 4: for e in 7: S.append(o.corner(i, e / 6.0))
+	S.append(S[0]); for e: Array in [[0.21, 0.055], [0.05, 0.045]]: b.sweep(S.map(func(p: Vector3) -> Vector3: return p + Vector3.UP * float(e[0])), e[1], t if e[1] > 0.05 else k.shade(t, 1.3), CLEAN, I, 8, 1)
+	for i in int(o.long / 2.0): var p := o.along(i * 2.0).origin; Built.strut(b, p + Vector3.UP * 0.05, p + Vector3.UP * 0.21, 0.05, t)
+	var z0 := o.lo.z; var z1 := o.hi.z
+	for x: float in [6.6, 8.5, 11.5, 13.5, 16.5, 18.4]: girder(b, Vector3(y.at(0, x, 0).x, Y + 0.36, z0 - 0.3), Vector3(y.at(0, x, 0).x, Y + 0.36, z1 + 0.3), 0.20, 0.14, k.shade(k.trim, 1.3))
+	for x: float in [6.6, 8.5, 11.5, 13.5, 16.5, 18.4]: var X := y.at(0, x, 0).x; for s: float in [-1.0, 1.0]: Built.strut(b, Vector3(X, Y + 0.4, z0 + 0.7 + s * 0.35), Vector3(X, 3.0 * y.T - 0.3, z0 + 0.7 + s * 0.8), 0.05, k.trim)
+	for x: float in [11.5, 13.5, 16.5, 18.4]: var X := y.at(0, x, 0).x; Built.strut(b, Vector3(X, Y + 0.4, z1), Vector3(X, ROOFY + 0.1, z1), 0.05, k.trim)
+	show(a, b, "forge")
+	for e: Array in y.P.get("boards", []): # storey, cell, way it faces, what it says
+		var w: Vector2i = City.SIDES[e[2]]; var f := Transform3D(City.turned(w), y.pos(e[0], e[1]) + Vector3(w.x, 0, w.y) * 2.0 + Vector3.UP * 2.9); var c := Kit.new(a._theme("works"), 3); var L: PackedStringArray = String(e[3]).split("|"); var W := 0.0; for s in L: W = maxf(W, s.length() * 0.21 + 0.5)
+		var H := L.size() * 0.42 + 0.3; bar(c, Vector3(0, 0, 0.07), Vector3(W, H, 0.10), Parts.solid("20342c"), CLEAN, 0.02); bar(c, Vector3(0, H * 0.5 + 0.03, 0.09), Vector3(W + 0.1, 0.06, 0.16), c.trim, STEEL); for q in 4: c.base.bolt(Vector3((W * 0.5 - 0.1) * (1 if q % 2 else -1), (H * 0.5 - 0.1) * (1 if q < 2 else -1), 0.12), 0.03, c.extra, STEEL, I)
+		var mi := show(a, c.base, "works"); mi.transform = f; for i in L.size(): words(a, f * Transform3D(Basis(), Vector3(0, (L.size() - 1) * 0.21 - i * 0.42, 0.128)), L[i], 0.30, "f0e8d0", 0.9, 60.0)
 
 static func show(a: Arena, b: Parts.Builder, theme: String, shadow := false, reach := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = a._build_mat(theme); if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -341,8 +448,49 @@ static func world(y: City) -> void:
 	im.resize((y.W + 2) * 4, (y.H + 2) * 4, Image.INTERPOLATE_BILINEAR); var m := ShaderMaterial.new(); m.shader = load("res://shaders/magma.gdshader"); m.set_shader_parameter("shore", ImageTexture.create_from_image(im)); m.set_shader_parameter("plan", Vector2(y.W + 2, y.H + 2) * City.C)
 	for k: String in ["crust", "deep", "hot"]: m.set_shader_parameter(k, Color(c[k]))
 	m.set_shader_parameter("gain", c.gain); var p := PlaneMesh.new(); p.size = Vector2(2600, 2600); var mi := MeshInstance3D.new(); mi.mesh = p; mi.material_override = m; mi.position.y = a.cfg.lava; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
-	var tone := Color(c.get("light", "ff6a24")) # and what it throws up at the walls
-	for i in y.W * y.H:
-		var q := Vector2i(i % y.W, i / y.W); if q.x % 4 != 1 or y.rock[0][i] == 1: continue
-		var by := false; for w: Vector2i in City.WAYS: by = by or y.inside(q + w) and y.rock[0][y.ix(q + w)] == 1
-		if by and q.y in [1, 6, 14, 19]: a._lamp(y.pos(0, q) + Vector3(0, 1.6, 0), tone, 1.9, 9.5)
+
+## What stands far out in the melt: other works like this one, mountains with fire in them, and smoke over all of it.
+static func horizon(y: City) -> void:
+	var a := y.a; var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed + 3; var far := Parts.Builder.new(); var c := Parts.solid(a.cfg.magma.crust); var k := Kit.new(a._theme("forge"), 11); var base: float = a.cfg.lava
+	for q in 9: # mountains
+		var u := (q + r.randf_range(-0.22, 0.22)) / 9.0 * TAU; var d := r.randf_range(420.0, 860.0); var h := r.randf_range(0.17, 0.32) * d; var R := h * r.randf_range(1.5, 2.1); mountain(far, Vector3(sin(u) * d, base - 4.0, cos(u) * d), h, R, k.shade(c, 0.75), r, c, a)
+		if q % 3 != 1: plume(a, Vector3(sin(u) * d, base + h * 0.93, cos(u) * d), h * 0.55, h * r.randf_range(1.5, 2.4), r.randf_range(0.2, 0.45), r.randf() * 9.0, 0.012)
+	var X := y.W * 2.0; var Z := y.H * 2.0
+	for q in 11: # and works
+		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 11.0 * TAU; var d := r.randf_range(120.0, 330.0) + maxf(X, Z); outpost(a, far, k, Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)), r)
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/ridge.gdshader"); m.set_shader_parameter("sun_dir", a.sun.global_basis.z); m.set_shader_parameter("sun", Color(a.cfg.sun) * 0.9); m.set_shader_parameter("under", Color(a.cfg.magma.get("under", "ff5a1a"))); m.set_shader_parameter("air", Color(a.cfg.magma.get("air", "5a3630"))); m.set_shader_parameter("foot", base)
+	var mi := MeshInstance3D.new(); mi.mesh = far.done(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
+
+static func mountain(b: Parts.Builder, at: Vector3, h: float, R: float, c: Color, r: RandomNumberGenerator, _crust: Color, a: Arena) -> void:
+	var N := 40; var M := 9; var rows := []; var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]; var tilt := r.randf() * TAU; var rim := r.randf_range(0.13, 0.20)
+	var surf := func(i: int, w: float) -> Vector3: # w 0 at the foot, 1 on the rim
+		var e := i * TAU / N; var rad := R * lerpf(1.0, rim, pow(w, 0.62)) * (1.0 + (1.0 - w * 0.7) * (0.13 * sin(e * 3.0 + ph[0]) + 0.08 * sin(e * 7.0 + ph[1]) + 0.045 * sin(e * 13.0 + ph[2]) + 0.03 * sin(e * 19.0 + ph[3] + w * 5.0)))
+		return at + Vector3(sin(e) * rad, h * (w + w * (0.05 * sin(e + tilt) + 0.02 * sin(e * 5.0 + ph[1]))), cos(e) * rad)
+	for i in N + 1: var row := PackedVector3Array(); for m in M + 1: row.append(surf.call(i % N, m / float(M))); if m == M: row.append(at + (row[-1] - at) * Vector3(0.7, 0.90, 0.7)); rows.append(row)
+	b.skin(rows, c, ROCK, I, false)
+	var hot := Parts.glow(String(a.cfg.magma.get("flow", "ff5a1a")), 1.6)
+	for q in 2 + r.randi() % 3: # what runs down it
+		var i := r.randi() % N; var pts := []; var rad := []; var w := 1.0; var to := r.randf_range(0.05, 0.5); while w > to: var p: Vector3 = surf.call(i, w); pts.append(p + (p - at) * Vector3(1, 0, 1) * 0.012 + Vector3.UP * h * 0.004); rad.append(h * lerpf(0.028, 0.012, w) * r.randf_range(0.6, 1.2)); w -= 0.09; if r.randf() < 0.3: i = (i + [-1, 1][r.randi() % 2] + N) % N
+		if pts.size() > 2: b.sweep(pts, rad, hot, ON, I, 6, 3, 0.5)
+
+static func outpost(a: Arena, b: Parts.Builder, k: Kit, f: Transform3D, r: RandomNumberGenerator) -> void:
+	var W := r.randf_range(26.0, 48.0); var c := k.shade(k.main, 0.7); var t := k.shade(k.trim, 0.9); var win := glow("ffb05a", 1.1); Built.cube(b, f, Vector3(0, 2.4, 0), Vector3(W, 5.4, W * 0.55), t, CONC); Built.cube(b, f, Vector3(0, 5.2, 0), Vector3(W + 1.0, 0.5, W * 0.55 + 1.0), c, STEEL)
+	for q in 3 + r.randi() % 3: # halls, with rows of lit windows
+		var s := Vector3(r.randf_range(8.0, 16.0), r.randf_range(7.0, 16.0), r.randf_range(7.0, 12.0)); var p := Vector3(r.randf_range(-0.36, 0.36) * W, 5.2 + s.y * 0.5, r.randf_range(-0.14, 0.14) * W); Built.cube(b, f, p, s, k.vary(c, 0.2), IRON); Built.cube(b, f, p + Vector3(0, s.y * 0.5 + 0.7, 0), Vector3(s.x * 0.3, 1.4, s.z * 0.9), t, STEEL)
+		for e: float in [-1.0, 1.0]: for i in int(s.x / 2.0): if r.randf() < 0.62: Built.cube(b, f, p + Vector3((i + 0.5) * 2.0 - s.x * 0.5, r.randf_range(-0.3, 0.3) * s.y, e * (s.z * 0.5 + 0.02)), Vector3(1.0, 1.4, 0.08), win, ON)
+	for q in 1 + r.randi() % 3: # chimneys
+		var p := Vector3(r.randf_range(-0.42, 0.42) * W, 5.0, r.randf_range(-0.2, 0.2) * W); var h := r.randf_range(26.0, 52.0); var R := r.randf_range(1.3, 2.3); b.lathe([[0.0, R * 1.25], [h * 0.5, R], [h, R * 0.8], [h, R * 0.95], [h + 1.0, R * 0.95], [h + 1.0, R * 0.5]], 16, k.vary(c, 0.15), RUST if q % 2 else CONC, f * Transform3D(Basis(), p))
+		for e in 2: b.lathe([[h * (0.78 + e * 0.12), R * 0.9], [h * (0.78 + e * 0.12), R * 0.97], [h * (0.83 + e * 0.12), R * 0.95], [h * (0.83 + e * 0.12), R * 0.86]], 16, Parts.solid("8a2a1a"), CLEAN, f * Transform3D(Basis(), p)); Built.cube(b, f, p + Vector3(0, h + 1.4, 0), Vector3(0.7, 0.7, 0.7), glow("ff3a1a", 2.4), ON)
+		if q < 2: plume(a, f * (p + Vector3.UP * (h + 0.8)), h * 0.32, h * r.randf_range(1.3, 2.0), r.randf_range(0.35, 0.6), r.randf() * 9.0, 0.03)
+	var p := Vector3(-0.3 * W, 5.2, 0.0) # a furnace of its own
+	b.lathe([[0.0, 5.0], [6.0, 5.4], [18.0, 3.4], [20.0, 2.0], [20.0, 0.0]], 20, k.shade(c, 0.85), STEEL, f * Transform3D(Basis(), p)); for y: float in [3.0, 8.0, 14.0]: b.lathe([[y, 5.2], [y, 6.2], [y + 0.3, 6.2], [y + 0.3, 5.0]], 20, t, STEEL, f * Transform3D(Basis(), p))
+	b.sweep([f * (p + Vector3(0, 19, 0)), f * (p + Vector3(1, 27, 0)), f * (p + Vector3(8, 24, 0)), f * (p + Vector3(12, 6, 0))], 0.9, c, STEEL, I, 8, 5); Built.cube(b, f, p + Vector3(0, 2.0, 5.2), Vector3(1.6, 1.6, 0.6), glow("ffb050", 2.6), ON)
+	truss(b, f * Vector3(W * 0.5, 6.0, 2.0), f * Vector3(W * 0.5 + 30.0, 6.0, 5.0), 2.4, 8, 0.35, t); for q in 3: b.lathe([[-6.0, 0.8], [6.0, 0.6]], 8, t, STEEL, f * Transform3D(Basis(), Vector3(W * 0.5 + 9.0 + q * 10.0, 0.4, 3.0 + q)))
+
+static func plume(a: Arena, at: Vector3, half: float, high: float, lean: float, id: float, speed: float) -> void:
+	if not a._mats.has("plume"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/plume.gdshader"); m.set_shader_parameter("smoke", Color(a.cfg.magma.get("smoke", "5a463f"))); m.set_shader_parameter("fire", Color(a.cfg.magma.get("flow", "ff5a1a"))); a._mats.plume = m
+	if not a._mats.has("plume_card"):
+		var g := []; g.resize(Mesh.ARRAY_MAX); var v := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array(); for i in 13: for e in 2: v.append(Vector3(e, i / 12.0, 0)); u.append(Vector2(e, i / 12.0))
+		for i in 12: ix.append_array([i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2])
+		g[Mesh.ARRAY_VERTEX] = v; g[Mesh.ARRAY_TEX_UV] = u; g[Mesh.ARRAY_INDEX] = ix; var c := ArrayMesh.new(); c.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g); a._mats.plume_card = c
+	var mi := MeshInstance3D.new(); mi.mesh = a._mats.plume_card; mi.material_override = a._mats.plume; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.position = at; var w := high * (lean + 0.2) + half * 1.5; mi.custom_aabb = AABB(Vector3(-w, 0, -w), Vector3(w * 2, high, w * 2)); mi.set_instance_shader_parameter("shape", Vector4(half, high, lean, id)); mi.set_instance_shader_parameter("speed", speed); a.add_child(mi)
