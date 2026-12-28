@@ -338,6 +338,9 @@ func report() -> Array:
 		if g.is_point_disabled(ids[k]): continue
 		if not into.has(ids[k]) or not out.has(ids[k]): bad.append("%d:%s,%s%s" % [k[0], k[1].x, k[1].y, "" if into.has(ids[k]) else " cut off"])
 	for e: Array in perch: if not into.has(perch[e]) or not out.has(perch[e]): bad.append("ledge %d:%s,%s%s" % [e[0], e[1].x, e[1].y, "" if into.has(perch[e]) else " cut off"])
+	for op: Array in P.ops: # nothing hangs in the air or stands in a wall
+		if op[0] in ["thing", "heavy"]:
+			var n := 1 if op[0] == "heavy" else 2; var c := Vector2i(roundi(op[n + 1]), roundi(op[n + 2])); if stands(op[n], c) in [AIR, LAVA, STAIR] or solid(op[n], c): bad.append("%s %s stands on nothing" % [op[0], op.slice(1, 5)])
 	return bad
 func show_plan() -> String:
 	var s := ""

@@ -83,7 +83,7 @@ static func pier(k: Kit, v: int) -> void: # from the melt up to the floor; every
 		1: # where the slag comes out
 			b.lathe([[0.0, 0.92], [0.34, 0.92], [0.34, 0.72], [0.0, 0.68]], 22, t, STEEL, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.95, 0.0))); b.lathe([[0.01, 0.70], [0.012, 0.02]], 22, k.shade(t, 0.12), CONC, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.95, 0.0)))
 			for q in 10: var a := q * TAU / 10; k.det.bolt(Vector3(cos(a) * 0.82, 1.95 + sin(a) * 0.82, 0.34), 0.05, k.extra, STEEL, I)
-			for q in 5: bar(k, Vector3((q - 2) * 0.26, 1.95, 0.20), Vector3(0.05, 1.30 - absf(q - 2) * 0.22, 0.05), k.shade(t, 0.7), STEEL)
+			for q in 5: bar(k, Vector3((q - 2) * 0.26, 1.95, 0.20), Vector3(0.05, 2.0 * sqrt(0.51 - pow((q - 2) * 0.26, 2.0)), 0.05), k.shade(t, 0.7), STEEL)
 			b.sweep([Vector3(0.05, 1.34, 0.30), Vector3(0.12, 0.95, 0.48), Vector3(-0.04, 0.45, 0.50), Vector3(0.0, -0.1, 0.60)], [0.16, 0.24, 0.30, 0.46], k.shade(Parts.solid("4a3a34"), 0.8), ROCK, I, 9, 3, 0.55)
 		2: # cooling fins
 			bar(k, Vector3(0, 0.95, 0.12), Vector3(3.0, 0.16, 0.30), t, STEEL); bar(k, Vector3(0, 2.86, 0.12), Vector3(3.0, 0.16, 0.30), t, STEEL)
@@ -163,7 +163,7 @@ static func _forge_thing(k: Kit, what: String, v: int) -> void:
 		"squares": # where the finished ones wait, painted on the floor
 			for q in 12: var x := (q % 6 - 2.5) * 1.25; var z := (q / 6 - 0.5) * 1.5; for s: float in [-1.0, 1.0]: k.base.plate(x + s * 0.46, -z, 0.07, 0.99, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP); k.base.plate(x, -z + s * 0.46, 0.85, 0.07, 0.024, 0.0, Parts.solid(SAFE), CLEAN, UP)
 		"pile": # the same over the melt: a cased pile with a crust round its foot
-			var b := k.base; var n0 := b.v.size(); b.lathe([[-4.6, 0.60], [-1.1, 0.60], [-1.1, 0.72], [-0.62, 0.72], [-0.62, 0.50], [-0.36, 0.50]], 18, k.main, OLD)
+			var b := k.base; var n0 := b.v.size(); b.lathe([[-4.6, 0.60], [-1.1, 0.60], [-1.1, 0.72], [-0.62, 0.72], [-0.62, 0.50], [-0.36, 0.50], [-0.36, 0.30], [-0.08, 0.30]], 18, k.main, OLD)
 			for y: float in [-2.2, -1.5]: b.lathe([[y - 0.10, 0.62], [y - 0.10, 0.67], [y + 0.10, 0.67], [y + 0.10, 0.62]], 18, k.trim, STEEL)
 			b.lathe([[-3.6, 1.10], [-3.1, 0.98], [-2.7, 0.76], [-2.45, 0.60]], 11, Parts.solid("3e312c"), ROCK); scorch(b, n0, -4.4, -1.4)
 
@@ -239,10 +239,15 @@ static func _line(k: Kit, job: String) -> void:
 	bar(k, Vector3(mid, 4.50, 1.46), Vector3(3.0, 0.56, 0.08), Parts.solid("1b1c1e"), CLEAN, 0.02); for s: float in [-1.0, 1.0]: bar(k, Vector3(mid, 4.50 + s * 0.30, 1.47), Vector3(3.06, 0.05, 0.13), t, STEEL); bar(k, Vector3(mid + s * 1.0, 4.25, 1.42), Vector3(0.10, 0.2, 0.08), t, STEEL)
 	bar(k, Vector3(mid, 4.84, 1.60), Vector3(2.4, 0.05, 0.10), t, STEEL); bar(k, Vector3(mid, 4.81, 1.60), Vector3(2.3, 0.02, 0.06), glow("fff0d8", 1.6), ON); for s: float in [-1.0, 1.0]: bar(k, Vector3(mid + s * 0.9, 4.82, 1.53), Vector3(0.04, 0.04, 0.16), t, STEEL)
 	for x: float in RACKS: _rack(k, Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, -1.47)))
+	if job != "gun": for s: float in [-1.0, 1.0]: # what the arms are bolted to
+		var o := Vector3(mid + s * 1.36, 0, -1.42); bar(k, o + Vector3(0, 0.04, 0), Vector3(0.84, 0.08, 0.80), t, STEEL, 0.02); bar(k, o + Vector3(0, 0.29, 0), Vector3(0.52, 0.44, 0.52), paint, CLEAN, 0.03); bar(k, o + Vector3(0, 0.50, 0), Vector3(0.70, 0.05, 0.66), t, STEEL, 0.01)
+		for q in 4: k.det.bolt(Vector3.ZERO, 0.032, k.extra, STEEL, Transform3D(UP.basis, o + Vector3(0.34 if q % 2 else -0.34, 0.08, 0.32 if q < 2 else -0.32)))
+		stripes(k, Transform3D(Basis(), o), -0.24, 0.24, 0.29, 0.14, 0.265)
 	if job in ["body", "arms", "head"]:
 		for s: float in [-1.0, 1.0]: bar(k, Vector3(mid + s * 0.62, 4.0, 0), Vector3(0.06, 0.95, 1.1), paint, CLEAN, 0.02); bar(k, Vector3(mid, 4.0, s * 0.56), Vector3(1.28, 0.95, 0.06), paint, CLEAN, 0.02)
 		bar(k, Vector3(mid, 4.52, 0), Vector3(1.36, 0.10, 1.22), t, STEEL, 0.02); b.lathe([[4.55, 0.20], [5.0, 0.20], [5.0, 0.0]], 14, t, STEEL, Transform3D(Basis(), Vector3(mid, 0, 0))); stripes(k, I, mid - 0.62, mid + 0.62, 3.62, 0.18, 0.592)
 	elif job == "paint": # hoods either side that draw the mist away
+		for z: float in [-0.75, 0.55]: bar(k, Vector3(mid, 3.92, z), Vector3(2.44, 0.09, 0.09), t, STEEL)
 		for s: float in [-1.0, 1.0]: k.bx(b, I, Vector3(mid + s * 1.15, 3.35, -0.1), Vector3(0.10, 1.2, 1.9), k.shade(paint, 1.1), CLEAN, 0.02); tube(k, [Vector3(mid + s * 1.15, 3.9, -0.5), Vector3(mid + s * 1.15, 4.3, -0.5), Vector3(mid + s * 0.5, 4.5, -0.5), Vector3(mid, 4.5, -0.5)], 0.17, Parts.solid("a8aeb0"), STEEL, 12, 4)
 	elif job == "wake": for s: float in [-1.0, 1.0]: b.lathe([[4.2, 0.10], [4.35, 0.30], [4.42, 0.12], [4.52, 0.30], [4.60, 0.12], [4.70, 0.30], [4.78, 0.12], [4.9, 0.22], [5.05, 0.0]], 16, Parts.solid("b06a38"), Vector2(0, 0.3), Transform3D(Basis(), Vector3(mid, 0, s * 0.75)))
 	# a desk with a screen, for whoever still looks at it
@@ -354,7 +359,7 @@ static func props(y: City) -> void:
 			if side: continue
 			var under: int = y.stands(l - 1, c); var ns := y.stands(l, c + Vector2i(0, 1)) != City.AIR and y.stands(l, c + Vector2i(0, -1)) != City.AIR and y.stands(l, c + Vector2i(1, 0)) == City.AIR
 			if under == City.LAVA or l == 2 and y.stands(1, c) == City.AIR and y.on[0][i] == City.LAVA: # a pair of piles per cell
-				for s: float in [-1.0, 1.0]: a._structure("city_f_pile", Transform3D(Basis(), y.pos(1, c) + (Vector3(s * 1.5, 0, 0) if ns else Vector3(0, 0, s * 1.5))), "round", 1)
+				for s: float in [-1.0, 1.0]: a._structure("city_f_pile", Transform3D(Basis(), y.pos(1, c) + Vector3.UP * (0.12 if l == 2 else 0.0) + (Vector3(s * 1.5, 0, 0) if ns else Vector3(0, 0, s * 1.5))), "round", 1)
 				if l == 2: for s: float in [-1.0, 1.0]: a._structure("city_f_leg", Transform3D(Basis(), y.pos(2, c) + (Vector3(s * 1.5, 0, 0) if ns else Vector3(0, 0, s * 1.5))), "", 1)
 			elif under in [City.ROOF, City.DECK] and (c.x + c.y) % 2 == 0: for s: float in [-1.0, 1.0]: a._structure("city_f_leg", Transform3D(Basis(), y.pos(l, c) + (Vector3(s * 1.72, 0, 0) if ns else Vector3(0, 0, s * 1.72))), "", 1)
 
@@ -404,7 +409,7 @@ static func hall(y: City) -> void:
 	# crane rails along both rows, the crane itself and its trolley
 	for z: float in [z0 + 1.05, z1 - 1.05]: girder(b, Vector3(x0 - 1.0, T + 13.65, z), Vector3(x1 + 1.0, T + 13.65, z), 0.62, 0.34, k.shade(t, 1.1)); Built.cube(b, I, Vector3((x0 + x1) * 0.5, T + 14.0, z), Vector3(L, 0.10, 0.08), k.shade(t, 1.8), STEEL)
 	var cx := lerpf(x0, x1, 0.27); var or_ := Parts.solid(SAFE)
-	for s: float in [-1.0, 1.0]: girder(b, Vector3(cx + s * 1.0, T + 14.75, z0 + 0.8), Vector3(cx + s * 1.0, T + 14.75, z1 - 0.8), 0.95, 0.42, or_, CLEAN); Built.cube(b, I, Vector3(cx, T + 14.45, (z0 + 1.05) if s < 0 else (z1 - 1.05)), Vector3(3.2, 0.55, 0.42), or_, CLEAN)
+	for s: float in [-1.0, 1.0]: girder(b, Vector3(cx + s * 1.0, T + 14.75, z0 + 0.8), Vector3(cx + s * 1.0, T + 14.75, z1 - 0.8), 0.95, 0.42, or_, CLEAN); Built.cube(b, I, Vector3(cx, T + 14.45, (z0 + 1.05) if s < 0 else (z1 - 1.05)), Vector3(3.2, 0.55, 0.42), or_, CLEAN); for e: float in [-1.25, 1.25]: b.lathe([[-0.10, 0.0], [-0.10, 0.20], [0.10, 0.20], [0.10, 0.0]], 16, k.trim, STEEL, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(cx + e, T + 14.24, (z0 + 1.05) if s < 0 else (z1 - 1.05))))
 	Built.cube(b, I, Vector3(cx, T + 15.6, zm - 3.0), Vector3(2.7, 0.7, 2.0), k.trim, STEEL); for s: float in [-0.3, 0.3]: Built.strut(b, Vector3(cx + s, T + 15.4, zm - 3.0), Vector3(cx + s * 0.5, T + 12.4, zm - 3.0), 0.035, Parts.solid("16181a"))
 	Built.cube(b, I, Vector3(cx, T + 12.2, zm - 3.0), Vector3(0.6, 0.6, 0.35), or_, CLEAN); b.sweep([Vector3(cx, T + 11.95, zm - 3.0), Vector3(cx, T + 11.6, zm - 3.0), Vector3(cx + 0.22, T + 11.35, zm - 3.0), Vector3(cx, T + 11.12, zm - 3.0), Vector3(cx - 0.20, T + 11.3, zm - 3.0)], [0.06, 0.07, 0.08, 0.07, 0.03], k.trim, STEEL, I, 8, 4)
 	show(a, b, "forge", true)
@@ -413,6 +418,7 @@ static func hall(y: City) -> void:
 ## Spare parts on a rack, and one finished robot: works paint, eyes on, waiting to be told something.
 static func paint(m: MeshInstance3D, c: Array, g: Variant) -> void: Models.dress(m, c[0], c[1], g); m.set_instance_shader_parameter("finish", 1.35); m.set_instance_shader_parameter("state", Vector4(0, 0, 0, 0.31))
 static func spares(a: Arena, y: City, f: Transform3D, what: String) -> void:
+	if y.P.get("makes", "anthro") == "anthro": f = f.translated_local(Vector3.DOWN * {heads = 0.072, bodies = 0.022, limbs = 0.0}[what]) # down onto the shelf
 	var m := MeshInstance3D.new(); m.mesh = Models.mesh("SM_Line_%s_%s" % [String(y.P.get("makes", "anthro")).capitalize(), what]); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 55.0; a.add_child(m); paint(m, AssemblyLine.PRIMER, Color.BLACK)
 static func finished(a: Arena, y: City, f: Transform3D) -> void:
 	var kind: String = y.P.get("makes", "anthro"); var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); var m := MeshInstance3D.new(); m.mesh = AssemblyLine.stage(kind, 4); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 90.0; m.lod_bias = 0.6; a.add_child(m); paint(m, [Color(c[0][1]), Color(c[1][1])], Color("ffb648"))

@@ -417,7 +417,7 @@ func panel(what: String, v: int) -> void:
 		for k in 5: decal(8, k * 1.1 - 2.2, 0.25, 1.1, 0.9, I, Color.WHITE, 0.08)
 		return
 	if clean:
-		base.plate(0, 0.32, 5.4, 0.64, 0.14, 0.05, trim, STEEL, I); for q in 3: bx(base, I, Vector3(q * 1.8 - 1.8, 0.72, 0.1), Vector3(1.7, 0.035, 0.04), Color(lit.r, lit.g, lit.b, 0.30 if rng.randf() < 0.55 else 0.015), LIT, 0.0) # half the strips have given up
+		base.plate(0, 0.32, 5.4, 0.64, 0.14, 0.05, trim, STEEL, I); bx(base, I, Vector3(0, 0.69, 0.042), Vector3(5.44, 0.115, 0.096), trim, STEEL, 0.0); for q in 3: bx(base, I, Vector3(q * 1.8 - 1.8, 0.72, 0.1), Vector3(1.7, 0.035, 0.04), Color(lit.r, lit.g, lit.b, 0.30 if rng.randf() < 0.55 else 0.015), LIT, 0.0) # half the strips have given up
 		for y in int((h - 0.8) / 1.95):
 			for i in 3:
 				var cx := i * 1.8 - 1.8; var cy := 1.78 + y * 1.95
@@ -444,7 +444,7 @@ func panel(what: String, v: int) -> void:
 		if v == 1 or v == 3: # pipe run
 			for k in 3: base.sweep([Vector3(-2.994, 1.3 + k * 0.42, 0.24), Vector3(2.994, 1.3 + k * 0.42, 0.24)], [0.15, 0.11, 0.17][k], vary([extra, main, trim][k]), RUST if k == 0 else STEEL, I, 10, 1)
 			for q in 3: bx(base, I, Vector3(q * 2.0 - 2.0, 1.75, 0.22), Vector3(0.12, 1.3, 0.42), trim, STEEL, 0.02)
-			base.lathe([[-0.03, 0.26], [0.03, 0.26], [0.03, 0.2], [-0.03, 0.2]], 14, Parts.solid("8a2015"), STEEL, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.9, 2.14, 0.52)))
+			base.lathe([[-0.03, 0.26], [0.03, 0.26], [0.03, 0.2], [-0.03, 0.2]], 14, Parts.solid("8a2015"), STEEL, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.9, 2.14, 0.52))); bx(base, I, Vector3(0.9, 2.14, 0.45), Vector3(0.07, 0.07, 0.18), trim, STEEL, 0.0); for q in 2: bx(base, I, Vector3(0.9, 2.14, 0.52), Vector3(0.44, 0.035, 0.025) if q else Vector3(0.035, 0.44, 0.025), Parts.solid("8a2015"), STEEL, 0.0)
 		elif v == 2: # caged lamp
 			bx(base, I, Vector3(0, 2.6, 0.12), Vector3(1.3, 0.34, 0.2), trim, STEEL, 0.05); bx(base, I, Vector3(0, 2.6, 0.23), Vector3(1.1, 0.16, 0.05), lit, LIT, 0.0)
 			for k in 6: bx(det, I, Vector3(k * 0.2 - 0.5, 2.6, 0.27), Vector3(0.03, 0.3, 0.06), extra, STEEL, 0.0)

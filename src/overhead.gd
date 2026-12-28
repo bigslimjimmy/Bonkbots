@@ -13,7 +13,7 @@ func setup(y: City, k: Kit) -> void:
 		match i % 4: # in the order they are needed further on
 			0: L = [[P.torso, Transform3D(), 0.42]]
 			1: for s in 2: var f: Transform3D = S.get_meta("arms")[s]; L.append([P.armu[s], Transform3D(f.basis, Vector3((s * 2 - 1) * 0.20, 0, 0)), 0.32]); L.append([P.arml[s], Transform3D(f.basis, Vector3((s * 2 - 1) * 0.20, -float(Models.frame({kind = kind}).armu), 0)), -1.0])
-			2: for s in 2: L.append([P.head, Transform3D(Basis(), Vector3((s * 2 - 1) * 0.22, 0, 0)), 0.34])
+			2: for s in 2: var c: Vector3 = P.head.get_aabb().get_center(); L.append([P.head, Transform3D(Basis(), Vector3((s * 2 - 1) * 0.20 - c.x, 0, -c.z)), 0.33])
 			3: L = [[AssemblyLine.stage(kind, 0), Transform3D(), 0.40]]
 		var up := 0.0
 		for e: Array in L: # hung by its top

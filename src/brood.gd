@@ -188,7 +188,7 @@ static func stair(k: Kit) -> void: # two cells long, climbs towards +z
 		spine(b, Vector3(s * 1.72, -0.12, 0.05), Vector3(s * 1.72, T - 0.12, 7.98), 0.13, 0.20, 9, bone(k)); b.sweep([Vector3(s * 1.74, 0.98, 0.1), Vector3(s * 1.76, T * 0.5 + 0.93, 4.0), Vector3(s * 1.74, T + 0.98, 7.9)], 0.045, k.shade(k.trim, 1.7), SKIN, I, 7, 6)
 		for q in 7: var z := 0.35 + q * 1.22; var y := z / 8.0 * T; b.sweep([Vector3(s * 1.72, y, z), Vector3(s * 1.84, y + 0.5, z), Vector3(s * 1.74, y + 1.14, z - 0.06)], [0.075, 0.055, 0.015], bone(k), HULL, I, 7, 3)
 	Built.cube(b, I, Vector3(0, T * 0.5 - 0.30, 4.0), Vector3(3.3, 0.05, L), k.shade(k.trim, 0.7), HULL, Vector3(-a, 0, 0)); for q in 6: var z := 0.6 + q * 1.36; var y := z / 8.0 * T; b.sweep([Vector3(-1.66, y - 0.28, z), Vector3(0, y - 0.56, z), Vector3(1.66, y - 0.28, z)], [0.07, 0.10, 0.07], bone(k), HULL, I, 7, 4)
-	sacs(b, Vector3(0, T * 0.62 - 0.62, 5.0), 0.11, 3, k); var f := k.far
+	sacs(b, Vector3(0, 4.68 / 8.0 * T - 0.62, 4.68), 0.11, 3, k); var f := k.far
 	for q in n: var y := (q + 1) * T / n; var z := (q + 0.5) * 8.0 / n; Built.cube(f, I, Vector3(0, y - 0.03, z), Vector3(3.3, 0.05, 0.36), k.shade(k.main, 0.85), PLATE)
 	Built.cube(f, I, Vector3(0, T * 0.5 - 0.30, 4.0), Vector3(3.3, 0.05, L), k.shade(k.trim, 0.7), HULL, Vector3(-a, 0, 0)); for q in 6: var z := 0.6 + q * 1.36; var y := z / 8.0 * T; f.sweep([Vector3(-1.66, y - 0.28, z), Vector3(0, y - 0.56, z), Vector3(1.66, y - 0.28, z)], 0.085, bone(k), HULL, I, 4, 1)
 	for s: float in [-1.0, 1.0]:
@@ -199,7 +199,7 @@ static func lid(k: Kit) -> void:
 	var b := k.base; Built.cube(b, I, Vector3(0, -0.30, 0), Vector3(4, 0.08, 4), k.shade(k.main, 0.55), HULL); for q in 3: var z := q * 1.33 - 1.33; b.sweep([Vector3(-2, -0.36, z), Vector3(-0.7, -0.52, z), Vector3(0.7, -0.52, z), Vector3(2, -0.36, z)], [0.12, 0.09, 0.09, 0.12], bone(k), HULL, I, 7, 3)
 
 static func post(k: Kit) -> void: # a shin: knuckle under the walkway, claws in the floor
-	var b := k.base; var c := bone(k); b.sweep([Vector3(0, -4.52, 0.10), Vector3(0, -4.2, 0.08), Vector3(0, -3.0, -0.05), Vector3(0, -1.2, -0.05), Vector3(0, -0.5, 0.06), Vector3(0, -0.24, 0.10)], [0.25, 0.155, 0.10, 0.095, 0.15, 0.24], c, HULL, I, 9, 3)
+	var b := k.base; var c := bone(k); b.sweep([Vector3(0, -4.52, 0.10), Vector3(0, -4.2, 0.08), Vector3(0, -3.0, -0.05), Vector3(0, -1.2, -0.05), Vector3(0, -0.5, 0.06), Vector3(0, -0.24, 0.10), Vector3(0, -0.06, 0.10)], [0.25, 0.155, 0.10, 0.095, 0.15, 0.24, 0.20], c, HULL, I, 9, 3)
 	for q in 4: var d := Vector3(cos(q * TAU / 4 + 0.6), 0, sin(q * TAU / 4 + 0.6)); var o := Vector3(0, 0, 0.09); b.sweep([o + d * 0.06 + Vector3.UP * -3.95, o + d * 0.22 + Vector3.UP * -4.28, o + d * 0.42 + Vector3.UP * -4.45, o + d * 0.62 + Vector3.UP * -4.53], [0.05, 0.085, 0.065, 0.02], c, HULL, I, 6, 2)
 	b.sweep([Vector3(0.09, -4.3, 0.12), Vector3(0.11, -3.0, -0.02), Vector3(0.10, -1.2, -0.02), Vector3(0.16, -0.4, 0.10)], [0.03, 0.028, 0.028, 0.05], k.shade(k.trim, 1.6), SKIN, I, 5, 3)
 	k.far.sweep([Vector3(0, -4.52, 0.10), Vector3(0, -4.0, 0.06), Vector3(0, -3.0, -0.05), Vector3(0, -1.2, -0.05), Vector3(0, -0.24, 0.10)], [0.42, 0.14, 0.10, 0.10, 0.23], c, HULL, I, 5, 1)
@@ -211,8 +211,8 @@ static func root(k: Kit) -> void: # rounds off the corner of an island
 	for q in 5: var d := Vector3(cos(q * TAU / 5 + 0.4), 0, sin(q * TAU / 5 + 0.4)); b.sweep([d * 0.62 + Vector3.UP * 3.3, d * 0.92 + Vector3.UP * 3.95, d * 1.13 + Vector3.UP * 4.5, d * 1.08 + Vector3.UP * 5.12], [0.03, 0.12, 0.10, 0.006], bone(k), HULL, I, 8, 4)
 	ball(b, Vector3(0, 4.66, 0), 0.20, glow(LIFE, 1.1), ON, 0.8, 12)
 static func stalk(k: Kit) -> void: # holds a walkway up over the melt
-	var b := k.base; b.sweep([Vector3(0, -4.9, 0.12), Vector3(0, -3.2, 0.02), Vector3(0, -1.6, -0.04), Vector3(0, -0.45, 0.0)], [0.95, 0.40, 0.33, 0.46], k.shade(k.main, 0.85), PLATE, I, 14, 5)
-	for q in 5: var d := Vector3(cos(q * TAU / 5), 0, sin(q * TAU / 5)); b.sweep([d * 1.25 + Vector3.UP * -4.6, d * 0.62 + Vector3.UP * -3.3, d * 0.42 + Vector3.UP * -1.8, d * 0.62 + Vector3.UP * -0.42], [0.20, 0.12, 0.09, 0.05], bone(k), HULL, I, 7, 3); k.far.sweep([d * 1.25 + Vector3.UP * -4.6, d * 0.52 + Vector3.UP * -2.6, d * 0.62 + Vector3.UP * -0.42], [0.20, 0.11, 0.05], bone(k), HULL, I, 4, 1)
+	var b := k.base; b.sweep([Vector3(0, -4.9, 0.12), Vector3(0, -3.2, 0.02), Vector3(0, -1.6, -0.04), Vector3(0, -0.45, 0.0), Vector3(0, -0.07, 0.0)], [0.95, 0.40, 0.33, 0.46, 0.30], k.shade(k.main, 0.85), PLATE, I, 14, 5)
+	for q in 5: var d := Vector3(cos(q * TAU / 5), 0, sin(q * TAU / 5)); b.sweep([d * 1.25 + Vector3.UP * -4.6, d * 0.62 + Vector3.UP * -3.3, d * 0.42 + Vector3.UP * -1.8, d * 0.66 + Vector3.UP * -0.05], [0.20, 0.12, 0.09, 0.05], bone(k), HULL, I, 7, 3); k.far.sweep([d * 1.25 + Vector3.UP * -4.6, d * 0.52 + Vector3.UP * -2.6, d * 0.62 + Vector3.UP * -0.42], [0.20, 0.11, 0.05], bone(k), HULL, I, 4, 1)
 	k.far.sweep([Vector3(0, -4.9, 0.12), Vector3(0, -3.2, 0.02), Vector3(0, -0.45, 0.0)], [0.95, 0.40, 0.44], k.shade(k.main, 0.85), PLATE, I, 7, 1)
 
 # ---------------------------------------------------------------- the big things
@@ -282,10 +282,10 @@ static func egg(b: Parts.Builder, k: Kit, at: Vector3, r: float, turn: float, co
 static func basin(k: Kit) -> void: # melt in a bowl of shell, held up by three claws; the melt itself is put in by furnish()
 	var b := k.base; var rows := []; for e: Array in [[0.55, 0.30], [0.62, 0.85], [0.95, 1.35], [1.45, 1.70], [1.86, 1.78]]: var row := PackedVector3Array(); for q in 24: row.append(Vector3(cos(q * TAU / 24), 0, sin(q * TAU / 24)) * float(e[1]) * (1.0 + 0.03 * cos(q * TAU / 4)) + Vector3.UP * float(e[0])); if q == 23: rows.append(row)
 	b.skin(rows, k.main, PLATE, I, false); b.lathe([[1.86, 1.80], [1.93, 1.70], [1.86, 1.58], [1.3, 1.45]], 24, bone(k), HULL)
-	for q in 3: var a := q * TAU / 3 + 0.5; var d := Vector3(cos(a), 0, sin(a)); b.sweep([d * 1.75 + Vector3.UP * -0.05, d * 1.55 + Vector3.UP * 0.65, d * 1.95 + Vector3.UP * 1.4, d * 1.90 + Vector3.UP * 2.05, d * 1.50 + Vector3.UP * 2.42], [0.24, 0.13, 0.11, 0.075, 0.006], bone(k), HULL, I, 9, 4); for t in 3: for s: float in [-1.0, 1.0]: var o := Vector3(-d.z, 0, d.x) * s; var h := 0.45 + t * 0.52; var r: float = [1.60, 1.78, 1.96][t]; horn(b, d * r + o * 0.05 + Vector3.UP * h, d * (r + 0.05) + o * 0.24 + Vector3.UP * (h + 0.10), d * (r + 0.02) + o * 0.34 + Vector3.UP * (h + 0.30), 0.055, bone(k)); if t == 0 and s > 0.0: b.sweep([d * 1.75 + Vector3.UP * 0.1, d * 2.05 + Vector3.UP * 0.05, d * 2.35 - Vector3.UP * 0.02], [0.12, 0.09, 0.02], bone(k), HULL, I, 7, 2)
+	for q in 3: var a := q * TAU / 3 + 0.5; var d := Vector3(cos(a), 0, sin(a)); b.sweep([d * 1.75 + Vector3.UP * -0.05, d * 1.55 + Vector3.UP * 0.65, d * 1.80 + Vector3.UP * 1.4, d * 1.90 + Vector3.UP * 2.05, d * 1.50 + Vector3.UP * 2.42], [0.24, 0.13, 0.11, 0.075, 0.006], bone(k), HULL, I, 9, 4); for t in 3: for s: float in [-1.0, 1.0]: var o := Vector3(-d.z, 0, d.x) * s; var h := 0.45 + t * 0.52; var r: float = [1.60, 1.78, 1.96][t]; horn(b, d * r + o * 0.05 + Vector3.UP * h, d * (r + 0.05) + o * 0.24 + Vector3.UP * (h + 0.10), d * (r + 0.02) + o * 0.34 + Vector3.UP * (h + 0.30), 0.055, bone(k)); if t == 0 and s > 0.0: b.sweep([d * 1.75 + Vector3.UP * 0.1, d * 2.05 + Vector3.UP * 0.05, d * 2.35 - Vector3.UP * 0.02], [0.12, 0.09, 0.02], bone(k), HULL, I, 7, 2)
 static func gill(k: Kit) -> void: # where the island breathes
-	var b := k.base; for i in 3: b.lathe([[i * 0.5 - 0.02, 1.62 - i * 0.40], [i * 0.5 + 0.18, 1.50 - i * 0.40], [i * 0.5 + 0.62, 0.95 - i * 0.30]], 16, k.vary(k.shade(k.main, 0.8 + i * 0.12), 0.05), PLATE)
-	b.lathe([[1.40, 0.62], [1.56, 0.50], [1.48, 0.36]], 14, bone(k), HULL); b.lathe([[1.46, 0.40], [1.461, 0.01]], 14, glow(LIFE, 0.8), ON); for q in 7: var d := Vector3(cos(q * TAU / 7), 0, sin(q * TAU / 7)); horn(b, d * 0.52 + Vector3.UP * 1.35, d * 0.66 + Vector3.UP * 1.72, d * 0.45 + Vector3.UP * 2.0, 0.07, bone(k))
+	var b := k.base; for i in 3: b.lathe([[i * 0.5 - 0.02 - (0.10 if i else 0.0), 1.62 - i * 0.40 + (0.06 if i else 0.0)], [i * 0.5 + 0.18, 1.50 - i * 0.40], [i * 0.5 + 0.62, [0.95, 0.70, 0.35][i]]], 16, k.vary(k.shade(k.main, 0.8 + i * 0.12), 0.05), PLATE)
+	b.lathe([[1.24, 0.66], [1.40, 0.62], [1.56, 0.50], [1.48, 0.36]], 14, bone(k), HULL); b.lathe([[1.46, 0.40], [1.461, 0.01]], 14, glow(LIFE, 0.8), ON); for q in 7: var d := Vector3(cos(q * TAU / 7), 0, sin(q * TAU / 7)); horn(b, d * 0.52 + Vector3.UP * 1.35, d * 0.66 + Vector3.UP * 1.72, d * 0.45 + Vector3.UP * 2.0, 0.07, bone(k))
 
 # ---------------------------------------------------------------- the lines
 
@@ -308,6 +308,10 @@ static func _line(k: Kit, job: String) -> void:
 	var rows := []; for j in 5: var row := PackedVector3Array(); for i in 13: var u := i / 6.0 - 1.0; row.append(Vector3(mid + u * 1.52, 4.50 + (j - 2) * 0.165 * (1.0 - 0.45 * u * u * u * u), 1.50 - 0.05 * u * u - 0.02 * absf(j - 2))); if i == 12: rows.append(row)
 	both(b, rows, Parts.solid("17111f"), k.trim, SKIN, Vector3(0, 0, 1), I, 0.06); for j: int in [0, 4]: b.sweep(Array(rows[j]).filter(func(_p: Vector3) -> bool: return true), 0.035, bone(k), HULL, I, 7, 1)
 	for s: float in [-1.0, 1.0]: b.sweep([Vector3(mid + s * 0.35, 4.35, 0.3), Vector3(mid + s * 0.7, 4.60, 0.95), Vector3(mid + s * 0.9, 4.50, 1.46)], [0.08, 0.06, 0.05], bone(k), HULL, I, 7, 3)
+	for s: float in [-1.0, 1.0]: # the stumps the legs grow from
+		var o := Vector3(mid + s * 1.36, 0, -1.42); b.lathe([[-0.03, 0.52], [0.06, 0.44], [0.22, 0.31], [0.40, 0.29], [0.53, 0.36], [0.56, 0.0]], 14, k.shade(k.main, 0.9), PLATE, Transform3D(Basis(), o))
+		for q in 5: var d := Vector3(cos(q * TAU / 5 + 0.3), 0, sin(q * TAU / 5 + 0.3)); b.sweep([o + d * 0.30 + Vector3.UP * 0.46, o + d * 0.40 + Vector3.UP * 0.20, o + d * 0.62 + Vector3.UP * -0.02], [0.05, 0.065, 0.02], bone(k), HULL, I, 7, 3)
+	var nub := Vector3(mid + 2.5, 0, 1.42); b.lathe([[-0.03, 0.36], [0.10, 0.27], [0.55, 0.17], [0.85, 0.24], [0.98, 0.20], [1.02, 0.0]], 12, k.shade(k.main, 0.95), PLATE, Transform3D(Basis(), nub)); for q in 3: ball(b, nub + Vector3(cos(q * TAU / 3) * 0.10, 1.03, sin(q * TAU / 3) * 0.10), 0.055, glow(LIFE, 0.9), ON, 1.0, 8) # somebody's idea of a desk
 	for x: float in Plant.RACKS: shelf(k, Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, -1.47)))
 	if job == "wake": for s: float in [-1.0, 1.0]: b.sweep([Vector3(mid + s * 0.2, 4.2, -0.2), Vector3(mid + s * 0.62, 3.6, -0.3), Vector3(mid + s * 0.52, 3.0, -0.3)], [0.09, 0.07, 0.03], glow(SPARK, 0.8), ON, I, 7, 4)
 
@@ -393,7 +397,7 @@ static func _props(y: City) -> void:
 			var ns := y.stands(l, c + Vector2i(0, 1)) != City.AIR and y.stands(l, c + Vector2i(0, -1)) != City.AIR and y.stands(l, c + Vector2i(1, 0)) == City.AIR; var o := Vector3(1.55, 0, 0) if ns else Vector3(0, 0, 1.55); var under: int = y.stands(l - 1, c)
 			if under == City.LAVA or l == 2 and y.stands(1, c) == City.AIR and y.on[0][i] == City.LAVA:
 				if (c.x + c.y) % 2 and l == 2: continue
-				for s: float in [-1.0, 1.0]: a._structure("city_b_stalk", Transform3D(Basis(), y.pos(1, c) + o * s), "", 1)
+				for s: float in [-1.0, 1.0]: a._structure("city_b_stalk", Transform3D(Basis(), y.pos(1, c) + o * s + Vector3.UP * (0.10 if l == 2 else 0.0)), "", 1)
 				if l == 2: for s: float in [-1.0, 1.0]: a._structure("city_b_leg", Transform3D(Basis(), y.pos(2, c) + o * s), "", 1)
 			elif under in [City.ROOF, City.DECK]: for s: float in [-1.0, 1.0]: a._structure("city_b_leg", Transform3D(Basis(), y.pos(l, c) + o * s * 1.1), "", 1)
 
