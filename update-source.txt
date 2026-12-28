@@ -1,0 +1,2 @@
+# Where Bonk Bots gets its updates: the project's name on github.com, as owner/name.
+BigSlimJimmy/Bonkbots
