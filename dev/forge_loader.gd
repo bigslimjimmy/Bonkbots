@@ -9,7 +9,7 @@ const GG := [-1.0, 1.0]
 const Smith := preload("res://dev/smith.gd")
 const Kit := preload("res://dev/forge_bots.gd")
 ## What it was drawn at, before it is all made SIZE as big.
-const Q := {aim = 0.490, neck = 0.605, shoulder = 0.268, hipw = 0.155, armu = 0.300, arml = 0.375, thigh = 0.455, shin = 0.470, hips = 1.020}
+const Q := {aim = 0.490, neck = 0.638, shoulder = 0.268, hipw = 0.155, armu = 0.300, arml = 0.375, thigh = 0.455, shin = 0.470, hips = 1.020}
 const SIZE := 0.975
 static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var E = Smith.E; static var C = Smith.C
 static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var L = Smith.L; static var Br = Smith.Y
@@ -69,7 +69,7 @@ static func torso(b) -> void:
 	b.cyl(v(-0.090, 0.318, -0.118), v(0.090, 0.318, -0.118), 0.034, D, 24, 0.002)
 	for i in 9: b.hoop(v((i - 4) * 0.0095, 0.318, -0.118), X, 0.0375, 0.006, 0.0070, D2, 18, 0.0)
 	b.blk(v(0, 0.276, -0.112), v(0.034, 0.026, 0.028), D2, 0.004); b.wire([v(0, 0.268, -0.118), v(0.002, 0.244, -0.128), v(0.014, 0.236, -0.132), v(0.018, 0.250, -0.132)], 0.0052, S) # and its hook
-	b.hoop(v(0, 0.566, 0.004), Y, 0.092, 0.018, 0.034, D, 30, 0.004); b.turn([[0.545, 0.0], [0.545, 0.080], [0.560, 0.072], [0.560, 0.0]], K, b.at(v(0, 0, 0.004)), 24, 0.0)
+	b.hoop(v(0, 0.566, 0.004), Y, 0.092, 0.018, 0.034, D, 30, 0.004); b.turn([[0.545, 0.0], [0.545, 0.080], [0.560, 0.072], [0.560, 0.0]], K, b.at(v(0, 0, 0.004)), 24, 0.0); stalk(b, 0.545, Q.neck)
 	# power pack, exhaust and the counterweight turret
 	b.octs([[0.255, 0.112, 0.090, 0.176, 0.024], [0.285, 0.140, 0.100, 0.204, 0.028], [0.480, 0.140, 0.100, 0.204, 0.028], [0.520, 0.112, 0.100, 0.172, 0.022]], A, 0.006); b.vents(b.face(v(0, 0.430, 0.204), Z), 0.190, 0.070, 6); var bp: Array = b.rect(0, 0, 0.220, 0.028); b.hazard(bp, B, b.face(v(0, 0.296, 0.2043), Z), 0.050, 0.9); Kit.hatch(b, b.face(v(0.0, 0.354, 0.204), Z), b.rect(0, 0, 0.190, 0.064, 0.010), 0.006, A2, [0, 2, 4, 6], 0.0055); b.sten(20, v(-0.030, 0.362, 0.2102), Z, 0.110); b.sten(12, v(-0.030, 0.344, 0.2102), Z, 0.080); b.paint(b.rect(0.066, 0, 0.034, 0.034), C, b.face(v(0, 0.354, 0.204), Z), 0.0066)
 	for g: float in GG: b.wire([v(g * 0.092, 0.268, 0.150), v(g * 0.098, 0.170, 0.150), v(g * 0.040, 0.100, 0.082)], 0.0120, K, 8, 6); b.blk(v(g * 0.146, 0.380, 0.150), v(0.020, 0.150, 0.060), D, 0.005)
@@ -176,10 +176,14 @@ static func head(b) -> void:
 	b.shell(S, [[0.222, -0.070, 0.070], [0.225, -0.076, 0.076], [0.238, -0.086, 0.086], [0.241, -0.082, 0.082]], 8, 0.0030, D, 0.004, Transform3D.IDENTITY, 0.0012); b.shell(S, [[0.2520, -0.098, 0.098], [0.2550, -0.110, 0.110], [0.2660, -0.160, 0.160], [0.2685, -0.170, 0.170]], 8, 0.0030, D, 0.004, Transform3D.IDENTITY, 0.0012)
 	b.blk(v(0.094, 0.196, 0.066), v(0.026, 0.050, 0.030), A2, 0.004); Kit.aerial(b, v(0.096, 0.218, 0.066), 0.190, v(0, 0, 0.010)); Kit.aerial(b, v(0.096, 0.216, 0.080), 0.085); b.paint(b.rect(0, 0, 0.026, 0.008), C, Kit._on(b, S, 0.0, 0.2000, 0.0162))
 
+## The big one's neck: a bare post in rubber rings between four rams, on the torso; the head has the ball and the top of the post.
+static func stalk(b, y0: float, y1: float) -> void:
+	b.cyl(v(0, y0, 0.010), v(0, y1, 0.004), 0.042, D, 20); var n := int((y1 - y0) / 0.022)
+	for i in n: b.hoop(v(0, y0 + (i + 0.5) * (y1 - y0) / n, 0.008), Y, 0.053, 0.013, 0.014, K, 24, 0.003)
+	for g: float in GG: b.ram(v(g * 0.064, y0, -0.036), v(g * 0.049, y1, -0.026), 0.0085, 0.5); b.ram(v(g * 0.060, y0, 0.052), v(g * 0.047, y1, 0.040), 0.0085, 0.5); b.wire([v(g * 0.034, y0, 0.056), v(g * 0.056, (y0 + y1) * 0.5, 0.062), v(g * 0.030, y1, 0.044)], 0.0056, K)
 static func neck(b, r := 1.0) -> void:
-	b.cyl(v(0, -0.055, 0.012), v(0, 0.075, 0.004), 0.030 * r, D, 18)
-	for i in 4: b.hoop(v(0, -0.030 + i * 0.024, 0.010), Y, 0.040 * r, 0.012, 0.012, K, 20, 0.002)
-	for g: float in GG: b.ram(v(g * 0.050 * r, -0.050, -0.030), v(g * 0.036 * r, 0.070, -0.022), 0.0078, 0.5); b.ram(v(g * 0.048 * r, -0.050, 0.048), v(g * 0.034 * r, 0.075, 0.036), 0.0078, 0.5); b.wire([v(g * 0.032, -0.055, 0.050), v(g * 0.052, 0.01, 0.060), v(g * 0.030, 0.085, 0.046)], 0.0056, K)
+	b.ball_(v(0, 0.0, 0.004), 0.0530 * r, D2, 1.0, 24, 12); b.cyl(v(0, 0.0, 0.004), v(0, 0.110, 0.002), 0.042 * r, D, 20); for i in 3: b.hoop(v(0, 0.030 + i * 0.024, 0.004), Y, 0.051 * r, 0.012, 0.013, K, 22, 0.002)
+	for g: float in GG: b.ram(v(g * 0.044 * r, 0.004, -0.022), v(g * 0.036 * r, 0.098, -0.022), 0.0078, 0.5); b.ram(v(g * 0.042 * r, 0.004, 0.036), v(g * 0.034 * r, 0.098, 0.036), 0.0078, 0.5)
 
 static func pin(b, y: float, r: float, w: float, m: Array, hub: Array) -> void:
 	b.cyl(v(-w, y, 0), v(w, y, 0), r * 0.74, D, 20, 0.003)

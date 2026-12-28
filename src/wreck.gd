@@ -127,7 +127,7 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 static func _side(rig: Node3D, dir: Vector3) -> int: return 0 if (rig.global_basis.inverse() * dir).x > 0.0 else 1
 static func _heart(b: Body) -> Vector3: return b.R.get("heart", Vector3(0, float(b.R.aim) * 0.82, -0.135))
 ## Where the head came off, in the torso's space.
-static func _nape(b: Body) -> Vector3: return Vector3(0, float(b.R.neck) - 0.03, float(b.R.get("neckz", 0.0)) + 0.01)
+static func _nape(b: Body) -> Vector3: return Vector3(0, float(b.R.neck) - (0.03 if b.stem else 0.012), float(b.R.get("neckz", 0.0)) + 0.01)
 ## A lower leg with everything below it.
 func _shank(rig: RobotRig, i: int, b: Body) -> MeshInstance3D:
 	var shin := _copy(rig.legs[i][1], b); var foot := _copy(rig.legs[i][2], b); if not rig.hocks: foot.reparent(shin); return shin
@@ -185,7 +185,7 @@ func _off(b: Body, m: MeshInstance3D) -> MeshInstance3D: # let go of a part with
 func _pop(b: Body, v: Vector3) -> void:
 	if b.head == null: return
 	var at := b.p[NK]; var m := _off(b, b.head); b.head = null; var e := throw_part(m, v, 13.0, 0.12, LIFE - 0.8, {pop = true, trail = 1.1}); e.a = (b.root.basis.x + _wild(0.25)).normalized()
-	Sfx.play("pop", at, -1.0); burst(at, b.up, Color("ffb045"), 70.0); burst(at + b.up * 0.05, b.up, Color("ffe2a8"), 30.0); fx.light(at + b.up * 0.2, Color("ffc070"), 2.6, 6.0, 0.22); puff(at + b.up * 0.05, b.up, Color(0.40, 0.37, 0.35, 0.8), 0.45, true)
+	Sfx.play("pop", at, -1.0); Sfx.play("sparks", at, -7.0, 1.15); burst(at, b.up, Color("ffb045"), 70.0); burst(at + b.up * 0.05, b.up, Color("ffe2a8"), 30.0); fx.light(at + b.up * 0.2, Color("ffc070"), 2.6, 6.0, 0.22); puff(at + b.up * 0.05, b.up, Color(0.40, 0.37, 0.35, 0.8), 0.45, true)
 	fx.disc(at, b.up, 1.25, Color("fff0c0"), 0.32); fx.disc(at + b.up * 0.18, (b.up + (b.root.basis * b.away) * 0.3).normalized(), 0.8, Color("63e6d0"), 0.45)
 	shards(at + b.up * 0.1, v * 0.40, 20, 0.7, 3.8); spit(at + b.up * 0.1, b.up, Color("9fe8ff"))
 

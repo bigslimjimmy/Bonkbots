@@ -115,7 +115,7 @@ static func torso(q: Dictionary, s: String) -> RefCounted:
 	b.slabs(c.V, c.f(SIDE), A2, 0.0025, 0.016, 0.005, 0.0, sub, hold); b.slabs(c.V, c.f(LOW), A, 0.0025, 0.018, 0.0055, 0.003, sub, hold)
 	b.slab(c.V, c.both(BACK), A, 0.0025, 0.018, 0.005, 0.0, sub, hold); b.slab(c.V, c.both(BACK2), A2, 0.0025, 0.018, 0.005, 0.0, sub, hold); b.slab(c.V, c.both(BACK3), A, 0.0025, 0.018, 0.005, 0.0, sub, hold)
 	var tr: Array = B if s == "base" else A; b.slabs(c.V, c.f(STRAP), tr, 0.0020, 0.030, 0.0065, 0.014, sub, hold); b.slab(c.V, c.both("~n1 n1 n2 ~n2|n1 n3 n4 n2"), tr, 0.0, 0.016, 0.005, 0.006, sub, hold)
-	collar(b, tr, 0.448, 0.532); belly(b, A if s == "base" else B, A2 if s == "base" else WORKS, sub); pack(b, tr, A2 if s != "stealth" else B)
+	collar(b, tr, 0.448, 0.524, 0.26); stalk(b, 0.470, NECK); belly(b, A if s == "base" else B, A2 if s == "base" else WORKS, sub); pack(b, tr, A2 if s != "stealth" else B)
 	var side_ := func(p_: String, g: float) -> String: return " ".join(Array(p_.split(" ")).map(func(k: String) -> String: return k if g > 0 else "~" + k))
 	for g: float in GG:
 		var ff: Callable = side_.bind(g); var o: Transform3D
@@ -133,8 +133,8 @@ static func torso(q: Dictionary, s: String) -> RefCounted:
 	if s == "scout":
 		var o3 := c.at("~b1 b1 a1 ~a1", 0, -0.30, 0.0046); Kit.port(b, o3, 0.036, 0.024, A2, 3, 0.004); o3 = c.at("~c1 c1 b1 ~b1", 0, 0.55, 0.0046); Kit.port(b, o3, 0.040, 0.010, A2, 0, 0.002); b.sten(17, o3 * v(0, -0.018, 0), o3.basis.z, 0.050)
 		# a dish on one shoulder, a sheet of cells on the other
-		b.cyl(v(0.118, 0.500, 0.040), v(0.126, 0.566, 0.034), 0.0060, D2, 12); var df: Transform3D = b.along(v(0.126, 0.572, 0.030), v(0.126, 0.572, 0.030) + v(0.35, 0.42, -0.84)); b.turn([[-0.008, 0.0], [-0.006, 0.014], [0.010, 0.040], [0.020, 0.052], [0.022, 0.050], [0.012, 0.038], [0.001, 0.014], [0.0, 0.0]], A2, df, 26, 0.0008); b.cyl(df * v(0, 0, 0), df * v(0, 0.030, 0), 0.0026, D2, 8); b.ball_(df * v(0, 0.032, 0), 0.0064, D2, 1.0, 10, 6)
-		b.cyl(v(-0.120, 0.500, 0.040), v(-0.128, 0.556, 0.036), 0.0060, D2, 12); var pf: Transform3D = b.face(v(-0.132, 0.582, 0.026), v(-0.22, 0.45, -1)); b.ext(b.rect(0, 0, 0.098, 0.060, 0.010), -0.012, 0.002, D, 0.004, pf); b.solar(pf * b.at(v(0, 0, 0.001)), 0.078, 0.042, 5, 3)
+		b.cyl(v(0.118, 0.500, 0.040), v(0.142, 0.556, 0.052), 0.0060, D2, 12); var df: Transform3D = b.along(v(0.142, 0.562, 0.048), v(0.142, 0.562, 0.048) + v(0.35, 0.42, -0.84)); b.turn([[-0.008, 0.0], [-0.006, 0.014], [0.010, 0.040], [0.020, 0.052], [0.022, 0.050], [0.012, 0.038], [0.001, 0.014], [0.0, 0.0]], A2, df, 26, 0.0008); b.cyl(df * v(0, 0, 0), df * v(0, 0.030, 0), 0.0026, D2, 8); b.ball_(df * v(0, 0.032, 0), 0.0064, D2, 1.0, 10, 6)
+		b.cyl(v(-0.120, 0.500, 0.040), v(-0.140, 0.548, 0.052), 0.0060, D2, 12); var pf: Transform3D = b.face(v(-0.146, 0.574, 0.042), v(-0.22, 0.45, -1)); b.ext(b.rect(0, 0, 0.098, 0.060, 0.010), -0.012, 0.002, D, 0.004, pf); b.solar(pf * b.at(v(0, 0, 0.001)), 0.078, 0.042, 5, 3)
 	return b
 
 ## Prototype: a cage of struts round a core that shows. The struts meet at a six-sided window.
@@ -160,7 +160,7 @@ static func torso_proto(q: Dictionary) -> RefCounted:
 		b.wire([v(g * 0.048, 0.214, -0.150), v(g * 0.066, 0.172, -0.150), v(g * 0.124, 0.146, -0.120), v(g * 0.180, 0.154, -0.050), v(g * 0.202, 0.200, 0.030), v(g * 0.186, 0.250, 0.080), v(g * 0.120, 0.262, 0.112)], 0.0130, RED, 7, 4); b.cyl(v(g * 0.046, 0.226, -0.150), v(g * 0.050, 0.200, -0.152), 0.0185, D2, 16, 0.003)
 		b.wire([v(g * 0.080, 0.150, -0.104), v(g * 0.120, 0.100, -0.090), v(g * 0.126, 0.040, -0.050), v(g * 0.100, 0.000, -0.030)], 0.0085, K, 7, 4); b.wire([v(g * 0.186, 0.300, 0.070), v(g * 0.176, 0.230, 0.090), v(g * 0.120, 0.160, 0.096), v(g * 0.080, 0.090, 0.080)], 0.0100, RED, 7, 4)
 	beam(b, [v(-0.052, 0.284, -0.182), v(0, 0.276, -0.186), v(0.052, 0.284, -0.182)], 0.016, 0.018, A); beam(b, [v(-0.060, 0.226, -0.150), v(0, 0.222, -0.156), v(0.060, 0.226, -0.150)], 0.015, 0.015, A); beam(b, [v(-0.100, 0.440, -0.136), v(0, 0.436, -0.148), v(0.100, 0.440, -0.136)], 0.020, 0.018, A)
-	collar(b, A, 0.446, 0.536); b.hoop(v(0, 0.470, -0.004), Y, 0.062, 0.010, 0.008, VIOLET, 28, 0.0); belly(b, WORKS, D2)
+	collar(b, A, 0.446, 0.530, 0.26); stalk(b, 0.470, NECK + 0.008); b.hoop(v(0, 0.533, 0.006), Y, 0.064, 0.008, 0.007, VIOLET, 28, 0.0); belly(b, WORKS, D2)
 	pack(b, A2, WORKS)
 	return b
 
@@ -313,9 +313,15 @@ static func foot(q: Dictionary, s: String) -> RefCounted:
 
 # ---------------------------------------------------------------- head: neck joint at the origin, crown at Models.CROWN
 
+## The neck stands on the torso, so it stays put while the head turns on the ball at its top. NECK is where that is, before scaling.
+const NECK := 0.562
+static func stalk(b, y0: float, y1: float, z0 := 0.008, r := 0.054) -> void:
+	var a := v(0, y0, z0); var c := v(0, y1, 0.003); b.cyl(a, c, r, RIB, 24, 0.0); var n := int((y1 - y0) / 0.0150)
+	for i in n: b.hoop(a.lerp(c, (i + 0.5) / n), Y, r + 0.0065, 0.012, 0.0125, K if i % 2 else WORKS, 28, 0.004)
+	for g: float in GG: b.ram(v(g * 0.058, y0, z0 - 0.026), v(g * 0.053, y1 - 0.004, -0.020), 0.0078, 0.5); b.ram(v(g * 0.049, y0, z0 + 0.044), v(g * 0.045, y1 - 0.002, 0.038), 0.0085, 0.45); b.wire([v(g * 0.024, y0, z0 + 0.062), v(g * 0.030, (y0 + y1) * 0.5, z0 + 0.068), v(g * 0.020, y1 + 0.004, 0.052)], 0.0055, D2 if g > 0 else Smith.Y, 7, 5)
+## The ball the head turns on, and the sleeve that runs up from it into the skull.
 static func neck(b, r := 1.0) -> void:
-	b.cyl(v(0, -0.080, 0.006), v(0, 0.070, 0.0), 0.046 * r, RIB, 22, 0.0); for i in 6: b.hoop(v(0, -0.070 + i * 0.023, 0.005), Y, 0.0525 * r, 0.012, 0.0140, K if i % 2 else WORKS, 26, 0.004)
-	for g: float in GG: b.ram(v(g * 0.044, -0.066, 0.040), v(g * 0.050, 0.060, 0.020), 0.0085, 0.5); b.wire([v(g * 0.030, -0.070, -0.052), v(g * 0.050, -0.010, -0.050), v(g * 0.044, 0.050, -0.030)], 0.0060, D2)
+	b.ball_(v(0, -0.002, 0.003), 0.0580 * r, D2, 1.0, 26, 13); b.cyl(v(0, 0.008, 0.002), v(0, 0.074, 0.0), 0.053 * r, RIB, 24, 0.0); for i in 4: b.hoop(v(0, 0.016 + i * 0.0155, 0.002), Y, 0.0595 * r, 0.012, 0.0130, WORKS if i % 2 else K, 28, 0.004)
 static func ears(b, p: Vector3, r: float, m: Array, m2: Array) -> void:
 	for g: float in GG: var q := v(g * p.x, p.y, p.z); b.hoop(q, X, r, r * 0.30, 0.026, m, 30, 0.005); b.cyl(q - X * g * 0.012, q + X * g * 0.006, r * 0.76, WORKS, 26, 0.003); b.cyl(q, q + X * g * 0.012, r * 0.50, m2, 22, 0.004); b.cap(q + X * g * 0.012, X * g, r * 0.16, D2)
 static func antenna(b, p: Vector3, h: float) -> void: b.blk(p + v(0, 0.012, 0), v(0.016, 0.036, 0.018), WORKS, 0.003); b.cyl(p + Y * 0.02, p + Y * 0.050, 0.0072, Smith.AE, 12, 0.002); b.cyl(p + Y * 0.045, p + Y * h, 0.0040, Smith.AE, 8, 0.0, 0.0030)
@@ -374,7 +380,7 @@ static func head_stealth(b) -> void:
 	for g: float in GG: # the hood round it, in two halves
 		b.shell(Q, [[0.004, 0.105 * g, 0.330 * g], [0.030, 0.132 * g, 0.340 * g], [0.060, 0.156 * g, 0.342 * g], [0.100, 0.178 * g, 0.344 * g], [0.150, 0.192 * g, 0.346 * g], [0.195, 0.194 * g, 0.348 * g], [0.228, 0.187 * g, 0.350 * g], [0.250, 0.158 * g, 0.350 * g], [0.259, 0.120 * g, 0.350 * g]], 16, 0.0075, A, 0.012, I, 0.0050); b.shell(Q, [[0.004, 0.350 * g, 0.4990 * g], [0.060, 0.350 * g, 0.4990 * g], [0.130, 0.354 * g, 0.4990 * g], [0.200, 0.356 * g, 0.4990 * g], [0.258, 0.362 * g, 0.4990 * g]], 10, 0.0070, A, 0.012, I, 0.0040)
 	b.shell(Q, [[0.2595, -0.5, 0.5], [0.267, -0.5, 0.5], [0.2735, -0.5, 0.5]], 28, 0.0070, A, 0.008, I, 0.002); b.cyl(v(0, 0.268, 0.002), v(0, 0.2815, 0.002), 0.019, A, 18, 0.004)
-	var c := Cage.new({a1 = [0.032, 0.014, -0.140], b1 = [0.026, -0.020, -0.128], a2 = [0.066, 0.018, -0.104], b2 = [0.052, -0.018, -0.096], a3 = [0.078, 0.022, -0.040], b3 = [0.062, -0.012, -0.036]}); b.slab(c.V, c.both("~a1 a1 b1 ~b1|a1 a2 b2 b1|a2 a3 b3 b2"), A, 0.0, 0.016, 0.005, 0.002, 1, 0.5, v(0, 0.01, -0.03))
+	var c := Cage.new({a1 = [0.032, 0.014, -0.140], b1 = [0.026, -0.008, -0.128], a2 = [0.066, 0.018, -0.104], b2 = [0.052, -0.004, -0.096], a3 = [0.078, 0.022, -0.040], b3 = [0.062, 0.002, -0.036]}); b.slab(c.V, c.both("~a1 a1 b1 ~b1|a1 a2 b2 b1|a2 a3 b3 b2"), A, 0.0, 0.016, 0.005, 0.002, 1, 0.5, v(0, 0.01, -0.03))
 	for g: float in GG: var e := v(g * 0.108, 0.106, 0.020); b.turn([[0.0, 0.040], [0.010, 0.038], [0.015, 0.030], [0.016, 0.0]], A2, b.along(e, e + X * g), 30, 0.004); b.hoop(e + X * g * 0.013, X, 0.0250, 0.003, 0.004, WORKS, 28, 0.0); b.paint(b.rect(0, 0, 0.003, 0.018), E, b.face(e + X * g * 0.0165, X * g), 0.0006)
 	b.shell(Q, [[0.146, -0.090, 0.090], [0.148, -0.092, 0.092], [0.1500, -0.090, 0.090]], 14, 0.0014, Smith.mt("6a6a6a", 0.0, 0.3, 7), 0.001, I, 0.0002) # a hair of light behind the glass: whose side it is on
 static func head_proto(b) -> void:
@@ -389,7 +395,7 @@ static func head_proto(b) -> void:
 	# ear blocks, hoses down to the neck, a loop of cable at the back
 	for g: float in GG:
 		b.octs([Kit.ob(0.074, 0.094, 0.124, -0.026, 0.052, 0.008), Kit.ob(0.086, 0.092, 0.136, -0.034, 0.060, 0.010), Kit.ob(0.146, 0.092, 0.136, -0.034, 0.060, 0.010), Kit.ob(0.162, 0.094, 0.124, -0.024, 0.050, 0.008)].map(func(q: Array) -> Array: return [q[0], q[1], q[2], q[3], q[4], q[5], q[6] * g]), A, 0.005); Kit.knob(b, v(g * 0.135, 0.116, 0.012), X * g, 0.022, 0.008, D2, WORKS)
-		b.wire([v(g * 0.112, 0.090, 0.056), v(g * 0.110, 0.070, 0.092), v(g * 0.086, 0.010, 0.100), v(g * 0.060, -0.060, 0.070)], 0.0085, RED, 7, 4); b.wire([v(g * 0.104, 0.084, 0.030), v(g * 0.096, 0.030, 0.050), v(g * 0.070, -0.060, 0.036)], 0.0065, K if g > 0 else Smith.mt("c8a030", 0.0, 0.5), 7, 4)
+		b.wire([v(g * 0.112, 0.090, 0.056), v(g * 0.110, 0.070, 0.092), v(g * 0.088, 0.018, 0.098), v(g * 0.064, 0.006, 0.066), v(g * 0.044, 0.016, 0.040)], 0.0085, RED, 7, 4); b.wire([v(g * 0.104, 0.084, 0.030), v(g * 0.092, 0.036, 0.046), v(g * 0.062, 0.014, 0.030), v(g * 0.044, 0.022, 0.020)], 0.0065, K if g > 0 else Smith.mt("c8a030", 0.0, 0.5), 7, 4)
 	b.wire([v(-0.110, 0.158, 0.050), v(-0.112, 0.192, 0.080), v(-0.096, 0.180, 0.120), v(-0.080, 0.120, 0.122)], 0.0065, D2, 7, 4); b.cyl(v(-0.062, 0.030, -0.110), v(-0.096, 0.064, -0.040), 0.0150, WORKS, 16, 0.003); b.cyl(v(-0.058, 0.026, -0.118), v(-0.066, 0.034, -0.102), 0.0165, Smith.Y, 16, 0.003); antenna(b, v(0.120, 0.160, 0.020), 0.150)
 
 static func part(set_: String, what: String, left := false) -> Array:

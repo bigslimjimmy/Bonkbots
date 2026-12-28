@@ -186,17 +186,17 @@ const SKINS := {
 ## Whatever lies about in the arena belongs to neither kind.
 const NEUTRAL := {a = "2c2e30", b = "1b1c1e", g = "6fd8ff"}
 
-## Every gun takes the same sights. mul: how much closer it brings things than the gun does by itself. up: how fast it comes to the eye.
+## Every gun takes the same sights, but the sniper: it has its scope, or the holo. mul: how much closer it brings things than the gun does by itself. up: how fast it comes to the eye.
 const SIGHTS := {
 	"iron": {name = "Iron", cost = 0, mul = 0.92, up = 1.25, note = "Nothing in the way, and the quickest to the eye"},
 	"dot": {name = "Dot", cost = 1, mul = 1.0, up = 1.0, note = "One lit dot. Where it is, the shot goes"},
 	"holo": {name = "Holo", cost = 2, mul = 1.14, up = 0.85, note = "A lit cross in a wide window. A little closer, a little slower"},
 	"scope": {name = "Scope", cost = 0, mul = 1.0, up = 0.9, note = "Four times closer. The sniper is born with it"},
 }
-static func sights(id: String) -> Array: return ["scope", "iron", "dot", "holo"] if id == "sniper" else (["iron", "dot", "holo"] if id in MAINS or id in SIDES else [])
+static func sights(id: String) -> Array: return ["scope", "holo"] if id == "sniper" else (["iron", "dot", "holo"] if id in MAINS or id in SIDES else [])
 static func sight(id: String, want: Variant) -> String: var l := sights(id); return "" if l.is_empty() else (want if want is String and want in l else l[0])
 static func zoom(id: String, with: String) -> float:
-	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.get(with, SIGHTS.iron).mul)
+	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.holo.mul)
 	return float(WEAPONS[id].zoom) * float(SIGHTS.get(with, {mul = 1.0}).mul)
 ## What the Xenobots call the same guns.
 const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}

@@ -30,7 +30,7 @@ func show_page(i: int) -> void:
 		var kind: String = Defs.KINDS.keys()[k]; _side(kind, k)
 		if page == Menu.LOADOUT: _guns(kind, k)
 		else: _parts(kind, k)
-	queue_redraw()
+	_map(); queue_redraw()
 
 # ---------------------------------------------------------------- what is drawn once
 
@@ -87,7 +87,7 @@ func _small_print(H: float) -> void:
 func _put(c: Control, r: Rect2) -> void: c.position = r.position + Vector2(ox, 0); c.size = r.size; add_child(c)
 func _cell(k: int, r: Rect2, cap: String, hint: String, press: Callable, look := Callable()) -> Cell:
 	var c := Cell.new(); c.page = self; c.kind = Defs.KINDS.keys()[k]; c.cap = cap.to_upper(); c.hint = hint
-	c.focus_entered.connect(func() -> void: menu.say(c.hint); Sfx.play("ui", null, -8.0); if look.is_valid(): look.call())
+	c.focus_entered.connect(func() -> void: _here(c); menu.say(c.hint); Sfx.play("ui", null, -8.0); if look.is_valid(): look.call())
 	c.pressed.connect(press); _put(c, r); return c
 ## How an item stands: bought or not, worn or not.
 func _stand(c: Cell, group: String, id: String, d: Dictionary, on: bool) -> void:
@@ -101,15 +101,13 @@ func _own(kind: String, group: String, id: String, d: Dictionary) -> bool:
 func _guns(kind: String, k: int) -> void:
 	var l: Dictionary = Game.data.lines[kind].loadout; var T := Menu.pictures(kind); var x: float = LEFT[k]; var y := 172.0
 	for id: String in Menu.GUNS:
-		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var fitted := Game.sight(id, kind); var room := WIDE - 50.0 * S.size()
+		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var fitted := Game.sight(id, kind); var room := WIDE - 150.0
 		var c := _cell(k, Rect2(x, y, room, 60), {"rifle": "Assault rifle / carbine", "lmg": "Light machine gun (LMG)", "smg": "Submachine gun (SMG)"}.get(id, Defs.GUN_CLASS[id]), "%s: %s. %d damage%s, %d a minute, %d in the magazine." % [Defs.gun_name(id, kind), w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func() -> void: l[slot] = id; Game.save(); Sfx.play("pickup"); menu.again(), func() -> void: _hold(kind, id, fitted))
 		c.shape = Cell.GUN; c.on = l[slot] == id; c.tag = ("MAIN" if slot == "main" else "SIDEARM") if c.on else ""; c.pic = T; c.at = Menu.thumb("gun", Menu.GUNS.find(id))
-		var n := 0
-		for s: String in ["iron", "dot", "holo", "scope"]:
-			if not s in S: continue
-			var d: Dictionary = Defs.SIGHTS[s]; var q := _cell(k, Rect2(x + room + n * 50.0, y, 50, 60), d.name, "%s, for the %s. %s." % [d.name, Defs.gun_name(id, kind), d.note], func() -> void:
+		for s: String in S: # the base sight, then what there is to buy: the sniper's scope takes the room of two
+			var d: Dictionary = Defs.SIGHTS[s]; var n: int = {"dot": 1, "holo": 2}.get(s, 0); var q := _cell(k, Rect2(x + room + n * 50.0, y, 100 if s == "scope" else 50, 60), d.name, "%s, for the %s. %s." % [d.name, Defs.gun_name(id, kind), d.note], func() -> void:
 				if _own(kind, "sight", "%s:%s" % [id, s], d): l.sights[id] = s; Game.save(); menu.again(), func() -> void: _hold(kind, id, s))
-			n += 1; _stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.cross = s == "holo"
+			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.cross = s == "holo"
 		y += 60.0
 	for i in 2:
 		var id: String = ["stun", "explosive"][i]; var c := _cell(k, Rect2(x + 92 + i * 160.0, y, 160, 54), Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func() -> void: l.mun = id; Game.save(); Sfx.play("pickup"); menu.again()); c.shape = Cell.WIDE_; c.on = l.mun == id; c.pic = T; c.at = Menu.thumb("small", Menu.SMALLS.find(id))
@@ -138,11 +136,60 @@ func _parts(kind: String, k: int) -> void:
 		var c := _cell(k, Rect2(sx + n * 25.4, 655, 22, 40), "", "%s lights. In Red v Blue they show your team color." % id.capitalize(), func() -> void: o.glow = id; Game.save(); Sfx.play("pickup"); menu.again(), func() -> void: var look := o.duplicate(); look.glow = id; _wear(kind, look))
 		c.shape = Cell.COAT; c.on = o.glow == id; c.coats = [Defs.GLOWS[id]]; n += 1
 
+# ---------------------------------------------------------------- the d-pad
+
+## Where a press goes is laid down here and not left to the engine, which looks for whatever is nearest and jumped about. The rows of both
+## tables run on into one another, so left and right walk along a row from one robot to the other. Up and down keep to their column, also
+## across rows with fewer cells. Past either end of a row are the things in the side column: the robot in its window and the coats below it.
+var _rows: Array = []        # of both tables, from the top: cells from left to right
+var _sides: Array = [[], []] # of either side column: rows of coats
+var _col := 0.0              # the column that up and down keep to
+var _row := [0, 0]           # the row of the table last left for the side column, on either side
+var _keep := false
+
+func _map() -> void:
+	_rows = []; _sides = [[], []]; var by := [{}, {}, {}]; var span := [LEFT[0] + ox, LEFT[1] + ox + WIDE]
+	for c: Control in get_children(): if c is Cell: (by[2 if c.position.x > span[0] - 1.0 and c.position.x < span[1] else Defs.KINDS.keys().find(c.kind)] as Dictionary).get_or_add(roundi(c.position.y), []).append(c)
+	for g in 3:
+		var ys: Array = by[g].keys(); ys.sort(); for y: int in ys: var r: Array = by[g][y]; r.sort_custom(func(a: Control, b: Control) -> bool: return a.position.x < b.position.x); (_rows if g == 2 else _sides[g]).append(r)
+func _mid(c: Control) -> Vector2: return c.position + c.size * 0.5
+## The selection has come to c, by whatever way.
+func _here(c: Control) -> void: if not _keep: _col = _mid(c).x
+static func _at(rows: Array, c: Control) -> int: return rows.find_custom(func(r: Array) -> bool: return c in r)
+## The cell of a row that is in this column, or else the one closest to it.
+static func _under(r: Array, x: float) -> Control:
+	var best: Control = r[0]; var d := INF
+	for c: Control in r: var o := maxf(maxf(c.position.x - x, x - c.position.x - c.size.x), 0.0); if o < d: d = o; best = c
+	return best
+static func _level(rows: Array, y: float) -> int: # the row closest to this height
+	var b := 0; for i in rows.size(): if absf(rows[i][0].position.y + rows[i][0].size.y * 0.5 - y) < absf(rows[b][0].position.y + rows[b][0].size.y * 0.5 - y): b = i
+	return b
+## What lies in this direction. The same thing again where the page ends.
+func beyond(from: Control, d: Vector2i) -> Control:
+	var i := _at(_rows, from)
+	if i >= 0:
+		var r: Array = _rows[i]
+		if d.y: return _under(_rows[i + d.y], _col) if i + d.y >= 0 and i + d.y < _rows.size() else from
+		var j := r.find(from) + d.x; if j >= 0 and j < r.size(): return r[j]
+		var k := 0 if d.x < 0 else 1; var y := _mid(from).y; var b: Control = booths[Defs.KINDS.keys()[k]]; _row[k] = i
+		var s: Array = _sides[k][_level(_sides[k], y)]; return b if y < b.position.y + b.size.y or y - b.position.y - b.size.y < absf(_mid(s[0]).y - y) else s[-1 if k == 0 else 0]
+	var side := 0 if _mid(from).x < size.x * 0.5 else 1; var S: Array = _sides[side]; var inward := 1 if side == 0 else -1; var edge := func(q: int) -> Control: return _rows[q][0 if side == 0 else -1]
+	if from is Booth: return edge.call(_row[side] if edge.call(_row[side]).position.y < from.position.y + from.size.y + 200.0 else 0) if d.x == inward else (_under(S[0], _col) if d.y > 0 else from)
+	var h := _at(S, from); if h < 0: return from
+	if d.y: return (booths[Defs.KINDS.keys()[side]] if h + d.y < 0 else (_under(S[h + d.y], _col) if h + d.y < S.size() else from))
+	var m: int = S[h].find(from) + d.x; return S[h][m] if m >= 0 and m < S[h].size() else (edge.call(_level(_rows, _mid(from).y)) if d.x == inward else from)
+const WAYS := {"ui_left": Vector2i.LEFT, "ui_right": Vector2i.RIGHT, "ui_up": Vector2i.UP, "ui_down": Vector2i.DOWN}
+func steer(from: Control, e: InputEvent) -> void:
+	for a: String in WAYS:
+		if not e.is_action_pressed(a, true): continue
+		from.accept_event(); var to := beyond(from, WAYS[a]); if to == from: return
+		_keep = WAYS[a].y != 0; to.grab_focus(); _keep = false; return
+
 # ---------------------------------------------------------------- the columns at the sides
 
 func _side(kind: String, k: int) -> void:
 	var tall := page == Menu.CHASSIS; var r := Rect2(SIDE[k], 118 if tall else 48, SLIM, 452 if tall else 290); var b := Booth.new(); b.page = self; b.kind = kind; b.k = k; b.tall = tall; booths[kind] = b
-	b.focus_entered.connect(func() -> void: menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.play("ui", null, -8.0); _wear(kind, Game.data.lines[kind].look)); b.pressed.connect(func() -> void: menu.become(kind)); _put(b, r)
+	b.focus_entered.connect(func() -> void: _here(b); menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.play("ui", null, -8.0); _wear(kind, Game.data.lines[kind].look)); b.pressed.connect(func() -> void: menu.become(kind)); _put(b, r)
 	var i := Info.new(); i.page = self; i.kind = kind; i.k = k; i.mouse_filter = MOUSE_FILTER_IGNORE; _put(i, Rect2(SIDE[k], r.end.y, SLIM, 700 - r.end.y))
 func _hold(kind: String, id := "", sight := "", skin := {}) -> void:
 	var l: Dictionary = Game.data.lines[kind]; var b: Booth = booths[kind]; var g: String = id if id != "" else l.loadout.main; b.id = g; b.sight = sight if sight != "" else Game.sight(g, kind); b.rig.hold(g, skin if skin.size() else Game.my_skin(kind), {make = kind, sight = b.sight}); b.queue_redraw()
@@ -153,7 +200,7 @@ func _wear(kind: String, o: Dictionary) -> void: booths[kind].wear(o)
 class Booth extends Button:
 	var page: Archive; var kind := ""; var k := 0; var tall := false; var rig: RobotRig; var id := ""; var sight := ""; var _t := 0.0; var _cam: Camera3D; var _now := ""
 	func _ready() -> void:
-		for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
+		gui_input.connect(func(e: InputEvent) -> void: page.steer(self, e)); for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
 		var v := SubViewport.new(); v.own_world_3d = true; v.transparent_bg = true; v.msaa_3d = Viewport.MSAA_4X; v.size = Vector2i((size - Vector2(4, 24)) * 1.5); add_child(v); var w := Node3D.new(); v.add_child(w)
 		var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color(0, 0, 0, 0); e.sky = page.menu._env.sky; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_energy = 0.8; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.tonemap_mode = Environment.TONE_MAPPER_FILMIC; e.tonemap_white = 3.0; var we := WorldEnvironment.new(); we.environment = e; w.add_child(we)
 		for q: Array in [[Vector3(-40, -28, 0), 1.9, "fff2e0", true], [Vector3(-24, 150, 0), 1.3, "9fe6ff", false], [Vector3(-8, 70, 0), 0.5, "a8c8ff", false]]: var d := DirectionalLight3D.new(); d.rotation_degrees = q[0]; d.light_energy = q[1]; d.light_color = Color(q[2]); d.shadow_enabled = q[3]; d.directional_shadow_max_distance = 9.0; w.add_child(d)
@@ -187,7 +234,9 @@ class Cell extends Button:
 	var page: Archive; var kind := ""; var pic: Texture2D; var at := Rect2(); var cap := ""; var hint := ""; var tag := ""; var on := false; var own := true; var cost := -1; var coats := []; var shape := GUN; var mark := ""; var cross := false
 	func _ready() -> void:
 		for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
-		gui_input.connect(func(e: InputEvent) -> void: if e is InputEventMouseMotion and e.relative.length() > 0.5 and not has_focus(): grab_focus()) # only a real movement: not the page changing under a still cursor
+		gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseMotion and e.relative.length() > 0.5 and not has_focus(): grab_focus()
+			page.steer(self, e)) # only a real movement: not the page changing under a still cursor
 	func show_pic(room: Rect2) -> Rect2: # keeps its shape inside room
 		var k := minf(room.size.x / at.size.x, room.size.y / at.size.y); var r := Rect2(room.get_center() - at.size * k * 0.5, at.size * k); draw_texture_rect_region(pic, r, at, Color.WHITE if own else Color(0.60, 0.68, 0.74, 0.92)); return r
 	func price(p: Vector2) -> void: # a token and a number, or a lock

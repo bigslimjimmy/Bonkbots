@@ -157,7 +157,7 @@ static func horn(b, P: Array, R: Array, m: Array, segs := 12, flat := 1.0) -> vo
 ## one distance field, melted together where they meet; what is kept is the sight and the skirt it stands in, which ends inside the gun's own hide.
 static var hides := []      # the bone of the gun last made
 static var _made := {}      # id -> [the gun, its bone]: three sights need it, once is enough
-static func sights(id: String) -> Array: return ["iron", "dot", "holo"] + (["scope"] if id == "sniper" else [])
+static func sights(id: String) -> Array: return ["scope", "holo"] if id == "sniper" else ["iron", "dot", "holo"]
 static func back(p: Vector3) -> float: # how far from the gun's bone
 	var d := 1.0
 	for q: Piece in hides:

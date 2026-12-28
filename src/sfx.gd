@@ -1,9 +1,8 @@
 extends Node
-## Autoload "Sfx". The sounds lie in snd/, several takes of each, made by dev/sound.py out of recordings and physics; the music is
-## synthesised here at startup. Loud things are heard the way they would be: near ones crack, far ones thump and arrive late,
+## Autoload "Sfx". The sounds lie in snd/, several takes of each, made by dev/sound.py out of recordings and physics; the music
+## is radio.gd's. Loud things are heard the way they would be: near ones crack, far ones thump and arrive late,
 ## what is behind a wall comes dull or round the corner, and the place itself goes quiet under gunfire.
 
-const RATE := 22050
 const SPEED := 343.0         # of sound, metres a second
 var bank := {}               # name -> its takes
 var _p3: Array[AudioStreamPlayer3D] = []
@@ -12,7 +11,7 @@ var _own: Array[AudioStreamPlayer] = []  # the pilot's own shots
 var _i3 := 0
 var _i2 := 0
 var _io := 0
-var _music: AudioStreamPlayer
+var radio: Radio
 var _task := -1
 var _last := {}              # name -> the take played last, so that none is heard twice running
 var _due: Array = []         # [seconds until, what to do]
@@ -33,7 +32,8 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new(); p.bus = "Effects"; add_child(p); _p2.append(p)
 	for i in 8:
 		var p := AudioStreamPlayer.new(); p.bus = "Effects"; add_child(p); _own.append(p)
-	_music = AudioStreamPlayer.new(); _music.bus = "Music"; add_child(_music)
+	var dip := AudioEffectCompressor.new(); dip.sidechain = "Effects"; dip.threshold = -14.0; dip.ratio = 2.2; dip.attack_us = 6000.0; dip.release_ms = 260.0; AudioServer.add_bus_effect(2, dip) # the music gives way a little when things blow up
+	radio = Radio.new(); add_child(radio)
 	_bed = AudioStreamPlayer.new(); _bed.bus = "Air"; _bed.volume_db = -60.0; add_child(_bed)
 	volumes()
 	_task = WorkerThreadPool.add_task(_load)
@@ -46,7 +46,7 @@ func _exit_tree() -> void:
 
 func volumes() -> void:
 	AudioServer.set_bus_volume_db(1, linear_to_db(maxf(0.0001, Game.data.set.sfx)) - 3.0) # headroom: many things are loud at once
-	AudioServer.set_bus_volume_db(2, linear_to_db(maxf(0.0001, Game.data.set.music * 0.5)))
+	AudioServer.set_bus_volume_db(2, linear_to_db(maxf(0.0001, Game.data.set.music * 0.7)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Air"), linear_to_db(maxf(0.0001, Game.data.set.sfx)))
 
 func _load() -> void:
@@ -62,7 +62,6 @@ func _load() -> void:
 		if not b.has(id): b[id] = []
 		b[id].append(s)
 	(func() -> void: bank = b).call_deferred()
-	_song()
 
 # ---------------------------------------------------------------- walls between you and the noise
 
@@ -166,6 +165,8 @@ func bang(id: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
 	var d := c.global_position.distance_to(pos); var way := hears(pos); var k := smoothstep(35.0, 120.0, d) if way[0] == "Effects" else 0.0; var wait := d / SPEED if d > 10.0 else 0.0
 	if k < 0.97: _soon(wait, id, way, db - 4.0 + linear_to_db(cos(k * PI * 0.5)), pitch)
 	if k > 0.04: _soon(wait, "boom_far", way, db + linear_to_db(sin(k * PI * 0.5)), pitch)
+	if d < 70.0 and way[0] != "Behind": # what it throws out crackles down around it, twice over up close
+		_soon(wait + randf_range(0.03, 0.08), "sparks", way, db - 5.0 - d * 0.10, randf_range(0.88, 1.15)); if d < 25.0: _soon(wait + randf_range(0.30, 0.55), "sparks", way, db - 11.0 - d * 0.15, randf_range(1.15, 1.45))
 
 ## A round goes past the ear.
 func passes(a: Vector3, b: Vector3) -> void:
@@ -256,33 +257,5 @@ func _process(dt: float) -> void:
 		_run_t -= dt
 		if _run_t <= 0.0 and _run >= 3 and _walls < 0.6: play("tail", null, -15.0 + minf(_run, 12.0) * 0.4 - _walls * 10.0)
 	_air(dt)
-	_music.volume_db = move_toward(_music.volume_db, 0.0 if _place == "" else (-3.0 if rush else -10.0), dt * 6.0)
-
-func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:
-	var b := PackedByteArray(); b.resize(s.size() * 2)
-	for i in s.size(): b.encode_s16(i * 2, int(clampf(s[i], -1, 1) * 32000))
-	var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = RATE; w.data = b
-	if loop: w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_end = s.size()
-	return w
-
-func _song() -> void:
-	var bpm := 132.0; var st := 60.0 / bpm / 4.0; var steps := 128
-	var n := int(steps * st * RATE); var s := PackedFloat32Array(); s.resize(n)
-	var root := [55.0, 55.0, 65.41, 49.0]; var arp := [1.0, 1.5, 2.0, 2.378, 3.0, 2.378, 2.0, 1.5]
-	var saw := 0.0; var a := 0.0; var lp := 0.0; var ph := 0.0; var ln := 0.0
-	for i in n:
-		var t := i / float(RATE); var k := int(t / st); var f := t / st - k; var bar := (k / 32) % 4; var r: float = root[bar]
-		var beat := fmod(t, st * 4.0)
-		ph = fmod(48.0 * beat + 9.0 * (1.0 - exp(-beat * 38.0)), 1.0)
-		var kick := sin(ph * TAU) * exp(-beat * 9.0)
-		saw = fmod(saw + r * (2.0 if k % 8 in [3, 6] else 1.0) / RATE, 1.0)
-		var cut := 0.05 + 0.16 * exp(-f * 3.0) * (0.6 + 0.4 * sin(t * 0.8))
-		lp += ((saw * 2.0 - 1.0) - lp) * cut
-		a = fmod(a + r * 4.0 * arp[(k + bar) % 8] / RATE, 1.0)
-		var pl := (1.0 if a < 0.3 else -1.0) * exp(-f * 4.0) * (0.09 if k >= 32 else 0.03)
-		var w := randf() * 2.0 - 1.0
-		var hat := (w - ln) * exp(-f * (7.0 if k % 4 == 2 else 22.0)) * (0.09 if k % 2 == 0 else 0.05); ln = w
-		var sn := w * exp(-fmod(t + st * 4.0, st * 8.0) * 14.0) * 0.28
-		s[i] = kick * 0.6 + lp * 0.55 * minf(1.0, beat * 6.0 + 0.25) + pl + hat + sn
-	var wav := _wav(s, true)
-	(func(): _music.stream = wav; _music.play()).call_deferred()
+	radio.rush = rush
+	if _place == "" and radio.where != Radio.HANGAR and bank.size(): radio.home()

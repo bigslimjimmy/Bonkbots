@@ -103,7 +103,7 @@ func begin_round(n := 0, m := false) -> void:
 	else: Net.send("ready", [round_no, arena.fingerprint()], 1)
 
 func go() -> void: # every Deck has the arena up
-	state = "intro"; clock = 4.0; _beep = 4
+	state = "intro"; clock = 4.0; _beep = 4; Sfx.radio.round_(clock)
 	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
 
 func begin_play() -> void:

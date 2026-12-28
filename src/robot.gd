@@ -683,7 +683,7 @@ func _gives(zone: String) -> bool:
 func lose_leg(who: Robot, with: String, dir: Vector3, side := -1) -> void:
 	if not alive or lost >= 0: return
 	lost = side if side in [0, 1] else Wreck._side(self, dir); swept_by = who if who != self else null; fall_t = Defs.LEG.fall; beat = 0.0; _legwait = 0.6; sliding = 0.0; _lie(true)
-	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, -4.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7)
+	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, -4.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7); Sfx.play("sparks", global_position, -8.0, 1.2)
 	if mine:
 		game.tell("leg", [idx, lost, who.idx if who else -1, with, dir]); shield = 0.0; hull = Defs.LEG.hull; hurt_t = 0.0; reload_t = 0.0; ads = false; swing_t = 0.0; lunge_t = 0.0; lunge_at = null
 		var s: Dictionary = slots.side; s.mag = Defs.WEAPONS[s.id].mag; s.res = maxi(s.res, Defs.WEAPONS[s.id].mag); game.drop_main(self); cur = "side"; last_slot = "main"; swap_t = 0.0; arm()

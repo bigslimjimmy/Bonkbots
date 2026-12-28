@@ -74,6 +74,8 @@ func _modernise() -> void:
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
 		for s: String in Defs.SLOTS: ok.call(q.look, s, Defs.SETS, "base")
 		ok.call(q.look, "paint", Defs.PAINTS[kind], "works"); ok.call(q.look, "glow", Defs.GLOWS, "lime"); ok.call(q, "skin", Defs.SKINS[kind], "factory"); ok.call(q.loadout, "mun", Defs.MUNITIONS, "explosive")
+		if q.owned.has("sight:sniper:dot"): q.owned.erase("sight:sniper:dot"); q.tokens = int(q.tokens) + int(Defs.SIGHTS.dot.cost) # the sniper no longer takes one: money back
+		for g: Variant in q.loadout.sights.keys(): if not q.loadout.sights[g] in Defs.sights(str(g)): q.loadout.sights.erase(g)
 		if not q.loadout.main in Defs.MAINS: q.loadout.main = "rifle"
 		if not q.loadout.side in Defs.SIDES: q.loadout.side = "pistol"
 
@@ -176,7 +178,7 @@ func _navigate(dt: float) -> void:
 		if absf(v.y) > absf(v.x) * 1.3: want = "ui_down" if v.y > 0 else "ui_up"
 		elif absf(v.x) > absf(v.y) * 1.3: want = "ui_right" if v.x > 0 else "ui_left"
 		else: want = _nav
-	_nav_t -= dt
+	_nav_t -= minf(dt, 0.05) # a page that takes a moment to change must not count as holding the button down
 	if want == _nav and (want == "" or _nav_t > 0.0): return
 	_nav_t = 0.13 if want == _nav else 0.42
 	_nav = want

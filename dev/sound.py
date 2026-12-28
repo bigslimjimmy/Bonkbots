@@ -419,6 +419,43 @@ def debris(sec, n, metal):
 	for _ in range(n): f = R.choice(["falling_01", "falling_02", "falling_03", "falling_04", "falling_05", "falling_08", "breaking_01"]); t = abs(R.gauss(0.55, 0.45)) + 0.12; add(a, lp(cut(RK + f + ".ogg", 0.0, 0.6, 0, R.uniform(0.55, 1.0), False), R.uniform(2200, 6000)), R.uniform(0.15, 0.7), min(t, sec - 0.7))
 	for _ in range(metal): f = R.choice([MT + "falling_01.ogg", MT + "falling_02.ogg", MT + "falling_03.ogg", WM + "metal_falling_01.ogg", WM + "metal_slam_01.ogg"]); add(a, cut(f, 0.0, 0.8, 0, R.uniform(0.6, 1.0), False), R.uniform(0.2, 0.6), R.uniform(0.3, max(0.4, sec - 0.9)))
 	return a[:int(sec * SR)]
+def tick(f, t, q=2.2):
+	"""One spark letting go: a click with a colour."""
+	return decay(bp(noise(max(0.004, t * 1.4)), f, q), t, 0.00015)
+def spark_rain(sec, n, late=0.0, metal=0.5):
+	"""White-hot bits thrown out and burning off: crackle in clumps, thick at first; some whistle down, some bounce and ring."""
+	a = zeros(sec); v = R.uniform; t = late
+	while t < sec - 0.08:
+		k = 1.0 - (t - late) / (sec - late); burst = R.choice([1, 1, 2, 3, 5]) if k > 0.35 else 1
+		for _ in range(burst): add(a, tick(v(3200, 12500), v(0.0025, 0.011)), v(0.25, 1.0) * k ** 1.1, min(sec - 0.05, t + abs(R.gauss(0, 0.006))))
+		if R.random() < 0.10 * k + 0.02: f = v(5200, 9000); L = v(0.02, 0.05); add(a, decay(tone(L, lambda s: f * (1.0 - 0.55 * s / L)), L * 1.2, 0.001), 0.22 * k, t) # one whistles off
+		if R.random() < 0.10 * metal: f = v(2600, 6200); add(a, decay(tone(0.09, f), 0.07, 0.0004), 0.20 * k, t); add(a, decay(tone(0.06, f * 2.76), 0.04, 0.0004), 0.12 * k, t) # one lands on steel
+		t += R.expovariate(n / sec) * (0.45 + 1.6 * (1.0 - k))
+	return a[:int(sec * SR)]
+def shorts(sec, n):
+	"""Current jumping a gap: n hard buzzing snaps, each cut off dead."""
+	a = zeros(sec); v = R.uniform
+	for i in range(n):
+		L = v(0.018, 0.075); hz = v(90, 190); z = hp(noise(L), 1500); z = [x * (1.0 if (j * hz / SR) % 1.0 < 0.34 else 0.06) for j, x in enumerate(z)]; add(z, tone(L, lambda s: hz * 2, 0, saw), 0.35); add(a, z, v(0.45, 1.0) * (1.0 - 0.55 * i / n), (i + v(0.0, 0.8)) / n * (sec - 0.09)); add(a, tick(v(2500, 6000), 0.012), 0.9, (i + v(0.0, 0.8)) / n * (sec - 0.09))
+	return a[:int(sec * SR)]
+def slam(f0, f1, t60, drive=2.6):
+	"""The hit itself, made like a drum: skin, stick and a slap of air."""
+	a = decay(tone(t60 * 1.5, lambda t: f1 + (f0 - f1) * math.exp(-t * 34.0)), t60, 0.0006); add(a, decay(hp(noise(0.09), 1400), 0.055, 0.0002), 0.55); add(a, decay(bp(noise(0.16), 420, 0.8), 0.11, 0.0004), 0.9); add(a, blast(0.0006), 0.8); return norm(clip(a, drive), 1.0)
+def cookoff(sec, n):
+	"""Small things going off after the big one."""
+	a = zeros(sec)
+	for i in range(n): p = R.uniform(1.5, 2.4); c = squash(cut(*BRM[i % 2], 0.12, 0, p * 0.55), 0.35, 0.008); add(c, slam(R.uniform(260, 420), 95, 0.06), 0.6); add(a, c, R.uniform(0.35, 0.8) * (1.0 - 0.4 * i / n), 0.085 + (i + R.uniform(-0.25, 0.35)) * (sec - 0.25) / n)
+	return a[:int(sec * SR)]
+def punchy(o, sec, size, pops, zaps, rain):
+	"""An explosion with its tail pulled in, a drum on the front of it and sparks all over it."""
+	o = shape(norm(o, 1.0), [(0, 1.0), (0.07, 0.95), (0.16, 0.42), (0.45, 0.24), (1.2, 0.13), (sec, 0.0)]); a = zeros(sec); add(a, slam(230 / size, 44, 0.30 * size), 1.15); add(a, o, 0.80, 0.004); add(a, cookoff(0.62, pops), 0.42, 0.03); a = clip(norm(a, 1.0), 1.9)
+	add(a, shorts(0.55, zaps), 0.34, 0.05); add(a, spark_rain(sec - 0.05, rain, 0.015), 0.50, 0.02); return fade(norm(clip(a[:int(sec * SR)], 1.15), 0.97), 0.35)
+def r_sparks():
+	"""What is still spitting when the bang is over."""
+	sec = R.uniform(1.1, 1.6); a = spark_rain(sec, 105, 0.0, 0.9); add(a, shorts(sec * 0.75, 4), 0.50, 0.05); return fade(norm(clip(a[:int(sec * SR)], 1.5), 0.85), 0.2)
+def r_boom2(): return punchy(r_boom(1.0, 1, 2.6), 2.6, 1.0, R.choice([2, 3, 3, 4]), 5, 130)
+def r_core2(): a = r_core()[:int(2.3 * SR)]; return punchy(a, 2.3, 0.85, R.choice([1, 2, 3]), 9, 190)
+def r_pop2(): a = r_pop(); b = zeros(1.0); add(b, slam(300, 88, 0.10), 0.9); add(b, a, 0.85); add(b, shorts(0.4, 4), 0.40, 0.02); add(b, spark_rain(0.9, 70, 0.0, 0.7), 0.45, 0.01); return fade(norm(clip(b[:int(1.0 * SR)], 1.5), 0.95), 0.12)
 def r_boom(size=1.0, metal=1, sec=3.0):
 	"""An explosion: a twelve-bore and a cannon slowed down until they are big, the pressure under them, and the ground coming down again."""
 	i = SHOT; a = squash(cut(*G12M[i % 3], sec, 0, 0.46 / size), 0.50, 0.05); b = cut("bang/x/cannon_0%d.ogg" % (1 + i % 2), 0.0, 1.7, 0, 0.62 / size); c = squash(cut(*MNM[i % 3], sec, 1, 0.40), 0.42, 0.10)
@@ -478,10 +515,10 @@ ALL = {}
 for g_ in ARMS: ALL[g_] = [lambda g_=g_: world(g_), 4]; ALL["my_" + g_] = [lambda g_=g_: own(g_), 4]
 for g_ in XENO: ALL["x_" + g_] = [lambda g_=g_: x_world(g_), 3]; ALL["my_x_" + g_] = [lambda g_=g_: x_own(g_), 3]
 ALL["far_light"] = [lambda: far(False), 3]; ALL["far_heavy"] = [lambda: far(True), 3]
-ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom, 3], "boom_far": [r_boom_far, 2], "core": [r_core, 3],
+ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom2, 5], "boom_far": [r_boom_far, 2], "core": [r_core2, 5], "sparks": [r_sparks, 5],
 	"step_earth": [lambda: tread("earth"), 5], "step_stone": [lambda: tread("stone"), 5], "step_metal": [lambda: tread("metal"), 5], "step_snow": [lambda: tread("snow"), 5], "land": [r_land, 2], "jump": [jump, 2], "servo": [lambda: norm(servo(R.uniform(0.18, 0.28), R.uniform(180, 300), R.uniform(300, 520)), 0.5), 4],
 	"hit_metal": [r_hitmetal, 4], "armour": [r_armour, 4], "hit_stone": [r_hitstone, 4], "hit_earth": [r_hitearth, 3], "hit_snow": [r_hitsnow, 2], "ricochet": [ricochet, 4], "snap": [snap, 3], "case": [r_case, 4], "shell": [lambda: brass_(True), 3], "clang": [r_clang, 4],
-	"mag_out": [r_mag_out, 1], "mag_in": [r_mag_in, 1], "bolt": [r_bolt, 1], "slide": [r_slide, 1], "reload": [r_reload, 1], "draw": [r_draw, 2], "aim_in": [lambda: aim(True), 1], "aim_out": [lambda: aim(False), 1], "empty": [r_empty, 1], "swing": [r_swing, 1], "melee": [r_melee, 2], "bonk": [bonk, 3], "pop": [r_pop, 2], "boing": [r_boing, 1], "bounce": [r_bounce, 3],
+	"mag_out": [r_mag_out, 1], "mag_in": [r_mag_in, 1], "bolt": [r_bolt, 1], "slide": [r_slide, 1], "reload": [r_reload, 1], "draw": [r_draw, 2], "aim_in": [lambda: aim(True), 1], "aim_out": [lambda: aim(False), 1], "empty": [r_empty, 1], "swing": [r_swing, 1], "melee": [r_melee, 2], "bonk": [bonk, 3], "pop": [r_pop2, 4], "boing": [r_boing, 1], "bounce": [r_bounce, 3],
 	"dash": [lambda: r_jet(0.5, 2600, 500), 1], "pad": [lambda: r_jet(0.85, 700, 2600), 1], "shield_hit": [shield_hit, 3], "shield_down": [shield_down, 1], "shield_up": [shield_up, 1], "stun": [stun, 1], "hurt": [hurt, 3],
 	"coil": [coil, 2], "coil_tap": [coil_tap, 2], "pulse": [pulse, 4], "pulse_idle": [pulse_idle, 3], "vent": [vent, 1], "chrono": [chrono, 3], "chrono_hit": [chrono_hit, 2], "gravity": [gravity, 2], "well": [well, 1], "implode": [implode, 1],
 	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [lambda: tune([988], 0.03, 0.09, 0.32), 1], "buy": [lambda: tune([523, 659, 784, 1047], 0.065, 0.5, 0.55), 1],

@@ -12,17 +12,18 @@ const SLOTS := ["head", "torso", "arms", "legs"]
 ## Xenobots stoop and stand on their toes, so they have more: meta, the long bone between hock and toes; sole, how high the toe joint sits;
 ## back, how far the hips are behind the middle; aimz and neckz, how far shoulders and neck joint are ahead of the torso's origin; nape
 ## [height, z], the foot of the neck; heart, where the core burns; stoop, how much of everyone's hunch it adds; bow, how far it leans all the time.
+## lift, of a head: how far above the end of the neck it sits.
 ## finish: 0 satin machine paint, 1 flat military paint, 2 polished shell.
 ## How much bigger or smaller than the base set each set of the Anthrobots is built. The heavy one has bones of its own.
 const SCALE := {"base": {torso = 1, arms = 1, legs = 1}, "scout": {torso = 0.95, arms = 0.95, legs = 0.965}, "stealth": {torso = 0.955, arms = 0.96, legs = 0.975}, "proto": {torso = 1.07, arms = 1.06, legs = 1.045}}
 const FRAME := {
 	"anthro": {
 		torso = {
-			"base": {pocket = Vector3(0.168, 0.0, -0.134), neck = 0.5300, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
-			"scout": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5040, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
-			"stealth": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5065, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
-			"proto": {pocket = Vector3(0.180, 0.0, -0.192), neck = 0.5680, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45},
-			"heavy": {pocket = Vector3(0.196, 0.0, -0.168), neck = 0.5899, aim = 0.4778, shoulder = 0.2613, hipw = 0.0, core = 0.264, jaw = 0.085, finish = 1.1}},
+			"base": {pocket = Vector3(0.168, 0.0, -0.134), neck = 0.5620, aim = 0.4080, shoulder = 0.2260, hipw = 0.0, core = 0.235, jaw = 0.085, finish = 1.35},
+			"scout": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5339, aim = 0.3876, shoulder = 0.2147, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.5},
+			"stealth": {pocket = Vector3(0.160, 0.0, -0.122), neck = 0.5367, aim = 0.3896, shoulder = 0.2158, hipw = 0.0, core = 0.205, jaw = 0.085, finish = 1.7},
+			"proto": {pocket = Vector3(0.180, 0.0, -0.192), neck = 0.6099, aim = 0.4366, shoulder = 0.2418, hipw = 0.0, core = 0.262, jaw = 0.085, finish = 1.45},
+			"heavy": {pocket = Vector3(0.196, 0.0, -0.168), neck = 0.6220, aim = 0.4778, shoulder = 0.2613, hipw = 0.0, core = 0.264, jaw = 0.085, finish = 1.1}},
 		arms = {
 			"base": {armu = 0.2850, arml = 0.3550, shoulder = 0.2150, finish = 1.35},
 			"scout": {armu = 0.2707, arml = 0.3372, shoulder = 0.2042, finish = 1.5},
@@ -35,7 +36,7 @@ const FRAME := {
 			"stealth": {hips = 0.9457, thigh = 0.4290, shin = 0.4241, hipw = 0.1287, finish = 1.7},
 			"proto": {hips = 1.0136, thigh = 0.4598, shin = 0.4546, hipw = 0.1379, finish = 1.45},
 			"heavy": {hips = 0.9945, thigh = 0.4436, shin = 0.4583, hipw = 0.1511, finish = 1.1}},
-		head = {"base": {finish = 1.35}, "scout": {finish = 1.5}, "stealth": {finish = 1.7}, "proto": {finish = 1.45}, "heavy": {finish = 1.1}}},
+		head = {"base": {finish = 1.35}, "scout": {finish = 1.5}, "stealth": {finish = 1.7, lift = 0.008}, "proto": {finish = 1.45}, "heavy": {finish = 1.1, lift = -0.030}}},
 	"xeno": {
 		torso = {"base": XT, "scout": XT, "stealth": XT, "proto": XT, "heavy": XT},
 		arms = {"base": XA, "scout": XA, "stealth": XA, "proto": XA, "heavy": XA},
@@ -56,7 +57,7 @@ static func frame(look: Dictionary) -> Dictionary:
 	var F: Dictionary = FRAME[kind]; var R := {kind = kind, finish = []}; var P := {}
 	for s: String in SLOTS: P[s] = F[s][at.call(s)]; R.finish.append(P[s].finish)
 	for s: String in ["legs", "arms", "torso"]: for k: String in P[s]: if k != "finish": R[k] = P[s][k]
-	R.shoulder = maxf(P.torso.shoulder, P.arms.shoulder); R.hipw = maxf(P.torso.hipw, P.legs.hipw)
+	R.neck += float(P.head.get("lift", 0.0)); R.shoulder = maxf(P.torso.shoulder, P.arms.shoulder); R.hipw = maxf(P.torso.hipw, P.legs.hipw)
 	R.height = R.hips + 0.04 + R.neck + CROWN; R.chin = R.hips + 0.04 + R.neck - R.jaw; R.belt = R.hips + 0.010
 	_frames[id] = R; return R
 const LIMBS := ["armu", "arml", "legu", "legl", "foot"]

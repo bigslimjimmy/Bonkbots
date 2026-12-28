@@ -81,12 +81,33 @@ func _two_kinds(m: Node) -> void:
 	X.tokens = 1; var dots: Array = cells.call("xeno", "DOT"); dots[0].pressed.emit(); await ticks(2); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
 	dots = cells.call("xeno", "HOLO"); dots[0].pressed.emit(); await ticks(2); ok("and not without tokens", Game.sight("rifle") == "dot")
 	var t1: int = A.tokens; cells.call("anthro", "HOLO")[1].pressed.emit(); await ticks(2); ok("the other side of the page shops with its own tokens, and nobody changes places", A.tokens == t1 - 2 and X.tokens == 0 and Game.sight("shotgun", "anthro") == "holo" and Game.sight("shotgun", "xeno") == "iron" and Game.data.kind == "xeno", [A.tokens, X.tokens])
-	ok("sights change how far a gun looks in", Defs.zoom("rifle", "holo") > Defs.zoom("rifle", "dot") and Defs.zoom("rifle", "dot") > Defs.zoom("rifle", "iron") and Defs.zoom("sniper", "scope") > 3.0 and Defs.zoom("sniper", "iron") < 3.0)
+	ok("sights change how far a gun looks in", Defs.zoom("rifle", "holo") > Defs.zoom("rifle", "dot") and Defs.zoom("rifle", "dot") > Defs.zoom("rifle", "iron") and Defs.zoom("sniper", "scope") > 3.0 and Defs.zoom("sniper", "holo") < 3.0)
+	ok("the sniper has its scope or the holo and nothing else", Defs.sights("sniper") == ["scope", "holo"] and Defs.sight("sniper", "dot") == "scope" and Defs.sight("sniper", null) == "scope")
 	m.menu.become("anthro"); for l: Dictionary in [A, X]: l.merge(Game.fresh("anthro" if l == A else "xeno"), true)
 	# a save from before there were two kinds
 	var was := Game.data.duplicate(true); Game.data.v = 6; Game.data.merge({xp = 22369, tokens = 87, traits = {speed = 2, agility = 2}, owned = {"body:loader": true, "paint:midnight": true}, done = {ace = true, sharp = true}, stats = {kills = 140}, look = {body = "infantry", head = "louver", paint = "midnight", glow = "white"}, skin = "void", loadout = {main = "lmg", side = "pistol", mun = "stun"}}, true); Game._modernise(); A = Game.data.lines.anthro
 	ok("an old career moves into the Anthrobot", A.xp == 22369 and A.tokens == 87 and A.look.torso == "base" and A.look.paint == "midnight" and A.skin == "void" and A.loadout.main == "lmg" and A.traits.speed == 2 and A.owned.has("torso:proto") and A.owned.has("paint:midnight") and Game.sight("lmg") == "holo" and not Game.data.has("look"), A)
 	ok("and the Xenobot starts from nothing", Game.data.lines.xeno.xp == 0 and Game.data.lines.xeno.done.is_empty(), Game.data.lines.xeno); Game.data = was; Game.line.traits.speed = 1; Game.line.tokens = 0
+
+## Every cell of both full pages with the d-pad: the next one is really in that direction, and all of them can be got to.
+func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
+	for tab: int in [Menu.LOADOUT, Menu.CHASSIS]:
+		m.menu.open(tab); await ticks(4); var A: Archive = m.menu.page; var all: Array = m.menu.buttons(); var seen := {}; var odd := []; var todo := [held_.call()]; seen[todo[0]] = true
+		var name_ := func(c: Control) -> String: return "%s %s %s" % [c.get("kind"), "window" if c is Archive.Booth else str(c.get("cap")), c.position]
+		while todo.size():
+			var c: Control = todo.pop_back(); A._col = A._mid(c).x
+			for d: Vector2i in Archive.WAYS.values():
+				var to := A.beyond(c, d); if not seen.has(to): seen[to] = true; todo.append(to)
+				if to == c: continue
+				var g := A._mid(to) - A._mid(c); if g.x * d.x + g.y * d.y <= 0.0: odd.append([name_.call(c), d, name_.call(to)])
+				if d.x and to is Archive.Cell and c is Archive.Cell and A._at(A._rows, c) >= 0 and A._at(A._rows, to) >= 0 and A.beyond(to, -d) != c: odd.append(["no way back", name_.call(c), d, name_.call(to)])
+		ok("page %d: every step goes where it is pushed" % tab, odd.is_empty(), odd.slice(0, 4)); ok("page %d: the d-pad gets everywhere" % tab, seen.size() == all.size(), [seen.size(), all.size()])
+	m.menu.open(Menu.LOADOUT); await ticks(4); var tap := func(b: int) -> void: btn.call(b, true); await ticks(3); btn.call(b, false); await ticks(3)
+	(m.menu.page.booths.anthro as Control).grab_focus(); await ticks(2); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT)
+	ok("window, gun, iron, dot, holo", held_.call().cap == "HOLO" and held_.call().kind == "anthro", held_.call().get("cap"))
+	for i in 8: await tap.call(JOY_BUTTON_DPAD_DOWN)
+	var low: Control = held_.call(); for i in 7: await tap.call(JOY_BUTTON_DPAD_UP)
+	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
@@ -128,6 +149,7 @@ func _ready() -> void:
 	ok("selection stays put after equipping", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "anthro", held_.call()); Game.line.loadout.main = "rifle"
 	for i in 4: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(5)
 	ok("four steps to the right is the Xenobot's shotgun", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "xeno", [held_.call().get("cap"), held_.call().get("kind")])
+	await _map_of_pages(m, btn, held_)
 	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
 	# playing with friends
 	var cd := Net.to_code("203.0.113.77", 51234); var back := Net.from_code(Net.pretty(cd).to_lower()); ok("a code carries an address and survives lower case and dashes", cd.length() == 12 and back.get("ip") == "203.0.113.77" and back.get("port") == 51234, [cd, back])

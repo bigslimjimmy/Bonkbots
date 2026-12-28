@@ -165,9 +165,9 @@ var _twist := 0.0         # the shoulders against the hips
 ## Standing easy, measured off the pilot's sheets: which way a long gun points, where its butt is from the middle of the shoulders, which way the
 ## elbows hang, where each foot stands (out, back, turned; the left one first), and how far the chest and the head bow.
 const REST := {
-	"anthro": {dir = Vector3(-0.80, -0.44, -0.38), butt = Vector3(0.290, -0.095, -0.185), out = Vector3(-1.0, -0.55, 0.30), elbow = Vector3(1.0, -0.45, 0.25), feet = [Vector3(0.120, -0.070, 0.16), Vector3(0.120, 0.045, -0.62)], bow = 0.02, nod = 0.06, turn = 0.12, sink = 0.026, low = 0.045},
-	"xeno": {dir = Vector3(-0.82, -0.40, -0.36), butt = Vector3(0.310, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.12, 0.10), feet = [Vector3(0.130, -0.100, 0.10), Vector3(0.165, 0.080, -0.85)], bow = 0.16, nod = 0.16, turn = 0.40, sink = 0.0, low = 0.075},
-	"stalk": {dir = Vector3(-0.78, -0.42, -0.46), butt = Vector3(0.300, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.20, 0.20), feet = [Vector3(0.200, -0.060, 0.55), Vector3(0.110, -0.020, -0.12)], bow = 0.24, nod = 0.22, turn = -0.42, sink = 0.0, low = 0.095}} # the Xenobot of the armory page, which that sheet shows mirrored
+	"anthro": {dir = Vector3(-0.80, -0.44, -0.38), butt = Vector3(0.290, -0.095, -0.185), out = Vector3(-1.0, -0.55, 0.30), elbow = Vector3(1.0, -0.45, 0.25), feet = [Vector3(0.120, -0.070, 0.16), Vector3(0.120, 0.045, -0.62)], bow = 0.02, nod = 0.06, turn = 0.12, low = 0.045},
+	"xeno": {dir = Vector3(-0.82, -0.40, -0.36), butt = Vector3(0.310, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.12, 0.10), feet = [Vector3(0.130, -0.100, 0.10), Vector3(0.165, 0.080, -0.85)], bow = 0.16, nod = 0.16, turn = 0.40, low = 0.075},
+	"stalk": {dir = Vector3(-0.78, -0.42, -0.46), butt = Vector3(0.300, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.20, 0.20), feet = [Vector3(0.200, -0.060, 0.55), Vector3(0.110, -0.020, -0.12)], bow = 0.24, nod = 0.22, turn = -0.42, low = 0.095}} # the Xenobot of the armory page, which that sheet shows mirrored
 var way := "" # which of these, if not its own kind's
 const SMALL := ["pistol", "magnum", "machpistol"]
 
@@ -355,7 +355,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var level := E.y; var up_ := E.z * 0.8 * (1.0 - calm); var nod := lerpf(E.x, tilt, calm)
 	var to_gun := smoothstep(0.0, 1.0, _busy) * (1.0 - smoothstep(0.62, 0.80, maxf(loading, 0.0)))
 	head.rotation = Vector3(clampf(nod - 0.34 * to_gun - ease_ * float(rest.nod), -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun - ease_ * float(rest.turn), clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
-	if not stem: head.position.y = R.neck - ease_ * float(rest.sink)
+	if not stem: head.rotation.x = maxf(head.rotation.x, -0.55); var dn := clampf(-head.rotation.x / 0.55, 0.0, 1.0); head.position = Vector3(0, R.neck + 0.008 * dn, -0.020 * dn) # looking down, the chin goes out over the collar
 	if stem: # the long neck does part of the turning, and keeps the head where it was while the body works under it
 		stem.rotation = Vector3(clampf(nod * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + bob * 0.8 - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
 	if holding == "mallet":
