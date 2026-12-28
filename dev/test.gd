@@ -267,6 +267,15 @@ func _ready() -> void:
 	# melee: lunge closes the gap, a hit from behind is fatal
 	set_up.call(4.2); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("lunge lands from four metres", v.shield < 30.0 and v.alive, [v.shield, v.hull])
 	set_up.call(1.8); await ticks(2); p.swing_t = 0.0; p.melee(); await ticks(2); ok("a strike from behind is fatal", not v.alive); p.set_physics_process(true)
+	# Strength: every level hits harder and throws further
+	var blows := []; var had: Dictionary = p.traits; p.set_physics_process(false)
+	for s in [0, 2, 5]:
+		p.traits = {strength = s}; set_up.call(1.8); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); v.velocity = Vector3.ZERO; v.shield = 100.0; v.hull = 70.0; p._strike(v); blows.append([snappedf(170.0 - v.shield - v.hull, 0.1), snappedf(v.velocity.length(), 0.1)])
+	p.traits = had; p.set_physics_process(true)
+	ok("a stock punch takes 72", is_equal_approx(blows[0][0], 72.0), blows); ok("Strength 2 breaks a full shield with one punch", blows[1][0] > 100.0, blows); ok("Strength 5 hits twice as hard and throws twice as far, and a fresh robot survives it", blows[2][0] >= 143.9 and blows[2][0] < 170.0 and blows[2][1] > blows[0][1] * 2.0, blows)
+	# a raised panel stands as high as it says, or it fights with the wall behind it
+	var pb := Parts.Builder.new(); pb.plate(0, 0, 1, 1, 0.06, 0.02, Color.WHITE, Vector2(12, 0), Transform3D.IDENTITY); var high := -9.0; for q: Vector3 in pb.v: high = maxf(high, q.z)
+	ok("panels stand proud of their wall", absf(high - 0.06) < 0.0001, high)
 	# aim help follows a crossing enemy only while the stick or legs are moving
 	set_up.call(10.0); await ticks(8); p.pilot._find_help(); ok("aim help sees the enemy", p.pilot._help == v)
 	# self-destruct

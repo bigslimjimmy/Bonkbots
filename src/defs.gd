@@ -32,6 +32,7 @@ const SHIELD_WAIT := 4.0  # seconds without a scratch before it does
 const SHIELD_RATE := 60.0
 const HULL := 70.0        # mostly doesn't: find a Repair Cell
 const FIST := 72.0        # a punch finishes anyone whose shield is down
+const BRAWN := {fist = 0.20, mallet = 0.12, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
 	run = 7.7,          # metres a second
 	sprint = 1.36,      # times run speed
@@ -72,7 +73,7 @@ const TRAITS := {
 	"speed": {name = "Speed", note = "Faster run, slide and acceleration"},
 	"perception": {name = "Perception", note = "Wider radar, tighter aim, longer Light-Sight"},
 	"agility": {name = "Agility", note = "Higher jumps, longer wall-runs, quicker reloads"},
-	"strength": {name = "Strength", note = "More hull, harder melee, less recoil"},
+	"strength": {name = "Strength", note = "Bigger punches that send robots flying. More hull, less recoil"},
 	"software": {name = "Software", note = "More bandwidth and new tactics"},
 }
 const TRAIT_MAX := 5

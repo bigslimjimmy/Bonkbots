@@ -72,7 +72,7 @@ static func wall(k: Kit, holes: Array, col: Color, m: Vector2, deep := 0.24, y0 
 		var a := Vector3(h[0], h[2], 0); var d := Vector3(h[1], h[3], 0); var back := Vector3(0, 0, -deep); var mid := (a + d) * 0.5
 		var arch: float = (h[1] - h[0]) * 0.5 if h.size() > 4 and h[4] else 0.0; var spring: float = h[3] - arch
 		for sx: float in [h[0], h[1]]: Built.quad(b, Vector3(sx, h[2], 0), Vector3(sx, spring, 0), Vector3(sx, spring, -deep), Vector3(sx, h[2], -deep), Vector3(sx * 2.0 - mid.x, mid.y, 0), dark, m)
-		Built.quad(b, a, Vector3(d.x, a.y, 0), Vector3(d.x, a.y, 0) + back, a + back, Vector3(mid.x, a.y - 1.0, 0), k.shade(col, 0.9), m)
+		var y_: float = a.y - (0.006 if h[2] <= y0 else 0.0); Built.quad(b, Vector3(a.x, y_, 0), Vector3(d.x, y_, 0), Vector3(d.x, y_, -deep), Vector3(a.x, y_, -deep), Vector3(mid.x, a.y - 1.0, 0), k.shade(col, 0.9), m) # a doorway's lies just under the floor
 		if arch <= 0.0: Built.quad(b, Vector3(a.x, d.y, 0), d, d + back, Vector3(a.x, d.y, 0) + back, Vector3(mid.x, d.y + 1.0, 0), k.shade(col, 0.55), m); continue
 		var last := Vector3(h[1], spring, 0)
 		for q in 9: # the round head: spandrels and the curved soffit
@@ -101,7 +101,7 @@ static func green(k: Kit, x: float, y: float, z: float, w: float, hang := 0.5) -
 		k.grow([2, 7, 9, 6, 10][q % 5], p, s, s, Basis(Vector3.UP, k.rng.randf_range(-0.9, 0.9)) * Basis(Vector3.RIGHT, k.rng.randf_range(-0.1, 0.5)), k.rng.randf_range(0.5, 0.85))
 	if hang > 0.0: for q in int(w / 0.6) + 1: k.strand(Vector3(x + k.rng.randf_range(-0.5, 0.5) * w, y + 0.06, z + 0.16 + k.rng.randf() * 0.05), k.rng.randf_range(0.5, 0.9), hang * k.rng.randf_range(0.6, 1.5), Basis(Vector3.UP, k.rng.randf_range(-0.4, 0.4)), k.rng.randf_range(0.6, 0.9))
 static func planter(k: Kit, x: float, y: float, z: float, w: float, hang := 0.6) -> void:
-	bar(k, Vector3(x, y - 0.16, z), Vector3(w, 0.34, 0.32), k.vary(k.extra), STEEL, 0.03); bar(k, Vector3(x, y - 0.02, z), Vector3(w - 0.06, 0.06, 0.26), Parts.solid("2a1e14"), Kit.EARTH, 0.0); green(k, x, y, z, w - 0.2, hang)
+	bar(k, Vector3(x, y - 0.16, z), Vector3(w, 0.34, 0.32), k.vary(k.extra), STEEL, 0.03); bar(k, Vector3(x, y - 0.008, z), Vector3(w - 0.06, 0.06, 0.26), Parts.solid("2a1e14"), Kit.EARTH, 0.0); green(k, x, y, z, w - 0.2, hang)
 
 static func cooler(k: Kit, x: float, y: float, z := 0.0) -> void: # the box that hums under every window
 	var c := k.vary(Parts.solid("a9aca6"), 0.1); bar(k, Vector3(x, y, z + 0.20), Vector3(0.92, 0.66, 0.36), c, CLEAN, 0.03); var f := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(x - 0.12, y, z + 0.385)); k.base.loft([[0.0, 0.25, 0.25, 0.1], [0.012, 0.25, 0.25, 0.1]], Parts.solid("16181a"), STEEL, f)
@@ -135,12 +135,12 @@ static func bones(k: Kit, l0: bool) -> void:
 			for y: float in [0.10, T - 0.10]: bar(k, Vector3(0, y, 0.07), Vector3(4.0, 0.22, 0.18), t); bar(k, Vector3(0, y, 0.15), Vector3(4.0, 0.03, 0.10), k.shade(t, 1.3), STEEL, 0.0)
 			for s in [-1, 1]: bar(k, Vector3(s * 1.93, T * 0.5, 0.05), Vector3(0.15, T, 0.15), t, STEEL, 0.0); for y: float in [0.5, 2.25, 4.0]: k.det.bolt(Vector3(s * 1.93, y, 0.125), 0.035, k.extra, STEEL, I)
 		"plaster": # a string course and a shallow plinth
-			bar(k, Vector3(0, T - 0.09, 0.05), Vector3(4.0, 0.18, 0.20), k.shade(c, 1.12), F, 0.03); bar(k, Vector3(0, T - 0.24, 0.02), Vector3(4.0, 0.10, 0.12), k.shade(c, 0.92), F, 0.02)
+			bar(k, Vector3(0, T - 0.105, 0.05), Vector3(4.0, 0.15, 0.20), k.shade(c, 1.12), F, 0.03); bar(k, Vector3(0, T - 0.24, 0.02), Vector3(4.0, 0.10, 0.12), k.shade(c, 0.92), F, 0.02)
 			if l0: bar(k, Vector3(0, 0.34, 0.03), Vector3(4.0, 0.68, 0.12), k.shade(k.extra, 0.9), F, 0.03)
 		"white": # pearl panels, a strip of light under each floor
-			bar(k, Vector3(0, T - 0.14, 0.06), Vector3(4.0, 0.28, 0.24), t, STEEL, 0.02); bar(k, Vector3(0, T - 0.31, 0.10), Vector3(4.0, 0.035, 0.05), off(k.lit, 0.55), ON, 0.0)
+			bar(k, Vector3(0, T - 0.155, 0.06), Vector3(4.0, 0.25, 0.24), t, STEEL, 0.02); bar(k, Vector3(0, T - 0.31, 0.10), Vector3(4.0, 0.035, 0.05), off(k.lit, 0.55), ON, 0.0)
 		_: # cast frame
-			bar(k, Vector3(0, T - 0.17, 0.09), Vector3(4.0, 0.34, 0.30), k.shade(c, 0.94), F, 0.03); for s in [-1, 1]: bar(k, Vector3(s * 1.86, T * 0.5 - 0.15, 0.05), Vector3(0.30, T - 0.3, 0.22), k.shade(c, 1.05), F, 0.03)
+			bar(k, Vector3(0, T - 0.185, 0.09), Vector3(4.0, 0.31, 0.30), k.shade(c, 0.94), F, 0.03); for s in [-1, 1]: bar(k, Vector3(s * 1.86, T * 0.5 - 0.15, 0.05), Vector3(0.30, T - 0.3, 0.22), k.shade(c, 1.05), F, 0.03)
 			if l0: bar(k, Vector3(0, 0.22, 0.06), Vector3(4.0, 0.44, 0.24), k.shade(c, 0.7), F, 0.03)
 
 ## A round thing from rings: [height, radius].
@@ -151,7 +151,7 @@ static func turn(k: Kit, at: Vector3, rings: Array, c: Color, m: Vector2, segs :
 ## Walls cut out of the rock: courses, piers, blind arches with jars in them, and lattices where somebody lives.
 static func cut(k: Kit, v: int, foot: bool) -> void:
 	var c := k.main; var F := k.face; var r := k.rng; var B := k.shade(c, 1.06); var S := Kit.SLAB
-	bar(k, Vector3(0, T - 0.16, 0.08), Vector3(4.0, 0.32, 0.30), B, S, 0.04); bar(k, Vector3(0, T - 0.40, 0.03), Vector3(4.0, 0.16, 0.16), k.shade(c, 0.86), S, 0.03)
+	bar(k, Vector3(0, T - 0.175, 0.08), Vector3(4.0, 0.29, 0.30), B, S, 0.04); bar(k, Vector3(0, T - 0.40, 0.03), Vector3(4.0, 0.16, 0.16), k.shade(c, 0.86), S, 0.03)
 	for s in [-1, 1]: bar(k, Vector3(s * 1.84, T * 0.5 - 0.2, 0.04), Vector3(0.34, T - 0.4, 0.20), k.shade(c, 0.97), S, 0.04); bar(k, Vector3(s * 1.84, 3.72, 0.08), Vector3(0.44, 0.18, 0.28), B, S, 0.03)
 	bar(k, Vector3(0, 0.20 if foot else 0.10, 0.07), Vector3(4.0, 0.40 if foot else 0.20, 0.24), k.shade(c, 0.88), S, 0.04)
 	match v:
@@ -161,18 +161,18 @@ static func cut(k: Kit, v: int, foot: bool) -> void:
 			if v == 0: jar(k, Vector3(-0.35, 0.55, -0.22), 0.9, 0.30); jar(k, Vector3(0.38, 0.55, -0.20), 0.6, 0.22)
 			else: planter(k, 0, 0.92, -0.18, 1.7, 0.6); bar(k, Vector3(0, 2.2, -0.46), Vector3(0.10, 0.34, 0.08), lamp("ffb860", 1.6), ON, 0.0)
 		1: # two slits with a light behind them
-			wall(k, [[-1.15, -0.45, 1.0, 3.1, true], [0.45, 1.15, 1.0, 3.1, true]], c, F, 0.34); for s: float in [-0.8, 0.8]: pane(k, s - 0.35, s + 0.35, 1.0, 3.1, k.lamp_at, 2, 5, "ffb870", -0.30); bar(k, Vector3(s, 0.94, 0.06), Vector3(1.0, 0.12, 0.26), B, S, 0.02)
+			wall(k, [[-1.15, -0.45, 1.0, 3.1, true], [0.45, 1.15, 1.0, 3.1, true]], c, F, 0.34); for s: float in [-0.8, 0.8]: pane(k, s - 0.35, s + 0.35, 1.0, 3.1, k.lamp_at, 2, 5, "ffb870", -0.30); bar(k, Vector3(s, 0.95, 0.06), Vector3(1.0, 0.12, 0.26), B, S, 0.02)
 		2: # a spout, and what the water left
 			wall(k, [], c, F); bar(k, Vector3(0, 3.0, 0.22), Vector3(0.44, 0.34, 0.60), B, S, 0.06); bar(k, Vector3(0, 3.06, 0.46), Vector3(0.22, 0.12, 0.16), Parts.solid("20180f"), S, 0.0); bar(k, Vector3(0, 1.45, 0.012), Vector3(0.5, 2.7, 0.012), k.shade(c, 0.55), F, 0.0)
 			for q in 3: Wild.creeper(k, Vector3(q * 0.35 - 0.35, 2.75, 0.10), r.randf_range(1.4, 2.4), Vector3.BACK, 0.5)
 		3: # a bay with a lattice in front
 			wall(k, [[-1.0, 1.0, 0.9, 3.3, true]], c, F, 0.30); pane(k, -1.0, 1.0, 0.9, 3.3, minf(1.0, k.lamp_at + 0.3), 1, 1, "ffb870", -0.28); var wood := Parts.solid("4a8a86") if r.randf() < 0.6 else k.extra
 			for q in 9: bar(k, Vector3(-0.96 + q * 0.24, 1.62, 0.02), Vector3(0.035, 1.40, 0.04), wood, CLEAN, 0.0); bar(k, Vector3(0, 0.95 + q * 0.17, 0.03), Vector3(1.96, 0.035, 0.04), wood, CLEAN, 0.0)
-			bar(k, Vector3(0, 0.82, 0.14), Vector3(2.5, 0.16, 0.42), B, S, 0.03); for s in [-1, 1]: bar(k, Vector3(s * 0.9, 0.62, 0.10), Vector3(0.20, 0.30, 0.28), k.shade(c, 0.9), S, 0.04)
+			bar(k, Vector3(0, 0.83, 0.14), Vector3(2.5, 0.16, 0.42), B, S, 0.03); for s in [-1, 1]: bar(k, Vector3(s * 0.9, 0.62, 0.10), Vector3(0.20, 0.30, 0.28), k.shade(c, 0.9), S, 0.04)
 			green(k, 0.6, 0.9, 0.24, 0.8, 0.8)
 		4: # three small niches
 			wall(k, [[-1.45, -0.65, 1.5, 2.9, true], [-0.40, 0.40, 1.5, 2.9, true], [0.65, 1.45, 1.5, 2.9, true]], c, F, 0.42); for q in 3: var x := q * 1.05 - 1.05; Built.quad(k.base, Vector3(x - 0.4, 1.5, -0.42), Vector3(x + 0.4, 1.5, -0.42), Vector3(x + 0.4, 2.9, -0.42), Vector3(x - 0.4, 2.9, -0.42), Vector3(x, 2, -2), k.shade(c, 0.6), F); if q != r.randi() % 4: jar(k, Vector3(x, 1.5, -0.16), r.randf_range(0.5, 0.85), 0.20)
-			bar(k, Vector3(0, 1.43, 0.06), Vector3(3.2, 0.14, 0.28), B, S, 0.03); bar(k, Vector3(0, 0.85, 0.02), Vector3(3.1, 0.5, 0.08), k.shade(c, 0.93), S, 0.02)
+			bar(k, Vector3(0, 1.44, 0.06), Vector3(3.2, 0.14, 0.28), B, S, 0.03); bar(k, Vector3(0, 0.85, 0.02), Vector3(3.1, 0.5, 0.08), k.shade(c, 0.93), S, 0.02)
 		5: # left as the pick left it
 			wall(k, [], c, F); for q in 9: bar(k, Vector3(r.randf_range(-1.1, 1.1), r.randf_range(0.5, 3.6), 0.0), Vector3(r.randf_range(0.6, 1.5), r.randf_range(0.25, 0.5), r.randf_range(0.08, 0.30)), k.vary(c, 0.10), F, 0.05)
 			for q in 2: Wild.creeper(k, Vector3(r.randf_range(-1.4, 1.4), 4.0, 0.18), r.randf_range(1.6, 3.2), Vector3.BACK, 0.7)
@@ -186,7 +186,7 @@ static func jar(k: Kit, at: Vector3, h: float, w: float) -> void:
 ## Houses of plaster over mud brick: round heads, beam ends, blue shutters, nothing quite straight.
 static func clay(k: Kit, v: int, foot: bool) -> void:
 	var c := k.main; var F := k.face; var r := k.rng; var teal := Parts.solid(["3f8f8c", "4a7fae", "c8683a"][r.randi() % 3])
-	bar(k, Vector3(0, T - 0.12, 0.08), Vector3(4.0, 0.24, 0.30), k.shade(c, 1.12), F, 0.08); bar(k, Vector3(0, T - 0.32, 0.03), Vector3(4.0, 0.12, 0.14), k.shade(c, 0.85), F, 0.04)
+	bar(k, Vector3(0, T - 0.135, 0.08), Vector3(4.0, 0.21, 0.30), k.shade(c, 1.12), F, 0.08); bar(k, Vector3(0, T - 0.32, 0.03), Vector3(4.0, 0.12, 0.14), k.shade(c, 0.85), F, 0.04)
 	for q in 5: tube(k, [Vector3(-1.6 + q * 0.8, T - 0.62, -0.1), Vector3(-1.6 + q * 0.8, T - 0.62, 0.42)], 0.075, k.trim, Kit.BARK, 8, 1); bar(k, Vector3(-1.6 + q * 0.8, T - 0.62, 0.425), Vector3(0.10, 0.10, 0.01), k.shade(k.trim, 1.5), CLEAN, 0.0)
 	if foot: bar(k, Vector3(0, 0.30, 0.03), Vector3(4.0, 0.60, 0.14), k.shade(k.extra, 0.95), F, 0.05)
 	if foot and v in [0, 3, 6]: # a door in a painted surround
@@ -194,7 +194,7 @@ static func clay(k: Kit, v: int, foot: bool) -> void:
 		bar(k, Vector3(1.25, 2.3, 0.14), Vector3(0.12, 0.30, 0.12), lamp("ffc070", 1.6), ON, 0.02); bar(k, Vector3(1.25, 2.5, 0.10), Vector3(0.20, 0.05, 0.24), k.trim); green(k, -1.4, 0.0, 0.30, 0.8, 0.0); return
 	match v % 4:
 		0: # two round-headed windows with shutters
-			wall(k, [[-1.35, -0.45, 1.05, 3.0, true], [0.45, 1.35, 1.05, 3.0, true]], c, F, 0.32); for s: float in [-0.9, 0.9]: pane(k, s - 0.45, s + 0.45, 1.05, 3.0, k.lamp_at, 2, 3, "ffb870", -0.28); bar(k, Vector3(s, 1.0, 0.07), Vector3(1.15, 0.10, 0.28), k.shade(c, 1.1), F, 0.03); for e in [-1, 1]: bar(k, Vector3(s + e * 0.62, 1.82, 0.035), Vector3(0.30, 1.54, 0.05), teal, CLEAN, 0.01)
+			wall(k, [[-1.35, -0.45, 1.05, 3.0, true], [0.45, 1.35, 1.05, 3.0, true]], c, F, 0.32); for s: float in [-0.9, 0.9]: pane(k, s - 0.45, s + 0.45, 1.05, 3.0, k.lamp_at, 2, 3, "ffb870", -0.28); bar(k, Vector3(s, 1.01, 0.07), Vector3(1.15, 0.10, 0.28), k.shade(c, 1.1), F, 0.03); for e in [-1, 1]: bar(k, Vector3(s + e * 0.62, 1.82, 0.035), Vector3(0.30, 1.54, 0.05), teal, CLEAN, 0.01)
 		1: # a round one
 			wall(k, [[-0.70, 0.70, 1.35, 2.75, true]], c, F, 0.36); pane(k, -0.70, 0.70, 1.35, 2.75, minf(1.0, k.lamp_at + 0.2), 3, 3, "ffb870", -0.30); planter(k, 0, 1.22, 0.20, 1.6, 1.0)
 		2: # blank, stained by the rain, with a bench
@@ -226,11 +226,11 @@ static func flat(k: Kit, v: int) -> void:
 			for s in [-1, 1]: bar(k, Vector3(s * 1.22, 0.74, 0.12), Vector3(0.04, 0.92, 0.26), k.trim, STEEL, 0.0)
 			bar(k, Vector3(0, 0.22, 0.14), Vector3(2.6, 0.08, 0.32), k.shade(c, 0.9), F); if r.randf() < 0.6: green(k, r.randf_range(-0.6, 0.6), 0.3, 0.16, 1.0, 0.7)
 		4: # a band of glass
-			wall(k, [[-2.0, 2.0, 1.15, 3.35]], c, F); pane(k, -2.0, 2.0, 1.15, 3.35, glow + 0.1, 5, 1); bar(k, Vector3(0, 1.10, 0.05), Vector3(4.0, 0.10, 0.18), k.trim); bar(k, Vector3(0, 3.42, 0.10), Vector3(4.0, 0.08, 0.34), k.trim)
+			wall(k, [[-2.0, 2.0, 1.15, 3.35]], c, F); pane(k, -2.0, 2.0, 1.15, 3.35, glow + 0.1, 5, 1); bar(k, Vector3(0, 1.11, 0.05), Vector3(4.0, 0.10, 0.18), k.trim); bar(k, Vector3(0, 3.42, 0.10), Vector3(4.0, 0.08, 0.34), k.trim)
 			if r.randf() < 0.5: for q in 4: bar(k, Vector3(0, 0.45 + q * 0.16, 0.035), Vector3(3.5, 0.05, 0.06), k.shade(c, 0.8), F, 0.01)
 		5: # a duct, and a bathroom window beside it
 			wall(k, [[0.55, 1.35, 2.1, 3.2]], c, F); pane(k, 0.55, 1.35, 2.1, 3.2, glow, 1, 2)
-			bar(k, Vector3(-0.75, T * 0.5, 0.20), Vector3(0.80, T, 0.40), k.vary(Parts.solid("7c8084"), 0.1), STEEL, 0.03); for y: float in [0.6, 2.1, 3.6]: bar(k, Vector3(-0.75, y, 0.20), Vector3(0.90, 0.07, 0.48), k.trim, STEEL, 0.01)
+			bar(k, Vector3(-0.75, T * 0.5 - 0.02, 0.20), Vector3(0.80, T - 0.04, 0.40), k.vary(Parts.solid("7c8084"), 0.1), STEEL, 0.03); for y: float in [0.6, 2.1, 3.6]: bar(k, Vector3(-0.75, y, 0.20), Vector3(0.90, 0.07, 0.48), k.trim, STEEL, 0.01)
 			for q in 6: bar(k, Vector3(-0.75, 1.0 + q * 0.12, 0.41), Vector3(0.56, 0.03, 0.05), k.trim, STEEL, 0.0, Vector3(0.6, 0, 0), k.det)
 			tube(k, [Vector3(0.05, 0, 0.08), Vector3(0.05, 1.7, 0.08), Vector3(0.95, 1.8, 0.08), Vector3(0.95, 2.1, 0.02)], 0.045, k.extra, RUST, 7, 3)
 		6: # somebody put a poster up
@@ -281,7 +281,7 @@ static func shop(k: Kit, v: int) -> void:
 
 static func inner(k: Kit, v: int) -> void:
 	if k.finish in ["cut", "clay"]: # whitewash, a painted band, niches
-		var w := Parts.solid("ecdccb"); var h2 := T - 0.34; bar(k, Vector3(0, 0.45, 0.02), Vector3(4.0, 0.9, 0.05), k.shade(k.extra, 0.9), Vector2(22, 0), 0.0); bar(k, Vector3(0, 0.93, 0.03), Vector3(4.0, 0.05, 0.08), Parts.solid("3f8f8c"), CLEAN, 0.0)
+		var w := Parts.solid("ecdccb"); var h2 := T - 0.34; bar(k, Vector3(0, 0.45, 0.02), Vector3(3.984, 0.9, 0.05), k.shade(k.extra, 0.9), Vector2(22, 0), 0.0); bar(k, Vector3(0, 0.93, 0.03), Vector3(3.984, 0.05, 0.08), Parts.solid("3f8f8c"), CLEAN, 0.0)
 		match v:
 			0, 3: wall(k, [[-0.8, 0.8, 1.1, 2.9, true]], w, Vector2(22, 0), 0.4, 0.0, h2); Built.quad(k.base, Vector3(-0.8, 1.1, -0.4), Vector3(0.8, 1.1, -0.4), Vector3(0.8, 2.9, -0.4), Vector3(-0.8, 2.9, -0.4), Vector3(0, 2, -2), k.shade(w, 0.7), Vector2(22, 0)); jar(k, Vector3(-0.3, 1.1, -0.18), 0.8, 0.26); jar(k, Vector3(0.36, 1.1, -0.16), 0.5, 0.18); bar(k, Vector3(0, 2.6, -0.36), Vector3(0.5, 0.05, 0.05), lamp("ffc27a", 1.2), ON, 0.0)
 			1:
@@ -289,13 +289,13 @@ static func inner(k: Kit, v: int) -> void:
 			2: wall(k, [], w, Vector2(22, 0), 0.0, 0.0, h2); planter(k, 0, 1.6, 0.20, 2.4, 0.7); bar(k, Vector3(0, 2.9, 0.10), Vector3(2.0, 0.05, 0.08), lamp("ffc27a", 0.9), ON, 0.0)
 		return
 	var c := k.shade(k.main, 1.05); var t := k.trim; var r := k.rng; var h := T - 0.34
-	wall(k, [], c, CONC, 0.0, 0.0, h); bar(k, Vector3(0, 0.55, 0.03), Vector3(4.0, 1.1, 0.07), k.shade(k.extra, 0.8), CLEAN, 0.01); bar(k, Vector3(0, 1.13, 0.05), Vector3(4.0, 0.05, 0.10), t)
-	for s in [-1, 1]: bar(k, Vector3(s * 1.92, h * 0.5, 0.08), Vector3(0.18, h, 0.20), t)
+	wall(k, [], c, CONC, 0.0, 0.0, h); bar(k, Vector3(0, 0.55, 0.03), Vector3(3.984, 1.1, 0.07), k.shade(k.extra, 0.8), CLEAN, 0.01); bar(k, Vector3(0, 1.13, 0.05), Vector3(3.984, 0.05, 0.10), t)
+	for s in [-1, 1]: bar(k, Vector3(s * 1.902, h * 0.5, 0.08), Vector3(0.18, h, 0.20), t)
 	match v:
 		0: bar(k, Vector3(0, 2.9, 0.08), Vector3(2.6, 0.08, 0.10), t); bar(k, Vector3(0, 2.9, 0.14), Vector3(2.5, 0.045, 0.03), off(k.lit, 0.9), ON, 0.0); poster(k, r.randf_range(-0.8, 0.8), 2.05, r.randi()); k.decal(4 + r.randi() % 4, 1.35, 2.3, 0.4, 0.4, I, Color.WHITE, 0.012)
 		1: # shelves
 			for q in 3: bar(k, Vector3(0, 1.5 + q * 0.7, 0.20), Vector3(3.0, 0.04, 0.36), t); for i in 7: var s := r.randf_range(0.16, 0.42); bar(k, Vector3(-1.3 + i * 0.43, 1.52 + q * 0.7 + s * 0.5, 0.2), Vector3(r.randf_range(0.16, 0.36), s, 0.24), k.vary([k.main, k.extra, k.trim, Parts.solid("a8452c")][r.randi() % 4], 0.3), CLEAN, 0.02, Vector3.ZERO, k.det if i % 2 else k.base)
-		2: for q in 3: tube(k, [Vector3(-2, 2.2 + q * 0.34, 0.16), Vector3(2, 2.2 + q * 0.34, 0.16)], [0.09, 0.06, 0.11][q], k.vary([k.extra, k.main, t][q]), RUST if q == 0 else STEEL, 9, 1); bar(k, Vector3(1.0, 1.7, 0.14), Vector3(0.7, 0.9, 0.24), t); bar(k, Vector3(1.0, 1.85, 0.27), Vector3(0.4, 0.26, 0.02), off(k.lit, 0.6), ON, 0.0)
+		2: for q in 3: tube(k, [Vector3(-1.99, 2.2 + q * 0.34, 0.16), Vector3(1.99, 2.2 + q * 0.34, 0.16)], [0.09, 0.06, 0.11][q], k.vary([k.extra, k.main, t][q]), RUST if q == 0 else STEEL, 9, 1); bar(k, Vector3(1.0, 1.7, 0.14), Vector3(0.7, 0.9, 0.24), t); bar(k, Vector3(1.0, 1.85, 0.27), Vector3(0.4, 0.26, 0.02), off(k.lit, 0.6), ON, 0.0)
 		3: planter(k, 0, 1.45, 0.22, 2.6, 0.5); bar(k, Vector3(0, 3.0, 0.20), Vector3(2.4, 0.06, 0.16), t); bar(k, Vector3(0, 2.96, 0.20), Vector3(2.2, 0.03, 0.09), lamp("ff9ae0", 1.1), ON, 0.0)
 
 static func door(k: Kit, sill: bool) -> void: # an opening in the outer wall, seen from both sides
@@ -306,7 +306,7 @@ static func door(k: Kit, sill: bool) -> void: # an opening in the outer wall, se
 	wall(k, [hole], c, F, 0.0); for q in range(n, k.base.v.size()): var p := k.base.v[q]; k.base.v[q] = Vector3(-p.x, p.y, 0.0); k.base.n[q] = Vector3(-k.base.n[q].x, k.base.n[q].y, -k.base.n[q].z)
 	for s in [-1, 1]: bar(k, Vector3(s * float(hole[1]), (hole[2] + hole[3]) * 0.5, 0.14), Vector3(0.12, hole[3] - hole[2], 0.36), t)
 	bar(k, Vector3(0, hole[3], 0.14), Vector3(float(hole[1]) * 2.0 + 0.12, 0.14, 0.38), t); bar(k, Vector3(0, float(hole[3]) - 0.085, 0.14), Vector3(float(hole[1]) * 1.7, 0.03, 0.06), off(k.lit, 0.9), ON, 0.0)
-	bar(k, Vector3(0, T - 0.17, -0.08), Vector3(4.0, 0.34, 0.28), k.shade(c, 0.94) if k.finish != "iron" else t, F if k.finish != "iron" else STEEL, 0.03)
+	bar(k, Vector3(0, T - 0.1875, -0.08), Vector3(4.0, 0.315, 0.28), k.shade(c, 0.94) if k.finish != "iron" else t, F if k.finish != "iron" else STEEL, 0.03)
 	if sill: bar(k, Vector3(0, 0.84, 0.14), Vector3(3.5, 0.08, 0.46), t); planter(k, 0, 0.70, -0.20, 2.8, 0.8)
 	else: for q in 3: k.decal(8, -0.96 + q * 0.96, 0, 0.96, 0.5, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, 0.14)), Color.WHITE, 0.03)
 
@@ -317,19 +317,19 @@ static func road(k: Kit, v: int) -> void:
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); var c := k.shade(Parts.solid("5a5e64"), 1.0)
 	k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(c, 0.8), CONC, up)
 	match v:
-		0: for i in 2: for j in 2: k.base.plate(i * 2.0 - 1.0, j * 2.0 - 1.0, 1.96, 1.96, 0.072, 0.02, k.vary(c, 0.12), CONC, up)
+		0: for i in 2: for j in 2: k.base.plate(i * 2.0 - 1.0, j * 2.0 - 1.0, 1.96, 1.96, 0.012, 0.02, k.vary(c, 0.12), CONC, up)
 		1:
-			k.base.plate(0, 0, 0.7, 0.7, 0.074, 0.02, k.shade(k.trim, 0.9), DECK, up); for q in 18: bar(k, Vector3(q * 0.2 - 1.7, 0.004, 1.55), Vector3(0.07, 0.02, 0.42), k.trim, STEEL, 0.0)
-		2: k.base.plate(-0.6, 0.5, 2.2, 1.7, 0.070, 0.03, k.shade(c, 0.62), Kit.STAIN, up); k.decal(8, 1.2, -1.2, 0.8, 0.5, up, Color(0.7, 0.7, 0.7), 0.012)
+			k.base.plate(0, 0, 0.7, 0.7, 0.014, 0.02, k.shade(k.trim, 0.9), DECK, up); for q in 18: bar(k, Vector3(q * 0.2 - 1.7, 0.004, 1.55), Vector3(0.07, 0.02, 0.42), k.trim, STEEL, 0.0)
+		2: k.base.plate(-0.6, 0.5, 2.2, 1.7, 0.010, 0.03, k.shade(c, 0.62), Kit.STAIN, up); k.decal(8, 1.2, -1.2, 0.8, 0.5, up, Color(0.7, 0.7, 0.7), 0.012)
 
 static func tile(k: Kit, v: int) -> void:
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(k.trim, 0.7), FLOOR, up)
-	for i in 4: for j in 4: k.base.plate(i - 1.5, j - 1.5, 0.97, 0.97, 0.070, 0.014, k.vary(k.shade(k.main.lerp(k.trim, 0.25) if (i + j) % 2 else k.trim.lerp(k.extra, 0.35), 0.62 if (i + j) % 2 else 0.9), 0.08), FLOOR if v == 0 else CLEAN, up)
+	for i in 4: for j in 4: k.base.plate(i - 1.5, j - 1.5, 0.97, 0.97, 0.010, 0.014, k.vary(k.shade(k.main.lerp(k.trim, 0.25) if (i + j) % 2 else k.trim.lerp(k.extra, 0.35), 0.62 if (i + j) % 2 else 0.9), 0.08), FLOOR if v == 0 else CLEAN, up)
 
 ## Open ground: dust, and flags where somebody bothered.
 static func yard(k: Kit, v: int) -> void:
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); var r := k.rng; k.base.plate(0, 0, 4, 4, 0.0, 0.0, Parts.solid(DUSTY), DUST, up)
-	if v < 2: for q in [7, 4][v]: k.base.plate(-1.33 + (q % 3) * 1.33 + r.randf_range(-0.1, 0.1), -1.3 + (q / 3) * 1.3 + r.randf_range(-0.1, 0.1), r.randf_range(0.85, 1.22), r.randf_range(0.85, 1.18), r.randf_range(0.045, 0.065), 0.03, k.vary(Parts.solid("a8949c"), 0.09), Kit.SLAB, up)
+	if v < 2: for q in [7, 4][v]: k.base.plate(-1.33 + (q % 3) * 1.33 + r.randf_range(-0.1, 0.1), -1.3 + (q / 3) * 1.3 + r.randf_range(-0.1, 0.1), r.randf_range(0.85, 1.22), r.randf_range(0.85, 1.18), r.randf_range(0.008, 0.020), 0.03, k.vary(Parts.solid("a8949c"), 0.09), Kit.SLAB, up)
 	for q in 4: var s := r.randf_range(0.05, 0.16); bar(k, Vector3(r.randf_range(-1.9, 1.9), s * 0.2, r.randf_range(-1.9, 1.9)), Vector3(s * 1.3, s * 0.7, s), k.vary(Parts.solid("a4909a"), 0.1), PALE, 0.01, Vector3(0, r.randf() * TAU, 0))
 	if v == 2: for q in 5: var s := r.randf_range(0.2, 0.36); k.grow([2, 12][q % 2], Vector3(r.randf_range(-1.7, 1.7), s * 0.42, r.randf_range(-1.7, 1.7)), s, s, Basis(Vector3.UP, r.randf() * TAU), 0.6)
 const DUSTY := "a892a2"
@@ -341,7 +341,7 @@ static func paving(k: Kit, v: int, c: Color) -> void: # big flags, worn round at
 		var x := -2.0
 		while x < 1.99:
 			var w := minf(2.0 - x, r.randf_range(0.8, 1.7)); if 2.0 - x - w < 0.5: w = 2.0 - x
-			if r.randf() < 0.62: k.base.plate(x + w * 0.5, y + h * 0.5, w - 0.05, h - 0.05, r.randf_range(0.066, 0.085), 0.03, k.vary(k.shade(c, 0.85), 0.12), Kit.SLAB, up)
+			if r.randf() < 0.62: k.base.plate(x + w * 0.5, y + h * 0.5, w - 0.05, h - 0.05, r.randf_range(0.008, 0.025), 0.03, k.vary(k.shade(c, 0.85), 0.12), Kit.SLAB, up)
 			x += w
 		y += h
 	if v == 2: for q in 7: var s := r.randf_range(0.2, 0.4); k.grow([2, 12][q % 2], Vector3(r.randf_range(-1.9, 1.9), s * 0.42, r.randf_range(-1.9, 1.9)), s, s, Basis(Vector3.UP, r.randf() * TAU), 0.6)
@@ -353,8 +353,8 @@ static func roof(k: Kit, v: int) -> void:
 		return
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); k.base.plate(0, 0, 4, 4, 0.0, 0.0, k.shade(Parts.solid("6a6c6a"), 0.9), CONC, up)
 	match v:
-		0: for i in 2: k.base.plate(i * 2.0 - 1.0, 0, 1.97, 3.97, 0.070, 0.02, k.vary(Parts.solid("5c5e5e"), 0.1), CONC, up)
-		1: k.base.plate(0, 0, 2.6, 2.6, 0.09, 0.03, Parts.solid("3c5a2c"), Kit.EARTH, up); for q in 16: var s := k.rng.randf_range(0.25, 0.5); k.grow([2, 12, 7, 10][q % 4], Vector3(k.rng.randf_range(-1.15, 1.15), s * 0.42, k.rng.randf_range(-1.15, 1.15)), s, s, Basis(Vector3.UP, k.rng.randf() * TAU), 0.7)
+		0: for i in 2: k.base.plate(i * 2.0 - 1.0, 0, 1.97, 3.97, 0.010, 0.02, k.vary(Parts.solid("5c5e5e"), 0.1), CONC, up)
+		1: k.base.plate(0, 0, 2.6, 2.6, 0.03, 0.03, Parts.solid("3c5a2c"), Kit.EARTH, up); for q in 16: var s := k.rng.randf_range(0.25, 0.5); k.grow([2, 12, 7, 10][q % 4], Vector3(k.rng.randf_range(-1.15, 1.15), s * 0.42, k.rng.randf_range(-1.15, 1.15)), s, s, Basis(Vector3.UP, k.rng.randf() * TAU), 0.7)
 		2: for s in [-1, 1]: tube(k, [Vector3(s * 0.2 - 1.2, 0.08, -2), Vector3(s * 0.2 - 1.2, 0.08, 2)], 0.05, k.trim, STEEL, 7, 1)
 
 static func deck(k: Kit, v: int) -> void: # runs along z; beams on both long sides, plates on top, light underneath
@@ -364,9 +364,9 @@ static func deck(k: Kit, v: int) -> void: # runs along z; beams on both long sid
 		if v == 1: for q in 2: bar(k, Vector3(0, -0.40, q * 2.0 - 1.0), Vector3(4.0, 0.16, 0.16), k.trim, Kit.BARK, 0.02)
 		return
 	var t := k.trim; var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, -0.02, 0))
-	for i in 2: for j in 2: k.base.plate(i * 2.0 - 1.0, j * 2.0 - 1.0, 1.98, 1.98, 0.08, 0.014, k.vary(k.shade(t, 1.25), 0.10), DECK, up)
+	for i in 2: for j in 2: k.base.plate(i * 2.0 - 1.0, j * 2.0 - 1.0, 1.98, 1.98, 0.02, 0.014, k.vary(k.shade(t, 1.25), 0.10), DECK, up)
 	Built.cube(k.base, I, Vector3(0, -0.06, 0), Vector3(4, 0.08, 4), k.shade(t, 0.55), STEEL)
-	for s in [-1, 1]: bar(k, Vector3(s * 1.90, -0.19, 0), Vector3(0.10, 0.34, 4.0), t, STEEL, 0.0); bar(k, Vector3(s * 1.90, -0.34, 0), Vector3(0.24, 0.04, 4.0), t, STEEL, 0.0)
+	for s in [-1, 1]: bar(k, Vector3(s * 1.905, -0.195, 0), Vector3(0.10, 0.34, 4.0), t, STEEL, 0.0); bar(k, Vector3(s * 1.90, -0.34, 0), Vector3(0.24, 0.04, 4.0), t, STEEL, 0.0)
 	for q in 3: bar(k, Vector3(0, -0.20, q * 1.33 - 1.33), Vector3(3.7, 0.20, 0.10), k.shade(t, 0.85), STEEL, 0.0)
 	if v == 1: for q in 3: tube(k, [Vector3(-0.8 + q * 0.25, -0.38, -2), Vector3(-0.8 + q * 0.25, -0.38, 2)], [0.07, 0.05, 0.08][q], k.vary([k.extra, t, k.main][q]), RUST if q == 0 else STEEL, 8, 1)
 	if v == 2: for q in 4: k.decal(8, q - 1.5, 1.72, 1.0, 0.45, up, Color(0.9, 0.9, 0.9), 0.024)
@@ -381,13 +381,13 @@ static func lid(k: Kit, v: int) -> void: # the ceiling of the room below, measur
 		for z: float in [-1.0, 1.0]: bar(k, Vector3(0, -0.62, z), Vector3(4.0, 0.24, 0.26), k.vary(Parts.solid("8a6040"), 0.2), Kit.BARK, 0.02)
 		return
 	if k.finish == "clay":
-		Built.cube(k.base, I, Vector3(0, -0.30, 0), Vector3(4, 0.08, 4), Parts.solid("e4d2be"), Vector2(22, 0)); for q in 5: tube(k, [Vector3(-2, -0.44, q * 0.8 - 1.6), Vector3(2, -0.44, q * 0.8 - 1.6)], 0.10, k.vary(k.trim, 0.2), Kit.BARK, 8, 1)
+		Built.cube(k.base, I, Vector3(0, -0.30, 0), Vector3(4, 0.08, 4), Parts.solid("e4d2be"), Vector2(22, 0)); for q in 5: tube(k, [Vector3(-1.985, -0.44, q * 0.8 - 1.6), Vector3(1.985, -0.44, q * 0.8 - 1.6)], 0.10, k.vary(k.trim, 0.2), Kit.BARK, 8, 1)
 		if v == 0: bar(k, Vector3(0, -0.80, 0), Vector3(0.02, 0.6, 0.02), k.trim, STEEL, 0.0); k.base.loft([[-0.30, 0.14, 0.14, 0.05], [-0.12, 0.24, 0.24, 0.08], [0.12, 0.24, 0.24, 0.08], [0.28, 0.10, 0.10, 0.04]], lamp("ffc27a", 1.5), ON, Transform3D(Basis(), Vector3(0, -1.15, 0))); bar(k, Vector3(0, -0.85, 0), Vector3(0.26, 0.05, 0.26), k.trim, STEEL, 0.0)
 		return
 	var t := k.trim; Built.cube(k.base, I, Vector3(0, -0.30, 0), Vector3(4, 0.08, 4), k.shade(k.main, 0.7), CONC)
-	for s in [-1, 1]: bar(k, Vector3(s * 1.0, -0.44, 0), Vector3(0.18, 0.24, 4.0), t, STEEL, 0.0)
+	for s in [-1, 1]: bar(k, Vector3(s * 1.0, -0.44, 0), Vector3(0.18, 0.24, 3.97), t, STEEL, 0.0)
 	bar(k, Vector3(0, -0.44, 0), Vector3(0.40, 0.12, 2.6), k.shade(t, 1.2)); bar(k, Vector3(0, -0.51, 0), Vector3(0.26, 0.03, 2.4), off(k.lit, 1.5), ON, 0.0)
-	if v: tube(k, [Vector3(1.55, -0.55, -2), Vector3(1.55, -0.55, 2)], 0.17, k.vary(Parts.solid("8a8e90"), 0.1), STEEL, 12, 1); for q in 3: tube(k, [Vector3(1.55, -0.55, q * 1.3 - 1.35), Vector3(1.55, -0.55, q * 1.3 - 1.27)], 0.19, t, STEEL, 12, 1)
+	if v: tube(k, [Vector3(1.55, -0.55, -1.985), Vector3(1.55, -0.55, 1.985)], 0.17, k.vary(Parts.solid("8a8e90"), 0.1), STEEL, 12, 1); for q in 3: tube(k, [Vector3(1.55, -0.55, q * 1.3 - 1.35), Vector3(1.55, -0.55, q * 1.3 - 1.27)], 0.19, t, STEEL, 12, 1)
 
 static func brace(k: Kit) -> void:
 	if k.finish == "timber":
@@ -409,15 +409,15 @@ static func parapet(k: Kit) -> void:
 	bar(k, Vector3(0, 0.50, -0.22), Vector3(4.0, 1.04, 0.36), k.main, k.face, 0.04); bar(k, Vector3(0, 1.06, -0.22), Vector3(4.0, 0.12, 0.50), k.shade(k.main, 1.08), Kit.SLAB, 0.03)
 static func lip(k: Kit) -> void:
 	if k.finish == "timber": bar(k, Vector3(0, -0.16, -0.05), Vector3(4.0, 0.30, 0.14), k.shade(k.trim, 1.15), Kit.BARK, 0.02); return
-	bar(k, Vector3(0, -0.10, -0.03), Vector3(4.0, 0.24, 0.06), k.trim, STEEL, 0.0); for q in 4: k.decal(8, q - 1.5, -0.10, 1.0, 0.44, I, Color.WHITE, 0.006)
+	bar(k, Vector3(0, -0.10, -0.022), Vector3(4.0, 0.24, 0.06), k.trim, STEEL, 0.0); for q in 4: k.decal(8, q - 1.5, -0.10, 1.0, 0.44, I, Color.WHITE, 0.016)
 static func curb(k: Kit) -> void:
 	if k.finish == "clay": # the roof is one slab, and hangs over
 		var c := k.shade(k.main, 1.10); bar(k, Vector3(0, 0.12, 0.10), Vector3(5.5, 0.44, 1.30), c, k.face, 0.07); bar(k, Vector3(0, 0.36, 0.10), Vector3(5.3, 0.07, 1.10), k.shade(c, 1.06), k.face, 0.03); return
-	bar(k, Vector3(0, 0.12, -0.14), Vector3(4.0, 0.42, 0.28), k.shade(k.main, 0.95), k.face, 0.03); bar(k, Vector3(0, 0.35, -0.14), Vector3(4.0, 0.05, 0.36), k.trim, STEEL, 0.01)
+	bar(k, Vector3(0, 0.12, -0.134), Vector3(4.0, 0.42, 0.28), k.shade(k.main, 0.95), k.face, 0.03); bar(k, Vector3(0, 0.35, -0.14), Vector3(4.0, 0.05, 0.36), k.trim, STEEL, 0.01)
 
 static func stair(k: Kit) -> void: # two cells long, climbs towards +z
 	var t := k.trim; var n := 25
-	for q in n: var y := (q + 1) * T / n; var z := (q + 0.5) * 8.0 / n; bar(k, Vector3(0, y - 0.03, z), Vector3(3.3, 0.05, 0.36), k.shade(t, 1.25), DECK, 0.0); bar(k, Vector3(0, y - 0.03, z - 0.17), Vector3(3.3, 0.055, 0.025), Parts.solid("c8a020") if q in [0, n - 1] else k.shade(t, 1.8), CLEAN, 0.0)
+	for q in n: var y := (q + 1) * T / n; var z := (q + 0.5) * 8.0 / n; bar(k, Vector3(0, y - 0.03, z), Vector3(3.3, 0.05, 0.36), k.shade(t, 1.25), DECK, 0.0); bar(k, Vector3(0, y - 0.03, z - 0.175), Vector3(3.32, 0.07, 0.035), Parts.solid("c8a020") if q in [0, n - 1] else k.shade(t, 1.8), CLEAN, 0.0)
 	var a := atan2(T, 8.0); var L := Vector2(T, 8.0).length()
 	for s in [-1, 1]:
 		bar(k, Vector3(s * 1.70, T * 0.5 - 0.10, 4.0), Vector3(0.10, 0.44, L), t, STEEL, 0.0, Vector3(-a, 0, 0)); bar(k, Vector3(s * 1.70, T * 0.5 + 1.0, 4.0), Vector3(0.07, 0.07, L), k.shade(t, 1.3), STEEL, 0.01, Vector3(-a, 0, 0)); bar(k, Vector3(s * 1.70, T * 0.5 + 0.58, 4.0), Vector3(0.03, 0.03, L), t, STEEL, 0.0, Vector3(-a, 0, 0))
@@ -560,7 +560,7 @@ static func dirt(k: Kit, v: int) -> void: # trodden floor of the diggings
 	var up := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.ZERO); var r := k.rng; var c := Parts.solid("b8a094"); k.base.plate(0, 0, 4, 4, 0.0, 0.0, c, DUST, up)
 	for q in 5 + v * 3: var s := r.randf_range(0.10, 0.34); bar(k, Vector3(r.randf_range(-1.9, 1.9), s * 0.16, r.randf_range(-1.9, 1.9)), Vector3(s * 1.3, s * 0.6, s), k.vary(Parts.solid(STRATA[r.randi() % 8]), 0.1), PALE, 0.03, Vector3(r.randf_range(-0.2, 0.2), r.randf() * TAU, r.randf_range(-0.2, 0.2)))
 	if v == 1: for q in 5: bar(k, Vector3(-0.9 + q * 0.42, 0.03, r.randf_range(-0.2, 0.2)), Vector3(0.36, 0.06, 3.6), k.vary(Parts.solid("9a7450"), 0.2), Kit.BARK, 0.01, Vector3(0, r.randf_range(-0.02, 0.02), 0)) # duckboards
-	if v == 2: for q in 3: k.base.plate(r.randf_range(-1.1, 1.1), r.randf_range(-1.1, 1.1), r.randf_range(0.9, 1.5), r.randf_range(0.8, 1.2), 0.03, 0.02, k.vary(Parts.solid(STRATA[0]), 0.1), Kit.SLAB, up)
+	if v == 2: for q in 3: k.base.plate(r.randf_range(-1.1, 1.1), r.randf_range(-1.1, 1.1), r.randf_range(0.9, 1.5), r.randf_range(0.8, 1.2), 0.010 + q * 0.009, 0.02, k.vary(Parts.solid(STRATA[0]), 0.1), Kit.SLAB, up)
 
 ## Three planks on two brackets, a ledge to stand on. The wall is behind it, the drop at +z.
 static func ledge(k: Kit, v: int) -> void:

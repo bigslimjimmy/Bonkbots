@@ -150,19 +150,39 @@ class Builder:
 	## Raised plate on the local z = 0 plane, facing +z. Its rim starts a little below that plane, so it stays shut where it hangs over a chamfered edge.
 	func plate(cx: float, cy: float, w: float, h_: float, t: float, bev: float, col: Color, m: Vector2, xf: Transform3D) -> void:
 		var o := [Vector3(cx - w / 2, cy - h_ / 2, 0), Vector3(cx + w / 2, cy - h_ / 2, 0), Vector3(cx + w / 2, cy + h_ / 2, 0), Vector3(cx - w / 2, cy + h_ / 2, 0)]; var i_ := []; bev = minf(bev, minf(w, h_) * 0.4)
+		for q in 4: i_.append(o[q] + Vector3(bev if q in [0, 3] else -bev, bev if q < 2 else -bev, t))
 		if t > 0.0:
 			for q in 4: o[q].z = -0.06
-		for q in 4: i_.append(o[q] + Vector3(bev if q in [0, 3] else -bev, bev if q < 2 else -bev, t))
-		var mid := Vector3(cx, cy, -1.0)
+		var mid := Vector3(cx, cy, -1.0); var i0 := v.size()
 		tri(i_[0], i_[1], i_[2], mid, xf, col, m); tri(i_[0], i_[2], i_[3], mid, xf, col, m)
 		for q in 4: var e := (q + 1) % 4; tri(o[q], o[e], i_[e], mid, xf, col, m); tri(o[q], i_[e], i_[q], mid, xf, col, m)
+		fine(i0, xf.basis.z.normalized(), bev + maxf(t, 0.0) * 0.4)
 
 	func bolt(at: Vector3, r: float, col: Color, m: Vector2, xf: Transform3D) -> void: # hex head, facing +z
-		var a := PackedVector3Array(); var b := PackedVector3Array()
+		var a := PackedVector3Array(); var b := PackedVector3Array(); var i0 := v.size()
 		for q in 6: var an := q * TAU / 6; var p := Vector3(cos(an), sin(an), 0) * r; a.append(at + p); b.append(at + p * 0.8 + Vector3(0, 0, r * 0.6))
 		var mid := at - Vector3(0, 0, r)
 		for q in 6: var e := (q + 1) % 6; tri(a[q], a[e], b[e], mid, xf, col, m); tri(a[q], b[e], b[q], mid, xf, col, m)
 		for q in range(1, 5): tri(b[0], b[q], b[q + 1], mid, xf, col, m)
+		fine(i0, xf.basis.z.normalized(), r * 0.6)
+
+	## A bevel finer than a pixel turns into a row of sparkling dots. So thin ones carry the direction of the face beside them, and their width in the fraction of UV.x: build.gdshader draws them as bevels close up and as part of the face from further off.
+	func fine(i0: int, face: Vector3, w: float) -> void:
+		var f := clampf(w * 3.5, 0.02, 0.45)
+		for q in range(i0, v.size()):
+			if n[q].dot(face) < 0.999: n[q] = face; uv[q].x += f
+	func fine_box(i0: int, basis: Basis, s: Vector3, w: float) -> void:
+		var X := [basis.x.normalized(), basis.y.normalized(), basis.z.normalized()]; var f := clampf(w * 3.5, 0.02, 0.45)
+		for q in range(i0, v.size()):
+			var best := -1; var many := 0
+			for e in 3:
+				if absf(n[q].dot(X[e])) > 0.15:
+					many += 1
+					if best < 0 or s[e] < s[best]: best = e
+			if many < 2: continue
+			uv[q].x += f; var square := false # two posts in one corner share their bevel: there the shader decides, the same way for both
+			for e in 3: square = square or (e != best and absf(n[q].dot(X[e])) > 0.15 and s[e] < s[best] * 1.25)
+			if not square: n[q] = X[best] * signf(n[q].dot(X[best]))
 
 	## Same mesh with automatic simpler versions for when it is small on screen.
 	func done_lod() -> ArrayMesh:

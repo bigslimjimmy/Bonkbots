@@ -109,7 +109,7 @@ func _shapes() -> void:
 	var v := PackedVector3Array(); var i := PackedInt32Array()
 	for l in L:
 		for r: Rect2i in _rects(func(c: Vector2i) -> bool: return rock[l][ix(c)] == 1):
-			var o := Vector3((r.position.x - W * 0.5) * C + 0.3, l * T, (r.position.y - H * 0.5) * C + 0.3); var s := Vector3(r.size.x * C - 0.6, T, r.size.y * C - 0.6); var n := v.size()
+			var o := Vector3((r.position.x - W * 0.5) * C + 0.6, l * T, (r.position.y - H * 0.5) * C + 0.6); var s := Vector3(r.size.x * C - 1.2, T, r.size.y * C - 1.2); var n := v.size()
 			for q in 8: v.append(o + Vector3(s.x if q & 1 else 0.0, s.y if q & 2 else 0.0, s.z if q & 4 else 0.0))
 			for q: int in [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]: i.append(n + q)
 	var oc := ArrayOccluder3D.new(); oc.set_arrays(v, i); var oi := OccluderInstance3D.new(); oi.occluder = oc; a.add_child(oi); a.get_viewport().use_occlusion_culling = true
@@ -150,6 +150,7 @@ func _floors() -> void:
 			if l > 0 and k == AIR and rock[l][i] == 0 and rock[l - 1][i] == 1: # the tops of the outermost houses, where nobody has any business
 				put("city_roof", l, c, Basis(), Vector3.ZERO, th, 3)
 				for w: Vector2i in WAYS: if not inside(c + w): put("city_parapet", l, c, turned(w), Vector3(0, 0, C * 0.5), th, 1)
+			if k != ROOM and rock[l][i] == 0 and l < L and rock[l + 1][i] == 1: put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, coat_at(l + 1, i), 2) # a house that starts higher up has an underside
 			if k == AIR or k == STAIR:
 				if k == STAIR and l == R: put("city_road" if R == 0 else "city_roof", l, c, Basis(), Vector3.ZERO, "" if R == 0 else th, 3)
 				continue

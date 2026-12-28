@@ -102,7 +102,7 @@ func _pause() -> void:
 		var c := pause.size * 0.5; Style.frame(pause, Rect2(c.x - 420, c.y - 290, 840, 580), P, 1.0, 26.0); var f := Style.title(); var w := Style.wide(f, "PAUSED", 58); pause.draw_string(f, c + Vector2(-w * 0.5, -206), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, P.ink); var t := "YOUR FRIENDS ARE STILL PLAYING. WATCH YOUR BACK." if game and game.link else "THE ROBOT CAN WAIT"; pause.draw_string(Style.font(), c + Vector2(-400, -168), t, HORIZONTAL_ALIGNMENT_CENTER, 800, 19, P.line))
 	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER); v.grow_horizontal = Control.GROW_DIRECTION_BOTH; v.grow_vertical = Control.GROW_DIRECTION_BOTH; v.add_theme_constant_override("separation", 10); v.offset_top += 60.0; v.offset_bottom += 60.0; pause.add_child(v)
 	for e: Array in [["Resume", _pause], ["Leave match", func(): Game.save(); to_menu()]]:
-		var b := Button.new(); b.text = e[0]; b.custom_minimum_size = Vector2(380, 56); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; b.add_theme_font_size_override("font_size", 26); b.pressed.connect(e[1]); v.add_child(b)
+		var b := Button.new(); b.text = e[0]; b.custom_minimum_size = Vector2(380, 56); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; b.add_theme_font_size_override("font_size", 26); b.focus_entered.connect(func(): Sfx.nav()); b.pressed.connect(func(): Sfx.nav("ui_ok", -5.0); (e[1] as Callable).call()); v.add_child(b)
 	v.get_child(0).grab_focus.call_deferred()
 	var h := Label.new(); h.add_theme_font_size_override("font_size", 20); h.add_theme_color_override("font_color", P.ink); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var rows := []
 	var L := func(k: String) -> String: return Game.label(k).replace("hold ", "")

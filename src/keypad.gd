@@ -30,18 +30,18 @@ func _ready() -> void:
 	(g.get_child(0) as Button).grab_focus.call_deferred(); _update()
 
 func _key(t: String, w: float, f: Callable) -> Button:
-	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(w, 58); b.add_theme_font_size_override("font_size", 27); b.pressed.connect(f); b.focus_entered.connect(func(): Sfx.play("ui", null, -10.0)); return b
+	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(w, 58); b.add_theme_font_size_override("font_size", 27); b.pressed.connect(f); b.focus_entered.connect(func(): Sfx.nav()); return b
 
 func _type(ch: String) -> void:
 	if text.length() >= most: Sfx.play("deny"); return
-	text += ch; _update(); if code and text.length() == most: _go.grab_focus()
-func _delete() -> void: text = text.left(-1); _update()
+	text += ch; Sfx.nav("ui_ok", -6.0); _update(); if code and text.length() == most: _go.grab_focus()
+func _delete() -> void: text = text.left(-1); Sfx.nav("ui_back", -6.0); _update()
 func _update() -> void:
-	Sfx.play("ui", null, -6.0); if not code: _show.text = text + ("_" if text.length() < most else ""); return
+	if not code: _show.text = text + ("_" if text.length() < most else ""); return
 	var s := text.rpad(most, "·"); _show.text = "%s   %s   %s" % [s.substr(0, 4), s.substr(4, 4), s.substr(8, 4)]
 func _finish() -> void:
 	var bad: String = on_done.call(text)
-	if bad == "": queue_free()
+	if bad == "": Sfx.nav("ui_ok", -5.0); queue_free()
 	else: Sfx.play("deny"); _note.text = bad; _note.add_theme_color_override("font_color", Color("ff9a6a"))
 
 func _input(e: InputEvent) -> void:

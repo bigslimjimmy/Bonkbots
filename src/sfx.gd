@@ -117,7 +117,15 @@ func _at(id: String, way: Array, db: float, pitch: float) -> void:
 func play(id: String, pos: Variant = null, db := 0.0, pitch := 1.0) -> void:
 	if not bank.has(id) or (pos != null and not (pos as Vector3).is_finite()): return
 	if pos != null: _at(id, hears(pos), db, pitch); return
+	if id in ["buy", "deny", "start"]: _said = Time.get_ticks_msec()
 	_i2 = (_i2 + 1) % _p2.size(); var p := _p2[_i2]; p.stream = _take(id); p.volume_db = db; p.pitch_scale = pitch * randf_range(0.98, 1.02); p.play()
+
+## Menus: a boop for every move, press and step back. One press makes one sound: the selection jumping along with it keeps quiet.
+var _said := -1000
+func nav(id := "ui", db := -8.0) -> void:
+	var now := Time.get_ticks_msec(); if now - _said < (120 if id == "ui" else 30): return
+	if id != "ui": _said = now
+	play(id, null, db)
 
 func later(sec: float, what: Callable) -> void:
 	if _due.size() < 80: _due.append([sec, what])

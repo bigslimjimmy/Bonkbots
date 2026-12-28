@@ -341,8 +341,8 @@ func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void
 		elif part == "dec": mi.material_override = _decal_mat()
 		else: mi.material_override = _leaf_mat(true, "20300f", cfg.get("ivy", "e8f0d8"), 0.05, 90.0)
 		if part != "base" or far or d.get("plain", false): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if part == "det": mi.visibility_range_end = 42.0
-		elif part != "base": mi.visibility_range_end = 75.0
+		if part == "det": mi.visibility_range_end = 42.0; mi.visibility_range_end_margin = 2.0 # so nothing blinks for somebody who stands right at the edge
+		elif part != "base": mi.visibility_range_end = 75.0; mi.visibility_range_end_margin = 2.0
 		_solid.add_child(mi)
 
 func _design(what: String, variant: int, theme: String) -> Dictionary:
@@ -387,7 +387,7 @@ func _blocks(what: String, f: Transform3D) -> void:
 				_box(f, Vector3(s * 2.9, 2.5, 0), Vector3(1.0, 11, 11))
 				_box(f, Vector3(s * 2.38, 3.2, 0), Vector3(0.06, 0.14, 9.5), 2, Vector3.ZERO, false)
 				_box(f, Vector3(s * 3.42, 6.2, 0), Vector3(0.06, 0.14, 9.5), 2, Vector3.ZERO, false)
-			_box(f, Vector3(0, 7.7, 0), Vector3(6.8, 0.5, 4), 1)
+			_box(f, Vector3(0, 7.7, 0), Vector3(6.6, 0.5, 4), 1)
 			_spot(f, Vector3(0, 8.0, 0)); _spot(f, Vector3(0, 0.3, 0))
 		"tower":
 			_box(f, Vector3(0, 4, 0), Vector3(5, 14, 5))
@@ -521,7 +521,7 @@ func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false)
 		var l: Array = cells[c]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = l.size()
 		var mid: Vector3 = (Vector3(c) + Vector3.ONE * 0.5) * 24.0
 		for i in l.size(): mm.set_instance_transform(i, Transform3D(l[i].basis, l[i].origin - mid))
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = reach
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = reach; mi.visibility_range_end_margin = 2.0
 		if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 
@@ -808,7 +808,7 @@ func _turf() -> void:
 		for w: Vector3i in cells:
 			var l: Array = cells[w]; var mid := c + (Vector3(w) + Vector3.ONE * 0.5) * cell; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tuft; mm.instance_count = l.size()
 			for k in l.size(): var f := frame(l[k][0] - mid, l[k][1], l[k][2]); mm.set_instance_transform(k, f)
-			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.visibility_range_end_margin = 2.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 
 func _tuft() -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1104,7 +1104,7 @@ func _make_halls() -> void:
 			var q := _cell(c.x + o[0].x, c.y + o[0].y); var f := Transform3D(Basis(Vector3.UP, o[1]), p + Vector3(o[0].x, 0, o[0].y) * CELL * 0.5)
 			if q == "#":
 				_structure("wall_%d" % int(h * 10), f, th, 4); var i0 := occ_v.size()
-				for v: Vector3 in [Vector3(-CELL / 2, 0, -0.5), Vector3(CELL / 2, 0, -0.5), Vector3(CELL / 2, h, -0.5), Vector3(-CELL / 2, h, -0.5)]: occ_v.append(f * v)
+				for v: Vector3 in [Vector3(-CELL / 2 + 0.4, 0, -0.6), Vector3(CELL / 2 - 0.4, 0, -0.6), Vector3(CELL / 2 - 0.4, h - 0.4, -0.6), Vector3(-CELL / 2 + 0.4, h - 0.4, -0.6)]: occ_v.append(f * v)
 				occ_i.append_array([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3])
 			elif TALL[q] < h: _structure("wall_top_%d" % int((h - TALL[q]) * 10), Transform3D(f.basis, f.origin + Vector3.UP * TALL[q]), th, 2)
 	var oc := ArrayOccluder3D.new(); oc.set_arrays(occ_v, occ_i); var oi := OccluderInstance3D.new(); oi.occluder = oc; add_child(oi); get_viewport().use_occlusion_culling = true

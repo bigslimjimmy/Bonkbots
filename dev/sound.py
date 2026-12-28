@@ -266,6 +266,10 @@ def tune(seq, stepx, t, to, soft=5200):
 		for q in (f if isinstance(f, (list, tuple)) else [f]):
 			if q: add(a, bar(q, t), 1.0, i * stepx)
 	return fade(norm(lp(a, soft), to), 0.1)
+def boop(f0, f1, t, to, body=0.0, glide=38.0):
+	"""One soft round note that slides from f0 to f1 and is gone. No attack click, no ring, no melody: for getting about in menus."""
+	f = lambda s: f1 + (f0 - f1) * math.exp(-s * glide); a = decay(tone(t * 1.5, f), t * 1.5, 0.004); add(a, decay(tone(t * 1.5, lambda s: 2 * f(s)), t * 0.7, 0.004), 0.16 + body); add(a, decay(tone(t * 1.5, lambda s: 3 * f(s)), t * 0.5, 0.004), 0.05 + body * 0.7)
+	return fade(norm(lp(a, 2600), to), 0.02)
 def hit(): a = zeros(0.09); add(a, decay(bp(noise(0.02), 3400, 1.2), 0.012), 1.0); add(a, bar(1900, 0.05), 0.5); return norm(a, 0.6)
 def hithead(): a = zeros(0.5); add(a, modes(0.45, [[2093, 0.40, 1.0], [3141, 0.32, 0.6], [5230, 0.18, 0.4], [7411, 0.10, 0.25]]), 0.8); add(a, decay(bp(noise(0.02), 4200, 1.0), 0.012), 1.0); return fade(norm(a, 0.7), 0.05)
 def kill(): a = zeros(0.9); add(a, decay(tone(0.25, lambda t: 70 + 90 * math.exp(-t * 30)), 0.18), 1.4); add(a, bar(659, 0.6), 0.7, 0.01); add(a, bar(988, 0.7), 0.7, 0.075); add(a, decay(bp(noise(0.03), 2500, 0.8), 0.02), 0.8); return fade(norm(clip(a, 1.3), 0.8), 0.1)
@@ -521,8 +525,8 @@ ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom2, 5
 	"mag_out": [r_mag_out, 1], "mag_in": [r_mag_in, 1], "bolt": [r_bolt, 1], "slide": [r_slide, 1], "reload": [r_reload, 1], "draw": [r_draw, 2], "aim_in": [lambda: aim(True), 1], "aim_out": [lambda: aim(False), 1], "empty": [r_empty, 1], "swing": [r_swing, 1], "melee": [r_melee, 2], "bonk": [bonk, 3], "pop": [r_pop2, 4], "boing": [r_boing, 1], "bounce": [r_bounce, 3],
 	"dash": [lambda: r_jet(0.5, 2600, 500), 1], "pad": [lambda: r_jet(0.85, 700, 2600), 1], "shield_hit": [shield_hit, 3], "shield_down": [shield_down, 1], "shield_up": [shield_up, 1], "stun": [stun, 1], "hurt": [hurt, 3],
 	"coil": [coil, 2], "coil_tap": [coil_tap, 2], "pulse": [pulse, 4], "pulse_idle": [pulse_idle, 3], "vent": [vent, 1], "chrono": [chrono, 3], "chrono_hit": [chrono_hit, 2], "gravity": [gravity, 2], "well": [well, 1], "implode": [implode, 1],
-	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [lambda: tune([988], 0.03, 0.09, 0.32), 1], "buy": [lambda: tune([523, 659, 784, 1047], 0.065, 0.5, 0.55), 1],
-	"deny": [lambda: tune([196, 165], 0.09, 0.2, 0.5, 1800), 1], "start": [lambda: tune([440, 440, (880, 660)], 0.17, 0.6, 0.6), 1], "win": [lambda: tune([523, 659, 784, (1047, 784), 784, (1047, 1319, 784)], 0.13, 0.9, 0.7), 1], "lose": [lambda: tune([392, 330, 262, (196, 131)], 0.18, 0.9, 0.65, 3000), 1],
+	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [lambda: boop(500, 385, 0.13, 0.40, 0.0, 26.0), 1], "ui_ok": [lambda: boop(385, 590, 0.17, 0.46, 0.0, 24.0), 1], "ui_back": [lambda: boop(420, 265, 0.17, 0.48, 0.06, 24.0), 1], "buy": [lambda: boop(330, 740, 0.24, 0.60, 0.05, 16.0), 1],
+	"deny": [lambda: boop(250, 185, 0.17, 0.62, 0.28, 20.0), 1], "start": [lambda: tune([440, 440, (880, 660)], 0.17, 0.6, 0.6), 1], "win": [lambda: tune([523, 659, 784, (1047, 784), 784, (1047, 1319, 784)], 0.13, 0.9, 0.7), 1], "lose": [lambda: tune([392, 330, 262, (196, 131)], 0.18, 0.9, 0.65, 3000), 1],
 	"loop_spin": [spin, 1], "loop_coil_up": [coil_up, 1], "loop_chrono_up": [chrono_up, 1], "loop_thermal": [r_thermal, 1], "loop_stream": [r_stream, 1]})
 for k_ in ("valley", "desert", "blizzard", "fire", "space", "ward", "rain"): ALL["amb_" + k_] = [lambda k_=k_: amb(k_), 1]
 

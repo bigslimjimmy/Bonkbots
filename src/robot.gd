@@ -130,6 +130,7 @@ func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(i
 func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
 
 func lvl(k: String) -> int: return int(traits.get(k, 0))
+func brawn(k: String) -> float: return 1.0 + lvl("strength") * float(Defs.BRAWN[k])
 func eye() -> Vector3: return global_position + up * eye_h()
 func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
 func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
@@ -504,9 +505,10 @@ func _punch() -> void:
 func _strike(r: Robot) -> void:
 	var dir := (r.chest() - chest()).normalized(); var flat := (dir - r.up * dir.dot(r.up)).normalized(); var behind := flat.dot(-r.aim_basis.z) > 0.55
 	var y := (eye() + view_dir() * 1.6 - r.global_position).dot(r.up); var z := r.zone_tall(y, 1.55)
-	r.shove(dir * 7.0 + r.up * 2.0); _ring(r.chest(), 1.4, Color("ffe08a"), 0.22); _say("bonk", r.chest(), 4.0, 0.9 if behind else 1.3)
-	r.hurt(999.0 if behind else Defs.FIST * (1.0 + lvl("strength") * 0.08) * dmg_mul, self, "fist", z, dir)
-	if pilot: pilot.shake(0.45)
+	var s := lvl("strength"); r.shove((dir * 7.0 + r.up * 2.0) * brawn("throw")); _ring(r.chest(), 1.4 + s * 0.28, Color("ffe08a"), 0.22 + s * 0.02); _say("bonk", r.chest(), 4.0, 0.9 if behind else 1.3 - s * 0.10) # the stronger, the deeper
+	if s > 2: _say("melee", r.chest(), 2.0, 0.92 - s * 0.05)
+	r.hurt(999.0 if behind else Defs.FIST * brawn("fist") * dmg_mul, self, "fist", z, dir)
+	if pilot: pilot.landed_one(s)
 
 func _bonk(power: float, mallet: bool) -> void:
 	var dir := view_dir(); var from := eye(); var hit := false
@@ -518,11 +520,11 @@ func _bonk(power: float, mallet: bool) -> void:
 		if to.length() > reach or (to.length() > 1.0 and to.normalized().dot(dir) < 0.62) or _ray(from, r.chest(), 1): continue
 		var t := clampf(to.dot(dir), 0.0, reach); var y := (from + dir * t - r.global_position).dot(r.up)
 		var z := r.zone_tall(y, 1.5)
-		var amt := (lerpf(48.0, 175.0, power) if mallet else 55.0) * (1.0 + lvl("strength") * 0.08) * (1.3 if z == "head" else 1.0) * dmg_mul
+		var amt := (lerpf(48.0, 175.0, power) if mallet else 55.0) * brawn("mallet") * (1.3 if z == "head" else 1.0) * dmg_mul
 		hit = true
-		r.shove(dir * (lerpf(9.0, 26.0, power) if mallet else 6.0) + r.up * (lerpf(4.0, 9.0, power) if mallet else 2.5))
-		_ring(r.chest(), 1.6 + power * 2.0, Color("ffe08a"), 0.25)
-		_say("bonk", r.chest(), 4.0, 1.3 - power * 0.5)
+		r.shove((dir * (lerpf(9.0, 26.0, power) if mallet else 6.0) + r.up * (lerpf(4.0, 9.0, power) if mallet else 2.5)) * brawn("heave"))
+		_ring(r.chest(), (1.6 + power * 2.0) * brawn("heave"), Color("ffe08a"), 0.25)
+		_say("bonk", r.chest(), 4.0, 1.3 - power * 0.5 - lvl("strength") * 0.03)
 		r.hurt(amt, self, "mallet" if mallet else "fist", z, dir)
 	if hit:
 		if pilot: pilot.shake(0.4 + power)

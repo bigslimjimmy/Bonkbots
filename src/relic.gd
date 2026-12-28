@@ -68,7 +68,7 @@ static func drape(k: Kit, p: Vector3, q: Vector3, out: Vector3, deep: float, muc
 	for i in n + 1: var s := i * L / n; var on := 0.5 + 0.30 * sin(s * 0.9 + ph) + 0.24 * sin(s * 2.3 + ph2) + 0.12 * sin(s * 5.9 + ph); D.append(clampf((on - (1.0 - much)) / much, 0.0, 1.0) * deep * k.rng.randf_range(0.30, 1.0) * smoothstep(0.0, 0.8, minf(s, L - s)))
 	for i in n:
 		if D[i] + D[i + 1] < 0.12: continue
-		var a := p.lerp(q, i / float(n)); var c := p.lerp(q, (i + 1) / float(n)); var u := Vector3.UP * 0.05; var o := out * 0.07; var col := k.vary(green, 0.30); var mid := a - out * 9.0
+		var a := p.lerp(q, i / float(n)); var c := p.lerp(q, (i + 1) / float(n)); var u := Vector3.UP * (0.045 + fmod(ph, 1.0) * 0.02); var o := out * (0.065 + fmod(ph2, 1.0) * 0.02); var col := k.vary(green, 0.30); var mid := a - out * 9.0
 		for back: Vector3 in [mid, a + out * 9.0]: # it hangs free below most edges, so it has two sides
 			k.base.tri(a + o + u, c + o + u, a + o * 0.6 - Vector3.UP * float(D[i]), back, I, col, MOSS); k.base.tri(c + o + u, c + o * 0.6 - Vector3.UP * float(D[i + 1]), a + o * 0.6 - Vector3.UP * float(D[i]), back, I, col, MOSS)
 		Built.quad(k.base, a + o + u, c + o + u, c - out * k.rng.randf_range(0.2, 0.7) + u, a - out * k.rng.randf_range(0.2, 0.7) + u, a - Vector3.UP * 9.0, col, MOSS)

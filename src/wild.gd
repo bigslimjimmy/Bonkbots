@@ -128,7 +128,7 @@ static func draw(k: Kit, what: String) -> void:
 			if alien: k.lamps.append([Vector3(0, 3.4, 1.4), 1.0])
 		"keep": # sketch three: two sloped tiers, a wide trapezoid door, two windows and a dome
 			var con := k.main.lerp(Parts.solid("c9b899"), 0.8); con.a = 0.0; var rust := Parts.solid("8a5638"); var P := _keep_parts()
-			for q in 4: slab(k, P[q], k.vary(con if q < 3 else k.shade(con, 1.08), 0.05)); 
+			var tone := k.vary(con, 0.05); for q in 4: slab(k, P[q], tone if q < 3 else k.vary(k.shade(con, 1.08), 0.05)) # its walls overlap at the back
 			slab(k, corners(-7.15, 7.15, -5.15, 5.15, 3.86, 4.06), k.shade(con, 0.7)); slab(k, corners(-4.4, 4.4, -3.6, 2.6, 4.2, 6.9, 0.55, 0.55, 0.55, 0.55), k.vary(con, 0.04)); slab(k, corners(-4.2, 4.2, -3.4, 2.4, 6.75, 7.0), k.shade(con, 0.8))
 			var dome := []; for q in 9: var a := q / 8.0 * PI * 0.5; dome.append([7.0 + sin(a) * 2.1, maxf(cos(a) * 2.5, 0.02)])
 			var D := Transform3D(Basis(), Vector3(0, 0, -0.5)); var drows := []; for e: Array in dome: var row := PackedVector3Array(); for i in 28: var an := i * TAU / 28; row.append(Vector3(cos(an) * e[1], e[0], sin(an) * e[1])); if i == 27: drows.append(row)

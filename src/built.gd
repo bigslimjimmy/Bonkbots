@@ -165,7 +165,7 @@ static func draw(k: Kit, what: String) -> void:
 				cube(b, f, Vector3.ZERO, Vector3(L - 0.02, s.y, 0.46), k.shade(sand, 0.6), SLAB)
 				for sd in 2: masonry(k, f * Transform3D(Basis(Vector3.UP, sd * PI), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, 0, 0.24)), -L * 0.5, L * 0.5, -s.y * 0.5, s.y * 0.5, sand, 1.2)
 				if (e[0] as Vector3).y < 2.0: var x := -L * 0.5; while x < L * 0.5 - 0.1: var w := minf(k.rng.randf_range(0.35, 0.8), L * 0.5 - x); k.bx(b, f, Vector3(x + w * 0.5, top + 0.02, 0), Vector3(w - 0.03, k.rng.randf_range(0.14, 0.34), 0.66), k.vary(sand, 0.18), SLAB, 0.04, Vector3(0, k.rng.randf_range(-0.1, 0.1), 0)); x += w
-			for s in [-1, 1]: cube(b, I, Vector3(s * 1.02 - 0.1, 0.9, -3.0), Vector3(0.22, 2.9, 0.7), k.vary(sand, 0.1), SLAB)
+			for s in [-1, 1]: cube(b, I, Vector3(s * 1.02 - 0.1, 0.9, -3.0), Vector3(0.245, 2.9, 0.7), k.vary(sand, 0.1), SLAB)
 			k.rubble(I, 9, 3.4, 0.45); if k.leafy > 0.0: for q in 7: Wild.creeper(k, Vector3(-3.4 + 0.2 * q, 2.7, -2.68), k.rng.randf_range(0.8, 1.9), Vector3.BACK, 0.5)
 		"vat": # water tank
 			var st := Parts.solid("9aa39c"); b.lathe([[-1.2, 2.75], [0.22, 2.7], [0.3, 2.6], [0.3, 0.5]], 24, sand, CONC); b.lathe([[0.3, 2.2], [3.7, 2.2]], 24, st, Kit.PLATED); for y: float in [0.5, 1.6, 2.7, 3.6]: b.lathe([[y - 0.06, 2.21], [y - 0.06, 2.28], [y + 0.06, 2.28], [y + 0.06, 2.21]], 24, k.shade(rust, 0.9), Kit.RUST)
@@ -226,7 +226,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 			for e: Array in [[p0, -Z, n0], [p1, -Z, n1], [p1, Z, n1], [p0, -Z, n0], [p1, Z, n1], [p0, Z, n0]]: b.v.append(Vector3(e[0].x, e[0].y, e[1])); b.n.append(e[2]); b.c.append(k.shade(sand, 0.8)); b.uv.append(STONE); b.uv2.append(Vector2(e[1], (a0 if e[0] == p0 else a1) * r))
 		for i in 15:
 			var a := PI * (i + 0.5) / 15.0; var c := Vector3(cx + cos(a) * (r + 0.24), ys + sin(a) * (B.rise + 0.24), 0); var tilt := atan2(sin(a) * r, cos(a) * B.rise)
-			for s in [-1, 1]: cube(b, I, c + Vector3(0, 0, s * (Z + 0.02)), Vector3(0.56 if i != 7 else 0.8, PI * r / 15.0 * 0.94, 0.16), k.vary(pale if i % 2 else worn, 0.10), SLAB, Vector3(0, 0, tilt))
+			for s in [-1, 1]: cube(b, I, c + Vector3(0, 0, s * (Z + 0.02)), Vector3(0.56 if i != 7 else 0.8, PI * r / 15.0 * 0.94, 0.25 if i == 7 else 0.16 if i % 2 else 0.145), k.vary(pale if i % 2 else worn, 0.10), SLAB, Vector3(0, 0, tilt))
 	k.bx(b, I, Vector3(0, -0.42, 0), Vector3(L, 0.30, Z * 2.0 + 0.5), pale, SLAB, 0.06); cube(b, I, Vector3(0, -0.68, 0), Vector3(L, 0.2, Z * 2.0 + 0.2), worn, SLAB); cube(b, I, Vector3(0, -0.45, 0), Vector3(L, 0.24, Z * 2.0 - 0.1), worn, SLAB)
 	for s in [-1, 1]:
 		cube(b, I, Vector3(0, -0.16, s * 1.96), Vector3(L, 0.30, 2.02), worn, SLAB); var t := Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, -0.02, 0)); var x := -L * 0.5
@@ -234,7 +234,7 @@ static func _aqueduct(k: Kit, B: Dictionary, sand: Color, _far: bool) -> void:
 			var w := minf(k.rng.randf_range(0.9, 1.6), L * 0.5 - x); var cut := k.rng.randf_range(0.7, 1.05)
 			b.plate(x + w * 0.5, -s * (0.98 + cut * 0.5), w - 0.03, cut - 0.03, k.rng.randf_range(0.015, 0.05), 0.025, k.vary(sand, 0.15), SLAB, t); b.plate(x + w * 0.5, -s * (0.98 + cut + (1.70 - cut) * 0.5), w - 0.03, 1.70 - cut - 0.03, k.rng.randf_range(0.015, 0.05), 0.025, k.vary(sand, 0.15), SLAB, t); x += w
 		for e: Array in rails(B): # parapet: small stones under long copes
-			var w: float = e[1] - e[0]; cube(b, I, Vector3((e[0] + e[1]) * 0.5, 0.44, s * 2.8), Vector3(w, 1.0, 0.30), k.vary(sand, 0.06), STONE); masonry(k, Transform3D(Basis(Vector3.UP, 0.0 if s < 0 else PI), Vector3(0, 0, s * 2.65)), e[0] if s < 0 else -e[1], e[1] if s < 0 else -e[0], -0.02, 0.94, sand, 1.15); var cxx: float = e[0]
+			var w: float = e[1] - e[0]; cube(b, I, Vector3((e[0] + e[1]) * 0.5, 0.44, s * 2.8), Vector3(w, 1.0, 0.28), k.vary(sand, 0.06), STONE); masonry(k, Transform3D(Basis(Vector3.UP, 0.0 if s < 0 else PI), Vector3(0, 0, s * 2.65)), e[0] if s < 0 else -e[1], e[1] if s < 0 else -e[0], -0.02, 0.94, sand, 1.15); var cxx: float = e[0]
 			while cxx < e[1] - 0.05: var cw := minf(k.rng.randf_range(0.8, 1.5), e[1] - cxx); k.bx(b, I, Vector3(cxx + cw * 0.5, 1.02, s * 2.8), Vector3(cw - 0.02, 0.19, k.rng.randf_range(0.48, 0.56)), k.vary(pale, 0.12), SLAB, 0.05, Vector3(0, k.rng.randf_range(-0.02, 0.02), k.rng.randf_range(-0.015, 0.015))); cxx += cw
 			if k.leafy > 0.0: for q in int(w / 1.6): if k.rng.randf() < 0.55: Wild.creeper(k, Vector3(k.rng.randf_range(e[0], e[1]), 0.9, s * 2.98), k.rng.randf_range(0.9, 3.2), Vector3(0, 0, s), 0.6)
 	cube(b, I, Vector3(0, -0.36, 0), Vector3(L, 0.12, 1.96), k.shade(worn, 0.5), SLAB); var wet: Color = Parts.solid(k.pool) if k.leafy > 0.0 else k.shade(worn, 0.62) # the channel; dry where there is no water to bring
@@ -483,7 +483,7 @@ static func _poles(a: Arena) -> void:
 
 static func _mesh(a: Arena, b: Parts.Builder, reach: float, shadow := true) -> void:
 	if b.v.is_empty(): return
-	var m := MeshInstance3D.new(); m.mesh = b.done(); m.material_override = a._build_mat(""); m.visibility_range_end = reach; if not shadow: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := MeshInstance3D.new(); m.mesh = b.done(); m.material_override = a._build_mat(""); m.visibility_range_end = reach; m.visibility_range_end_margin = 2.0; if not shadow: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	a._solid.add_child(m)
 
 ## Rusty mains on concrete feet: flanges, valves, and an elbow into the ground at each end.

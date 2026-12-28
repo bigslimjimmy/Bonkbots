@@ -1,13 +1,14 @@
 shader_type spatial;
 #include "lib.gdshaderinc"
 #include "noise.gdshaderinc"
-// Buildings. UV.x = material layer (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
+// Buildings. UV.x = material layer, plus the width of a thin bevel (9 pearl, 10 dressed stone, 11 clean paint; 12 and up are layers 9 and up), UV.y = extra gloss, UV2 = metres, COLOR = tint, COLOR.a = glow.
 uniform float moss = 0.0; uniform vec3 moss_col : source_color = vec3(0.25, 0.32, 0.12);
 uniform float flush = 0.0; uniform float rain = 0.0; uniform float soot = 0.0; uniform float wet = 0.0; uniform float snow = 0.0; uniform float aged = 0.0;
 uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size = 0.0; uniform vec3 soil : source_color = vec3(0.36, 0.27, 0.18); // height of the ground, where there is one: what stands in it gets dirty feet
 varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_; varying vec3 wn; varying flat vec3 org;
 void vertex() { wn = mat3(MODEL_MATRIX) * NORMAL; mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; org = MODEL_MATRIX[3].xyz;
-	if (flush > 0.0 && UV.x < 27.5 && UV.x != 11.0) { vec3 w = normalize(wn); UV2 = abs(w.y) > 0.7 ? sh.xz : vec2(dot(sh.xz, normalize(vec2(w.z, -w.x) + 0.00001)), sh.y); } } // walls in pieces: courses run on from one to the next
+	if (fract(UV.x + 0.5) > 0.515) { vec3 w = normalize(wn), a = abs(w); float m = max(a.x, max(a.y, a.z)); if (m < 0.8) { wn = a.x > m - 0.1 ? vec3(sign(w.x), 0.0, 0.0) : a.y > m - 0.1 ? vec3(0.0, sign(w.y), 0.0) : vec3(0.0, 0.0, sign(w.z)); NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * wn); } }
+	if (flush > 0.0 && UV.x < 27.5 && floor(UV.x + 0.5) != 11.0) { vec3 w = normalize(wn); UV2 = abs(w.y) > 0.7 ? sh.xz : vec2(dot(sh.xz, normalize(vec2(w.z, -w.x) + 0.00001)), sh.y); } } // walls in pieces: courses run on from one to the next
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // A room behind a window: four metres wide, a storey high, drawn by following the eye through the glass. at: metres in the room's front; id: which room.
 vec3 room(vec3 at, vec3 d, float id, vec3 lamp) {
@@ -21,6 +22,7 @@ vec3 room(vec3 at, vec3 d, float id, vec3 lamp) {
 	vec2 g = abs(h.xy - vec2(2.0, 3.98)); return c * lamp + lamp * 2.2 * (t == q.y && d.y > 0.0 ? smoothstep(0.75, 0.70, max(abs(h.x - 2.0), abs(h.z - 1.7) * 2.6)) : 0.0); }
 void fragment() {
 	int K = int(UV.x + 0.5); int L = K == 31 ? 11 : K == 32 ? 17 : K == 26 ? 5 : K > 21 ? 18 : K > 11 ? K - 3 : (K > 8 ? (K == 9 ? 3 : (K == 10 ? 2 : 0)) : K); vec2 uv = K == 10 ? UV2 / 9.0 + vec2(fract(floor(COLOR.r * 97.0) * 0.37), 0.0) : UV2 / TILE[L];
+	float thin = (UV.x - float(K)) / 3.5; if (thin > 0.004) { float px = -VERTEX.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); vec3 g = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); g *= dot(g, NORMAL) < 0.0 ? -1.0 : 1.0; NORMAL = normalize(mix(NORMAL, g, smoothstep(1.8, 4.2, thin / px))); } // see Builder.fine()
 	vec4 c, n; vec3 dn = vec3(0.0), W = normalize(wn);
 	if (K == 4 || K > 30) { // natural rock is wrapped in its picture from three sides, so it never smears
 		vec3 w = max(pow(abs(W), vec3(6.0)) - 0.02, 0.0); w /= w.x + w.y + w.z; float LL = float(L); vec3 p = sh / TILE[L], px = dFdx(p), py = dFdy(p); c = vec4(0.0); n = vec4(0.0); vec4 q;
@@ -88,7 +90,7 @@ void fragment() {
 		vec2 g = sh.xz * 5.2, i = floor(g); float one = rnd(i), t = fract(TIME * (0.9 + 0.4 * one) + one * 7.0); vec2 o = fract(g) - 0.3 - 0.4 * vec2(rnd(i + 3.0), rnd(i + 9.0)); float R = length(o), w = smoothstep(0.09, 0.0, abs(R - t * 0.36)) * (1.0 - t) * step(0.45, rnd(i + floor(TIME * (0.9 + 0.4 * one) + one * 7.0))); nn += (R > 0.001 ? o / R : vec2(0.0)) * w * 0.30 * rain * pud * smoothstep(16.0, 6.0, -VERTEX.z);
 		r = mix(r, 0.30, rain * 0.75 * (1.0 - pud)); col *= mix(1.0, 0.62, rain * (1.0 - pud)); nn *= 1.0 - 0.35 * rain; }
 	float lit = step(0.01, COLOR.a); vec3 calm = COLOR.rgb * COLOR.a * 2.0;
-	if (K == 29 && UV.y > 0.0) { float t = floor(TIME * 13.0), one = rnd(vec2(t, UV.y * 91.0)); calm *= fract(TIME * 0.11 + UV.y) > 0.82 && one < 0.5 ? 0.18 : 1.0; } // a tube on its last legs
+	if (K == 29 && UV.y > 0.0) { float t = fract(TIME * 0.11 + UV.y); calm *= 1.0 - 0.55 * smoothstep(0.70, 0.80, t) * smoothstep(1.0, 0.88, t); } // a tired tube sags now and then; it used to strobe, which looked like a broken picture
 	if (K == 28) { // glass with a room behind it; COLOR.a = how likely somebody left the light on
 		vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), W)), D = normalize(sh - CAMERA_POSITION_WORLD); vec2 cell = floor((org.xz - W.xz * 0.5) * 1.7) + floor(org.y); float id = rnd(cell + UV.y * 17.0), on_ = step(1.0 - COLOR.a, fract(id * 5.7)); lit = 0.0;
 		vec3 tone = mix(mix(vec3(1.0, 0.66, 0.34), vec3(1.0, 0.83, 0.62), fract(id * 3.1)), mix(vec3(0.45, 0.85, 1.0), COLOR.rgb, step(0.5, fract(id * 41.0))), step(0.66, fract(id * 17.0))); vec3 in_ = room(vec3(UV2.x, UV2.y, 0.0), vec3(dot(D, T), D.y, -dot(D, W)), id, tone);

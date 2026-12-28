@@ -165,7 +165,7 @@ func redress() -> void:
 ## Steps over to the other kind of robot, with everything that belongs to it.
 func become(kind: String) -> void:
 	if kind == Game.data.kind: return
-	Game.data.kind = kind; Game.save(); Sfx.play("start"); _hit = 1.0; redress(); _refresh()
+	Game.data.kind = kind; Game.save(); Sfx.nav("ui_ok", -3.0); _hit = 1.0; redress(); _refresh()
 
 func _process(dt: float) -> void:
 	if _stale and tab == FRIENDS and not is_instance_valid(keypad): _stale = false; _refresh()
@@ -187,13 +187,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	if is_instance_valid(keypad): return
 	if e.is_action_pressed("tab_l"): open(posmod(tab - 1, TABS.size())); accept_event()
 	elif e.is_action_pressed("tab_r"): open(posmod(tab + 1, TABS.size())); accept_event()
-	elif e.is_action_pressed("ui_cancel") and tab != 0: open(0); accept_event()
+	elif e.is_action_pressed("ui_cancel") and tab != 0: open(0, -1, "ui_back"); accept_event()
 	elif e.is_action_pressed("kind"): become("anthro" if Game.data.kind == "xeno" else "xeno"); accept_event()
 	elif e.is_action_pressed("ui_down") or e.is_action_pressed("ui_up"): # nothing selected yet
 		if get_viewport().gui_get_focus_owner() == null: open(tab)
 
-func open(i: int, keep := -1) -> void:
-	if i != tab or keep < 0: Sfx.play("ui"); _hit = maxf(_hit, 0.30)
+func open(i: int, keep := -1, boop := "ui_ok") -> void:
+	if i != tab or keep < 0: Sfx.nav(boop, -5.0); _hit = maxf(_hit, 0.30)
 	tab = i; Net.listen(i == FRIENDS); Sfx.radio.slim = i == LOADOUT; note.text = ""; _centre()
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
@@ -226,11 +226,11 @@ func _head(t: String) -> void:
 func _row(left: String, right: String, hint: String, on_press: Callable, on_step := Callable()) -> Button:
 	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 42; b.clip_text = true
 	var v := Label.new(); v.text = ("‹  %s  ›" % right) if on_step.is_valid() else right; v.name = "v"; v.set_anchors_and_offsets_preset(PRESET_FULL_RECT); v.offset_right = -22; v.add_theme_color_override("font_color", P.line); v.add_theme_font_override("font", bold); v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_child(v)
-	b.focus_entered.connect(func(): note.text = hint; _note_t = 0.0; v.add_theme_color_override("font_color", P.dark); Sfx.play("ui", null, -8.0)); b.focus_exited.connect(func(): v.add_theme_color_override("font_color", P.line)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
+	b.focus_entered.connect(func(): note.text = hint; _note_t = 0.0; v.add_theme_color_override("font_color", P.dark); Sfx.nav()); b.focus_exited.connect(func(): v.add_theme_color_override("font_color", P.line)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
 		if e is InputEventMouseMotion and e.relative.length() > 0.5 and not b.has_focus(): b.grab_focus())
 	b.pressed.connect(func():
 		if on_step.is_valid(): on_step.call(1)
-		else: on_press.call())
+		else: on_press.call(); Sfx.nav("ui_ok", -5.0))
 	if on_step.is_valid():
 		b.gui_input.connect(func(e: InputEvent):
 			if e.is_action_pressed("ui_left", true):
@@ -249,11 +249,11 @@ func _pick(label: String, hint: String, d: Dictionary, k: String, values: Array,
 		for i in values.size(): if is_equal_approx(float(values[i]), float(d[k])) if not values[i] is String else values[i] == str(d[k]): return i
 		return 0
 	b[0] = _row(label, names[at.call()], hint, Callable(), func(s: int):
-		var i := posmod(at.call() + s, values.size()); d[k] = values[i]; b[0].get_node("v").text = "‹  %s  ›" % names[i]; Sfx.play("ui"); Game.save(); if after.is_valid(): after.call())
+		var i := posmod(at.call() + s, values.size()); d[k] = values[i]; b[0].get_node("v").text = "‹  %s  ›" % names[i]; Sfx.nav("ui", -5.0); Game.save(); if after.is_valid(): after.call())
 
 func _play() -> void:
 	var r: Dictionary = Game.data.rules
-	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("start"); play.emit(r.duplicate())); _big_row(go, 32)
+	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("buy", null, -2.0); play.emit(r.duplicate())); _big_row(go, 32)
 	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
 	var maps := range(1, Defs.MAPS.size() + 1); maps.sort_custom(func(x, y): return posmod(Defs.JOURNEY.find(x - 1), 99) < posmod(Defs.JOURNEY.find(y - 1), 99))
 	_pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()), func(): _retune.call_deferred())
@@ -290,7 +290,7 @@ func _friends() -> void:
 		_: _friends_client()
 
 func _friends_none() -> void:
-	_big_row(_row("HOST A GAME", "", "Up to three friends can join. On the same Wi-Fi they'll see your game on this page. Over the internet you swap codes.", func() -> void: Sfx.play("start"); Net.host()))
+	_big_row(_row("HOST A GAME", "", "Up to three friends can join. On the same Wi-Fi they'll see your game on this page. Over the internet you swap codes.", func() -> void: Sfx.play("buy", null, -2.0); Net.host()))
 	_head("GAMES ON THIS WI-FI")
 	if Net.nearby.is_empty(): _tell("Looking… Your friend picks HOST A GAME and it shows up here.")
 	for g: Dictionary in Net.nearby.values():
@@ -312,7 +312,7 @@ func _friends_host() -> void:
 	if Net.conn == null: return
 	_big_row(_row("START MATCH", "" if Net.people.size() > 1 else "Nobody here yet", "Everyone goes in together.", func() -> void:
 		if Net.people.size() < 2: Sfx.play("deny"); note.text = "Wait for a friend to join first. To play alone, use the PLAY page."
-		else: Sfx.play("start"); Net.begin()))
+		else: Sfx.play("buy", null, -2.0); Net.begin()))
 	_head("OVER THE INTERNET"); _my_code()
 	if Net.code != "": _row("Enter your friend's code", "", "Your router only lets in people you've called. This calls your friend.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen under JOIN WITH A CODE.", true, Net.use_code))
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
@@ -384,4 +384,4 @@ func _song(id: String, skip: Array) -> void:
 		if not (ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_right")): return
 		if id in skip: skip.erase(id)
 		else: skip.append(id)
-		b.get_node("v").text = how.call(); Sfx.play("ui"); Game.save(); b.accept_event())
+		b.get_node("v").text = how.call(); Sfx.nav("ui", -5.0); Game.save(); b.accept_event())

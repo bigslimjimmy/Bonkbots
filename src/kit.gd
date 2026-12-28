@@ -44,8 +44,9 @@ func moss_tone() -> Color: return vary(Parts.solid(growth), 0.18)
 func shade(c: Color, k: float) -> Color: return Color(c.r * k, c.g * k, c.b * k, c.a)
 func vary(c: Color, k := 0.12) -> Color: return shade(c, 1.0 + rng.randf_range(-k, k))
 func bx(b: Parts.Builder, xf: Transform3D, at: Vector3, s: Vector3, c: Color, m: Vector2, bev := 0.03, rot := Vector3.ZERO) -> void:
-	var h := s * 0.5; bev = minf(bev, minf(h.x, minf(h.y, h.z)) * 0.6)
-	b.loft([[-h.y, h.x - bev, h.z - bev, bev], [-h.y + bev, h.x, h.z, bev], [h.y - bev, h.x, h.z, bev], [h.y, h.x - bev, h.z - bev, bev]], c, m, xf * Transform3D(Basis.from_euler(rot), at))
+	var h := s * 0.5; bev = minf(bev, minf(h.x, minf(h.y, h.z)) * 0.6); var i0 := b.v.size(); var f := xf * Transform3D(Basis.from_euler(rot), at)
+	b.loft([[-h.y, h.x - bev, h.z - bev, bev], [-h.y + bev, h.x, h.z, bev], [h.y - bev, h.x, h.z, bev], [h.y, h.x - bev, h.z - bev, bev]], c, m, f)
+	if bev < 0.13: b.fine_box(i0, f.basis, s, bev * 1.2)
 func decal(cell: int, cx: float, cy: float, w: float, h: float, xf: Transform3D, c := Color.WHITE, z := 0.075) -> void:
 	var u := Vector2(cell % 4, cell / 4) * 0.25; var P := [Vector3(cx - w / 2, cy + h / 2, z), Vector3(cx + w / 2, cy + h / 2, z), Vector3(cx + w / 2, cy - h / 2, z), Vector3(cx - w / 2, cy - h / 2, z)]
 	var U := [u, u + Vector2(0.25, 0), u + Vector2(0.25, 0.25), u + Vector2(0, 0.25)]
@@ -213,7 +214,7 @@ func _dress_human(what: String) -> void:
 		"cover":
 			for s in [-1, 1]: base.sweep([Vector3(s * 2.0, 1.25, 0), Vector3(s * 2.0, 1.55, 0), Vector3(s * 1.7, 1.62, 0), Vector3(s * 0.6, 1.62, 0), Vector3(s * 0.5, 1.3, 0)], 0.035, extra, STEEL, I, 7, 3)
 			for s in [-1, 1]: for k in 3: bx(base, I, Vector3((k - 1) * 1.6, 0.25, s * 0.62), Vector3(0.16, 1.5, 0.3), trim, STEEL, 0.04, Vector3(s * -0.22, 0, 0))
-			decal(6, 2.6, 0.15, 0.9, 0.9, Transform3D(Basis(), Vector3(0, 0, 2.0)))
+			decal(6, 2.6, 0.15, 0.9, 0.9, Transform3D(Basis(), Vector3(0, 0, 2.0)), Color.WHITE, 0.083)
 		"alley":
 			for s in [-1, 1]:
 				for k in 3: base.sweep([Vector3(s * 2.32, 4.4 + k * 0.24, -5.5), Vector3(s * 2.28, 4.4 + k * 0.24, -2), Vector3(s * 2.28, 4.4 + k * 0.24, 2), Vector3(s * 2.32, 4.4 + k * 0.24, 5.5)], 0.085, vary([main, extra, trim][k]), STEEL if k != 1 else RUST, I, 8, 1)
@@ -252,7 +253,7 @@ func _dress_human(what: String) -> void:
 				for y: float in [4.05, 4.5]: base.sweep([Vector3(s * 2.7, y, -2.7), Vector3(s * 2.7, y, 2.7)], 0.03, extra, STEEL, I, 6, 1)
 				for k in 4: bx(base, I, Vector3(s * 2.7, 4.05, k * 1.8 - 2.7), Vector3(0.06, 0.95, 0.06), extra, STEEL, 0.01)
 			flood(I, Vector3(0, 3.0, -2.4), 0, 0.7)
-		"crates": decal(6, 0, 0, 0.9, 0.9, Transform3D(Basis(), Vector3(-0.7, 0.7, 0.85))); decal(2, 0, 0, 0.8, 0.8, Transform3D(Basis(), Vector3(1.1, 0.5, 1.0)))
+		"crates": decal(6, 0, 0, 0.9, 0.9, Transform3D(Basis(), Vector3(-0.7, 0.7, 0.85)), Color.WHITE, 0.083); decal(2, 0, 0, 0.8, 0.8, Transform3D(Basis(), Vector3(1.1, 0.5, 1.0)), Color.WHITE, 0.083)
 		"fins":
 			for k in 4: base.sweep([Vector3((k - 1.5) * 3.4 + 0.9, -0.3, (k % 2) * 2.2 + 1.5), Vector3((k - 1.5) * 3.4 + 0.15, 2.4, (k % 2) * 2.2 + 0.2)], [0.13, 0.08], extra, STEEL, I, 8, 1); base.sweep([Vector3((k - 1.5) * 3.4 + 0.7, 0.45, (k % 2) * 2.2 + 1.15), Vector3((k - 1.5) * 3.4 + 0.9, -0.3, (k % 2) * 2.2 + 1.5)], 0.18, trim, STEEL, I, 8, 1)
 		"podium":
@@ -439,7 +440,7 @@ func panel(what: String, v: int) -> void:
 				if r > 0.9: for k in 7: bx(det, I, Vector3(cx, cy + (k - 3) * 0.2, 0.09), Vector3(1.4, 0.04, 0.13), trim, STEEL, 0.0, Vector3(0.6, 0, 0))
 				elif r > 0.82: decal(rng.randi() % 8, cx, cy, 1.1, 1.1, I, Color(0.8, 0.78, 0.72), 0.058)
 		if v == 1 or v == 3: # pipe run
-			for k in 3: base.sweep([Vector3(-3, 1.3 + k * 0.42, 0.24), Vector3(3, 1.3 + k * 0.42, 0.24)], [0.15, 0.11, 0.17][k], vary([extra, main, trim][k]), RUST if k == 0 else STEEL, I, 10, 1)
+			for k in 3: base.sweep([Vector3(-2.994, 1.3 + k * 0.42, 0.24), Vector3(2.994, 1.3 + k * 0.42, 0.24)], [0.15, 0.11, 0.17][k], vary([extra, main, trim][k]), RUST if k == 0 else STEEL, I, 10, 1)
 			for q in 3: bx(base, I, Vector3(q * 2.0 - 2.0, 1.75, 0.22), Vector3(0.12, 1.3, 0.42), trim, STEEL, 0.02)
 			base.lathe([[-0.03, 0.26], [0.03, 0.26], [0.03, 0.2], [-0.03, 0.2]], 14, Parts.solid("8a2015"), STEEL, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.9, 2.14, 0.52)))
 		elif v == 2: # caged lamp

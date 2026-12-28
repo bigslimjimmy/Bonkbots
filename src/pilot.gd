@@ -69,6 +69,10 @@ func punch() -> void: held.strike()
 func tumble() -> void: _zoom = false; _run = false; shake(0.9); glitch = 0.9; _roll = 0.34 if r.lost == 0 else -0.34; show_gun(); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.8, 0.9, 0.3)
 func thumped() -> void: _drop = 0.9; shake(0.75); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.3, 1.0, 0.18)
 func shake(a: float) -> void: _shake = minf(1.6, _shake + a)
+## A punch that connected, felt more the stronger the arm behind it.
+func landed_one(s: int) -> void:
+	shake(0.45 + s * 0.09)
+	if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.25 + s * 0.12, 0.5 + s * 0.1, 0.12 + s * 0.02)
 func landed(v: float) -> void: _drop = maxf(_drop, clampf(v * 0.028, 0.06, 0.55)); held.jolt(Vector3(0, -0.085 * v, 0.02 * v), Vector3(-0.14 * v, 0, randf_range(-0.04, 0.04) * v)); shake(clampf((v - 9.0) * 0.035, 0.0, 0.5)); if v > 9.0: Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.2, clampf(v * 0.03, 0.0, 0.8), 0.12)
 func hurt(amt: float, dir: Vector3) -> void:
 	hurts.append({dir = dir, t = 1.2}); glitch = minf(0.9, glitch + amt * 0.012); shake(amt * 0.012); Sfx.play("hurt", null, -9.0)

@@ -87,8 +87,8 @@ func _small_print(H: float) -> void:
 func _put(c: Control, r: Rect2) -> void: c.position = r.position + Vector2(ox, 0); c.size = r.size; add_child(c)
 func _cell(k: int, r: Rect2, cap: String, hint: String, press: Callable, look := Callable()) -> Cell:
 	var c := Cell.new(); c.page = self; c.kind = Defs.KINDS.keys()[k]; c.cap = cap.to_upper(); c.hint = hint
-	c.focus_entered.connect(func() -> void: _here(c); menu.say(c.hint); Sfx.play("ui", null, -8.0); if look.is_valid(): look.call())
-	c.pressed.connect(press); _put(c, r); return c
+	c.focus_entered.connect(func() -> void: _here(c); menu.say(c.hint); Sfx.nav(); if look.is_valid(): look.call())
+	c.pressed.connect(func() -> void: press.call(); Sfx.nav("ui_ok", -5.0)); _put(c, r); return c
 ## How an item stands: bought or not, worn or not.
 func _stand(c: Cell, group: String, id: String, d: Dictionary, on: bool) -> void:
 	c.own = Game.has_item(group, id, d, c.kind); c.on = on; if not c.own: c.cost = 0 if d.has("ach") else int(d.cost); c.hint += " Unlock: %s." % Defs.ach_note(d.ach, c.kind) if d.has("ach") else " Costs %d token%s." % [d.cost, "" if d.cost == 1 else "s"]
@@ -189,7 +189,7 @@ func steer(from: Control, e: InputEvent) -> void:
 
 func _side(kind: String, k: int) -> void:
 	var tall := page == Menu.CHASSIS; var r := Rect2(SIDE[k], 118 if tall else 48, SLIM, 452 if tall else 290); var b := Booth.new(); b.page = self; b.kind = kind; b.k = k; b.tall = tall; booths[kind] = b
-	b.focus_entered.connect(func() -> void: _here(b); menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.play("ui", null, -8.0); _wear(kind, Game.data.lines[kind].look)); b.pressed.connect(func() -> void: menu.become(kind)); _put(b, r)
+	b.focus_entered.connect(func() -> void: _here(b); menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.nav(); _wear(kind, Game.data.lines[kind].look)); b.pressed.connect(func() -> void: menu.become(kind); Sfx.nav("ui_ok", -5.0)); _put(b, r)
 	var i := Info.new(); i.page = self; i.kind = kind; i.k = k; i.mouse_filter = MOUSE_FILTER_IGNORE; _put(i, Rect2(SIDE[k], r.end.y, SLIM, 700 - r.end.y))
 func _hold(kind: String, id := "", sight := "", skin := {}) -> void:
 	var l: Dictionary = Game.data.lines[kind]; var b: Booth = booths[kind]; var g: String = id if id != "" else l.loadout.main; b.id = g; b.sight = sight if sight != "" else Game.sight(g, kind); b.rig.hold(g, skin if skin.size() else Game.my_skin(kind), {make = kind, sight = b.sight}); b.queue_redraw()
