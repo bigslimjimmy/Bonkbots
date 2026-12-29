@@ -436,11 +436,12 @@ static func _tendon(y: City) -> void:
 ## Far out: mountains that bleed, and the ribs and mounds of other broods.
 static func _horizon(y: City) -> void:
 	var a := y.a; var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed + 3; var b := Parts.Builder.new(); var c := Parts.solid(a.cfg.magma.crust); var k := Kit.new(a._theme(""), 11); var base: float = a.cfg.lava; var far := Parts.solid("8d8372"); var sh := k.shade(k.main, 0.9)
+	var peaks := []
 	for q in 9:
-		var u := (q + r.randf_range(-0.22, 0.22)) / 9.0 * TAU; var d := r.randf_range(420.0, 860.0); var h := r.randf_range(0.17, 0.32) * d; var R := h * r.randf_range(1.5, 2.1); Plant.mountain(b, Vector3(sin(u) * d, base - 4.0, cos(u) * d), h, R, k.shade(c, 0.9), r, c, a)
+		var u := (q + r.randf_range(-0.22, 0.22)) / 9.0 * TAU; var d := r.randf_range(420.0, 860.0); var h := r.randf_range(0.17, 0.32) * d; var R := h * r.randf_range(1.5, 2.1); Plant.mountain(b, Vector3(sin(u) * d, base - 4.0, cos(u) * d), h, R, k.shade(c, 0.9), r, c, a); peaks.append(Vector3(sin(u) * d, cos(u) * d, R))
 		if q % 3 != 1: Plant.plume(a, Vector3(sin(u) * d, base + h * 0.93, cos(u) * d), h * 0.55, h * r.randf_range(1.5, 2.4), r.randf_range(0.2, 0.45), r.randf() * 9.0, 0.012)
 	for q in 10:
-		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 10.0 * TAU; var d := r.randf_range(110.0, 330.0) + maxf(y.W, y.H) * 2.0; var f := Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)); var s := r.randf_range(0.8, 1.6)
+		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 10.0 * TAU; var d := Plant.clear_of(peaks, u, r.randf_range(110.0, 330.0) + maxf(y.W, y.H) * 2.0, maxf(y.W, y.H) * 2.0 + 80.0); var f := Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)); var s := r.randf_range(0.8, 1.6)
 		for i in 3: b.lathe([[i * 4.0 * s - 1.0, (26.0 - i * 6.5) * s], [i * 4.0 * s + 1.4, (24.5 - i * 6.5) * s], [i * 4.0 * s + 5.0, (17.0 - i * 5.0) * s]], 18, k.vary(sh, 0.08), Kit.CONC, f)
 		for i in 7: var e := i * TAU / 7 + r.randf(); var o := Vector3(cos(e) * 14.0, 5.0 + r.randf() * 5.0, sin(e) * 11.0) * s; Built.cube(b, f, o * Vector3(1.0, 1.0, 1.0), Vector3(1.6, 2.2, 1.6) * s, glow(LIFE, 0.9), ON)
 		for i in 4: # the ribs of something like the one overhead

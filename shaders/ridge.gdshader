@@ -11,5 +11,5 @@ void fragment() {
 	float a = tnoise(wp * vec3(0.045, 0.016, 0.045)), b = tnoise(wp * vec3(0.17, 0.05, 0.17) + 5.0); float g = mix(1.0, 0.45 + 0.75 * a + 0.45 * b, rock); n = normalize(n + rock * (vec3(a, 0.0, b) - vec3(0.5, 0.0, 0.5)) * 1.3);
 	vec3 c = COLOR.rgb * g * (shade * (0.65 + 0.35 * n.y) + sun * max(dot(n, sun_dir), 0.0)); float h = max(wp.y - foot, 0.0); c += COLOR.rgb * under * 1.6 * exp(-h / 9.0) * (0.6 - 0.4 * n.y) + rock * under * 0.10 * exp(-h / 60.0) * (0.4 + b);
 	float f = 1.0 - exp(-d * thick * (0.55 + 0.45 * exp(-h / 120.0))); c = mix(c, air, f);
-	ALBEDO = mix(c, COLOR.rgb * (1.0 + 2.0 * COLOR.a) * mix(1.0, 0.62, f), step(0.02, COLOR.a));
+	ALBEDO = mix(c, COLOR.rgb * (1.0 + 2.0 * COLOR.a) * mix(1.0, 0.62, f) * mix(0.20, 1.15, smoothstep(0.30, 0.62, 0.5 * a + 0.5 * tnoise(wp * vec3(0.32, 0.12, 0.32)))), step(0.02, COLOR.a)); // crust drifts on it
 }

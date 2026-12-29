@@ -464,31 +464,50 @@ static func world(y: City) -> void:
 
 ## What stands far out in the melt: other works like this one, mountains with fire in them, and smoke over all of it.
 static func horizon(y: City) -> void:
-	var a := y.a; var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed + 3; var far := Parts.Builder.new(); var c := Parts.solid(a.cfg.magma.crust); var k := Kit.new(a._theme("forge"), 11); var base: float = a.cfg.lava
+	var a := y.a; var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed + 3; var far := Parts.Builder.new(); var c := Parts.solid(a.cfg.magma.crust); var k := Kit.new(a._theme("forge"), 11); var base: float = a.cfg.lava; var peaks := []
 	for q in 9: # mountains
-		var u := (q + r.randf_range(-0.22, 0.22)) / 9.0 * TAU; var d := r.randf_range(420.0, 860.0); var h := r.randf_range(0.17, 0.32) * d; var R := h * r.randf_range(1.5, 2.1); mountain(far, Vector3(sin(u) * d, base - 4.0, cos(u) * d), h, R, k.shade(c, 0.75), r, c, a)
+		var u := (q + r.randf_range(-0.22, 0.22)) / 9.0 * TAU; var d := r.randf_range(420.0, 860.0); var h := r.randf_range(0.17, 0.32) * d; var R := h * r.randf_range(1.5, 2.1); mountain(far, Vector3(sin(u) * d, base - 4.0, cos(u) * d), h, R, k.shade(c, 0.75), r, c, a); peaks.append(Vector3(sin(u) * d, cos(u) * d, R))
 		if q % 3 != 1: plume(a, Vector3(sin(u) * d, base + h * 0.93, cos(u) * d), h * 0.55, h * r.randf_range(1.5, 2.4), r.randf_range(0.2, 0.45), r.randf() * 9.0, 0.012)
 	var X := y.W * 2.0; var Z := y.H * 2.0
 	for q in 11: # and works
-		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 11.0 * TAU; var d := r.randf_range(120.0, 330.0) + maxf(X, Z); outpost(a, far, k, Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)), r)
+		var u := (q + 0.5 + r.randf_range(-0.25, 0.25)) / 11.0 * TAU; var d := clear_of(peaks, u, r.randf_range(120.0, 330.0) + maxf(X, Z), maxf(X, Z) + 90.0); outpost(a, far, k, Transform3D(Basis(Vector3.UP, r.randf() * TAU), Vector3(sin(u) * d, base, cos(u) * d)), r)
 	ridge(a, far, base)
+## How far out something can stand in this direction before a mountain has swallowed it.
+static func clear_of(peaks: Array, u: float, d: float, near: float) -> float:
+	while d > near:
+		var p := Vector2(sin(u), cos(u)) * d; var ok := true
+		for m: Vector3 in peaks: if p.distance_to(Vector2(m.x, m.y)) < m.z * 0.95 + 20.0: ok = false
+		if ok: return d
+		d -= 12.0
+	return near
+
 ## Something far out, lit flat, with the air in front of it.
 static func ridge(a: Arena, far: Parts.Builder, base: float) -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/ridge.gdshader"); m.set_shader_parameter("sun_dir", a.sun.global_basis.z); m.set_shader_parameter("sun", Color(a.cfg.sun) * 0.9); m.set_shader_parameter("under", Color(a.cfg.magma.get("under", "ff5a1a"))); m.set_shader_parameter("air", Color(a.cfg.magma.get("air", "5a3630"))); m.set_shader_parameter("foot", base)
 	var mi := MeshInstance3D.new(); mi.mesh = far.done(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 
 static func mountain(b: Parts.Builder, at: Vector3, h: float, R: float, c: Color, r: RandomNumberGenerator, _crust: Color, a: Arena) -> void:
-	var N := 40; var M := 9; var rows := []; var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]; var tilt := r.randf() * TAU; var rim := r.randf_range(0.13, 0.20)
+	var N := 112; var M := 20; var rows := []; var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]; var tilt := r.randf() * TAU; var rim := r.randf_range(0.13, 0.20)
+	var rough := FastNoiseLite.new(); rough.seed = r.randi() % 9999; rough.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; rough.frequency = 1.0; rough.fractal_octaves = 3
+	var gully := FastNoiseLite.new(); gully.seed = rough.seed + 1; gully.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; gully.frequency = 1.0; gully.fractal_type = FastNoiseLite.FRACTAL_RIDGED; gully.fractal_octaves = 2
 	var surf := func(i: int, w: float) -> Vector3: # w 0 at the foot, 1 on the rim
-		var e := i * TAU / N; var rad := R * lerpf(1.0, rim, pow(w, 0.62)) * (1.0 + (1.0 - w * 0.7) * (0.13 * sin(e * 3.0 + ph[0]) + 0.08 * sin(e * 7.0 + ph[1]) + 0.045 * sin(e * 13.0 + ph[2]) + 0.03 * sin(e * 19.0 + ph[3] + w * 5.0)))
-		return at + Vector3(sin(e) * rad, h * (w + w * (0.05 * sin(e + tilt) + 0.02 * sin(e * 5.0 + ph[1]))), cos(e) * rad)
-	for i in N + 1: var row := PackedVector3Array(); for m in M + 1: row.append(surf.call(i % N, m / float(M))); if m == M: row.append(at + (row[-1] - at) * Vector3(0.7, 0.90, 0.7)); rows.append(row)
-	b.skin(rows, c, ROCK, I, false)
+		var e := i * TAU / N; var rad := R * lerpf(1.0, rim, pow(w, 0.62)) * (1.0 + (1.0 - w * 0.7) * (0.13 * sin(e * 3.0 + ph[0]) + 0.08 * sin(e * 7.0 + ph[1])))
+		rad *= 1.0 + 0.15 * gully.get_noise_3d(sin(e) * 3.4, w * 0.9, cos(e) * 3.4) * (1.0 - w * 0.45) + 0.09 * rough.get_noise_3d(sin(e) * 5.0, w * 6.0, cos(e) * 5.0) # what the rain cut into it, and what broke off
+		return at + Vector3(sin(e) * rad, h * (w + w * (0.05 * sin(e + tilt) + 0.035 * rough.get_noise_2d(sin(e) * 2.6 + 9.0, cos(e) * 2.6))) + h * 0.030 * rough.get_noise_3d(sin(e) * 7.0, w * 9.0 + 4.0, cos(e) * 7.0), cos(e) * rad)
+	for m in M + 1: # rows go round, one above the other; the last one is the lip, inside
+		var row := PackedVector3Array(); for i in N: row.append(surf.call(i, m / float(M)))
+		rows.append(row)
+	var lip := PackedVector3Array(); for p: Vector3 in rows[-1]: lip.append(at + (p - at) * Vector3(0.7, 0.90, 0.7))
+	rows.append(lip); b.skin(rows, c, ROCK, I, false)
 	var hot := Parts.glow(String(a.cfg.magma.get("flow", "ff5a1a")), 0.55)
-	for q in 4 + r.randi() % 3: # what runs down it
-		var i := r.randi() % N; var pts := []; var rad := []; var w := 1.0; var to := r.randf_range(0.05, 0.5); while w > to: # on the very rows the mountain is made of, or it dips in and out of the rock
-			var p: Vector3 = surf.call(i, w); pts.append(p + (p - at) * Vector3(1, 0, 1) * 0.010 + Vector3.UP * h * 0.006); rad.append(h * lerpf(0.028, 0.012, w) * r.randf_range(0.6, 1.2)); w -= 1.0 / M
-		if pts.size() > 2: b.sweep(pts, rad, hot, ON, I, 6, 3, 0.5)
+	for q in 5 + r.randi() % 4: # what runs down it, from hollow to hollow
+		var i := r.randi() % N; var pts := []; var rad := []; var w := 1.0; var to := r.randf_range(0.02, 0.6); var wide := r.randf_range(0.6, 1.15)
+		while w > to: # on the very rows the mountain is made of, or it dips in and out of the rock
+			var p: Vector3 = surf.call(i, w); pts.append(p + (p - at) * Vector3(1, 0, 1) * 0.004 + Vector3.UP * h * 0.003); rad.append(h * lerpf(0.017, 0.0085, w) * wide * r.randf_range(0.7, 1.3)); w -= 1.0 / M
+			var best := i; for o: int in [i - 1, i + 1]: # where the slope lets it go: the hollow next to it
+				var n: Vector3 = surf.call(posmod(o, N), w); var bb: Vector3 = surf.call(best, w); if Vector2(n.x - at.x, n.z - at.z).length_squared() < Vector2(bb.x - at.x, bb.z - at.z).length_squared(): best = posmod(o, N)
+			i = best
+		if pts.size() > 2: b.sweep(pts, rad, hot, ON, I, 6, 2, 0.5)
 
 static func outpost(a: Arena, b: Parts.Builder, k: Kit, f: Transform3D, r: RandomNumberGenerator) -> void:
 	var W := r.randf_range(26.0, 48.0); var c := k.shade(k.main, 0.7); var t := k.shade(k.trim, 0.9); var win := glow("ffb05a", 1.1); Built.cube(b, f, Vector3(0, 2.4, 0), Vector3(W, 5.4, W * 0.55), t, CONC); Built.cube(b, f, Vector3(0, 5.2, 0), Vector3(W + 1.0, 0.5, W * 0.55 + 1.0), c, STEEL)

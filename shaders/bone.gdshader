@@ -36,6 +36,6 @@ void fragment() {
 		nn = normalize(abs(det) * NORMAL - sign(det) * (dFdx(h) * rx + dFdy(h) * ry) / size); col *= mix(0.50, 1.0, COLOR.a);
 		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0); col = mix(col, tone * vec3(1.10, 0.96, 0.78), edge * 0.35); // light gets a little way into it
 	}
-	ALBEDO = col; METALLIC = met; ROUGHNESS = clamp(r, 0.1, 1.0); NORMAL = nn; SPECULAR = 0.5; AO = mix(0.3, 1.0, COLOR.a); AO_LIGHT_AFFECT = 0.25; EMISSION = lit * 2.2 + vec3(1.0, 0.35, 0.2) * flash * 0.3;
+	ALBEDO = col; METALLIC = met; ROUGHNESS = clamp(r, 0.1, 1.0); NORMAL = nn; SPECULAR = 0.5; AO = mix(0.3, 1.0, COLOR.a); AO_LIGHT_AFFECT = 0.25; RIM = 0.45 * smoothstep(0.35, 0.9, COLOR.a); RIM_TINT = 0.45; EMISSION = lit * 2.2 + vec3(1.0, 0.35, 0.2) * flash * 0.3;
 	}
 }
