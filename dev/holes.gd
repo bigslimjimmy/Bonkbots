@@ -1,7 +1,8 @@
 extends SceneTree
 ## Dev only: looks for open undersides. Paints the back of every solid surface red, looks round from many places a robot can stand, and saves the worst views.
+## A sheet with a second skin facing the other way is no hole: front faces win by a hair.
 ## map=6 out=DIR [n=120] [at="x,y,z;..." more places]
-const PAINT := "shader_type spatial; render_mode unshaded, cull_disabled; instance uniform vec3 id = vec3(0.0); uniform float who = 0.0; varying vec3 w; void vertex() { w = mat3(MODEL_MATRIX) * NORMAL; } void fragment() { if (!FRONT_FACING && (abs(UV.x - 26.0) < 0.5 || COLOR.a > 0.2 && COLOR.a < 0.9 && UV.x < 0.5)) discard; float s = 0.35 + 0.35 * normalize(w).y + 0.15 * normalize(w).x; vec3 q = id; q = mix(q / 12.92, pow((q + 0.055) / 1.055, vec3(2.4)), step(0.04045, q)); ALBEDO = who > 0.5 ? (FRONT_FACING ? vec3(0.0) : q) : (FRONT_FACING ? vec3(s * 0.5, s * 0.8, s) : vec3(1.0, 0.0, 0.0)); }"
+const PAINT := "shader_type spatial; render_mode unshaded, cull_disabled; instance uniform vec3 id = vec3(0.0); uniform float who = 0.0; varying vec3 w; void vertex() { w = mat3(MODEL_MATRIX) * NORMAL; } void fragment() { if (!FRONT_FACING && (abs(UV.x - 26.0) < 0.5 || COLOR.a > 0.2 && COLOR.a < 0.9 && UV.x < 0.5)) discard; DEPTH = FRAGCOORD.z * (FRONT_FACING ? 1.004 : 1.0); float s = 0.35 + 0.35 * normalize(w).y + 0.15 * normalize(w).x; vec3 q = id; q = mix(q / 12.92, pow((q + 0.055) / 1.055, vec3(2.4)), step(0.04045, q)); ALBEDO = who > 0.5 ? (FRONT_FACING ? vec3(0.0) : q) : (FRONT_FACING ? vec3(s * 0.5, s * 0.8, s) : vec3(1.0, 0.0, 0.0)); }"
 var A: Node3D
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
@@ -59,5 +60,5 @@ func go() -> void:
 	for k: String in T.slice(0, 26): if totals[k] > 25: print("HOLES     %6d  %s" % [totals[k], k])
 	m.set_shader_parameter("who", 0.0); T = T.filter(func(x: String) -> bool: return totals[x] > 60).slice(0, 16); o = Image.create(480 * 4, 300 * 4, false, Image.FORMAT_RGB8)
 	for i in T.size():
-		c.global_transform = top_[T[i]][1]; await process_frame; await process_frame; await RenderingServer.frame_post_draw; var im := root.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); im.resize(478, 298, Image.INTERPOLATE_LANCZOS); o.blit_rect(im, Rect2i(0, 0, 478, 298), Vector2i(i % 4 * 480, i / 4 * 300)); print("HOLES     pic %d %s at %s" % [i, T[i], (top_[T[i]][2] as Vector3).snapped(Vector3.ONE * 0.1)])
+		c.global_transform = top_[T[i]][1]; await process_frame; await process_frame; await RenderingServer.frame_post_draw; var im := root.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); im.resize(478, 298, Image.INTERPOLATE_LANCZOS); o.blit_rect(im, Rect2i(0, 0, 478, 298), Vector2i(i % 4 * 480, i / 4 * 300)); var fw: Vector3 = -(top_[T[i]][1] as Transform3D).basis.z; var ey: Vector3 = top_[T[i]][2]; print("HOLES     pic %d %s at %.1f,%.1f,%.1f,%d,%d" % [i, T[i], ey.x, ey.y, ey.z, roundi(rad_to_deg(atan2(fw.x, fw.z))), roundi(rad_to_deg(asin(fw.y)))])
 	o.save_png("%s/%s%s.png" % [a.out, a.name, a.map]); quit()

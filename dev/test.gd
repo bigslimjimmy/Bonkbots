@@ -279,6 +279,28 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 	var low: Control = held_.call(); for i in 7: await tap.call(JOY_BUTTON_DPAD_UP)
 	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
+## Every flight of stairs of the arenas with storeys, up in three lanes and down again, without a jump.
+func _stairs(m: Node) -> void:
+	for map in range(10, 14):
+		m.start({mode = 1, bots = 15, minutes = 60, rounds = 1, cap = 0, diff = 1, map = map, mallet = 0}); await ready_(m); var g: Match = m.game; if g.state != "live": g.begin_play()
+		var c: City = g.arena.city; var jobs := []; var stuck := []; var rs: Array = g.robots.filter(func(r: Robot) -> bool: return r.pilot == null)
+		for r: Robot in rs: r.brain = null; r.collision_layer = 0; r.collision_mask = 1
+		for f: Array in c.flights:
+			var side := Vector3(f[2].y, 0, f[2].x).abs()
+			for lane: float in [-1.0, 0.0, 1.0]: jobs.append([f, c.pos(f[0], f[1] - f[2]) + side * lane, c.pos(f[0] + 1, f[1] + f[2] * 2) + side * lane, "up", lane])
+			jobs.append([f, c.pos(f[0] + 1, f[1] + f[2] * 2), c.pos(f[0], f[1] - f[2]), "down", 0.0])
+		while jobs.size():
+			var now := []
+			for r: Robot in rs:
+				if jobs.is_empty(): break
+				var j: Array = jobs.pop_back(); r.alive = true; r.spawn({pos = j[1] + Vector3.UP * 0.2, up = Vector3.UP}); r.protect_t = 999.0; r.traits = {}; var d: Vector3 = j[2] - j[1]; d.y = 0.0; r.aim_basis = Basis.looking_at(d.normalized(), Vector3.UP); now.append([r, j, d.normalized(), false])
+			for i in 260:
+				for n: Array in now: n[0].mv = Vector2.ZERO if n[3] else Vector2(0, 1); n[0].sprint = false
+				await get_tree().physics_frame
+				for n: Array in now: var e: Vector3 = n[1][2] - n[0].global_position; if absf(e.y) < 0.5 and e.dot(n[2]) < 0.6: n[3] = true
+			for n: Array in now: if not n[3]: stuck.append("%s %s %s lane %d stopped at %s" % [n[1][0][0], n[1][0][1], n[1][3], n[1][4], n[0].global_position.snapped(Vector3.ONE * 0.1)])
+		ok("%s: all %d flights of stairs can be walked up and down" % [g.arena.cfg.id, c.flights.size()], stuck.is_empty(), "%d ways do not: %s" % [stuck.size(), stuck])
+
 ## --barrels: where on the screen every shot starts, measured from the light itself, against where the barrel of the gun in hand is.
 func _only_barrels(m: Node) -> void:
 	var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
@@ -315,6 +337,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--stairs" in OS.get_cmdline_user_args(): await _stairs(m); print("RESULT done"); get_tree().quit(); return
 	if "--barrels" in OS.get_cmdline_user_args(): await _only_barrels(m); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
@@ -534,5 +557,5 @@ func _ready() -> void:
 				if path.size() and path[-1] == goal: good += 1
 		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
 	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(24); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
-	m.to_menu(); await ticks(3); await _mallets(m)
+	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m)
 	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()

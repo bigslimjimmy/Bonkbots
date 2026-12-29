@@ -142,6 +142,10 @@ func _faces() -> void:
 func edge_open(l: int, c: Vector2i, w: Vector2i) -> bool: # a drop with nothing in the way
 	var n := c + w
 	return inside(n) and not solid(l, n) and stands(l, n) == AIR
+## Where a flight of stairs arrives: nothing may stand across it.
+func landing(l: int, c: Vector2i, w: Vector2i) -> bool:
+	for f: Array in flights: if f[0] + 1 == l and c == f[1] + f[2] * 2 and w == -f[2]: return true
+	return false
 func railed(l: int, c: Vector2i, w: Vector2i) -> bool:
 	if stands(l, c) != DECK or bare.has([l, c]): return false
 	return (hash([l, c, w, 5]) % 100) >= int(P.get("gaps", 38))
@@ -156,6 +160,7 @@ func _floors() -> void:
 				for w: Vector2i in WAYS: if not inside(c + w): put("city_parapet", l, c, turned(w), Vector3(0, 0, C * 0.5), th, 1)
 			if k != ROOM and rock[l][i] == 0 and l < L and rock[l + 1][i] == 1: var dice := a.rng.state; put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, coat_at(l + 1, i), 2); a.rng.state = dice # a house that starts higher up has an underside; the dice are put back so that nothing else on the map moves
 			if k == AIR or k == STAIR:
+				if k == STAIR and l != R and l > 0 and (rock[l - 1][i] == 1 or on[l - 1][i] == ROOM): var dice := a.rng.state; put("city_roof", l, c, Basis(), Vector3.ZERO, coat_at(l - 1, i), P.get("floors", 3)); a.rng.state = dice # what one sees through the steps and beside them
 				if k == STAIR and l == R: put("city_road" if R == 0 else "city_roof", l, c, Basis(), Vector3.ZERO, "" if R == 0 else th, 3)
 				continue
 			var turn := Basis(Vector3.UP, (hash([l, c]) % 4) * PI * 0.5)
@@ -170,6 +175,10 @@ func _floors() -> void:
 				var n := c + w; var b := turned(w); var off := Vector3(0, 0, C * 0.5)
 				if k == DECK and l > 0 and solid(l - 1, n): put("city_brace", l, c, turned(-w), Vector3(0, 0, -C * 0.5), "", 1)
 				if not edge_open(l, c, w) or perch.has([l, n, -w]): continue
+				if landing(l, c, w): # the stairs come up here
+					if k == DECK: put("city_lip", l, c, b, off, "", 2)
+					elif k == ROOF: a.rng.randi()
+					continue
 				if k == DECK: put("city_rail" if railed(l, c, w) else "city_lip", l, c, b, off, "", 2)
 				elif k == ROOF: put("city_curb", l, c, b, off, th, 1)
 	for f: Array in flights: put("city_stair", f[0], f[1], turned(f[2]), Vector3(0, 0, -C * 0.5), "", 1)
