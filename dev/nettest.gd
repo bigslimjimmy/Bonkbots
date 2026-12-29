@@ -56,6 +56,12 @@ func _physics_process(dt: float) -> void:
 			var id := "drop%d" % q.id; if not used.has(id): used[id] = 0; note("supplies %d (%s) on the way to %s" % [q.id, q.node.kind, q.pos])
 			if q.node.t > Crate.DOWN + 1.0 and used[id] == 0 and g.player.alive: used[id] = 1; g.player.protect_t = 9.0; g.player.slots.main.res = 0; g.player.mun = 0; g.player.velocity = Vector3.ZERO; g.player.global_position = q.pos + q.node.global_basis.z * 1.2 + q.up * 0.2
 			if used[id] == 1 and q.used.has(g.player.idx): used[id] = 2; note("supplied: %d in reserve, %d munitions, landed %s, spent %s" % [g.player.slots.main.res, g.player.mun, q.node.landed, q.node.spent])
+	if a.has("dolls") and g and g.arena and g.arena.dolls and g.state == "live": # --dolls: every Deck shoots some of the robots in the works, and all must see the same ones go
+		var D := g.arena.dolls; var mine: int = g.player.idx
+		if Engine.get_physics_frames() % 90 == 0 and int(used.get("felled", 0)) < 8 and D.groups.size():
+			var G: Dolls.Group = D.groups[(int(used.get("felled", 0)) + mine) % D.groups.size()]; var L := G.dolls.filter(func(d: Dolls.Doll) -> bool: return not d.down and is_instance_valid(d.body))
+			if L.size(): var d: Dolls.Doll = L[(mine * 5 + int(used.get("felled", 0)) * 3) % L.size()]; used.felled = int(used.get("felled", 0)) + 1; D.hurt(d, 999.0, ["head", "core", "leg"][mine % 3], Vector3.FORWARD, g.player); note("shot doll %s.%d.%d down=%s" % [G.name, G.id, d.key, d.down])
+		for d: Dolls.Doll in D._gone: var id := "%s.%d.%d" % [d.group.name, d.group.id, d.key]; if not used.has("d" + id): used["d" + id] = 1; note("doll gone %s" % id)
 	if a.has("shots") and t > shot_at: # --shots=first,step
 		if t > float(a.shots.get_slice(",", 0)): shots += 1; _snap("%s/%s_%02d.png" % [a.share, a.me, shots])
 		shot_at = maxf(t + float(a.shots.get_slice(",", 1)) if shots else 0.0, float(a.shots.get_slice(",", 0)))
