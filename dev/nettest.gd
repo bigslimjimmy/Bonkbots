@@ -49,6 +49,13 @@ func _physics_process(dt: float) -> void:
 		log_t = t + 0.1; var row := {at = Time.get_unix_time_from_system(), st = g.state, clock = g.clock, tk = g.team_kills, items = g.pickups.filter(func(p: Dictionary) -> bool: return p.on).size(), r = g.robots.map(func(r: Robot) -> Array: var p := r.global_position; return [int(r.mine), int(r.alive), p.x, p.y, p.z, r.kills, r.deaths, ceili(r.hull), r.weapon_id() if r.slots else "", r.life])}
 		out.store_line(JSON.stringify(row))
 	if g: for q: Dictionary in g.toasts: if ("match" in q.text or "left" in q.text) and not used.has(q.text): used[q.text] = 1; note("toast: " + q.text)
+	if a.has("fetch") and g and g.state == "live": # --fetch: supplies come down early, and every Deck puts its own robot next to them with nothing left to shoot
+		if g.host and g._sky > 6.0 and not used.has("sky"): used.sky = 1; g._sky = 6.0
+		for q: Dictionary in g.pickups:
+			if q.kind != "drop": continue
+			var id := "drop%d" % q.id; if not used.has(id): used[id] = 0; note("supplies %d (%s) on the way to %s" % [q.id, q.node.kind, q.pos])
+			if q.node.t > Crate.DOWN + 1.0 and used[id] == 0 and g.player.alive: used[id] = 1; g.player.protect_t = 9.0; g.player.slots.main.res = 0; g.player.mun = 0; g.player.velocity = Vector3.ZERO; g.player.global_position = q.pos + q.node.global_basis.z * 1.2 + q.up * 0.2
+			if used[id] == 1 and q.used.has(g.player.idx): used[id] = 2; note("supplied: %d in reserve, %d munitions, landed %s, spent %s" % [g.player.slots.main.res, g.player.mun, q.node.landed, q.node.spent])
 	if a.has("shots") and t > shot_at: # --shots=first,step
 		if t > float(a.shots.get_slice(",", 0)): shots += 1; _snap("%s/%s_%02d.png" % [a.share, a.me, shots])
 		shot_at = maxf(t + float(a.shots.get_slice(",", 1)) if shots else 0.0, float(a.shots.get_slice(",", 0)))

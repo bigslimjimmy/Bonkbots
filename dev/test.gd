@@ -14,6 +14,16 @@ func ready_(m: Node) -> void:
 	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
 	await ticks(8)
 
+func _crates(g: Match) -> void:
+	var p := g.player; var v: Robot = g.robots.filter(func(r: Robot) -> bool: return r != p and r.alive)[0]; g._sky = 1e9; p.protect_t = 99.0; var full: int = Defs.WEAPONS[p.slots.main.id].reserve
+	ok("supplies find a clear bit of sky", g.drop_in()); var d: Dictionary = g.pickups[-1]; var c: Crate = d.node; var empty := func(r: Robot) -> void: r.slots.main.res = 0; r.slots.side.res = 0; r.mun = 0
+	empty.call(p); p.velocity = Vector3.ZERO; p.global_position = d.pos + d.up * 0.2; await ticks(60); ok("nothing to be had while it is still falling", d.kind == "drop" and not c.landed and p.slots.main.res == 0)
+	await ticks(90); ok("it lands, and nobody is left inside it", c.landed and p.alive and p.global_position.distance_to(c._floor) > 0.6, [c.t, p.global_position.distance_to(c._floor)])
+	empty.call(p); d.used.erase(p.idx); p.velocity = Vector3.ZERO; p.global_position = c._floor + c.global_basis.z * 1.2 + d.up * 0.1; await ticks(12); ok("everything loaded again", p.slots.main.res == full and p.slots.side.res > 0 and p.mun == Defs.MUN_MAX, [p.slots, p.mun])
+	empty.call(p); await ticks(20); ok("once each", p.slots.main.res == 0 and c.spent); empty.call(v); p.global_position = c._floor + d.up * 12.0; v.velocity = Vector3.ZERO; v.global_position = c._floor + c.global_basis.z * 1.2 + d.up * 0.1; await ticks(12); ok("the next one still gets theirs", d.used.has(v.idx), [v.alive, v.global_position.distance_to(d.pos), v.global_position, d.pos, v.hull, d.used, d.on, v.is_physics_processing()])
+	for i in 40: if g._spawn_for(p).pos.distance_to(d.pos) < 1.0: ok("nobody starts inside a crate", false)
+	d.t = -99.0; await ticks(12); ok("and then it is gone", not g.pickups.has(d) and not is_instance_valid(c)); p.slots.main.res = full; p.slots.side.res = 60; p.mun = 2; g._sky = 1e9
+
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
 
@@ -342,7 +352,7 @@ func _ready() -> void:
 	p.set_physics_process(true); p.velocity = Vector3.ZERO; p.global_position = pad.pos + p.up * 0.5; await ticks(50); var mg: Dictionary = g._add_pickup("minigun", p.global_position, p.up); await ticks(8); ok("a heavy waits for a button press", p.near == mg and p.cur == "main" and p.slots.main.id == "rifle", [p.near, p.alive, p.global_position.distance_to(mg.pos), mg.on, g.state, p.cur, g.pickups.has(mg), p.brain]); btn.call(JOY_BUTTON_LEFT_SHOULDER, true); await ticks(3); btn.call(JOY_BUTTON_LEFT_SHOULDER, false); await ticks(6)
 	ok("LB takes it and leaves your rifle", p.slots.main.id == "minigun" and p.slots.size() == 2 and p.near.get("kind") == "gun" and p.near.gun.id == "rifle", [p.slots, p.near]); await tap("swap"); ok("both weapons stay with you", p.cur == "side" and p.slots.main.id == "minigun"); await tap("swap"); await ticks(20); await tap("interact"); ok("and you can swap back", p.slots.main.id == "rifle", p.slots)
 	for i in 5: g._take(p, "munition")
-	ok("munitions cap at 4", p.mun == 4)
+	ok("munitions cap at 4", p.mun == 4); await _crates(g)
 	await tap("pause"); ok("pause works", get_tree().paused); m._pause(); ok("resume works", not get_tree().paused)
 	# launch pads reach their target planetoid, wall jump, wall-run is short
 	m.to_menu(); await ticks(3)

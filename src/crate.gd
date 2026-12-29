@@ -22,6 +22,14 @@ var _puff := 0.0
 var _floor := Vector3.ZERO
 var _from := HIGH
 
+## Everything it is made of, fetched while the arena loads: off the disk in the middle of a fight it would cost a frame.
+static var _kept: Array = []
+static func warm() -> void:
+	if _kept.size(): return
+	for n: String in ["Anthro", "Anthro_Chute", "Xeno", "Xeno_Cells", "Mound"]: _kept.append(Models.mesh("SM_Crate_" + n))
+	for k: String in LEAN: _kept.append_array([Models.grenade(k, "explosive"), Models.grenade(k, "stun")])
+	_kept.append_array([Models.gun("pistol"), Models.gun("xeno_pistol"), Parts.material("bone_pod"), load("res://shaders/blade.gdshader"), load("res://shaders/wisp.gdshader"), Fx.mat(5), _sheet()])
+
 func _init(m: Match, kind_: String, pos: Vector3, up_: Vector3) -> void:
 	g = m; kind = kind_ if LEAN.has(kind_) else "anthro"; up = up_; _floor = pos; position = pos; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
@@ -83,12 +91,14 @@ func _settle(soft: bool) -> void:
 	if kind == "anthro" and flat.call(Vector3(1.75, 0, 0.35), 0.75, 0.10): var m := MeshInstance3D.new(); m.mesh = Models.mesh("SM_Crate_Anthro_Chute"); add_child(m); Models.skin(m, COAT.anthro); m.visibility_range_end = 70.0
 	for e: Array in ([[Vector3(-0.50, 0.80, -0.15), 0.55, 3.2, 1.0], [Vector3(0.10, 1.70, -0.25), 0.60, 3.4, 4.0]] if kind == "anthro" else [[Vector3(-0.58, 0.02, -0.34), 0.45, 2.8, 0.0], [Vector3(0.74, 0.02, -0.30), 0.44, 2.9, 6.0]]): _smoke.append(_wisp(e[0], e[1], e[2], e[3]))
 static var _card: ArrayMesh
-func _wisp(at: Vector3, half: float, high: float, id: float) -> MeshInstance3D:
+static func _sheet() -> ArrayMesh:
 	if _card == null: # one plane that stands up and turns to whoever looks
 		var q := PlaneMesh.new(); q.size = Vector2.ONE; q.subdivide_depth = 14; q.subdivide_width = 1; var a := q.get_mesh_arrays(); var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		for i in uv.size(): uv[i] = Vector2(V[i].x + 0.5, V[i].z + 0.5)
 		a[Mesh.ARRAY_TEX_UV] = uv; _card = ArrayMesh.new(); _card.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	var m := MeshInstance3D.new(); m.mesh = _card; m.custom_aabb = AABB(Vector3(-2, 0, -2), Vector3(4, high + 0.5, 4)); var s := ShaderMaterial.new(); s.shader = load("res://shaders/wisp.gdshader"); m.material_override = s; m.set_instance_shader_parameter("shape", Vector4(half, high, 0.12, id)); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 50.0; add_child(m); m.position = at; return m
+	return _card
+func _wisp(at: Vector3, half: float, high: float, id: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new(); m.mesh = _sheet(); m.custom_aabb = AABB(Vector3(-2, 0, -2), Vector3(4, high + 0.5, 4)); var s := ShaderMaterial.new(); s.shader = load("res://shaders/wisp.gdshader"); m.material_override = s; m.set_instance_shader_parameter("shape", Vector4(half, high, 0.12, id)); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 50.0; add_child(m); m.position = at; return m
 
 ## Somebody helped themselves.
 func serve(r: Robot) -> void:

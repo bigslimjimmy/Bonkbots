@@ -122,6 +122,7 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 			if b.short < 0: b.short = _side(rig, dir); _knee(b, vel, dir)
 		"limb":
 			if not b.low and rng.randf() < 0.6: _arm(b, _side(rig, dir), vel, dir)
+	if rig.both: _let_go(rig, vel, dir, b.up)
 	bodies.append(b); _dress(b); _hang(b)
 
 ## Which side of the robot a blow travelling along dir comes from.
@@ -178,6 +179,11 @@ func _drop(b: Body) -> void: b.holder.queue_free()
 
 func throw_part(n: MeshInstance3D, v: Vector3, spin: float, r: float, life: float, more := {}) -> Dictionary:
 	var e := {n = n, v = v, a = _wild(1.0).normalized(), s = spin, r = r, t = life}; e.merge(more, true); loose.append(e); return e
+
+## A hammer or sword flies out of its hands, lands flat and stays there as long as the rest. What glowed on it has gone out.
+func _let_go(rig: RobotRig, vel: Vector3, dir: Vector3, up: Vector3) -> void:
+	var m := MeshInstance3D.new(); m.mesh = rig.gun.mesh; Models.copy_paint(rig.gun, m); m.material_override = mat() if rig.gun.material_override == Parts.material("mech") else rig.gun.material_override; add_child(m); m.global_transform = rig.gun.global_transform.orthonormalized()
+	throw_part(m, vel.limit_length(9.0) * 0.6 + dir * 2.2 + up * 3.4 + _wild(0.9), 7.5, 0.07, LIFE - 1.0, {mid = Vector3(0, 0, -0.45), long = true})
 
 func _off(b: Body, m: MeshInstance3D) -> MeshInstance3D: # let go of a part without moving it
 	b.skin.erase(m); for i in range(b.bones.size() - 1, -1, -1): if b.bones[i][0] == m: b.bones.remove_at(i)
@@ -550,6 +556,9 @@ func _fly(w: Dictionary, dt: float) -> void:
 		if w.has("pop") and v.length() > 3.0: Sfx.play("boing", at, -8.0, 1.5)
 		elif v.length() > 3.0: Sfx.play("clang", at, -14.0, 1.1)
 		at = h.position + h.normal * r; v = v.bounce(h.normal) * (0.62 if w.has("pop") else 0.36); w.s *= 0.55
-		if v.length() < 1.1: w.s = 0.0; v = Vector3.ZERO
+		if w.has("long"): w.flat = h.normal
+		if v.length() < 1.1 and (not w.has("long") or absf(n.global_basis.z.dot(h.normal)) < 0.03): w.s = 0.0; v = Vector3.ZERO
 	else: at += v * dt
-	w.v = v; var B := Basis(w.a, w.s * dt) * n.global_basis; n.global_transform = Transform3D(B.orthonormalized(), at - B * c)
+	w.v = v; var B := Basis(w.a, w.s * dt) * n.global_basis
+	if w.has("flat"): var to := B.z.slide(w.flat).normalized(); var turn := B.z.angle_to(to); if turn > 0.005 and turn < 1.5: B = Basis(B.z.cross(to).normalized(), turn * minf(1.0, dt * 14.0)) * B
+	n.global_transform = Transform3D(B.orthonormalized(), at - B * c)

@@ -1,0 +1,23 @@
+# New
+- Mallet rounds are fought with real hammers now: the H-12 Maul for Anthrobots, the XK-3 Molar for Xenobots.
+- Two-handed swords, the S-40 Brand and the XB-6 Shear. On the PLAY page, set Mallet round weapons to Swords.
+- Lock and parry. In the mallet round the camera stands behind your robot, and it's a duel. R3 locks on, RB swings, hold RT for a heavy blow, LT guards, B dodges. Raise the guard at the last moment and you parry: the other robot staggers and is yours for one big hit. Everything costs servo power, so nobody swings forever.
+- Supply drops. Every minute or so a crate comes down somewhere, human or Xeno. Follow the orange beam. It fills up your ammo and grenades, once for each robot. Try not to stand under it.
+- Fabrication Plant, a human forge on a planet of magma. Robots are put together on the lines while you fight between them. The floor is lava.
+- Brood Forge, where the Xenos grow theirs over a green and purple melt.
+
+# Better
+- Hands close round the handle of whatever they swing, with straight wrists, from outside and through the robot's own eyes.
+- Strength makes your blows count. Every level hits 20% harder and throws the other robot further, with fists and with hammers.
+- New sounds in the menus: one soft boop for each press.
+- Everything stands in the ground now. Snow, sand and soil bank up against walls, posts and trees, and slabs of rock lie on each other.
+- Full matches with 12 robots ask less of the Deck.
+
+# Fixed
+- Walls and floors flickered, worst of all in Quarantine, The Narrows and Longdrop. All 13 arenas have been gone over for it.
+- Lamps, pipes, railings, stones and corners that hung in the air.
+- Things behind a corner that blinked in and out.
+- Bushes grew in the streams and on launch pads.
+
+If you'd rather swing the hammer through the robot's own eyes, SETTINGS has a switch for it.
+Friends who play together all need 0.9.0.

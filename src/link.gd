@@ -48,7 +48,7 @@ func _maybe_go() -> void:
 	tell("items", [_items()]); tell("go", ["intro", 4.0]); g.go()
 
 func who_waits() -> String: return "" if waiting.is_empty() else Net.name_of(waiting.keys()[0])
-func _items() -> Array: return g.pickups.filter(func(p: Dictionary) -> bool: return p.on or p.kind not in ["scrap", "gun"]).map(func(p: Dictionary) -> Array: return [p.id, p.kind, p.pos, p.up, p.gun, p.by, p.on])
+func _items() -> Array: return g.pickups.filter(func(p: Dictionary) -> bool: return p.on or p.kind not in ["scrap", "gun", "drop"]).map(func(p: Dictionary) -> Array: return [p.id, p.kind, p.pos, p.up, p.gun, p.by, p.on])
 
 func _catch_up(id: int) -> void: # someone who finished building after the start
 	Net.send("items", [_items()], id); Net.send("go", [g.state, g.clock], id)

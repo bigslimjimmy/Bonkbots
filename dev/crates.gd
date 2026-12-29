@@ -16,6 +16,9 @@ func _run() -> void:
 			why[k] = "%d of %d" % [n, g.arena.get(k).size()]
 		var over := []; for s: Dictionary in good: over.append(g._clear(s))
 		over.sort(); print("CRATES map %2d %-18s %s   open above: %s" % [m, Defs.MAPS[m - 1].name, why, "%.0f to %.0f m" % [over[0], over[-1]] if over else "-"])
+		if a.has("cost"):
+			for k: String in ["anthro", "xeno", "anthro"]:
+				print("COST ---- " + k); g.drop_in({}, k); for i in 200: await get_tree().physics_frame
 		if a.has("shots") and good: await _shoot(m, good)
 	get_tree().quit()
 func _shoot(m: int, good: Array) -> void:

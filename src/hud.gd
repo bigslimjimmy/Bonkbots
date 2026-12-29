@@ -243,7 +243,7 @@ func _force() -> String: # what one is up against
 func _callouts(p: Pilot) -> void:
 	if game.state != "live": return
 	for e: Variant in _met:
-		if not is_instance_valid(e) or not (e as Robot).alive: continue
+		if not is_instance_valid(e) or not (e as Robot).alive or game.player.duel.foe == e: continue # whoever one is locked on to has a name already
 		var o: Robot = e; var head := o.global_position + o.up * 1.95; if p.cam.is_position_behind(head): continue
 		var s := p.cam.unproject_position(head); var a := clampf(3.2 - float(_met[e]), 0.0, 1.0); if s.distance_to(size * 0.5) < 90.0 and p._ads < 0.5: a = 1.0
 		if a <= 0.0: continue
@@ -434,7 +434,7 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 		var x := 0.0; for e: Array in [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 5.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + 12.0
 	if xeno: # goes on where the gauges leave off
 		o = Vector2(76, H - 304); for q: Array in [[Vector2(14, 158), 10.0], [Vector2(25, 146), 6.5], [Vector2(6, 143), 4.5]]: draw_circle(o + q[0], q[1], Style.soft(P.line, 0.35), true, -1, true); draw_circle(o + q[0], q[1] * 0.62, P.line.lightened(0.5) if not low else P.hot, true, -1, true)
-		text(o + Vector2(56, 146), "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), shout if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), how if wait or bonk else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)
+		text(o + Vector2(56, 146), "IN HAND:" if bonk else "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), shout if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), "" if bonk else how if wait else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)
 		text(o + Vector2(56, 188), nm, 14, DIM, 0, bold)
 		if bonk: hands.call(o + Vector2(30, 246), 14)
 		else: mun.call(o + Vector2(30, 246), 15)

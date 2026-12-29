@@ -94,6 +94,7 @@ func begin_round(n := 0, m := false) -> void:
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
 	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
 	if host: _pickups()
+	if not mallet: Crate.warm()
 	team_kills = [0, 0]
 	for r: Robot in robots:
 		r.arena = arena; r.kills = 0; r.deaths = 0; r.streak = 0; r.sd_used = false; r.alive = false; r.nemesis = null; r.snaps.clear()
