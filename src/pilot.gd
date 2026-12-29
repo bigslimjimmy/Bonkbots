@@ -1,6 +1,7 @@
 class_name Pilot extends Node3D
-## The player's link to a robot: camera, look input, held weapon and screen feel. With a gun you look out of its eyes; with something to
-## hit people with, the camera stands behind it and can be locked on to one opponent.
+## The player's link to a robot: camera, look input, held weapon and screen feel. You look out of its eyes or stand behind its shoulder,
+## whichever you like better: with a gun it starts out with the eyes, with something to hit people with from behind, where the camera can
+## also be locked on to one opponent. Aiming down the sights is always done with the eyes.
 
 var r: Robot
 var cam := Camera3D.new()
@@ -93,17 +94,32 @@ func hurt(amt: float, dir: Vector3) -> void:
 	if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.4, minf(1.0, amt * 0.03), 0.15)
 func confirm(zone: String, dead: bool, _amt: float) -> void:
 	marker = {t = 0.35 if dead else 0.16, zone = zone, dead = dead}
-	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0)
+	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0 if dead or zone == "head" else -11.0)
 ## The camera stands behind the robot for as long as it holds something to hit people with, unless the pilot likes it better inside.
-func outside() -> bool: return r.duel.on() and not r.down() and int(Game.data.set.get("melee_view", 0)) == 0
+func outside() -> bool:
+	if r.down(): return false
+	return int(Game.data.set.get("melee_view", 0)) == 0 if r.duel.on() else int(Game.data.set.get("gun_view", 0)) == 1 and not (r.ads and r.cur != "mallet")
+## The other view, at the press of a button. It stays that way until it is pressed again.
+func flip_view() -> void:
+	var k := "melee_view" if r.duel.on() else "gun_view"; Game.data.set[k] = 1 - int(Game.data.set.get(k, 0)); Game.save(); Sfx.play("aim_in", null, -8.0)
+func third() -> bool: return (int(Game.data.set.get("melee_view", 0)) == 0) if r.duel.on() else int(Game.data.set.get("gun_view", 0)) == 1
+## Behind the shoulder with a gun: the robot looks where the camera looks.
+func over() -> bool: return _out and not r.duel.on()
+## What the middle of the screen is on, seen from the eyes of the robot. From behind the shoulder the two are not in line.
+var _aimed := Vector3.ZERO
+func aimed() -> Basis:
+	var plain := r.aim_basis * Basis(Vector3.RIGHT, r.pitch); if not over() or _aimed == Vector3.ZERO: return plain
+	var d := _aimed - r.eye(); return Basis.looking_at(d, r.up) if d.length() > 0.8 and absf(d.normalized().dot(r.up)) < 0.995 else plain
+func _find_aim() -> void:
+	var o := cam.global_position; var d := -cam.global_basis.z; var skip := maxf((r.eye() - o).dot(d) + 0.6, 0.1); var h := r._ray(o + d * skip, o + d * 420.0, 7); _aimed = h.position if h else o + d * 420.0
 func _go_out(on: bool) -> void:
 	_out = on; held.visible = not on and r.alive; if r.alive: r.rig.visible = on
 	if on: view = r.aim_basis; tilt = clampf(r.pitch, -0.5, 0.2) - 0.14; _boom = r.global_position + r.up * 1.45; _arm = 1.2
 	else: r.duel.foe = null
 ## Which way the pilot looks, level.
-func frame() -> Basis: return view if _out and r.alive else r.aim_basis
+func frame() -> Basis: return view if _out and r.alive and r.duel.on() else r.aim_basis
 func look(yaw: float, p: float) -> void:
-	if not _out: r.look(yaw, p); return
+	if not _out or over(): r.look(yaw, p); return
 	if is_finite(yaw) and is_finite(p): view = (view * Basis(Vector3.UP, yaw)).orthonormalized(); tilt = clampf(tilt + p, -1.25, 0.85)
 func say(s: String, c: Color) -> void: word = s; word_c = c; word_t = 1.1
 ## Something came in: parried, blocked, or the guard went.
@@ -204,7 +220,7 @@ func _drive(dt: float) -> void:
 	if Game.menu_open: r.mv = Vector2.ZERO; r.fire = false; r.ads = false; r.sprint = false; r.jump_held = false; r.self_destruct = false; _run = false; _turn = Vector2.ZERO; return # the pause menu is up in a match with friends
 	var ls := Game.stick(false); var keys := Input.get_vector("left", "right", "back", "fwd")
 	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys; var push := r.mv.length()
-	if _out: var w := view.x * r.mv.x - view.z * r.mv.y; _face(dt, w); var l := r.aim_basis.inverse() * w; r.mv = Vector2(l.x, -l.z)
+	if _out and r.duel.on(): var w := view.x * r.mv.x - view.z * r.mv.y; _face(dt, w); var l := r.aim_basis.inverse() * w; r.mv = Vector2(l.x, -l.z)
 	if r.duel.on(): _spar(dt, push); return
 	if Input.is_action_just_pressed("jump"): r.jump = true
 	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire")
@@ -265,8 +281,8 @@ func _stick_look(dt: float) -> void:
 	var want := Vector2.ZERO
 	if m > 0.0: want = v / m * (0.30 * m + 0.70 * pow(m, 2.6)) * (2.75 + 1.35 * _edge * (1.0 - _ads))
 	_slowt -= dt
-	if _slowt <= 0.0: _slowt = 0.06; if not _out: _find_help()
-	if _out: _help = null
+	if _slowt <= 0.0: _slowt = 0.06; if not _out or over(): _find_help()
+	if _out and not over(): _help = null
 	var help := _aim_help(dt, m)
 	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.zoom(), _ads)
 	var rate: float = [1000.0, 34.0, 16.0][int(Game.data.set.smooth)]
@@ -308,6 +324,7 @@ func _place(dt: float) -> void:
 		var h := r._ray(c, at); if h: at = h.position + h.normal * 0.3
 		if at.distance_to(c) > 0.1: cam.global_transform = Transform3D(Basis.looking_at(c - at, r.up), at)
 		cam.fov = 70.0; return
+	if over(): _place_over(dt, t); _find_aim(); return
 	if _out: _place_out(dt, t); return
 	_eyeh = lerpf(_eyeh, Robot.EYE - (0.75 if r.sliding > 0.0 else 0.0), minf(1.0, dt * 14.0))
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0))
@@ -322,6 +339,18 @@ func _place(dt: float) -> void:
 	var base: float = Game.data.set.fov + clampf((speed - 8.5) * 1.1, 0.0, 11.0) * (1.0 - _ads)
 	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.zoom(), _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
 	held.place(dt, cam.global_basis, cam.fov, _ads, _runp, _dip, _bob)
+
+## Over the shoulder, with a gun. It looks exactly where the robot aims.
+func _place_over(dt: float, t: Transform3D) -> void:
+	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 0.0, dt * 9.0); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor else 0.0, dt * 6.0)
+	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0)); view = r.aim_basis; tilt = r.pitch
+	var at := t.origin + up * (1.52 - _drop * 0.25 - (0.45 if r.sliding > 0.0 else 0.0)); if (at - _boom).length() > 4.0: _boom = at
+	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := 2.05 + 0.45 * _runp
+	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * _side + up * 0.30
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
+	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
+	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh) + r.wall_side * 0.08))).orthonormalized(), p)
+	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 98.0), minf(1.0, dt * 12.0) if dt > 0.0 else 1.0); r.rig.visible = p.distance_to(t.origin + up * 1.1) > 0.85
 
 ## Behind the shoulder. Locked on, it keeps both of them in the picture: the opponent near the middle, one's own robot in front and to the side.
 func _place_out(dt: float, t: Transform3D) -> void:

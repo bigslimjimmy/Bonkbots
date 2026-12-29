@@ -66,6 +66,8 @@ var sd_fuse := -1.0
 var sd_used := false
 var tactic := 0
 var tactic_wait := 0.0
+var dash_t := 0.0           # carried by a Packet Dash
+var _dash := Vector3.ZERO; var _dash_v := 0.0; var _dash_from := Vector3.ZERO; var _dash_paid := 0.0
 var hurt_t := 99.0
 var fired_t := 99.0
 var _fired_was := 99.0; var _swing_was := 0.0; var _throw_was := 0.0 # what the body has already shown
@@ -134,7 +136,8 @@ func lvl(k: String) -> int: return int(traits.get(k, 0))
 func brawn(k: String) -> float: return 1.0 + lvl("strength") * float(Defs.BRAWN[k])
 func eye() -> Vector3: return global_position + up * eye_h()
 func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
-func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
+func aimed() -> Basis: return pilot.aimed() if pilot else aim_basis * Basis(Vector3.RIGHT, pitch)
+func view_dir() -> Vector3: return -aimed().z
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
 ## What it has in its hands in a mallet round: "hammer" or "sword", the same for everybody. `cur` says "mallet" either way.
 func bat() -> String: return loadout.melee if loadout.has("melee") else (game.arms() if game else "hammer")
@@ -289,6 +292,11 @@ func _move(dt: float) -> void:
 	if down(): speed = _haul(dt); sprinting = false; slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
 	var wish := (aim_basis.x * mv.x - aim_basis.z * mv.y).limit_length(1.0)
 	var vup := velocity.dot(up); var hv := velocity - up * vup
+	if dash_t > 0.0: # nothing on the ground gets in its way
+		dash_t -= dt; on_floor = false; _coyote = 0.0; _climb = maxf(_climb, 0.12); hv = _dash * _dash_v; jump = false; slide = false
+		if dash_t < 0.12 and _dash_paid > 0.0:
+			var gone := global_position - _dash_from; if (gone - up * gone.dot(up)).length() < 0.5: band = minf(band + _dash_paid, band_max); dash_t = 0.0 # it never got going
+			_dash_paid = 0.0
 	if melee_ and not duel.act in [Duel.IDLE, Duel.GUARD, Duel.WIND]: jump = false; slide = false
 	if jump: _jbuf = 0.13
 	var jv := sqrt(2.0 * arena.grav * (float(M.jump) + lvl("agility") * 0.13)) * (1.12 if boost_t > 0.0 else 1.0)
@@ -354,10 +362,10 @@ func _move(dt: float) -> void:
 	if not velocity.is_finite(): Game.note("%s: broken speed %s %s" % [callsign, hv, vup]); velocity = Vector3.ZERO; vup = 0.0
 	_vdown = vup
 	floor_snap_length = 0.55 if vup <= 0.0 else 0.0
-	if on_floor and vup <= 0.0: _step_up(dt)
+	if (on_floor and vup <= 0.0) or dash_t > 0.0: _step_up(dt)
 	move_and_slide()
 	var was := on_floor
-	on_floor = is_on_floor() and vup <= 0.5
+	on_floor = is_on_floor() and vup <= 0.5 and dash_t <= 0.0
 	if on_floor: _flung = false
 	if on_floor and not was and _padcool > 0.6: _padcool = 0.6
 	if on_floor and not was and _vdown < -5.0:
@@ -435,20 +443,20 @@ func _combat(dt: float) -> void:
 func _shoot(w: Dictionary, s: Dictionary) -> void:
 	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
 	var from := eye(); var dir := view_dir(); var id: String = s.id
-	var held: Node3D = pilot.gun if pilot else rig.gun; var gk: Dictionary = Models.GUNS[gun_key()]; var tip := Vector3(0, gk.bore, gk.muz); var muzzle: Vector3 = held.global_transform * tip
+	var mine_ := pilot != null and not pilot._out; var held: Node3D = pilot.gun if mine_ else rig.gun; var gk: Dictionary = Models.GUNS[gun_key()]; var tip := Vector3(0, gk.bore, gk.muz); var muzzle: Vector3 = held.global_transform * tip
 	var alien := gun_key().begins_with("xeno_")
 	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)), alien)
 	else: Sfx.shot(id, muzzle, idx, alien)
-	game.fx.muzzle(held, tip, dir, id, pilot != null, alien); if not alien: game.fx.case_out(held, id, velocity)
+	game.fx.muzzle(held, tip, dir, id, mine_, alien); if not alien: game.fx.case_out(held, id, velocity)
 	if id == "missile":
 		game.launch("missile", from + dir * 0.7, dir * 46.0, self)
 	else:
 		var spread: float = lerpf(w.spread, w.ads, 1.0 if ads else 0.0) * (1.0 - lvl("perception") * 0.07) + bloom * (0.5 if ads else 1.0)
 		if not on_floor and not ads: spread *= 1.1
-		var tally := {}; var ends := []
+		var tally := {}; var ends := []; var line := aimed()
 		for i in int(w.pellets):
 			var a := randf() * TAU; var q := deg_to_rad(spread) * sqrt(randf())
-			var d := (aim_basis * Basis(Vector3.RIGHT, pitch) * (Vector3(cos(a) * sin(q), sin(a) * sin(q), -cos(q)))).normalized()
+			var d := (line * (Vector3(cos(a) * sin(q), sin(a) * sin(q), -cos(q)))).normalized()
 			var end := from + d * 420.0
 			var h := _ray(from, end, 7)
 			if h:
@@ -547,16 +555,18 @@ func use_tactic() -> void:
 	if lvl("software") < t.need or band < t.cost:
 		if pilot: Sfx.play("deny")
 		return
-	if id == "dash" and down(): # no legs to do it with
-		if pilot: Sfx.play("deny")
-		return
+	var way := Vector3.ZERO
+	if id == "dash": # no legs to do it with, or no room: then it costs nothing
+		if not down(): way = _dash_way()
+		if way == Vector3.ZERO:
+			if pilot: Sfx.play("deny")
+			return
 	band -= t.cost; tactic_wait = 0.35
 	match id:
 		"dash":
-			var d := (aim_basis.x * mv.x - aim_basis.z * mv.y)
-			if d.length() < 0.2: d = view_dir()
-			var vu := velocity.dot(up)
-			velocity = d.normalized() * maxf(15.0, minf(velocity.length() + 4.0, 24.0)) + up * maxf(1.8, vu * 0.5); on_floor = false; _coyote = 0.0
+			var flat_ := velocity - up * velocity.dot(up); var rise := way.dot(up); _dash = way - up * rise
+			_dash_v = maxf(15.0, minf(flat_.length() + 4.0, 24.0)); _dash_from = global_position; _dash_paid = t.cost; dash_t = 0.24; sliding = 0.0; _climb = 0.3
+			velocity = _dash * _dash_v + up * maxf(1.8, maxf(rise * _dash_v, velocity.dot(up) * 0.5)); on_floor = false; _coyote = 0.0
 			_say("dash", global_position, -7.0); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
 		"patch": regrow(); hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
 		"firewall": game.firewall(Transform3D(aim_basis, global_position - aim_basis.z * 2.6)); _say("stun", global_position, -8.0, 1.6)
@@ -565,6 +575,21 @@ func use_tactic() -> void:
 			_ring(chest(), 14.0, Color("a14bff"), 0.5); _say("stun", global_position, 2.0, 0.8)
 			for r: Robot in game.robots:
 				if r.alive and enemy_of(r) and r.chest().distance_to(chest()) < 14.0: r.stun(1.6, 0.4)
+
+## Where a dash goes: the way the stick is pushed, else straight ahead. Along a wall that is in the way, over what is only a step high;
+## nothing at all if there is no room.
+func _dash_way() -> Vector3:
+	var d := aim_basis.x * mv.x - aim_basis.z * mv.y; var lift := 0.0
+	if d.length() < 0.2: d = -aim_basis.z; lift = 0.0 if on_floor else clampf(sin(pitch), -0.2, 0.85)
+	d = (d - up * d.dot(up)).normalized(); var k := KinematicCollision3D.new(); var at := global_transform.translated(up * 0.06)
+	for i in 3:
+		if not test_move(at, d * 0.9, k): break
+		var t := global_transform.translated(up * STEP); if not test_move(global_transform, up * STEP) and not test_move(t, d * 0.9): break
+		var n := k.get_normal(); if n.dot(up) > cos(floor_max_angle): break # a slope: up it goes
+		n = (n - up * n.dot(up)).normalized(); d -= n * minf(0.0, d.dot(n)) - n * 0.02
+		if i == 2 or d.length() < 0.3: return Vector3.ZERO
+		d = d.normalized()
+	return (d * sqrt(1.0 - lift * lift) + up * lift)
 
 func next_tactic(d: int) -> void:
 	for i in Defs.TACTIC_ORDER.size():
@@ -685,7 +710,7 @@ func regrow() -> void:
 	if pilot: game.toast("BACK ON BOTH FEET", "", 1.6, Color("5dff9b")); pilot.show_gun()
 func _ringed() -> void: game.fx.shell(global_position + up * 0.4, 1.3, Color("5dff9b"), 0.4)
 
-func _whole() -> void: lost = -1; leg_dmg = 0.0; low_k = 0.0; fall_t = 0.0; swept_by = null; _legwait = 0.0; _tactic_was = -1; rig.sever(-1); rig.crawl = 0.0; rig.live = true; _lie(false)
+func _whole() -> void: lost = -1; dash_t = 0.0; _dash_paid = 0.0; leg_dmg = 0.0; low_k = 0.0; fall_t = 0.0; swept_by = null; _legwait = 0.0; _tactic_was = -1; rig.sever(-1); rig.crawl = 0.0; rig.live = true; _lie(false)
 
 ## Every tick, on every Deck: falling, getting up, and the shape shots are tested against.
 func _legs(dt: float) -> void:

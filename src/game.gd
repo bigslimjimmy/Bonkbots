@@ -194,7 +194,7 @@ const BINDS := {
 	"fire": ["m1", "+5"], "ads": ["m2"], "zoom": [JOY_BUTTON_RIGHT_STICK], "throw": [KEY_G, "+4"], "tactic": [KEY_E, JOY_BUTTON_X],
 	"next_tactic": [KEY_X, JOY_BUTTON_DPAD_RIGHT], "prev_tactic": [KEY_Z, JOY_BUTTON_DPAD_LEFT], "melee": [KEY_V, JOY_BUTTON_B],
 	"light": [KEY_R, JOY_BUTTON_RIGHT_SHOULDER], "guard": ["m2", KEY_F, "+4", JOY_BUTTON_LEFT_SHOULDER], "dodge": [KEY_V, KEY_ALT, JOY_BUTTON_B], "lock": [KEY_T, "m3", JOY_BUTTON_RIGHT_STICK], # with something to hit people with
-	"selfdestruct": [KEY_K, JOY_BUTTON_DPAD_DOWN], "board": [KEY_TAB, JOY_BUTTON_BACK], "pause": [KEY_ESCAPE, JOY_BUTTON_START],
+	"selfdestruct": [KEY_K, JOY_BUTTON_DPAD_DOWN], "board": [KEY_TAB, JOY_BUTTON_BACK], "view": [KEY_B], "pause": [KEY_ESCAPE, JOY_BUTTON_START],
 	"kind": [KEY_X, JOY_BUTTON_Y], "tab_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER], "tab_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
 	"ui_accept": [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, JOY_BUTTON_A], "ui_cancel": [KEY_ESCAPE, JOY_BUTTON_B], "ui_select": [KEY_SPACE],
 	"ui_up": [KEY_UP], "ui_down": [KEY_DOWN], "ui_left": [KEY_LEFT], "ui_right": [KEY_RIGHT], "ui_focus_next": [KEY_TAB], "ui_focus_prev": [], "ui_page_up": [KEY_PAGEUP], "ui_page_down": [KEY_PAGEDOWN],
@@ -207,9 +207,9 @@ const CLASSIC := {
 }
 
 ## Name of the control for an action, for whatever device and layout is in use.
-func label(k: String) -> String:
-	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "E", "swap": "Q", "reload": "R", "next": "Z X", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T"}[k]
-	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
+func label(k: String, held := false) -> String:
+	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "E", "swap": "Q", "reload": "R", "next": "Z X", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T", "view": "B"}[k]
+	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
 	for a: String in BINDS:

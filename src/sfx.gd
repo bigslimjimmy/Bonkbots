@@ -120,7 +120,7 @@ func play(id: String, pos: Variant = null, db := 0.0, pitch := 1.0) -> void:
 	if id in ["buy", "deny", "start"]: _said = Time.get_ticks_msec()
 	_i2 = (_i2 + 1) % _p2.size(); var p := _p2[_i2]; p.stream = _take(id); p.volume_db = db; p.pitch_scale = pitch * randf_range(0.98, 1.02); p.play()
 
-## Menus: a boop for every move, press and step back. One press makes one sound: the selection jumping along with it keeps quiet.
+## Menus: a tap for every move, press and step back. One press makes one sound: the selection jumping along with it keeps quiet.
 var _said := -1000
 func nav(id := "ui", db := -8.0) -> void:
 	var now := Time.get_ticks_msec(); if now - _said < (120 if id == "ui" else 30): return
@@ -134,7 +134,7 @@ func _camera() -> Camera3D: var vp := get_viewport(); var c := vp.get_camera_3d(
 
 # ---------------------------------------------------------------- gunfire
 
-const LOUD := {"rifle": -6.5, "smg": -8.5, "lmg": -5.5, "shotgun": -2.5, "sniper": -1.5, "pistol": -6.5, "magnum": -3.0, "machpistol": -8.5, "minigun": -8.0, "missile": -3.0}
+const LOUD := {"rifle": -4.5, "smg": -6.0, "lmg": -4.0, "shotgun": -1.5, "sniper": -0.5, "pistol": -4.5, "magnum": -2.0, "machpistol": -6.0, "minigun": -6.0, "missile": -3.0}
 const BIG := ["lmg", "shotgun", "sniper", "magnum", "missile", "minigun"]
 var _heard := {}             # whose -> [when, how it gets here]
 var _run := 0                # own shots in this burst
@@ -196,15 +196,15 @@ func _close(p: Vector3, r: float) -> bool: var c := _camera(); return c != null 
 ## A round lands in the scenery. on: "earth", "snow", "stone" or "metal"; k: how hard the weapon hits.
 func lands(on: String, p: Vector3, k: float, small := false) -> void:
 	if not _close(p, 75.0): return
-	_spare("hit_" + (on if bank.has("hit_" + on) else "stone"), p, -14.0 + 5.0 * (k - 1.0) - (6.0 if small else 0.0), 3)
-	if on in ["metal", "stone"] and not small and randf() < 0.13: _spare("ricochet", p, -17.0, 1, randf_range(0.85, 1.2))
+	_spare("hit_" + (on if bank.has("hit_" + on) else "stone"), p, (-18.0 if on == "metal" else -15.0) + 5.0 * (k - 1.0) - (6.0 if small else 0.0), 3)
+	if on in ["metal", "stone"] and not small and randf() < 0.08: _spare("ricochet", p, -22.0, 1, randf_range(0.85, 1.2))
 ## A round finds armour. mine: it was the pilot who fired it.
 func clank(p: Vector3, small := false) -> void:
-	if _close(p, 75.0) and not _close(p, 1.4): _spare("armour", p, -11.0 - (6.0 if small else 0.0), 3)
+	if _close(p, 75.0) and not _close(p, 1.4): _spare("armour", p, -15.5 - (6.0 if small else 0.0), 3)
 func drops(id: String, p: Vector3, sec: float, on: String) -> void:
 	if not _close(p, 9.0): return
 	var soft := on in ["earth", "snow"]
-	later(sec, func() -> void: _spare("shell" if id == "shotgun" else "case", p, -24.0 if soft else -14.0, 3, (0.7 if id in ["sniper", "lmg"] else 1.0) * (0.75 if soft else 1.0)))
+	later(sec, func() -> void: _spare("shell" if id == "shotgun" else "case", p, -30.0 if soft else -22.0, 3, (0.7 if id in ["sniper", "lmg"] else 1.0) * (0.75 if soft else 1.0)))
 ## A foot comes down.
 func step(on: String, p: Vector3, own: bool, speed: float) -> void:
 	if not own and not _close(p, 48.0): return

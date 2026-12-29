@@ -63,9 +63,18 @@ func start(rules: Dictionary, ai := false, pack := {}) -> void:
 	await get_tree().process_frame; await get_tree().process_frame
 	if game and game.host and game.round_no == 0: game.begin_round()
 
+## View held down: the scores. Tapped: the other view.
+var _down := 0.0
+func _peek(r: Robot, p: Pilot, dt: float) -> void:
+	var on := Input.is_action_pressed("board"); if on: _down += dt
+	elif _down > 0.0:
+		if _down < 0.25 and Game.pad and r.alive and not Game.menu_open and game.state in ["live", "intro"]: p.flip_view()
+		_down = 0.0
+	hud.board = on and (_down > 0.2 or not Game.pad); if Input.is_action_just_pressed("view") and r.alive and not Game.menu_open: p.flip_view()
+
 func _process(dt: float) -> void:
 	if game == null or not is_instance_valid(game): return
-	var r := game.player; var p := r.pilot; hud.board = Input.is_action_pressed("board"); var on: bool = Game.data.set.feed; var fm: ShaderMaterial = feed.material; var gm: ShaderMaterial = glass.material
+	var r := game.player; var p := r.pilot; _peek(r, p, dt); var on: bool = Game.data.set.feed; var fm: ShaderMaterial = feed.material; var gm: ShaderMaterial = glass.material
 	var gone := clampf((0.92 - r.hull / maxf(r.hull_max, 1.0)) / 0.80, 0.0, 1.0) if r.alive else 0.75; if game.state in ["over", "done", "loading"] or hud.board: gone = 0.0
 	_wear = move_toward(_wear, gone, dt * 1.6); var jolt := p.glitch if on and game.state != "loading" else 0.0; hud.wear = _wear if on else 0.0; hud.hit = jolt; var c := Style.tint(game.arena.cfg.id if game.arena else "")
 	fm.set_shader_parameter("tint", c); fm.set_shader_parameter("wear", hud.wear); fm.set_shader_parameter("glitch", jolt); fm.set_shader_parameter("dead", 0.0 if r.alive or game.state != "live" else 1.0); fm.set_shader_parameter("emf", clampf(r.light_t * 2.0, 0.0, 1.0) if r.alive else 0.0)

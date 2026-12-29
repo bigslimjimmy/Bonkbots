@@ -24,6 +24,31 @@ func _crates(g: Match) -> void:
 	for i in 40: if g._spawn_for(p).pos.distance_to(d.pos) < 1.0: ok("nobody starts inside a crate", false)
 	d.t = -99.0; await ticks(12); ok("and then it is gone", not g.pickups.has(d) and not is_instance_valid(c)); p.slots.main.res = full; p.slots.side.res = 60; p.mun = 2; g._sky = 1e9
 
+func _only_dash(m: Node) -> void: # --test --dash
+	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 0}); await ready_(m); await _dashes(m.game)
+
+## A Packet Dash always goes somewhere, whatever is in the way; and when it can't, it costs nothing.
+func _dashes(g: Match) -> void:
+	var p := g.player; var L := p.pilot; L.set_process(false); for r: Robot in g.robots: if r != p: r.brain = null
+	var at := g.arena.global_position + Vector3(0, 260, 0); while at.y > 20.0 and g.arena.contain(at + Vector3.UP * 14.0, Vector3.ZERO)[0] != at + Vector3.UP * 14.0: at.y -= 2.0
+	var fl := StaticBody3D.new(); fl.collision_layer = 1; g.add_child(fl); fl.global_position = at
+	var box := func(size: Vector3, pos: Vector3, tip := 0.0) -> CollisionShape3D: var b := BoxShape3D.new(); b.size = size; var c := CollisionShape3D.new(); c.shape = b; fl.add_child(c); c.position = pos; c.rotation.x = tip; return c
+	box.call(Vector3(90, 1, 90), Vector3(0, -0.5, 0)); p.tactic = 0;
+	var go := func(stick: Vector2, pitch_ := 0.0) -> Array: # how far in a third of a second, and what it cost
+		p.velocity = Vector3.ZERO; p.global_position = at + Vector3.UP * 0.05; p.aim_basis = Basis(); p.pitch = pitch_; p.dash_t = 0.0; p.tactic_wait = 0.0; p._climb = 0.0; p.protect_t = 99.0; p.stun_t = 0.0
+		p.mv = Vector2.ZERO; await ticks(8); p.band = 80.0; p.mv = stick; var from := p.global_position; p.velocity = Vector3.ZERO; p.use_tactic()
+		for i in 20: p.mv = stick; await ticks(1)
+		var v := p.global_position - from; return [Vector2(v.x, v.z).length(), 80.0 - p.band, v]
+	var a: Array = await go.call(Vector2.ZERO); ok("a dash straight on from standing", a[0] > 3.0 and a[1] > 15.0, a)
+	a = await go.call(Vector2.ZERO, -1.2); ok("looking at the floor doesn't aim it into the floor", a[0] > 3.0, a)
+	for s: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0.6, 0.6)]: a = await go.call(s); ok("a dash any way the stick goes", a[0] > 3.0 and Vector2(a[2].x, -a[2].z).normalized().dot(s.normalized()) > 0.95, [s, a])
+	var c: CollisionShape3D = box.call(Vector3(30, 0.7, 30), Vector3(0, 0, -16.4)); a = await go.call(Vector2(0, 1)); ok("over a kerb", a[0] > 3.0, a); c.free()
+	c = box.call(Vector3(30, 1.2, 0.4), Vector3(0, 0, -2.2)); a = await go.call(Vector2(0, 1)); ok("a low wall two metres off: it goes at least that far", a[0] > 1.3, a); c.free()
+	c = box.call(Vector3(30, 1, 30), Vector3(0, 2.6, -16.0), 0.35); a = await go.call(Vector2(0, 1)); ok("up a slope", a[0] > 2.5, a); c.free()
+	c = box.call(Vector3(30, 6, 1), Vector3(0, 3, -1.0)); a = await go.call(Vector2(0.5, 1)); ok("along a wall that is in the way", a[0] > 2.0, a)
+	a = await go.call(Vector2(0, 1)); ok("face to a wall it costs nothing", a[1] < 1.0, a); a = await go.call(Vector2(0, -1)); ok("and away from it, it goes", a[0] > 3.0, a); c.free()
+	L.set_process(true); p.mv = Vector2.ZERO; fl.queue_free()
+
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
 
@@ -173,6 +198,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
 	if "--mallets" in OS.get_cmdline_user_args(): await _only_mallets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
 	m.to_menu(); await ticks(2)

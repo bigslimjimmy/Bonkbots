@@ -293,11 +293,33 @@ def tune(seq, stepx, t, to, soft=5200):
 		for q in (f if isinstance(f, (list, tuple)) else [f]):
 			if q: add(a, bar(q, t), 1.0, i * stepx)
 	return fade(norm(lp(a, soft), to), 0.1)
-def boop(f0, f1, t, to, body=0.0, glide=38.0):
-	"""One soft round note that slides from f0 to f1 and is gone. No attack click, no ring, no melody: for getting about in menus."""
-	f = lambda s: f1 + (f0 - f1) * math.exp(-s * glide); a = decay(tone(t * 1.5, f), t * 1.5, 0.004); add(a, decay(tone(t * 1.5, lambda s: 2 * f(s)), t * 0.7, 0.004), 0.16 + body); add(a, decay(tone(t * 1.5, lambda s: 3 * f(s)), t * 0.5, 0.004), 0.05 + body * 0.7)
-	return fade(norm(lp(a, 2600), to), 0.02)
-def hit(): a = zeros(0.09); add(a, decay(bp(noise(0.02), 3400, 1.2), 0.012), 1.0); add(a, bar(1900, 0.05), 0.5); return norm(a, 0.6)
+# The menu: a drum machine wired to a terminal. Every press is a hit (skin, stick, a tick of hat) with a chirp of data on top of it.
+def crush(a, levels=20, hold=4):
+	"""Few steps up and down and few in time: the grain of an old converter."""
+	o = []; q = 0.0
+	for i, x in enumerate(a):
+		if i % hold == 0: q = round(x * levels) / levels
+		o.append(q)
+	return o
+def chirp(f0, f1, t, ratio=1.41, index=2.4):
+	"""One FM blip that falls or climbs from f0 to f1: metallic at the first instant, a clean tone right after."""
+	o = []; p = q = 0.0; n = int(t * 1.6 * SR)
+	for i in range(n): x = i / SR; f = f1 + (f0 - f1) * math.exp(-x * 60.0); p += TAU * f / SR; q += TAU * f * ratio / SR; o.append(math.sin(p + index * math.exp(-x * 85.0) * math.sin(q)))
+	return decay(o, t, 0.0004)
+def tapped(f0, f1, t=0.034, skin=1.0, hat=1.0, low=(260, 118)):
+	a = zeros(0.16); add(a, lp(crush(chirp(f0, f1, t)), 6800), 0.62); add(a, decay(clip(tone(0.09, lambda x: low[1] + (low[0] - low[1]) * math.exp(-x * 75.0)), 1.8), 0.050, 0.0005), 0.85 * skin); add(a, decay(bp(noise(0.02), 1900, 0.7), 0.009, 0.0002), 0.7 * skin); add(a, decay(hp(noise(0.03), 7200), 0.012, 0.0002), 0.16 * hat); return a
+def rattle(seq, stepx, to, end=None):
+	a = zeros(len(seq) * stepx + 0.40)
+	for i, q in enumerate(seq):
+		if q: add(a, tapped(*q), 1.0, i * stepx)
+	if end: add(a, end, 1.0, len(seq) * stepx)
+	return fade(norm(clip(a, 1.3), to), 0.05)
+def u_move(): f = [640, 720, 580, 810][SHOT % 4]; return fade(norm(tapped(f * 1.5, f, 0.026, 0.8, 1.0), 0.80), 0.02)
+def u_ok(): return rattle([(900, 620, 0.030, 1.2), (1500, 1240, 0.052, 0.5, 1.6)], 0.052, 0.86)
+def u_back(): return rattle([(1050, 820, 0.026, 0.6), (560, 400, 0.046, 1.3, 0.6, (230, 88))], 0.052, 0.86)
+def u_deny(): b = lambda: decay(lp(crush(tone(0.09, 98, 0, saw), 8, 6), 2400), 0.09, 0.001); a = zeros(0.34); add(a, tapped(300, 180, 0.03, 1.4, 0.3, (200, 74)), 0.9); add(a, b(), 0.55); add(a, tapped(250, 150, 0.03, 1.4, 0.3, (190, 70)), 0.9, 0.095); add(a, b(), 0.55, 0.095); return fade(norm(clip(a, 1.6), 0.82), 0.04)
+def u_buy(): z = zeros(0.4); add(z, slam(210, 58, 0.16), 0.9); add(z, decay(bp(noise(0.12), 2100, 0.6), 0.09, 0.0006), 0.5); add(z, crush(chirp(1500, 1320, 0.16, 2.0, 1.2), 40, 2), 0.35); return rattle([(700, 520, 0.022, 0.5), (820, 660, 0.022, 0.3), (980, 780, 0.022, 0.5), (1160, 990, 0.022, 0.3)], 0.042, 0.88, z)
+def hit(): a = zeros(0.10); add(a, decay(clip(tone(0.06, lambda t: 300 + 520 * math.exp(-t * 95)), 1.8), 0.045, 0.0005), 1.0); add(a, decay(bp(noise(0.02), 1500, 0.8), 0.010), 0.8); return fade(norm(a, 0.6), 0.02) # a knock on the glass
 def hithead(): a = zeros(0.5); add(a, modes(0.45, [[2093, 0.40, 1.0], [3141, 0.32, 0.6], [5230, 0.18, 0.4], [7411, 0.10, 0.25]]), 0.8); add(a, decay(bp(noise(0.02), 4200, 1.0), 0.012), 1.0); return fade(norm(a, 0.7), 0.05)
 def kill(): a = zeros(0.9); add(a, decay(tone(0.25, lambda t: 70 + 90 * math.exp(-t * 30)), 0.18), 1.4); add(a, bar(659, 0.6), 0.7, 0.01); add(a, bar(988, 0.7), 0.7, 0.075); add(a, decay(bp(noise(0.03), 2500, 0.8), 0.02), 0.8); return fade(norm(clip(a, 1.3), 0.8), 0.1)
 
@@ -413,23 +435,30 @@ def action(kind):
 	if kind == "bolt_a": return cut("woodmetal/x/lock_open_01.ogg", 0.04, 0.16, 0, 0.8)
 	if kind == "bolt_b": a = cut("reload/rifle.wav", 1.20, 0.20, 0, 0.82); return add(a, cut("woodmetal/x/lock_open_01.ogg", 0.48, 0.18, 0, 0.85), 0.5, 0.05)
 	a = cut("reload/bullet1.wav", 0.13, 0.05, 0, R.uniform(0.62, 0.8)); return add(a, clack(R.uniform(1700, 2600), 0.04, 0.6), 0.6)
+# What makes a shot a blow and not a tick, on small speakers too: the punch [f0, f1, t60, level] that drops through the low middle, where a Deck
+# can still play it, and the roar of the powder behind it [centre, seconds, level].
+PUNCH = {
+	"rifle": [[640, 150, 0.085, 1.00], [560, 0.075, 0.95]], "smg": [[760, 205, 0.055, 0.85], [700, 0.050, 0.80]], "lmg": [[540, 125, 0.110, 1.10], [470, 0.095, 1.05]], "shotgun": [[430, 92, 0.170, 1.20], [380, 0.170, 1.25]],
+	"sniper": [[480, 96, 0.190, 1.25], [420, 0.200, 1.20]], "pistol": [[700, 180, 0.070, 0.95], [640, 0.060, 0.85]], "machpistol": [[820, 235, 0.045, 0.80], [780, 0.040, 0.75]], "magnum": [[470, 104, 0.150, 1.20], [430, 0.140, 1.10]], "minigun": [[560, 140, 0.060, 1.05], [500, 0.050, 0.95]]}
 def shot(id, ch, own):
-	near, mid, pitch, sec, sq, eg, (f0, f1, t6, tg), acts, drive = ARMS[id]; i = SHOT; v = 1.0 + (i % 4 - 1.5) * 0.012; n = near[i % len(near)]; m = mid[(i + i // len(near)) % len(mid)]
-	a = squash(cut(*n, sec, ch, pitch * v), sq, 0.010); a = shape(a, [(0, 1.0), (0.05, 1.0), (0.16, 0.55), (sec, 0.10)]); a = bell(bell(hp(a, 38), 3600, 4.5, 0.6), 420, -2.5, 0.8)
-	e = squash(echo(*m, sec, ch, pitch * v), 0.42, 0.045); e = norm(shape(e, [(0, 0.0), (0.014, 0.9), (0.05, 1.0), (sec * 0.45, 0.62), (sec * 0.8, 0.30), (sec, 0.0)]), 1.0); o = gain(norm(a, 1.0), 1.0); add(o, e, eg * (1.0 if own else 1.35))
-	add(o, decay(tone(t6 * 1.7, lambda x: f1 + (f0 - f1) * math.exp(-x * 32.0)), t6 * 1.3, 0.0012), tg * (1.0 if own else 0.7), 0.001)
-	for at, kind, g in acts: add(o, action(kind), g * (1.35 if own else 0.6), at)
-	return fade(hp(clip(o[:int(sec * SR)], drive), 30), 0.06)
+	near, mid, pitch, sec, sq, eg, (f0, f1, t6, tg), acts, drive = ARMS[id]; i = SHOT; v = 1.0 + (i % 4 - 1.5) * 0.012; n = near[i % len(near)]; m = mid[(i + i // len(near)) % len(mid)]; (p0, p1, pt, pg), (rc, rt, rg) = PUNCH[id]
+	a = squash(cut(*n, sec, ch, pitch * v), sq, 0.010); a = shape(a, [(0, 1.0), (0.05, 1.0), (0.16, 0.55), (sec, 0.10)]); a = bell(bell(bell(hp(a, 45), 3000, 1.0, 0.6), 640, 5.0, 0.7), 260, 3.0, 0.8)
+	e = squash(echo(*m, sec, ch, pitch * v), 0.42, 0.045); e = norm(shape(e, [(0, 0.0), (0.014, 0.9), (0.05, 1.0), (sec * 0.45, 0.66), (sec * 0.8, 0.34), (sec, 0.0)]), 1.0); o = gain(norm(a, 1.0), 0.85); add(o, e, (eg + 0.06) * (1.0 if own else 1.35))
+	punch = clip(tone(pt * 2.2, lambda x: (p1 + (p0 - p1) * math.exp(-x * 46.0)) * v), 2.4); add(o, decay(punch, pt * 1.5, 0.0009), pg * (0.80 if own else 0.66), 0.0008)
+	roar = squash(bp(noise(rt * 2.4), rc * v, 0.55), 0.25, 0.02); add(o, decay(norm(roar, 1.0), rt * 1.7, 0.0015), rg * (0.72 if own else 0.62), 0.001)
+	add(o, decay(tone(t6 * 1.7, lambda x: f1 + (f0 - f1) * math.exp(-x * 32.0)), t6 * 1.3, 0.0012), tg * (0.62 if own else 0.45), 0.001)
+	for at, kind, g in acts: add(o, lp(action(kind), 2600) if kind == "act" else action(kind), g * (0.75 if own else 0.35), at)
+	return fade(hp(lp(clip(o[:int(sec * SR)], drive * 1.15), 9500), 42), 0.06)
 def own(id): st = R.getstate(); l = shot(id, 0, True); R.setstate(st); r = shot(id, 1, True); k = 0.97 / max(peak(l), peak(r)); return [gain(l, k), gain(r, k)]
 def world(id): return norm(shot(id, 0, False), 0.97)
 XENO = {"rifle": (2300, 170, 0.15, 58), "smg": (2900, 260, 0.10, 84), "lmg": (1650, 120, 0.19, 50), "shotgun": (1150, 66, 0.32, 40), "sniper": (3700, 60, 0.50, 34), "pistol": (2600, 215, 0.14, 66), "magnum": (1450, 80, 0.28, 42), "machpistol": (3250, 300, 0.09, 92)}
 def alien(id, ch, own):
 	"""The Xenobots' own: the same weight behind it, with the powder taken out and a falling cry of current put in. One throat, two notes that beat."""
-	f0, f1, t, buzz = XENO[id]; a = shot(id, ch, own); a = gain(lp(a, 1500), 0.62); v = R.uniform(0.95, 1.05); L = min(len(a) / SR, t * 3.2)
+	f0, f1, t, buzz = XENO[id]; a = shot(id, ch, own); a = gain(lp(a, 2100), 0.95); v = R.uniform(0.95, 1.05); L = min(len(a) / SR, t * 3.2)
 	def cry(k): return lambda s: (f1 + (f0 - f1) * math.exp(-s * 5.2 / t)) * v * k
 	x = tone(L, cry(1.0), 0, saw); y = tone(L, cry(1.507)); z = tone(L, cry(0.5)); m = [0.30 * p + 0.42 * q + 0.62 * r for p, q, r in zip(x, y, z)]
 	m = [s * (0.72 + 0.28 * math.sin(TAU * buzz * i / SR)) for i, s in enumerate(m)]; m = decay(lp(m, 5200), t * 2.0, 0.0008)
-	add(a, m, 0.85); add(a, arc(min(L, 0.16), 120), 0.30, 0.004); add(a, blast(0.0004), 0.5); add(a, decay(tone(L, lambda s: 44 + 120 * math.exp(-s * 26)), t * 1.6), 0.55)
+	add(a, m, 0.50); add(a, arc(min(L, 0.16), 120), 0.16, 0.004); add(a, blast(0.0007), 0.6); add(a, decay(tone(L, lambda s: 44 + 120 * math.exp(-s * 26)), t * 1.6), 0.55)
 	return fade(clip(a, 1.7), 0.04)
 def x_own(id): st = R.getstate(); l = alien(id, 0, True); R.setstate(st); r = alien(id, 1, True); k = 0.97 / max(peak(l), peak(r)); return [gain(l, k), gain(r, k)]
 def x_world(id): return norm(alien(id, 0, False), 0.97)
@@ -509,8 +538,9 @@ def tread(kind):
 def r_land():
 	a = zeros(0.8); add(a, cut("impacts/x/Impacts/Impact %d.wav" % pick([1, 5]), 0.04, 0.6, 0, 0.72), 1.0); add(a, cut(WM + "metal_slam_01.ogg", 0.05, 0.5, 0, 0.62), 0.5); add(a, cut(pick([MT + "hit_03.ogg", MT + "falling_02.ogg"]), 0.0, 0.5, 0, 0.66), 0.28, 0.03); add(a, decay(tone(0.35, lambda t: 38 + 66 * math.exp(-t * 24)), 0.28, 0.002), 1.0); add(a, servo(0.30, 420, 170, 0.10), 1.0, 0.05)
 	add(a, cut("fant/x/Fantozzi-footsteps/flac/Fantozzi-SandR%d.flac" % (1 + SHOT), 0.0, 0.4, 0, 0.6, False), 0.4, 0.02); return fade(norm(clip(a[:int(0.8 * SR)], 1.6), 0.92), 0.1)
-def r_hitmetal(): a = zeros(0.45); add(a, blast(0.0005), 0.8); add(a, cut(pick([WM + "metal_hit_02.ogg", WM + "metal_hit_04.ogg", MT + "hit_06.ogg", WM + "hammer_01.ogg"]), 0.0, 0.42, 0, R.uniform(0.72, 0.9)), 0.9); add(a, cut(pick([MT + "hit_02.ogg", WM + "metal_sheet_05.ogg", MT + "hit_04.ogg", WM + "metal_sheet_01.ogg"]), 0.0, 0.40, 0, R.uniform(0.85, 1.05)), 0.7); add(a, grains(0.22, 150, 4500, 11000, (0.001, 0.004), lambda t: math.exp(-t * 16)), 0.25); return fade(norm(clip(a, 1.7), 0.9), 0.06)
-def r_armour(): a = zeros(0.34); add(a, blast(0.0008), 0.7); add(a, cut(pick([MT + "hit_02.ogg", MT + "hit_05.ogg", MT + "hit_04.ogg", MT + "hit_03.ogg"]), 0.0, 0.32, 0, R.uniform(0.75, 0.9)), 0.9); add(a, cut("impacts/x/Impacts/Impact %d.wav" % pick([4, 2, 5, 1]), 0.04, 0.24, 0, R.uniform(1.0, 1.25)), 0.6); add(a, cut(WM + "metal_hit_05.ogg", 0.0, 0.2, 0, R.uniform(0.8, 1.0)), 0.30); return fade(norm(clip(a, 1.8), 0.9), 0.06)
+def dent(f, t, g): return gain(decay(clip(tone(t * 2.0, lambda x: f * (0.42 + 0.58 * math.exp(-x * 70.0))), 2.0), t * 1.4, 0.0006), g) # plate giving way under it: a knock, not a ting
+def r_hitmetal(): a = zeros(0.45); add(a, blast(0.0009), 0.8); add(a, lp(cut(pick([WM + "metal_hit_02.ogg", WM + "metal_hit_04.ogg", MT + "hit_06.ogg", WM + "metal_hit_02.ogg"]), 0.0, 0.40, 0, R.uniform(0.62, 0.74)), 2400), 0.65); add(a, dent(R.uniform(420, 540), 0.055, 0.9)); add(a, decay(bp(noise(0.05), 1500, 0.6), 0.03), 0.6); return fade(norm(clip(a, 1.8), 0.85), 0.08)
+def r_armour(): a = zeros(0.34); add(a, blast(0.0012), 0.8); add(a, lp(cut(pick([MT + "hit_02.ogg", MT + "hit_05.ogg", MT + "hit_04.ogg", MT + "hit_02.ogg"]), 0.0, 0.30, 0, R.uniform(0.55, 0.66)), 1900), 0.6); add(a, dent(R.uniform(330, 420), 0.075, 1.1)); add(a, decay(bp(noise(0.06), 900, 0.6), 0.035), 0.7); return fade(norm(clip(a, 2.0), 0.9), 0.06)
 def r_hitstone(): a = zeros(0.6); add(a, blast(0.0004), 1.0); add(a, cut(pick([RK + "breaking_02.ogg", RK + "falling_05.ogg", RK + "breaking_01.ogg", RK + "falling_08.ogg"]), 0.0, 0.55, 0, R.uniform(0.75, 0.9), False), 0.9); add(a, squash(cut(pick([RK + "falling_01.ogg", RK + "falling_03.ogg", RK + "falling_09.ogg", "sfx2/x/sfx100v2_stones_01.ogg"]), 0.0, 0.5, 0, 0.9, False), 0.3, 0.03), 0.22, 0.05); add(a, decay(lp(noise(0.08), 700), 0.055), 1.1); return fade(norm(clip(a[:int(0.6 * SR)], 1.6), 0.88), 0.08)
 def r_hitearth(): a = zeros(0.45); add(a, cut("impacts/x/Impacts/Impact %d.wav" % pick([7, 8, 6]), 0.05, 0.3, 0, R.uniform(1.0, 1.2)), 1.0); add(a, cut("fant/x/Fantozzi-footsteps/flac/Fantozzi-Sand%s.flac" % pick(["L2", "R3", "L1"]), 0.0, 0.42, 0, R.uniform(0.85, 1.0), False), 0.7, 0.004); add(a, decay(lp(noise(0.1), 620), 0.06), 0.9); return fade(norm(clip(a, 1.6), 0.82), 0.08)
 def r_hitsnow(): a = zeros(0.4); add(a, cut("snow/x/Corsica_S-Walking_in_Snow/Corsica_S-Walking_on_snow_covered_gravel_%02d.flac" % (2 + SHOT * 7), 0.0, 0.35, 0, 1.15, False), 0.9); add(a, decay(lp(noise(0.1), 800), 0.06), 1.2); return fade(norm(clip(a, 1.4), 0.75), 0.08)
@@ -552,8 +582,8 @@ ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom2, 5
 	"mag_out": [r_mag_out, 1], "mag_in": [r_mag_in, 1], "bolt": [r_bolt, 1], "slide": [r_slide, 1], "reload": [r_reload, 1], "draw": [r_draw, 2], "aim_in": [lambda: aim(True), 1], "aim_out": [lambda: aim(False), 1], "empty": [r_empty, 1], "swing": [r_swing, 1], "melee": [r_melee, 2], "bonk": [bonk, 3], "block": [block, 3], "slam": [m_slam, 4], "fall": [m_fall, 1], "thud": [m_thud, 2], "clank": [m_clank, 3], "slash": [m_slash, 3], "cut": [m_cut, 3], "clash": [m_clash, 3], "parry": [parry, 2], "glint": [glint, 1], "pop": [r_pop2, 4], "boing": [r_boing, 1], "bounce": [r_bounce, 3],
 	"dash": [lambda: r_jet(0.5, 2600, 500), 1], "pad": [lambda: r_jet(0.85, 700, 2600), 1], "shield_hit": [shield_hit, 3], "shield_down": [shield_down, 1], "shield_up": [shield_up, 1], "stun": [stun, 1], "hurt": [hurt, 3],
 	"coil": [coil, 2], "coil_tap": [coil_tap, 2], "pulse": [pulse, 4], "pulse_idle": [pulse_idle, 3], "vent": [vent, 1], "chrono": [chrono, 3], "chrono_hit": [chrono_hit, 2], "gravity": [gravity, 2], "well": [well, 1], "implode": [implode, 1],
-	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [lambda: boop(500, 385, 0.13, 0.40, 0.0, 26.0), 1], "ui_ok": [lambda: boop(385, 590, 0.17, 0.46, 0.0, 24.0), 1], "ui_back": [lambda: boop(420, 265, 0.17, 0.48, 0.06, 24.0), 1], "buy": [lambda: boop(330, 740, 0.24, 0.60, 0.05, 16.0), 1],
-	"deny": [lambda: boop(250, 185, 0.17, 0.62, 0.28, 20.0), 1], "start": [lambda: tune([440, 440, (880, 660)], 0.17, 0.6, 0.6), 1], "win": [lambda: tune([523, 659, 784, (1047, 784), 784, (1047, 1319, 784)], 0.13, 0.9, 0.7), 1], "lose": [lambda: tune([392, 330, 262, (196, 131)], 0.18, 0.9, 0.65, 3000), 1],
+	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [u_move, 4], "ui_ok": [u_ok, 1], "ui_back": [u_back, 1], "buy": [u_buy, 1],
+	"deny": [u_deny, 1], "start": [lambda: tune([440, 440, (880, 660)], 0.17, 0.6, 0.6), 1], "win": [lambda: tune([523, 659, 784, (1047, 784), 784, (1047, 1319, 784)], 0.13, 0.9, 0.7), 1], "lose": [lambda: tune([392, 330, 262, (196, 131)], 0.18, 0.9, 0.65, 3000), 1],
 	"loop_spin": [spin, 1], "loop_coil_up": [coil_up, 1], "loop_chrono_up": [chrono_up, 1], "loop_thermal": [r_thermal, 1], "loop_stream": [r_stream, 1]})
 for k_ in ("valley", "desert", "blizzard", "fire", "space", "ward", "rain"): ALL["amb_" + k_] = [lambda k_=k_: amb(k_), 1]
 
@@ -568,7 +598,7 @@ def write(name, a):
 def job(q):
 	global SHOT; name, i, n = q; SHOT = i; R.seed("%s %d" % (name, i)); f = ALL[name][0]; a = f(); return name, i, write(name if n == 1 else "%s_%d" % (name, i + 1), a)
 if __name__ == "__main__":
-	os.makedirs(OUT, exist_ok=True); want = sys.argv[1] if len(sys.argv) > 1 else ""; jobs = [(k, i, v[1]) for k, v in ALL.items() if want in k for i in range(v[1])]; total = 0.0
+	os.makedirs(OUT, exist_ok=True); want = sys.argv[1] if len(sys.argv) > 1 else ""; jobs = [(k, i, v[1]) for k, v in ALL.items() if any(w in k for w in want.split(",")) and not (len(sys.argv) > 2 and k in sys.argv[2].split(",")) for i in range(v[1])]; total = 0.0
 	with Pool(6) as p:
 		for name, i, s in p.imap_unordered(job, jobs): total += s
 	print("%d sounds, %.0f seconds" % (len(jobs), total))

@@ -86,7 +86,7 @@ func _carry(k: String, i: int, at: Vector2, shows: Array) -> void:
 
 func _top_key(r: Robot) -> Array:
 	var foe := 0; for e: Variant in _met: if is_instance_valid(e) and (e as Robot).alive: foe |= 2 if (e as Robot).build.get("kind", "anthro") == "xeno" else 1
-	return [game.state, ceili(maxf(0.0, game.clock)), game.team_kills.duplicate(), game.team_wins.duplicate(), game.robots.map(func(o: Robot) -> int: return o.kills * 1000 + o.deaths) if game.ffa else [], int(_near_d) if _near else -1, _near.get_meta("kind") if _near else "", foe, game.round_no, _big(game.watching), 0 if game.link == null else Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), fmod(_age, 1.2) < 0.8, _age < 14.0, game.mallet, game.ffa]
+	return [game.state, ceili(maxf(0.0, game.clock)), game.team_kills.duplicate(), game.team_wins.duplicate(), game.robots.map(func(o: Robot) -> int: return o.kills * 1000 + o.deaths) if game.ffa else [], int(_near_d) if _near else -1, _near.get_meta("kind") if _near else "", foe, game.round_no, _big(game.watching), 0 if game.link == null else Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), fmod(_age, 1.2) < 0.8, _age < 14.0, game.mallet, game.ffa, r.pilot.third(), Game.pad]
 func _status_key(r: Robot) -> Array:
 	var W: float = {"grown": 160.0, "arcs": 352.0, "tube": 88.0}.get(look, 268.0) # how long the longest gauge is: less than a point's worth of change doesn't show
 	var k := r.hull / r.hull_max; var bad := k <= 0.3 or r.shield <= 0.0 or r.stun_t > 0.0 or r.lost >= 0
@@ -232,8 +232,9 @@ func _top(W: float, r: Robot) -> void:
 	if foe: text(Vector2(X, Y), "THREAT DETECTED:", 14, DIM, al); text(Vector2(X, Y + 19), _force(), 18, Color("ffb0a4"), al, bold)
 	else: text(Vector2(X, Y), "ROUND %d/%d" % [game.round_no, game.rules.rounds], 14, DIM, al); text(Vector2(X, Y + 19), ("LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0))) + " // %s WATCHING" % _big(game.watching), 15, INK, al)
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
+	var other := "FIRST PERSON" if r.pilot.third() else "THIRD PERSON"
 	var goal := String(Defs.MELEE[game.arms()].shout) + " EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
-	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "%s-UNIT %02d // [%s] SCORES" % ["XENO" if xeno else "ANTHRO", r.idx + 1, key("board").to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
+	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "[%s] %s // [%s] SCORES" % [key("view").to_upper(), other, Game.label("board", true).to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
 func _force() -> String: # what one is up against
 	var k := {}; for e: Variant in _met: if is_instance_valid(e): k[(e as Robot).build.get("kind", "anthro")] = true
@@ -369,7 +370,7 @@ func _duel(c: Vector2, r: Robot, p: Pilot) -> void:
 		var w := 250.0; var col: Color = (P.hot if fmod(_age, 0.16) < 0.08 else INK) if d.tired > 0.0 else (P.hot if k < 0.18 else (P.life if not xeno else P.line.lightened(0.3)))
 		draw_rect(Rect2(c.x - w * 0.5 - 3, y - 3, w + 6, 12), Color(0, 0.01, 0.02, 0.5 * _servo)); draw_rect(Rect2(c.x - w * 0.5, y, w * k, 6), Style.soft(col, _servo)); text(Vector2(c.x - w * 0.5 - 12, y + 9), "SINEW" if xeno else "SERVO", 14, Style.soft(INK, 0.8 * _servo), 2, bold)
 	if d.act == Duel.WIND and r.wind > 0.02: draw_rect(Rect2(c.x - 63, y - 17, 126, 8), Color(0, 0.01, 0.02, 0.5)); draw_rect(Rect2(c.x - 60, y - 15, 120 * r.wind, 4), P.hot if r.wind >= 1.0 else P.pop)
-	if o == null and p._out and game.state == "live" and _age < 40.0: text(Vector2(c.x, y - 26), "[%s] LOCK ON" % key("lock").to_upper(), 16, Style.soft(INK, 0.8), 1, bold)
+	if o == null and p._out and game.state == "live" and _age < 40.0: text(Vector2(c.x, y - 26), "[%s] LOCK ON  //  [%s] %s" % [key("lock").to_upper(), key("view").to_upper(), "FIRST PERSON" if p.third() else "THIRD PERSON"], 16, Style.soft(INK, 0.8), 1, bold)
 	if p.word_t > 0.0: var a := clampf(p.word_t * 2.5, 0.0, 1.0); var z := 30 + int(10.0 * clampf((p.word_t - 0.95) / 0.15, 0.0, 1.0)); text(Vector2(c.x, y - 44), p.word, z, Style.soft(p.word_c, a), 1, bold)
 var _servo := 0.0
 
