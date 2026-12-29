@@ -396,7 +396,7 @@ func _ready() -> void:
 	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 120.0, p.hull_max) # strength 5 in this test
 	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
 	for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
-	if top > 1.85: print("RESULT note: a jump of %.2f m from %s, something lent a hand, once more" % [top, foot]); p.velocity = Vector3.ZERO; p.global_position = best.pos; await ticks(60); await clear.call(); foot = p.global_position; top = 0.0; p.jump = true; for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
+	if top > 1.85: print("RESULT note: a jump of %.2f m from %s, something lent a hand, once more" % [top, foot]); p.velocity = Vector3.ZERO; p.global_position = foot + p.up * 0.05; await ticks(60); await clear.call(); foot = p.global_position; top = 0.0; p.jump = true; for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
 	ok("jump is about 1.6 m", top > 1.35 and top < 1.85, top)
 	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 1.5 and early < full * 0.9 and full > 6.3, [early, full]); stick.call(1, 0.0); await ticks(5); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
 	await clear.call()
