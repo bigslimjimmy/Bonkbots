@@ -8,11 +8,13 @@
 - Robots walk and run like something with weight: hips, chest and weapon move with the legs, Anthrobots vault over a straight leg, Xenobots spring.
 - Guns sound like guns: a crack, a body and a tail.
 - The menus tap and click like a machine.
-- Light, color and air in every arena. Shafts of sun, bluer skies over Verdant Reach and Overgrowth, a sky you can see over Longdrop, volcanoes with gullies and running lava around both works, crust on the lava of the Cinder Twins, a clearer night over the Vesper Spires.
+- Light, color and air in every arena. Shafts of sun, bluer skies over Verdant Reach and Overgrowth, a sky you can see over Longdrop, volcanoes with gullies and running lava around both works, crust on the lava of the Cinder Twins, a clearer night over the Vesper Spires, snow on the rocks of the Whiteout Moon, woods and meadows on the far worlds of Shatterbelt.
 - Leaves thin out in front of the camera instead of filling the screen.
 - On a monitor or TV the arena is drawn to fit what the Deck can do at 60. SETTINGS, Big screens has a switch for that.
 
 # Fixed
 - Packet Dash sometimes took the energy and went nowhere. It always goes now, and if there's no room at all it costs nothing.
+- White cones that stood in the snow and on cliffs.
+- With your back to a wall the camera no longer looks at the inside of your own robot.
 
 Friends who play together all need 0.10.0.

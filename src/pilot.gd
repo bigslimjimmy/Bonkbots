@@ -350,7 +350,7 @@ func _place_over(dt: float, t: Transform3D) -> void:
 	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
 	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh) + r.wall_side * 0.08))).orthonormalized(), p)
-	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 98.0), minf(1.0, dt * 12.0) if dt > 0.0 else 1.0); r.rig.visible = p.distance_to(t.origin + up * 1.1) > 0.85
+	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 98.0), minf(1.0, dt * 12.0) if dt > 0.0 else 1.0); _clear(p, t.origin + up * 1.1)
 
 ## Behind the shoulder. Locked on, it keeps both of them in the picture: the opponent near the middle, one's own robot in front and to the side.
 func _place_out(dt: float, t: Transform3D) -> void:
@@ -370,7 +370,9 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh)))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
-	r.rig.visible = p.distance_to(t.origin + up * 1.1) > 0.95 # squeezed into a corner, it looks past itself
+	_clear(p, t.origin + up * 1.1)
+## Squeezed against a wall, the camera would see nothing but its own robot's back: then it looks past it.
+func _clear(p: Vector3, chest: Vector3) -> void: r.rig.visible = p.distance_to(chest) > (1.12 if r.rig.visible else 1.32)
 var _ball := SphereShape3D.new()
 
 func stepped(rise: float) -> void: _eyeh -= rise # the eye glides up a step instead of jumping
