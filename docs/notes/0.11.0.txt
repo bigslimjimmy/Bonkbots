@@ -1,0 +1,17 @@
+From a friend's notes after a day of playing.
+
+# Better
+- Upgrades matter less. A robot with everything used to come out more than 2 to 1 against a new one, now it is about 3 to 2. New robots start with one level of everything, and so does yours if one was still empty.
+- When you host, Upgrades can be set to the same for all: everybody gets three levels of everything for that match.
+- The sniper rifle is worth carrying. Two hits anywhere scrap any robot, one in the head does it alone, a shot that would shave the paint off counts, the scope is x3.2 and comes back up by itself after a reload.
+- The Heavy no longer does everything best. It spreads wider, kicks more, and you are slower while it fires. The carbine hits harder.
+- What lies in the arena is a power weapon now. A fully charged Coil-Lance goes through anybody, the Thermal Rupturer melts in about a second, Chrono-Plasma flies faster, the Gravity-Arc and the Comet hit harder, the Tempest spins up sooner. They take 60 seconds to come back.
+- Guns, legs and fists work together. You can run while you reload. Pulling the trigger breaks off a reload if there are rounds left. A pull a moment too early still fires. Sidearms come out faster. When somebody in reach has lost their shield, the screen says FINISH IT, and one punch does.
+
+# Fixed
+- Railings stood across the top of stairs in Brood Forge, the Fabrication Plant, The Narrows and Longdrop. Every flight is open now.
+- Holes in the floor under the stairs of Brood Forge and the Fabrication Plant.
+- One flight in the Fabrication Plant led straight into a trough of molten metal.
+- The Coil-Lance's beam, and every other trail of light, stays at the barrel when you turn.
+
+Friends who play together all need 0.11.0.

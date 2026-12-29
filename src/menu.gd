@@ -317,7 +317,7 @@ func _friends_host() -> void:
 	if Net.code != "": _row("Enter your friend's code", "", "Your router only lets in people you've called. This calls your friend.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen under JOIN WITH A CODE.", true, Net.use_code))
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
 	_pick("Friends are", "In Red v Blue: all on your side against the bots, or spread over both teams.", n, "pals", [0, 1], ["Together", "Against each other"])
-	_pick("Upgrades", "For a friend who only just started: gives every pilot's robot three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
+	_pick("Upgrades", "The same for all: every pilot's robot gets three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
 	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	var maps := range(1, Defs.MAPS.size() + 1); _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))

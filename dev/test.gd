@@ -61,6 +61,9 @@ func _only_menus(m: Node) -> void:
 		for t in range(1, Menu.TABS.size()):
 			m.menu.open(t); await ticks(3); await press.call(JOY_BUTTON_Y); await ticks(3); ok("%s: the other robot, same page" % Menu.TABS[t], m.menu.tab == t and Game.data.kind != kind and on.call() != null, [m.menu.tab, Game.data.kind]); await press.call(JOY_BUTTON_Y); await ticks(3)
 			await press.call(JOY_BUTTON_B); await ticks(3); ok("%s: B goes back" % Menu.TABS[t], m.menu.tab == 0 and Game.data.kind == kind and on.call() != null, m.menu.tab)
+	Net.role = "host"; Net.me = 1; Net.people = [Net.card()]; Net._open(Net.MAX); m.menu.open(Menu.FRIENDS); await ticks(4); var up_: Array = m.menu.buttons().filter(func(b: Button) -> bool: return name_.call(b) == "Upgrades"); ok("the host can make upgrades the same for all", up_.size() == 1, [Net.role, m.menu.tab, m.menu.buttons().map(func(b: Button) -> String: return name_.call(b))])
+	if up_.size(): up_[0].grab_focus(); await ticks(2); await press.call(JOY_BUTTON_DPAD_RIGHT); ok("and it takes", int(Net._rules().get("even", 0)) == 1, Net._rules()); await ticks(40); await _pic("host")
+	Game.data.net.even = 0; Net.close(); m.menu.open(0); await ticks(3)
 	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 12, mallet = 0}); await ready_(m); await ticks(10)
 	await press.call(JOY_BUTTON_START); await ticks(4); ok("Start pauses", m.pause != null and get_tree().paused); await _pic("pause"); ok("Resume is selected", name_.call(on.call()) == "Resume", name_.call(on.call()))
 	await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); ok("down to Leave match", name_.call(on.call()) == "Leave match", name_.call(on.call())); await press.call(JOY_BUTTON_DPAD_UP); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(4); ok("A on Resume goes on", m.pause == null and not get_tree().paused)
@@ -294,6 +297,7 @@ func _feel(m: Node) -> void:
 	give.call("sniper", 5); p.ads = true; var clear := func(d: float) -> bool: return p._ray(p.eye(), p.eye() + p.view_dir() * d).is_empty()
 	for i in 12: if not clear.call(30.0): p.aim_basis = p.aim_basis.rotated(p.up, 0.5)
 	stand.call(20.0); await ticks(2); step.call(1, true); var one := v.alive; step.call(80, false); step.call(1, true); ok("sniper: two anywhere scrap a robot with every upgrade", one and not v.alive, [one, v.alive, v.shield, v.hull])
+	ok("and so do two in an arm or a leg", 2.0 * 0.85 * float(Defs.WEAPONS.sniper.dmg) >= v.shield_max + v.tough(), v.tough())
 	v.spawn({pos = p.global_position + p.view_dir() * 20.0, up = p.up}); stand.call(20.0, 0.47); give.call("sniper", 5); p.ads = true; await ticks(2); step.call(1, true); var near := v.shield < v.shield_max; stand.call(20.0, 0.80); step.call(80, false); await ticks(2); step.call(1, true); ok("sniper: shaving the paint off is a hit, a hand's breadth further is not", near and v.shield == v.shield_max, [near, v.shield])
 	stand.call(3.0); await ticks(2); ok("no call to finish somebody who still has a shield", p.punchable(true) == null and p.punchable() == v); v.shield = 0.0; ok("but once it is gone there is", p.punchable(true) == v); v.set_physics_process(true); p._strike(v); ok("and a punch does it, whatever the hull is made of", not v.alive, v.hull)
 	if _dir != "": # what it looks like: the call to finish it, through the scope, and running while it reloads
