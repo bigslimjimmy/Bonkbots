@@ -9,7 +9,7 @@ instance uniform float heat = 0.0;       // of the wound: 3 white hot, 0.3 ember
 instance uniform float soot : hint_range(0, 1) = 0.0;
 instance uniform float gone : hint_range(0, 1) = 0.0;
 varying vec3 at;
-void vertex() { int c_; vec3 t_; float l_; mech_vertex(UV.x, COLOR.rgb, c_, t_, l_); code = c_; tone = t_; lamp = l_; low = vec2(VERTEX.y, NORMAL.y); at = VERTEX; }
+void vertex() { int c_; vec3 t_; float l_; mech_vertex(UV.x, COLOR.rgb, c_, t_, l_); code = c_; tone = t_; lamp = l_; low = vec4(VERTEX.y, NORMAL.y, VERTEX.x, VERTEX.z); at = VERTEX; }
 void fragment() {
 	float d = 9.0, torn = 0.0;
 	if (dot(cut.xyz, cut.xyz) + abs(hole.w) > 0.001) torn = (vnoise(at * 24.0) - 0.5) * 0.075 + (vnoise(at * 71.0) - 0.5) * 0.022;

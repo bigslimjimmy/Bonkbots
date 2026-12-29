@@ -10,7 +10,7 @@ uniform vec3 along = vec3(0.0, 1.0, 0.0); // which way it grew
 uniform vec3 stain = vec3(0.62, 0.465, 0.295); uniform float cracks = 0.80; uniform float size = 1.0;                 // 1 for something as big as a robot, more for what is held in a hand
 uniform bool view = false; // in the pilot's own hands: squeezed toward the lens, see mechview
 varying vec3 own;
-void vertex() { int c_; vec3 t_; float l_; mech_vertex(UV.x, COLOR.rgb, c_, t_, l_); code = c_; tone = t_; lamp = l_; low = vec2(VERTEX.y, NORMAL.y); own = VERTEX;
+void vertex() { int c_; vec3 t_; float l_; mech_vertex(UV.x, COLOR.rgb, c_, t_, l_); code = c_; tone = t_; lamp = l_; low = vec4(VERTEX.y, NORMAL.y, VERTEX.x, VERTEX.z); own = VERTEX;
 	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)); if (view) POSITION.z = mix(POSITION.z, POSITION.w, 0.88); }
 // Small round pits, one to a cell at most, no two alike.
 float pits(vec3 x, float many) {

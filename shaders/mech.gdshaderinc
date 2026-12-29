@@ -1,7 +1,7 @@
 // Robots and weapons baked by dev/forge.gd. UV = (metal + 2 * code, roughness); code: 1 first paint, 2 second paint, 3 glow, +4 worn edge,
 // +8 stencil; 7 is an eye or visor and 11 an armour chip, both in the team's colour, 15 lit glass. COLOR.rgb is a square-rooted tint and COLOR.a baked
 // occlusion. UV2 is metres across the surface, or stencil atlas coordinates.
-instance uniform vec4 paint_a : source_color = vec4(0.36, 0.40, 0.31, 1.0);
+instance uniform vec4 paint_a : source_color = vec4(0.36, 0.40, 0.31, 1.0); // less than opaque says that it is a pattern: Defs.CAMO
 instance uniform vec4 paint_b : source_color = vec4(0.16, 0.17, 0.16, 1.0);
 instance uniform vec4 glow_c : source_color = vec4(1.0, 0.62, 0.2, 1.0);
 instance uniform vec4 team_c : source_color = vec4(1.0, 0.62, 0.2, 1.0);
@@ -11,7 +11,7 @@ instance uniform vec4 state = vec4(0.0); // x: 0 calm, 1 enemy seen, 2 hurt, 3 a
 uniform sampler2D stencil : hint_default_black, filter_linear_mipmap_anisotropic;
 varying flat int code;
 varying flat float lamp; // how bright its lights are this moment
-varying vec2 low;        // height in the part, and how far it faces up
+varying vec4 low;        // height in the part, how far it faces up, and where on it sideways and in depth
 varying vec3 tone;
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vnoise2(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
@@ -42,8 +42,21 @@ void mech_star(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, o
 	vec3 deep = tone_ * vec3(0.62, 0.30, 0.95), hot = mix(tone_, vec3(1.0, 0.92, 1.0), 0.62); float back = 1.0 - clamp(dot(N, V), 0.0, 1.0);
 	lit = deep * (0.12 + 0.30 * m) + deep * arm * 0.85 + mix(tone_, hot, 0.5) * thread * (0.35 + 0.8 * m) + hot * core * 0.95 + tone_ * smoothstep(0.80, 0.90, vnoise(vec3(u2 * 16.0, 3.0))) * 0.8 + tone_ * back * back * 0.35; lit *= mix(1.0, 0.35, smoothstep(0.80, 1.0, d)); col = deep * 0.06; r = 0.07;
 }
-void mech(int code_, vec3 tone_, vec2 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
+// Camouflage, sprayed on in patches that run on round the plates. p: where on the part, in metres. k: the colour it starts from, and which pattern.
+vec3 camo(vec3 p, vec4 k) {
+	bool grown = k.a < 0.63, violet = grown ? k.a < 0.50 : k.a < 0.77; vec3 q = p + state.w * 5.1;
+	vec3 c1 = violet ? vec3(0.052, 0.020, 0.105) : vec3(0.066, 0.036, 0.018), c2 = violet ? vec3(0.235, 0.175, 0.330) : vec3(0.265, 0.205, 0.105), c3 = violet ? vec3(0.012, 0.009, 0.022) : vec3(0.014, 0.015, 0.011);
+	float f = vnoise(q * 34.0) - 0.5; // the ragged edge of a spray gun
+	if (grown) { // drawn out along the body and split into stripes, like something that hunts between tall grass
+		q.y *= 0.42; float w = vnoise(q * 11.0) * 2.4, s = sin((q.y * 2.1 + q.x * 0.8 + q.z * 0.6) * 46.0 + w * 5.0) * 0.5 + 0.5, m = vnoise(q * 7.0 + 9.0); s += f * 0.30;
+		vec3 c = mix(k.rgb, c2, smoothstep(0.56, 0.64, m)); c = mix(c, c1, smoothstep(0.60, 0.70, s) * smoothstep(0.30, 0.42, m)); return mix(c, c3, smoothstep(0.88, 0.95, s) * smoothstep(0.36, 0.5, m));
+	}
+	float a = vnoise(q * 9.0) + f * 0.16, b = vnoise(q * vec3(7.5, 11.0, 7.5) + 17.0) + f * 0.16, d = vnoise(q * vec3(8.0, 13.0, 8.0) + 41.0) + f * 0.18;
+	vec3 c = mix(k.rgb, c1, smoothstep(0.525, 0.555, a)); c = mix(c, c2, smoothstep(0.590, 0.620, b)); return mix(c, c3, smoothstep(0.655, 0.680, d));
+}
+void mech(int code_, vec3 tone_, vec4 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
 	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = unmoved(uv.x) - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
+	if (paint_a.a < 0.93 && pal == 1) { vec3 t0 = tone_ / max(paint_a.rgb, vec3(0.004)); tone_ = t0 * camo(vec3(low_.z, low_.x, low_.w), paint_a); col = tone_; }
 	if (code_ == 15) { if (uv.y < 0.07) mech_star(tone_ * lamp, u2, N, V, col, r, lit); else mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3 && !painted) { lit = tone_ * lamp; col = tone_ * 0.04; r = 0.10; met = 0.0; return; } // a lamp behind clear glass
 	if (met > 0.4 && r < 0.2 && !painted) return; // lenses, piston rods and solar cells are wiped clean

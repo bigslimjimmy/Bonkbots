@@ -126,9 +126,9 @@ func _parts(kind: String, k: int) -> void:
 				if _own(kind, s, q, d): o[s] = q; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look[s] = q; _wear(kind, look))
 			_stand(c, s, q, d, o[s] == q); c.shape = Cell.PART; c.pic = T; c.at = Menu.thumb("part", row, col); col += 1
 		row += 1
-	var n := 0; var base: Array = Defs.COATS[kind][o.torso]
+	var n := 0; var base: Array = Defs.COATS[kind][o.torso]; var step_ := 414.0 / Defs.PAINTS[kind].size()
 	for id: String in Defs.PAINTS[kind]:
-		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * 31.85, 655, 29.8, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func() -> void:
+		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * step_, 655, step_ - 2.0, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func() -> void:
 			if _own(kind, "paint", id, d): o.paint = id; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look.paint = id; _wear(kind, look))
 		_stand(c, "paint", id, d, o.paint == id); c.shape = Cell.COAT; c.coats = [d.a if d.a != "" else base[0], d.b if d.b != "" else base[1]]; n += 1
 	n = 0; var sx: float = SIDE[k] + 14.0
@@ -243,10 +243,19 @@ class Cell extends Button:
 		if own: return
 		var c: Color = page.P.pop; if cost > 0: Archive.say(self, p, "%d" % cost, 13, c, 1.0, 99, "-Bold"); var h := PackedVector2Array([p + Vector2(-17, -4.5), p + Vector2(-12.5, -9.5), p + Vector2(-8, -4.5), p + Vector2(-12.5, 0.5)]); draw_colored_polygon(h, c)
 		else: draw_rect(Rect2(p + Vector2(-9, -7), Vector2(9, 7)), c); draw_arc(p + Vector2(-4.5, -7), 3.0, PI, TAU, 8, c, 1.5, true)
+	## A swatch of a pattern.
+	func _patches(r: Rect2, c: String) -> void:
+		var violet := c.right(2) in ["b2", "70"]; var l := [Color("3f2768"), Color("a08bc6"), Color("1a1426")] if violet else [Color("4a3420"), Color("8f7f58"), Color("1d1e19")]
+		if c.right(2) in ["90", "70"]:
+			for k in 4: var y := r.position.y + r.size.y * (0.14 + k * 0.24); draw_colored_polygon(PackedVector2Array([Vector2(r.position.x, y + 2), Vector2(r.position.x + r.size.x * 0.5, y - 2.0), Vector2(r.end.x, y + 1), Vector2(r.end.x, y + 3), Vector2(r.position.x + r.size.x * 0.5, y + 1.5)]), l[[0, 2, 0, 1][k]])
+			return
+		for e: Array in [[0.10, 0.12, 0.46, 0.26, 0], [0.55, 0.42, 0.40, 0.24, 0], [0.12, 0.62, 0.36, 0.22, 1], [0.58, 0.08, 0.34, 0.18, 2], [0.42, 0.76, 0.40, 0.16, 2]]:
+			var q := r.position + Vector2(e[0], e[1]) * r.size; var z := Vector2(e[2], e[3]) * r.size; draw_colored_polygon(PackedVector2Array([q + z * Vector2(0.2, 0), q + z * Vector2(0.8, 0.1), q + z * Vector2(1, 0.6), q + z * Vector2(0.6, 1), q + z * Vector2(0.1, 0.8)]), l[e[4]])
 	func _draw() -> void:
 		var L: Color = page.P.line; var f := has_focus(); var r := Rect2(Vector2.ZERO, size); var ink: Color = INK if on else TEXT
 		if shape == COAT:
-			var i := r.grow(-3.0); var h := i.size.y * (1.0 if coats.size() == 1 else 0.62); draw_rect(Rect2(i.position, Vector2(i.size.x, h)), Color(coats[0])); if coats.size() > 1: draw_rect(Rect2(i.position + Vector2(0, h), Vector2(i.size.x, i.size.y - h)), Color(coats[1])); if coats.size() > 2: draw_rect(Rect2(i.position + Vector2(0, h - 1), Vector2(i.size.x, 3)), Color(coats[2]))
+			var i := r.grow(-3.0); var h := i.size.y * (1.0 if coats.size() == 1 else 0.62); draw_rect(Rect2(i.position, Vector2(i.size.x, h)), Color(String(coats[0]).left(6))); if String(coats[0]).length() > 6: _patches(Rect2(i.position, Vector2(i.size.x, h)), coats[0])
+			if coats.size() > 1: draw_rect(Rect2(i.position + Vector2(0, h), Vector2(i.size.x, i.size.y - h)), Color(coats[1])); if coats.size() > 2: draw_rect(Rect2(i.position + Vector2(0, h - 1), Vector2(i.size.x, 3)), Color(coats[2]))
 			draw_colored_polygon(PackedVector2Array([i.position, i.position + Vector2(i.size.x * 0.7, 0), i.position + Vector2(0, h * 0.7)]), Color(1, 1, 1, 0.10)); if not own: draw_rect(i, Color(INK, 0.55)); price(r.end - Vector2(5, 6))
 			if on: draw_rect(r.grow(-1), L, false, 2.0); draw_rect(Rect2(r.position.x + 3, r.end.y - 6, r.size.x - 6, 3), L)
 			elif not f: draw_rect(r.grow(-2.5), LINE, false, 1.0)

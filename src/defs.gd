@@ -162,6 +162,7 @@ const PART_NOTES := {
 		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing", "heavy": "Plate on the outside, pistons on the inside"},
 		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath", "heavy": "A disc at every joint, an exhaust at the heel"}},
 }
+## Two more digits on a colour make it a pattern (camo() in shaders/mech.gdshaderinc): cc and b2 are sprayed patches, 90 and 70 are stripes; the second of each pair is violet.
 ## Paints and weapon finishes. An empty colour leaves every part the way its set was built.
 const PAINTS := {
 	"anthro": {
@@ -170,6 +171,9 @@ const PAINTS := {
 		"bone": {name = "Bone", a = "dfe3e6", b = "39424d", cost = 0},
 		"signal": {name = "Signal Orange", a = "f0702a", b = "2b2f36", cost = 0},
 		"olive": {name = "Surplus Olive", a = "68705a", b = "2c302a", cost = 0},
+		"brown": {name = "Saddle Brown", a = "5c4431", b = "2a211a", cost = 0},
+		"camo": {name = "Woodland", a = "5f6841cc", b = "2b2a22", cost = 0, note = "Four colors, sprayed on by hand"},
+		"violet": {name = "Violet Hour", a = "553b78b2", b = "1f1a2b", cost = 0, note = "Camouflage, for a place that is purple"},
 		"sunroom": {name = "Sunroom", a = "d6caac", b = "35584a", cost = 0},
 		"terrace": {name = "Terracotta", a = "c06a44", b = "e6d8b8", cost = 4},
 		"canopy": {name = "Canopy", a = "4c7340", b = "d8c48e", cost = 4},
@@ -184,6 +188,9 @@ const PAINTS := {
 		"bone": {name = "Ivory", a = "ece4d2", b = "2c2438", cost = 0},
 		"signal": {name = "Ember Shell", a = "d9623a", b = "2b1c30", cost = 0},
 		"olive": {name = "Lichen", a = "7c8a5e", b = "28302a", cost = 0},
+		"brown": {name = "Tannin", a = "6a5140", b = "2e2120", cost = 0},
+		"camo": {name = "Thicket", a = "6c714b90", b = "2a2820", cost = 0, note = "It grew in this way"},
+		"violet": {name = "Nightshade", a = "5f438670", b = "221730", cost = 0, note = "Stripes for hunting after dark"},
 		"sunroom": {name = "Nectar", a = "e0c48a", b = "6a3f5e", cost = 0},
 		"terrace": {name = "Coral", a = "cc7460", b = "f0dcc8", cost = 4},
 		"canopy": {name = "Moss Wing", a = "3c6a50", b = "c8b4e0", cost = 4},
