@@ -90,7 +90,8 @@ func gait(what: String) -> void: # ten moments of one stride, or of walking up s
 			rig.position = base + Vector3(0, 0, -0.42 * k); await physics_frame; var h := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(rig.position + Vector3.UP * 3, rig.position - Vector3.UP, 1)); rig.position.y = h.position.y; rig.rotation.y = 0.5 if k % 2 else 0.0
 			for i in 40: await process_frame; rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
 			look(3.6, 0.75, rig.position)
-		else: for i in int(round(4.75 / 7.7 * 60.0 / 10.0)): await process_frame; rig.animate(1.0 / 60.0, v, true, 0.0, false, 0.0)
+		else: 
+			var one: float = rig.stride_at(sp) / sp / 10.0 / 4.0; for i in 4: await process_frame; rig.animate(one, v, true, 0.0, false, 0.0)
 		await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
 	save(shots, "%s_%s" % [what, env("NAME", "a")], 5); rig.queue_free()
 
