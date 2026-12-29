@@ -263,7 +263,7 @@ func _play() -> void:
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
 	_pick("Mallet round", "Big two-handed hammers, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "What everyone swings in it. Swords are the two-handed kind.", r, "arms", [0, 1], ["Hammers", "Swords"])
-	_row("Quit", "", "Back to Steam.", func(): Game.save(); get_tree().quit())
+	_row("Quit", "", "Back to Steam." if Game.from_steam else "Back to the desktop.", func(): Game.save(); get_tree().quit())
 
 # ---------------------------------------------------------------- friends
 
@@ -373,6 +373,7 @@ func _settings() -> void:
 	_pick("Mallet view", "The same for hammers and swords. Only from behind can you lock on to somebody.", s, "melee_view", [0, 1], ["Behind the robot", "Through its eyes"]); _pick("Mallet lock-on", "Locks on to whoever you hit first. Off leaves it to the lock button.", s, "melee_lock", [0, 1], ["Helps you", "By hand"])
 	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
 	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
+	_pick("Big screens", "On a monitor or TV a Deck or laptop draws the arena a little smaller and sharpens it, to stay at 60. A graphics card always draws every pixel.", s, "full", [0, 1], ["Keep it at 60", "Every pixel"])
 	_pick("Visor color", "What your HUD and this terminal glow in: teal for an Anthrobot, violet for a Xenobot, or something else.", s, "visor", ["robot", "arena"] + Defs.GLOWS.keys(), ["Follows the robot", "Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())
 	_pick("Anthrobot display", "What is drawn on the inside of the visor: small panels, long gauges down the sides, or the big figures of an old monitor. A Xenobot grows its own.", s, "hud", ["rig", "arcs", "tube"], ["Rig", "Visor", "Monitor"])
 	_pick("CRT screen", "The robot's view on an old tube: soft edges, a glow, scan lines.", s, "crt", [0, 1], ["Off", "On"], func(): s.crt = bool(s.crt); _tube()); _pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))

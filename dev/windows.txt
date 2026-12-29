@@ -1,0 +1,29 @@
+BONK BOTS for Windows
+
+Start it
+  1. Unpack the whole zip into a folder of its own, for example Documents\BonkBots. It doesn't run from inside the zip.
+  2. Double-click "Bonk Bots.exe".
+     Windows may say "Windows protected your PC", because the program isn't signed. If you got this file from the person who makes the game,
+     choose "More info", then "Run anyway".
+  3. If it asks about the firewall, allow private networks. That is what lets a friend on the same Wi-Fi find your game.
+
+What it needs
+  Windows 10 or 11, 64 bit, and graphics that can do Vulkan 1.2 or DirectX 12. A graphics card from the last seven or eight years will do.
+  If it starts slowly the very first time: it is preparing its shaders. If it runs slowly: SETTINGS, Graphics, Fast.
+
+Play
+  An Xbox or PlayStation controller works best. F11 switches between the full screen and a window, Alt and F4 closes the game.
+  Mouse and keyboard: W A S D move, mouse aims, left button fires, right button looks through the sight, Shift runs, Space jumps, Ctrl slides,
+  R reloads, F picks things up, Q changes weapons, G throws, E uses the tactic, X and Z choose another, V hits, B changes between first and
+  third person, K held self-destructs, Tab shows the scores, Esc pauses. With a hammer: left button swings, R is the light blow, right button
+  guards, V dodges, T locks on.
+  You can play with people on a Steam Deck. Everybody needs the same version of the game; the number is on the first page.
+  Same Wi-Fi: one of you picks FRIENDS, HOST A GAME, the others see it in the list.
+  Over the internet: one hosts, the other picks "Join with a code", and each types the other one's code.
+  A code contains your internet address. Share it only with people you trust.
+
+Updates
+  This copy doesn't update itself. For a new version, unpack the new zip and throw the old folder away.
+  Your progress is kept in %APPDATA%\Godot\app_userdata\Bonk Bots and stays.
+
+Made with Godot Engine (godotengine.org/license, MIT). Licences: LICENCES.txt, fonts\, snd\README.md, mus\README.md.

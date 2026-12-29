@@ -39,9 +39,17 @@ var sights: Array = []      # moons and planets: [direction, angular radius, nam
 var land: Land              # terrain: the baked ground
 var city: City              # stack: storeys, rooms and streets
 
+## How many of the screen's pixels the arena is drawn with. A chip that shares its memory with the processor, like the Deck's, was
+## made for a small screen: on a monitor it draws about as many pixels as on its own and FSR fills in the rest. Graphics cards draw them all.
+func fit() -> void:
+	var sc: float = 0.72 if Game.data.set.detail == 0 else cfg.get("scale", 1.0); var px := Vector2(get_window().size)
+	if int(Game.data.set.get("full", 0)) == 0 and RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU: sc *= clampf(sqrt(1280.0 * 800.0 * 1.04 / maxf(px.x * px.y, 1.0)), 0.4, 1.0)
+	if sc > 0.97: sc = 1.0
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc
+
 func setup(c: Dictionary) -> void:
 	cfg = c; kind = c.kind; grav = c.grav
-	get_viewport().use_occlusion_culling = false; var sc: float = 0.72 if Game.data.set.detail == 0 else cfg.get("scale", 1.0); get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc; get_viewport().fsr_sharpness = 0.25
+	get_viewport().use_occlusion_culling = false; get_viewport().fsr_sharpness = 0.25; fit(); get_window().size_changed.connect(fit)
 	rng.seed = c.seed
 	noise.seed = c.seed; noise.frequency = 0.012; noise.fractal_octaves = 3
 	_solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0

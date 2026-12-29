@@ -7,7 +7,7 @@ var data := {
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0, arms = 0},
 	net = {pals = 0, bots = 6},
-	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig", skip = [], melee_view = 0, gun_view = 0, melee_lock = 0},
+	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, full = 0, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig", skip = [], melee_view = 0, gun_view = 0, melee_lock = 0},
 }
 
 static func fresh(kind: String) -> Dictionary:
@@ -145,6 +145,7 @@ func echoes() -> bool: return pad and not from_steam
 ## froze with the music still playing. A press that was sent again never switches, and there is a pause between switches.
 var _switched := -1000
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F11: get_window().mode = Window.MODE_WINDOWED if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN; get_viewport().set_input_as_handled(); return
 	var was := pad
 	if e.has_meta("again") or Time.get_ticks_msec() - _switched < 300: pass
 	elif e is InputEventJoypadButton and e.device == pad_dev: use_pad(true)
