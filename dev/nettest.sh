@@ -4,7 +4,7 @@
 # Nothing here touches the real network: it all lives in private network namespaces.
 [ $# -ge 3 ] && [ -d "$1" ] || { sed -n '2,3s/^# //p' "$0"; exit 1; }
 cd "$(dirname "$0")/.."; OUT=$(readlink -f "$1"); KIND=$2; N=$3; shift 3; rm -f $OUT/*.code $OUT/*.log $OUT/*.txt
-export GPU OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
+export GPU WIN WINRUN OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
 exec unshare -Urnm --kill-child --pid --fork --mount-proc bash -s -- "$@" <<'IN'
 [ -n "$GPU" ] && mount -t tmpfs tmpfs /tmp/.X11-unix  # private to this test
 ns() { unshare -n sleep 900 & eval "$1=$!"; sleep 0.15; }           # a machine
@@ -43,6 +43,7 @@ R
 fi
 [ $KIND = lan ] || in_ $NET python3 -I dev/fakestun.py 203.0.113.10 203.0.113.11 & sleep 0.6
 for i in $(seq 1 $N); do d=D$i; as=join; me=join$i; [ $i = 1 ] && { as=host; me=host; } ; [ $KIND = lan -a $i != 1 ] && as=lan
-  mkdir -p $OUT/home$i; wrap=; [ "$GPU" = $i ] && wrap="gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --"; hl=--headless; [ "$GPU" = $i ] && hl="--audio-driver Dummy"; XDG_DATA_HOME=$OUT/home$i in_ ${!d} timeout 600 $wrap $G $hl --path . -- --nettest --sandbox --as=$as --me=$me --n=$N --share=$OUT --stun=203.0.113.10:3478,203.0.113.11:3478 "$@" $( [ $i = 1 ] && echo $HOST_ARGS || echo $JOIN_ARGS ) > $OUT/$me.txt 2>&1 & P="$P $!"; done
+  mkdir -p $OUT/home$i; wrap=; [ "$GPU" = $i ] && wrap="gamescope --backend headless -W 1280 -H 800 -w 1280 -h 800 --"; hl=--headless; [ "$GPU" = $i ] && hl="--audio-driver Dummy"; run="$G $hl --path ."; [ "$WIN" = $i ] && run="$WINRUN" # WIN=2 WINRUN=command: player 2 runs that instead, the Windows version for one
+  XDG_DATA_HOME=$OUT/home$i in_ ${!d} timeout 600 $wrap $run -- --nettest --sandbox --as=$as --me=$me --n=$N --share=$OUT --stun=203.0.113.10:3478,203.0.113.11:3478 "$@" $( [ $i = 1 ] && echo $HOST_ARGS || echo $JOIN_ARGS ) > $OUT/$me.txt 2>&1 & P="$P $!"; done
 wait $P; kill $(jobs -p) 2>/dev/null
 IN
