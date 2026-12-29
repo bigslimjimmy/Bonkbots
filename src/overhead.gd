@@ -34,7 +34,7 @@ func along(s: float) -> Transform3D:
 func corner(i: int, u: float) -> Vector3:
 	var X := hi.x - lo.x - 2.0 * TURN; var Z := hi.z - lo.z - 2.0 * TURN; var s := 0.0; for j in i + 1: s += (X if j % 2 == 0 else Z) + (PI * 0.5 * TURN if j < i else 0.0)
 	return along(s + u * PI * 0.5 * TURN * 0.999).origin
-func _face(p: Vector3, d: Vector3) -> Transform3D: return Transform3D(Basis(d.cross(Vector3.UP) * -1.0, Vector3.UP, -d), p)
+func _face(p: Vector3, d: Vector3) -> Transform3D: return Transform3D(Basis(d.cross(Vector3.UP), Vector3.UP, -d), p)
 
 func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d(); if cam and absf(cam.global_position.y - high) > 90.0: return

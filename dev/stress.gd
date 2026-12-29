@@ -1,0 +1,60 @@
+extends Node
+## Dev only: twelve robots, and a player who never stands still. Counts every frame from the first one on, and says where the slow ones were and what they
+## were busy with. godot --path . -- --sandbox --stress --map=N [--secs=60] [--bots=11] [--mode=1] [--mallet=1] [--free: no limit, to see how much is left] [--view=chase]
+## Every ten seconds the player is somewhere else on the map, looks all the way round once, runs as far as it can for a while, then fights.
+class Watch extends Node: # one before everybody else and one after
+	var boss: Node; var last := false
+	func _process(_d: float) -> void:
+		if last: boss.p_proc = Time.get_ticks_usec() - boss.p0; boss.done()
+		else: boss.p0 = Time.get_ticks_usec()
+	func _physics_process(_d: float) -> void:
+		if last: boss.p_phys += Time.get_ticks_usec() - boss.q0; boss.steps += 1
+		else: boss.q0 = Time.get_ticks_usec()
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", diff = "2", free = false, seed = "3", tell = "8"}
+var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
+var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args(): var p := a.trim_prefix("--").split("="); if opt.has(p[0]): opt[p[0]] = p[1] if p.size() > 1 else true
+	seed(int(opt.seed)); vp = get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true)
+	if opt.free: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
+	for s: int in [-1, 1]: var w := Watch.new(); w.boss = self; w.last = s > 0; w.process_priority = s * 100000; w.process_physics_priority = s * 100000; w.process_mode = PROCESS_MODE_ALWAYS; add_child(w)
+	process_physics_priority = 5000
+	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet)}, true)
+
+func _pipes() -> int: # things the graphics card had to be taught on the spot
+	var n := 0
+	for k: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW]: n += RenderingServer.get_rendering_info(k)
+	return n
+
+func done() -> void: # the last thing in every frame
+	var now := Time.get_ticks_usec(); var dt := now - prev; prev = now; g = get_parent().game
+	if g == null or g.state in ["loading"] or g.arena == null: p_phys = 0; steps = 0; pipes = _pipes(); return
+	if g.state == "live": t += dt * 0.000001
+	var k := 0; for r: Robot in g.robots: k += r.deaths
+	if k != kills: kills = k; ev = 0.5
+	ev -= dt * 0.000001; var np := _pipes()
+	rows.append([dt * 0.001, RenderingServer.viewport_get_measured_render_time_gpu(vp), p_phys * 0.001, p_proc * 0.001, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), steps, np - pipes, t, g.player.global_position, ev > 0.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), g.state])
+	pipes = np; p_phys = 0; steps = 0
+	if t >= float(opt.secs): _tell(); get_tree().quit()
+
+func _physics_process(_dt: float) -> void:
+	if g == null or not is_instance_valid(g) or g.state != "live" or g.player.brain == null: return
+	var r := g.player; var k := int(t / 10.0); var u := fmod(t, 10.0); r.protect_t = maxf(r.protect_t, 0.2) if u < 4.0 else r.protect_t
+	if k != hop and r.alive:
+		hop = k; var s: Dictionary = g.arena.spawns[(k * 7) % g.arena.spawns.size()]; r.global_position = s.pos + s.up * 0.3; r.velocity = Vector3.ZERO; r.up = s.up; r.reset_physics_interpolation(); var far := -1.0
+		for q: Dictionary in g.arena.spawns: var d: float = q.pos.distance_to(r.global_position); if d > far and d < 160.0: far = d; goal = q.pos
+	if not r.alive: return
+	if u < 0.8: r.aim_basis = r.aim_basis.rotated(r.up, TAU / 48.0).orthonormalized()
+	elif u < 5.0 and hop > 0: r.brain._scan = 0.5; r.brain.target = null; r.brain.visible_ = false; r.brain._lost = 99.0; r.brain.goal = goal; r.brain.goal_t = 5.0; r.sprint = true
+
+func _q(i: int, k: float, L: Array) -> float: var v := L.map(func(x: Array) -> float: return x[i]); v.sort(); return v[mini(v.size() - 1, int(v.size() * k))]
+func _tell() -> void:
+	var L := rows.slice(3); var n := L.size(); var sum := 0.0; for x: Array in L: sum += x[0]
+	var over := func(ms: float, M: Array) -> int: return M.filter(func(x: Array) -> bool: return x[0] > ms).size()
+	var early: Array = L.filter(func(x: Array) -> bool: return x[7] < 6.0); var late: Array = L.filter(func(x: Array) -> bool: return x[7] >= 6.0)
+	print("STRESS %-2s %-12s %5.1f fps  frame p50 %.1f p95 %.1f p99 %.1f worst %.0f | over 20/30/50 ms: first seconds %d/%d/%d, after %d/%d/%d of %d" % [opt.map, g.arena.cfg.id, 1000.0 * n / sum, _q(0, 0.5, L), _q(0, 0.95, L), _q(0, 0.99, L), _q(0, 1.0, L), over.call(20.0, early), over.call(30.0, early), over.call(50.0, early), over.call(20.0, late), over.call(30.0, late), over.call(50.0, late), late.size()])
+	print("STRESS    p50/p95/p99  gpu %.1f/%.1f/%.1f  tick %.1f/%.1f/%.1f  scripts %.1f/%.1f/%.1f  drawing (cpu) %.1f/%.1f/%.1f  draws %d/%d  learnt on the spot %d" % [_q(1, 0.5, L), _q(1, 0.95, L), _q(1, 0.99, L), _q(2, 0.5, L), _q(2, 0.95, L), _q(2, 0.99, L), _q(3, 0.5, L), _q(3, 0.95, L), _q(3, 0.99, L), _q(4, 0.5, L), _q(4, 0.95, L), _q(4, 0.99, L), int(_q(10, 0.5, L)), int(_q(10, 0.99, L)), rows[-1][6] + L.reduce(func(s: int, x: Array) -> int: return s + int(x[6]), 0)])
+	var bad := range(1, n - 3).filter(func(i: int) -> bool: return L[i][0] > 20.0); bad.sort_custom(func(a: int, b: int) -> bool: return L[a][0] > L[b][0])
+	for i: int in bad.slice(0, int(opt.tell)): var x: Array = L[i]; print("STRESS      %.0f ms at t=%.1f %s  gpu %.1f..%.1f  tick %.1f (%d)  scripts %.1f  drawing %.1f  learnt %d%s  draws %d  at %s" % [x[0], x[7], x[11], x[1], maxf(L[i + 1][1], maxf(L[i + 2][1], L[i + 3][1])), x[2], x[5], x[3], x[4], x[6], "  somebody just died" if x[9] else "", x[10], Vector3i(x[8])])
+	if opt.free: print("STRESS    without a limit: %.0f fps on average, %.0f at the worst one in a hundred" % [1000.0 * n / sum, 1000.0 / _q(0, 0.99, L)])

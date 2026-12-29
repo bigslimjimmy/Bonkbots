@@ -242,7 +242,7 @@ static func heart(k: Kit) -> void:
 		var out := Vector3(cos(a0), 0.1, sin(a0)); both(b, rows, k.vary(k.shade(k.main, 0.95), 0.10), k.shade(k.main, 0.55), PLATE, out, I, 0.10); b.sweep(keel, [0.34, 0.24, 0.20, 0.20, 0.19, 0.17, 0.15, 0.12, 0.03], bone(k), HULL, I, 9, 3)
 		for e: Array in [[3, 0.55], [5, 0.5]]: for s: float in [-1.0, 1.0]: var r: PackedVector3Array = rows[e[0]]; var p: Vector3 = keel[e[0]]; b.sweep([p, p.lerp(r[4 + int(s) * 2], 0.6) + out * 0.12 + Vector3.UP * 0.5, r[4 + int(s) * 4] + Vector3.UP * 0.9 + out * 0.02], [0.10, 0.07, 0.03], bone(k), HULL, I, 6, 3)
 	b.lathe([[-0.05, 5.6], [0.5, 5.15], [0.95, 4.7]], 32, k.shade(k.trim, 1.25), PLATE) # its foot
-	for q in 16: var a := (q + 0.25) * TAU / 16; if absf(wrapf(a, -PI * 0.25, PI * 0.25)) > 0.16: var d := Vector3(cos(a), 0, sin(a)); b.sweep([d * 4.8 + Vector3.UP * 1.4, d * 5.25 + Vector3.UP * 0.55, d * 5.7 + Vector3.UP * 0.08, d * 6.2 + Vector3.UP * -0.06], [0.10, 0.16, 0.14, 0.06], k.vary(k.shade(k.trim, 1.5), 0.1), SKIN, I, 8, 3)
+	for q in 16: var a := (q + 0.25) * TAU / 16; if absf(wrapf(a, -PI * 0.25, PI * 0.25)) > 0.16: var d := Vector3(cos(a), 0, sin(a)); b.sweep([d * 4.36 + Vector3.UP * 1.95, d * 4.80 + Vector3.UP * 1.30, d * 5.25 + Vector3.UP * 0.55, d * 5.7 + Vector3.UP * 0.08, d * 6.2 + Vector3.UP * -0.06], [0.07, 0.13, 0.16, 0.14, 0.06], k.vary(k.shade(k.trim, 1.5), 0.1), SKIN, I, 8, 3)
 	for q in 4: # the gutters
 		var f := Transform3D(Basis(Vector3.UP, q * PI * 0.5), Vector3.ZERO); var rows := []; var inner := []
 		for i in 9:
@@ -250,7 +250,7 @@ static func heart(k: Kit) -> void:
 			for e in 9: var a := PI + e * PI / 8; row.append(Vector3(cos(a) * (0.62 + bump), 3.22 + sin(a) * (0.55 + bump), z)); r2.append(Vector3(cos(a) * 0.50, 3.22 + sin(a) * 0.40, z)); if e == 8: rows.append(row); inner.append(r2)
 		sheet(b, rows, k.shade(k.main, 0.9), PLATE, Vector3.DOWN, f); sheet(b, inner, k.shade(k.trim, 0.8), HULL, Vector3.UP, f)
 		for s: float in [-1.0, 1.0]: b.sweep([f * Vector3(s * 0.57, 3.24, 4.4), f * Vector3(s * 0.57, 3.24, 8.4), f * Vector3(s * 0.57, 3.24, 12.35)], [0.10, 0.09, 0.08], bone(k), HULL, I, 8, 4)
-		for z: float in [7.6, 11.2]: for s: float in [-1.0, 1.0]: b.sweep([f * Vector3(s * 1.15, -0.05, z), f * Vector3(s * 0.95, 1.5, z), f * Vector3(s * 0.75, 2.6, z), f * Vector3(s * 0.35, 2.80, z)], [0.15, 0.09, 0.08, 0.05], bone(k), HULL, I, 7, 3)
+		for z: float in [7.6, 11.2]: for s: float in [-1.0, 1.0]: b.sweep([f * Vector3(s * 1.17, -0.08, z), f * Vector3(s * 1.13, 0.16, z), f * Vector3(s * 1.07, 0.55, z), f * Vector3(s * 0.95, 1.5, z), f * Vector3(s * 0.75, 2.6, z), f * Vector3(s * 0.35, 2.80, z)], [0.30, 0.17, 0.11, 0.09, 0.08, 0.05], bone(k), HULL, I, 7, 3)
 
 static func husk(k: Kit, f: Transform3D) -> void: # half a pod, open at the front, with somebody in it
 	var b := k.base; var rows := []; var S := [[0.0, 0.46], [0.25, 0.56], [0.9, 0.66], [1.6, 0.64], [2.1, 0.52], [2.5, 0.30], [2.75, 0.06]]
