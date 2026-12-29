@@ -437,15 +437,16 @@ func _ready() -> void:
 	m.start({mode = 1, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1}); await ready_(m)
 	var g: Match = m.game; var p := g.player
 	for r: Robot in g.robots: if r != p: r.brain = null; r.set_physics_process(true)
-	g.clock = 0.01; await ticks(4); ok("round goes live", g.state == "live")
+	g.clock = 0.01; await ticks(4); ok("round goes live", g.state == "live"); g._sky = 1e9 # no crate on anybody's head in here
 	for r: Robot in g.robots: r.protect_t = 0.0
 	await ticks(60); ok("player lands on the ground", p.on_floor)
 	ok("starts with 2 munitions, full guns", p.mun >= 2 and p.slots.main.mag == 32 and p.slots.main.res >= 160) # more if it lands on a pickup
 	var stick := func(axis: int, v: float): var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = axis; e.axis_value = v; Input.parse_input_event(e)
+	var home := p.global_position
 	for e: Array in [["stick forward", 1, -1.0, Vector3(0, 0, -1)], ["stick back", 1, 1.0, Vector3(0, 0, 1)], ["stick left", 0, -1.0, Vector3(-1, 0, 0)], ["stick right", 0, 1.0, Vector3(1, 0, 0)]]:
-		p.global_position += p.up * 30.0; p.velocity = Vector3.ZERO; await ticks(2); stick.call(e[1], e[2]); await ticks(25); var got: Vector3 = p.aim_basis.inverse() * p.velocity; stick.call(e[1], 0.0); await ticks(3)
+		p.global_position = home + p.up * 30.0; p.velocity = Vector3.ZERO; await ticks(2); stick.call(e[1], e[2]); await ticks(25); var got: Vector3 = p.aim_basis.inverse() * p.velocity; stick.call(e[1], 0.0); await ticks(3)
 		ok(e[0], got.dot(e[3]) > 3.0, [got, p.mv])
-	await ticks(150); var a := p.global_position; var ky := InputEventKey.new(); ky.physical_keycode = KEY_W; ky.pressed = true; Input.parse_input_event(ky); await ticks(36); ok("W key runs", p.mv.y > 0.9 and a.distance_to(p.global_position) > 1.0, [p.mv, a.distance_to(p.global_position)]); ky = ky.duplicate(); ky.pressed = false; Input.parse_input_event(ky)
+	p.velocity = Vector3.ZERO; p.global_position = home + p.up * 0.1; await ticks(60); var a := p.global_position; var ky := InputEventKey.new(); ky.physical_keycode = KEY_W; ky.pressed = true; Input.parse_input_event(ky); await ticks(36); ok("W key runs", p.mv.y > 0.9 and a.distance_to(p.global_position) > 1.0, [p.mv, a.distance_to(p.global_position)]); ky = ky.duplicate(); ky.pressed = false; Input.parse_input_event(ky)
 	var ab := p.aim_basis; stick.call(2, 1.0); await ticks(15); stick.call(2, 0.0); ok("right stick turns right", (ab.inverse() * -p.aim_basis.z).x > 0.2); var pp := p.pitch; stick.call(3, -1.0); await ticks(10); stick.call(3, 0.0); ok("right stick looks up", p.pitch > pp + 0.1); p.pitch = 0.0
 	Game.use_pad(true); await ticks(20)
 	# duplicates in play: B also sends Escape, Y also sends Space, right stick also moves the mouse
@@ -465,6 +466,9 @@ func _ready() -> void:
 	stick.call(2, 0.9); stick.call(3, -0.12); var lp := p.pitch; await ticks(25); stick.call(2, 0.0); stick.call(3, 0.0); ok("a sideways sweep stays level", absf(p.pitch - lp) < deg_to_rad(2.5), rad_to_deg(p.pitch - lp)); p.pitch = 0.0; await ticks(10); print("RESULT note stick full ", plain, " half ", half, " deg/s")
 	# weight; from open, level ground so that a building in the way can't decide the result
 	var clear := func() -> void:
+		while not p.alive: await get_tree().physics_frame # it may have walked into the river on the way
+		p.boost_t = 0.0; p.jump_t = 0.0; p.slow_t = 0.0; p.jump = false
+		for q: Dictionary in g.pickups: if q.on and q.kind not in ["gun", "scrap", "drop"]: q.on = false; q.t = 60.0; q.node.visible = false # nor anything to pick up on the way
 		var best := {}; var bs := 1e9
 		for sp: Dictionary in g.arena.spawns:
 			for d in 16:
@@ -477,7 +481,10 @@ func _ready() -> void:
 					var y: float = hit.position.dot(sp.up); if y0 < INF: rough = maxf(rough, absf(y - y0)); 
 					y0 = y
 				if not bad and rough < bs: bs = rough; best = {pos = sp.pos, b = b}
-		ok("found open ground", not best.is_empty()); p.velocity = Vector3.ZERO; p.aim_basis = best.b; p.global_position = best.pos; p.pitch = 0.0; await ticks(30)
+		ok("found open ground", not best.is_empty())
+		var far: Array = g.arena.spawns.duplicate(); far.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.pos.distance_squared_to(best.pos) > y.pos.distance_squared_to(best.pos)) # and none of the others stands in the way
+		for o: Robot in g.robots: if o != p and o.global_position.distance_to(best.pos) < 45.0: o.velocity = Vector3.ZERO; o.global_position = far[o.idx].pos + far[o.idx].up * 0.1
+		p.velocity = Vector3.ZERO; p.aim_basis = best.b; p.global_position = best.pos; p.pitch = 0.0; await ticks(30)
 	await clear.call()
 	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 82.0, p.hull_max) # strength 5 in this test
 	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
@@ -501,14 +508,14 @@ func _ready() -> void:
 		stick.call(e[1], 0.0); await ticks(20); off_[e[0]] = snappedf(most, 0.1)
 	ok("aimed, the middle of the glass stays on the line of fire", p.pilot.through_glass() and off_.values().max() < 3.0, off_); print("RESULT note glass off the line, in thousandths: ", off_)
 	btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); btn.call(JOY_BUTTON_RIGHT_STICK, false); p.slots.main = gear_; p.pilot.show_gun(); await ticks(30)
-	var m0 := p.mun; ax.call(4, 1.0); await ticks(4); ax.call(4, 0.0); await ticks(3); ok("LT throws a munition", p.mun == m0 - 1, p.mun); p.mun = 2; await ticks(140)
+	await clear.call(); var m0 := p.mun; ax.call(4, 1.0); await ticks(4); ax.call(4, 0.0); await ticks(3); ok("LT throws a munition", p.mun == m0 - 1, p.mun); p.mun = 2; await ticks(140)
 	Game.data.set.layout = 1; Game.bind(); ax.call(4, 1.0); await ticks(5); ok("Classic layout: LT aims", p.ads and p.mun == 2); ax.call(4, 0.0); await ticks(4); Game.data.set.layout = 0; Game.bind()
 	await ticks(20); await tap("jump"); await ticks(6); ok("jump leaves the ground", not p.on_floor); await ticks(120)
 	await tap("fire", 12); ok("fire uses ammo", p.slots.main.mag < 32, p.slots.main.mag)
 	await tap("reload"); await ticks(110); ok("reload refills", p.slots.main.mag == 32, p.slots.main)
 	await tap("swap"); await ticks(30); ok("swap draws the sidearm", p.cur == "side"); await tap("swap"); await ticks(30)
 	await tap("throw"); ok("munition thrown", p.mun == 1); await ticks(150)
-	var b0 := p.band; await tap("tactic"); ok("tactic spends bandwidth", p.band < b0 - 15.0, [b0, p.band]); await ticks(90)
+	await clear.call(); var b0 := p.band; await tap("tactic"); ok("tactic spends bandwidth", p.band < b0 - 15.0, [b0, p.band]); await ticks(90)
 	# placing two robots on flat open ground
 	var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; var pad: Dictionary = g.arena.spawns[0]
 	var set_up := func(gap: float):
