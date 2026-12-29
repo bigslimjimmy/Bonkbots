@@ -32,6 +32,7 @@ var _mats: Dictionary = {}
 var perches: Array = [] # high places where something could take root
 var _open: Dictionary = {}  # halls: open cells
 var _taken: Array = []      # [position, radius]
+var _feet: Array = []       # [shape, where] of everything solid but the ground
 var _wet: Array = []        # the same for running water: [position, radius, true]
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
 var land: Land              # terrain: the baked ground
@@ -54,7 +55,7 @@ func setup(c: Dictionary) -> void:
 		"stack": city = City.new(self); city.build()
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
-	if not kind in ["halls", "stack"]: _backdrop()
+	if not kind in ["halls", "stack"]: _backdrop(); Footing.lay(self)
 	_motes()
 	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
 
@@ -322,8 +323,9 @@ func _box(f: Transform3D, at: Vector3, size: Vector3, col := 0, rot := Vector3.Z
 	_loose.block(xf, size, col)
 	if solid: var s := BoxShape3D.new(); s.size = size; _hit(s, xf)
 
-func _hit(s: Shape3D, xf: Transform3D) -> void:
+func _hit(s: Shape3D, xf: Transform3D, foot := true) -> void: # foot: the ground is banked up where this comes out of it
 	var cs := CollisionShape3D.new(); cs.shape = s; cs.transform = xf; _solid.add_child(cs)
+	if foot and (not s is ConcavePolygonShape3D or xf != Transform3D.IDENTITY): _feet.append([s, xf])
 
 func _wallbox(size: Vector3, at: Vector3) -> void:
 	var s := BoxShape3D.new(); s.size = size; _rec.boxes.append([s, Transform3D(Basis(), at)])
@@ -383,6 +385,7 @@ func _settle(k: Kit, f: Transform3D, theme: String) -> void:
 			var i := 0; for q in bodies.size(): if p.distance_to(bodies[q].c) - bodies[q].r < p.distance_to(bodies[i].c) - bodies[i].r: i = q
 			up = (p - bodies[i].c).normalized(); p = _surf(i, up)
 		else: p.y = height(p.x, p.z); up = Vector3(height(p.x - 0.5, p.z) - height(p.x + 0.5, p.z), 1.0, height(p.x, p.z - 0.5) - height(p.x, p.z + 0.5)).normalized()
+		if up.dot(f.basis.y.normalized()) < 0.8: continue # nothing lies on the face of a cliff
 		k.bx(b, Transform3D(Basis(Quaternion(Vector3.UP, inv.basis * up)), inv * p), Vector3(0, s.y * 0.2, 0), s, e[2], e[3], 0.06, e[4])
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.transform = f; mi.material_override = _build_mat(theme); mi.visibility_range_end = 110.0; mi.visibility_range_end_margin = 3.0; _solid.add_child(mi)
 
@@ -551,6 +554,10 @@ static func _cards(b: Parts.Builder, xf: Transform3D, w: float, h: float, tone: 
 		b.c.append(Color(tone * lerpf(0.72, 1.0, q.y), bend * q.y, shrink))
 
 ## Boulders, crystals and shards lying about.
+## Whether a loose stone would stay where it is, or roll off down a cliff.
+func _lies(x: Transform3D) -> bool:
+	var p := x.origin; return Vector2(height(p.x + 0.7, p.z) - height(p.x - 0.7, p.z), height(p.x, p.z + 0.7) - height(p.x, p.z - 0.7)).length() < 1.1
+
 func _scatter(spots: Array) -> void:
 	var b := Parts.Builder.new(); var cr := Parts.glow(cfg.vein, 0.7); var tint: Color = Parts.solid(cfg.ground[2]) * 1.1; tint.a = 0.0
 	match cfg.scatter:
@@ -558,7 +565,7 @@ func _scatter(spots: Array) -> void:
 			for k in 6: b.loft([[-0.5, 0.09, 0.09, 0.04], [0.5 + k * 0.22, 0.16, 0.13, 0.06], [0.95 + k * 0.34, 0.01, 0.01, 0.004]], cr if k % 3 == 0 else Parts.solid(cfg.build[1]), Kit.LIT if k % 3 == 0 else Kit.PEARL, Transform3D(Basis.from_euler(Vector3(0.45 * cos(k * 1.7), 0, 0.5 * sin(k * 1.7))), Vector3(cos(k * 1.1), 0, sin(k * 1.1)) * 0.24))
 		_:
 			if cfg.has("slabs"): # splinters of the same rock
-				for k in 3: _multi(Rock.design("block", k)[0], _ground_mat(), spots.map(func(s): var x := _place_at(s, 0.18, 0.62); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 1.3 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); x.basis *= Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)); return x), 130.0, true)
+				for k in 3: _multi(Rock.design("block", k)[0], _ground_mat(), spots.map(func(s): var x := _place_at(s, 0.18, 0.62); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 1.3 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); x.basis *= Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)); return x).filter(_lies), 130.0, true)
 				return
 			for k in 3:
 				var rows := [] # lumpy boulder
@@ -572,7 +579,7 @@ func _scatter(spots: Array) -> void:
 				var tall := 1.0 if cfg.scatter == "rock" else 1.9
 				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2))))
 				if kind == "terrain": # each stone finds its own footing
-					_multi(b.done(), _build_mat(""), spots.map(func(s): var x := _place_at(s, 0.45, 1.7); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); return x), 130.0); b = Parts.Builder.new()
+					_multi(b.done(), _build_mat(""), spots.map(func(s): var x := _place_at(s, 0.45, 1.7); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); return x).filter(_lies), 130.0); b = Parts.Builder.new()
 			if kind == "terrain": return
 	_multi(b.done(), _build_mat(""), spots.map(func(s): return _place_at(s, 0.45, 1.7)), 130.0)
 
@@ -834,7 +841,11 @@ func _tuft() -> ArrayMesh:
 ## pick returns a random point on the ground, or nothing.
 var _pick: Callable
 func _flora(pick: Callable) -> void:
-	_pick = pick
+	_pick = pick; var bed := {} # square metres with running water over them
+	for t: Array in _wet:
+		var p: Vector3 = t[0]; var r: float = t[1]
+		for x in range(floori(p.x - r), ceili(p.x + r)): for z in range(floori(p.z - r), ceili(p.z + r)): if Vector2(x + 0.5 - p.x, z + 0.5 - p.z).length() < r: bed[Vector2i(x, z)] = true
+	var dry := func(s: Dictionary) -> bool: return not bed.has(Vector2i(floori(s.pos.x), floori(s.pos.z))) and pads.all(func(q): return q.pos.distance_to(s.pos) > 2.7)
 	if cfg.has("trees"):
 		var l := []
 		for k in int(cfg.trees.n) * 6:
@@ -854,13 +865,13 @@ func _flora(pick: Callable) -> void:
 				if not _free(s.pos, 2.6 if e[0] == "shroom" else 1.8) or not spawns.all(func(q): return q.pos.distance_to(s.pos) > 2.5): continue
 				_taken.append([s.pos, 0.6])
 			l.append(s)
-		_plant(e, l)
+		_plant(e, l.filter(dry))
 	if cfg.has("grass"):
 		var l := []
 		for k in int(cfg.grass.n):
 			var s: Dictionary = pick.call()
 			if s.size(): l.append(s)
-		_grass(l)
+		_grass(l.filter(dry))
 
 func _rand_dir() -> Vector3: return Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
 

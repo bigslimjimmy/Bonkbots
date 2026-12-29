@@ -15,7 +15,8 @@ func go() -> void:
 	var c := Camera3D.new(); c.far = 1600.0; root.add_child(c); c.make_current(); var vp := root.get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true); var i := 0; var files := []; var sum := 0.0
 	for s: String in str(a.get("cams", SHOTS.get(m, "0,2,0,0,0"))).split(";"):
 		var q := s.split_floats(","); var at := Vector3(q[0], q[1], q[2]); var up := Vector3.UP
-		if A.kind == "terrain": at.y += A.height(at.x, at.z)
+		if a.has("abs"): pass # y as it is
+		elif A.kind == "terrain": at.y += A.height(at.x, at.z)
 		elif A.kind == "cyl": at = A._cyl(q[0] / float(A.cfg.radius), q[2]); up = -Vector3(at.x, at.y, 0).normalized(); at += up * q[1]
 		elif A.kind == "stack": pass # y is the height above the street
 		elif A.spawns.size(): var sp: Dictionary = A.spawns[(i * 7) % A.spawns.size()]; up = sp.up; at = sp.pos + up * 2.0

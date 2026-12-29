@@ -224,7 +224,8 @@ const ARCH := [Vector3(0, -0.3, 0.25), Vector3(0, 4.0, -0.40), Vector3(0, 9.0, -
 ## Half an arch: stands at the edge of an island, leans out, and comes in overhead towards +z, where its twin meets it on the spine.
 static func rib(k: Kit) -> void:
 	var b := k.base; var c := bone(k); b.sweep(ARCH, [0.72, 0.52, 0.50, 0.46, 0.42, 0.36, 0.30], c, HULL, I, 14, 6, 0.72)
-	b.lathe([[-0.02, 1.15], [0.35, 1.0], [0.75, 0.66]], 14, k.shade(k.main, 0.85), PLATE); for q in 6: var d := Vector3(cos(q * TAU / 6), 0, sin(q * TAU / 6)); horn(b, d * 1.05 + Vector3(0, 0.05, 0), d * 0.84 + Vector3.UP * 0.55, d * 0.55 + Vector3.UP * 1.15, 0.15, k.shade(k.main, 1.1)) # it grows out of the floor
+	b.sweep([Vector3(0, 0.1, 0.25), Vector3(0, -1.5, 0.45), Vector3(0, -3.2, 0.52), Vector3(0, -4.7, 0.62)], [0.74, 0.60, 0.56, 0.74], k.shade(c, 0.8), HULL, I, 12, 4, 0.72) # and goes on down the wall to the melt
+	b.lathe([[-0.75, 0.55], [-0.30, 0.98], [-0.02, 1.15], [0.35, 1.0], [0.75, 0.66]], 14, k.shade(k.main, 0.85), PLATE); for q in 6: var d := Vector3(cos(q * TAU / 6), 0, sin(q * TAU / 6)); horn(b, d * 1.05 + Vector3(0, 0.05, 0), d * 0.84 + Vector3.UP * 0.55, d * 0.55 + Vector3.UP * 1.15, 0.15, k.shade(k.main, 1.1)) # it grows out of the floor
 	b.sweep(ARCH.map(func(p: Vector3) -> Vector3: return p + Vector3(0.40, 0.0, 0.10)), [0.16, 0.13, 0.12, 0.11, 0.10, 0.08, 0.06], k.shade(k.trim, 1.6), SKIN, I, 7, 6)
 	for e: Array in [[2, 0.5], [3, 0.4], [4, 0.45], [5, 0.3]]: var p: Vector3 = (ARCH[e[0]] as Vector3).lerp(ARCH[int(e[0]) + 1], e[1]); var t: Vector3 = ((ARCH[int(e[0]) + 1] as Vector3) - (ARCH[e[0]] as Vector3)).normalized(); var o := t.cross(Vector3.RIGHT); horn(b, p + o * 0.25, p + o * 1.1 + t * 0.5, p + o * 1.5 + t * 1.5, 0.26, c) # thorns along its back
 

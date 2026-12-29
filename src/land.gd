@@ -123,6 +123,7 @@ var track := PackedFloat32Array()  # how trodden each point is
 var trails: Array = []             # ways up, over and through for the bots: PackedVector3Array each
 var road: PackedVector3Array = []  # one point every few metres of every road
 var W := 0
+var tone := PackedColorArray()        # how each point is coloured, (n + 1) a side
 
 func _init(arena: Arena) -> void:
 	a = arena; p = PLANS.get(a.cfg.get("plan", ""), {}).duplicate(true); if p.has("mirror"): p = _mirrored(p)
@@ -250,7 +251,7 @@ func _roads() -> void:
 
 const CHUNK := 25
 func show() -> void:
-	var st := a._fresh(); a._sheet(st, g, n, n, false, a._shade)
+	var st := a._fresh(); a._sheet(st, g, n, n, false, a._shade); tone = st.c
 	var sh := ConcavePolygonShape3D.new(); sh.set_faces(st.f); a._hit(sh, Transform3D.IDENTITY); var R := n + 1; var mat := a._ground_mat()
 	for cz in ceili(n / float(CHUNK)):
 		for cx in ceili(n / float(CHUNK)):

@@ -3,6 +3,7 @@ class_name Rock
 ## Stone is drawn with the ground's own material, so it is cut from the same cliff. COLOR.a = 0 tells the shader it is rock.
 
 const SIZES := [0.45, 0.75, 1.1, 1.6, 2.3]
+const PLATES := [0.10, 0.13, 0.17, 0.12, 0.15, 0.20] # how thick each broken plate is, by its size
 
 ## A lump of sandstone: planes close to square, corners knocked off, edges worn round. m is the detail, beds the number of courses.
 static func lump(b: Parts.Builder, r: RandomNumberGenerator, m: int, size: Vector3, cuts: int, beds := 0.0, at := Vector3.ZERO, turn := Basis()) -> void:
@@ -55,7 +56,7 @@ static func design(what: String, v: int) -> Array:
 			"ledge": lump(b, r, 10, Vector3(2.3, r.randf_range(0.8, 1.15), r.randf_range(1.3, 1.7)), 3, 3.0)
 			"rubble": for k in 9: var s := 0.07 + 0.24 * pow(r.randf(), 2.2); lump(b, r, 2, Vector3(s, s * 0.6, s * 0.8), 3, 0.0, Vector3(clampf(r.randfn() * 0.55, -1.0, 1.0), s * 0.18, clampf(r.randfn() * 0.55, -1.0, 1.0)), Basis(Vector3.UP, r.randf() * TAU))
 			"block": lump(b, r, 9, Vector3(1.0, r.randf_range(0.50, 0.66), r.randf_range(0.34, 0.46)), 1 + v % 3)
-			"plate": plate(b, r, [0.10, 0.13, 0.17, 0.12, 0.15, 0.20][v % 6], far)
+			"plate": plate(b, r, PLATES[v % 6], far)
 		if what != "rubble": for i in range(0, b.v.size(), 7 if what != "plate" else 3): h.append(b.v[i])
 		_shapes[key] = [b.done_far(far, 0.022) if what == "plate" else b.done_lod(), h, {}]
 	return _shapes[key]
@@ -86,7 +87,7 @@ static func strew(a: Arena, much := 1.0) -> void:
 			turn = Basis(Quaternion(Vector3.UP, up)) * turn; sink += 0.03
 		var x := Transform3D(turn, p - Vector3.UP * sink * s); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s))
 		if what != "rubble":
-			a._hit(hull(what, v, s), x)
+			a._hit(hull(what, v, s), x, false)
 			if s > 0.7: a._taken.append([p, s * (1.8 if what == "ledge" else 0.9)]); busy[Vector2i(floori(p.x / 3.0), floori(p.z / 3.0))] = true
 	for z in range(near + 1, W - near - 1, 2):
 		for x in range(near + 1, W - near - 1, 2):
@@ -127,9 +128,14 @@ static func terrace(a: Arena) -> void:
 		if busy.has(Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))): return false
 		for k in 8: if L.worn(p.x + cos(k * TAU / 8) * R, p.z + sin(k * TAU / 8) * R) > 0.05 or busy.has(Vector2i(floori((p.x + cos(k * TAU / 8) * R) / 2.0), floori((p.z + sin(k * TAU / 8) * R) / 2.0))): return false
 		return true
+	var pick := func(s: float, least: float, most: float) -> int: # which plate, at this size, is about as thick as it should be
+		var v := r.randi() % 6; for k in 6: if PLATES[(v + k) % 6] * s >= least and PLATES[(v + k) % 6] * s <= most: return (v + k) % 6
+		return 5
+	var slab := func(v: int, p: Vector3, s: float, turn: Basis) -> void: # its top lies at p
+		var x := Transform3D(turn, p); piles.get_or_add("plate/%d" % v, []).append(x.scaled_local(Vector3.ONE * s)); a._hit(hull("plate", v, s), x, false)
 	var put := func(what: String, vs: int, p: Vector3, s: float, turn: Basis) -> void:
-		var v := r.randi() % vs; var x := Transform3D(turn, p); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s)); a._hit(hull(what, v, s), x)
-	var spin := func() -> Basis: return Basis.from_euler(Vector3(r.randf_range(-0.03, 0.03), r.randf() * TAU, r.randf_range(-0.03, 0.03)))
+		var v := r.randi() % vs; var x := Transform3D(turn, p); piles.get_or_add("%s/%d" % [what, v], []).append(x.scaled_local(Vector3.ONE * s)); a._hit(hull(what, v, s), x, false)
+	var spin := func() -> Basis: return Basis.from_euler(Vector3(r.randf_range(-0.012, 0.012), r.randf() * TAU, r.randf_range(-0.012, 0.012)))
 	var near := 5
 	for z in range(near, W - near, 2):
 		for x in range(near, W - near, 2):
@@ -141,16 +147,21 @@ static func terrace(a: Arena) -> void:
 				if on or not free.call(p, 2.0): # beside a track: only where it runs level, and never in the way
 					if busy.has(Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))) or absf(L.at(p.x + side.x * 2.4, p.z + side.z * 2.4) - p.y) > 0.4 or absf(L.at(p.x - side.x * 2.4, p.z - side.z * 2.4) - p.y) > 0.4: continue
 					y = maxf(p.y, L.at(back.x, back.z)) + 0.06; on = true
-				for k in 3 + r.randi() % 2:
-					var s := r.randf_range(2.1, 3.3); var c := p + o * (0.2 + k * r.randf_range(0.65, 1.0)) + side * r.randf_range(-1.1, 1.1); c.y = y - k * r.randf_range(0.30, 0.42); put.call("plate", 6, c, s, spin.call())
+				var deep := y
+				for k in 3 + r.randi() % 2: # each course carries the one above it, and none reaches further out than the cliff under it
+					var s := r.randf_range(2.1, 3.3); var far_ := 0.2 + k * r.randf_range(0.65, 1.0); var c := p + side * r.randf_range(-1.1, 1.1)
+					while far_ > -0.6 and L.at(c.x + o.x * (far_ + 0.5), c.z + o.z * (far_ + 0.5)) < deep - 0.6: far_ -= 0.25
+					var v: int = pick.call(s, 0.22, 0.46); c += o * far_; c.y = deep; deep -= PLATES[v] * s - 0.035; slab.call(v, c, s, spin.call())
 				if r.randf() < 0.16 and not on: put.call("block", 5, Vector3(p.x, y + 0.42, p.z) - o * 0.9, r.randf_range(1.0, 1.5), Basis(Vector3.UP, atan2(o.x, o.z) + r.randf_range(-0.5, 0.5)))
 				busy[Vector2i(floori(p.x / 2.0), floori(p.z / 2.0))] = true
 			elif not on and r.randf() < 0.075 * much and free.call(p, 3.8):
-				var c := p; var s := r.randf_range(2.8, 3.8); var y := p.y; for k in 6: y = maxf(y, L.at(p.x + cos(k * TAU / 6) * s * 0.7, p.z + sin(k * TAU / 6) * s * 0.7))
-				if y - p.y > 0.5: continue
-				y += 0.12
-				for k in 1 + r.randi() % 3: put.call("plate", 6, Vector3(c.x, y + k * 0.32, c.z), s, spin.call()); c += Vector3(r.randf_range(-0.7, 0.7), 0, r.randf_range(-0.7, 0.7)); s *= r.randf_range(0.62, 0.80)
-				if r.randf() < 0.30: var yaw := r.randf() * TAU; put.call("block", 5, p + Vector3(cos(yaw), 0, sin(yaw)) * 3.6 + Vector3.UP * 0.35, r.randf_range(1.0, 1.6), Basis(Vector3.UP, yaw + PI / 2 + r.randf_range(-0.4, 0.4)))
+				var c := p; var s := r.randf_range(2.8, 3.8); var e := s * 0.8; var up := Vector3(L.at(p.x - e, p.z) - L.at(p.x + e, p.z), 2.0 * e, L.at(p.x, p.z - e) - L.at(p.x, p.z + e)).normalized(); var hi := -INF; var lo := INF
+				for k in 16: var q := Vector3(cos(k * TAU / 8), 0, sin(k * TAU / 8)) * s * (0.95 if k < 8 else 0.5); var d := L.at(p.x + q.x, p.z + q.z) - p.y + (q.x * up.x + q.z * up.z) / up.y; hi = maxf(hi, d); lo = minf(lo, d)
+				if hi - lo > 0.5: continue
+				c.y += maxf(hi, 0.0) + 0.09; var lean := Basis(Quaternion(Vector3.UP, up)); slab.call(pick.call(s, hi - lo + 0.17, 0.8), c, s, lean * (spin.call() as Basis)) # the bottom plate lies along the ground and starts below it
+				for k in r.randi() % 3: # and each one after it lies on the one before
+					var wide := s; s *= r.randf_range(0.62, 0.80); var v: int = pick.call(s, 0.2, 0.42); c += lean * (Vector3(r.randf_range(-0.7, 0.7), 0, r.randf_range(-0.7, 0.7)).limit_length(maxf(0.1, wide * 0.9 - s)) + Vector3.UP * (PLATES[v] * s - 0.035)); slab.call(v, c, s, lean * (spin.call() as Basis))
+				if r.randf() < 0.30: var yaw := r.randf() * TAU; var q := p + Vector3(cos(yaw), 0, sin(yaw)) * 3.6; q.y = L.at(q.x, q.z) + 0.3; put.call("block", 5, q, r.randf_range(1.0, 1.6), Basis(Vector3.UP, yaw + PI / 2 + r.randf_range(-0.4, 0.4)))
 				a._taken.append([p, 3.4]); for cx in range(-2, 3): for cz in range(-2, 3): busy[Vector2i(floori(p.x / 2.0) + cx, floori(p.z / 2.0) + cz)] = true
 	var sum := 0
 	for k: String in piles: sum += piles[k].size(); a._multi(design(k.get_slice("/", 0), int(k.get_slice("/", 1)))[0], a._ground_mat(), piles[k], 210.0, true)
