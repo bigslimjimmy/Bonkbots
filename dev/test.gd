@@ -201,20 +201,20 @@ func _energy(g: Match, set_up: Callable) -> void:
 	var lost := func(o: Robot) -> float: return o.shield_max + o.hull_max - o.shield - o.hull if o.alive else 999.0
 	var tough := func(o: Robot) -> void: o.shield = 0.0; o.hull = 5000.0
 	# coil: charge, pierce
-	arm.call("coil", 8.0); w.global_position = v.global_position + p.view_dir() * 6.0; w.force_update_transform(); await ticks(2); hold.call(true, 8); hold.call(false, 1); ok("coil: a tap barely stings, and stops at the first", lost.call(v) > 1.0 and lost.call(v) < 30.0 and lost.call(w) == 0.0, [lost.call(v), lost.call(w)])
+	arm.call("coil", 8.0); w.global_position = v.global_position + p.view_dir() * 6.0; w.force_update_transform(); await ticks(2); hold.call(true, 8); hold.call(false, 1); ok("coil: a tap barely stings, and stops at the first", lost.call(v) > 1.0 and lost.call(v) < 50.0 and lost.call(w) == 0.0, [lost.call(v), lost.call(w)])
 	arm.call("coil", 8.0); w.global_position = v.global_position + p.view_dir() * 6.0; w.force_update_transform(); await ticks(2); hold.call(true, 48); ok("coil: nothing leaves before you let go", lost.call(v) == 0.0 and p.wind >= 1.0, [lost.call(v), p.wind]); hold.call(false, 1)
-	ok("coil: a charged lance goes through both, a little weaker behind", lost.call(v) >= 90.0 and lost.call(w) >= 70.0 and lost.call(w) < lost.call(v) and p.slots.main.mag == 7, [lost.call(v), lost.call(w), p.slots.main.mag])
+	ok("coil: a charged lance scraps both, one behind the other", not v.alive and not w.alive and p.slots.main.mag == 7, [lost.call(v), lost.call(w), p.slots.main.mag])
 	arm.call("coil", 8.0); var wall := StaticBody3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(4, 4, 0.3); var wc := CollisionShape3D.new(); wc.shape = bx; wall.add_child(wc); g.add_child(wall); wall.global_position = p.global_position + Vector3(0, 1, -5); await ticks(3); hold.call(true, 48); hold.call(false, 1); ok("coil: walls stop it", lost.call(v) == 0.0, lost.call(v))
 	# pulse: jumps, eats shields, short
 	arm.call("pulse", 8.0); hold.call(true, 1); ok("pulse: doesn't reach through a wall", lost.call(v) == 0.0, lost.call(v)); wall.global_position.y -= 40.0; await ticks(3)
-	arm.call("pulse", 8.0); await ticks(2); hold.call(true, 1); var a1: float = lost.call(v); var a2: float = lost.call(w); ok("pulse: jumps from one to the next", a1 > 0.0 and a2 > 0.0 and a2 < a1, [a1, a2]); v.shield = 0.0; var h0 := v.hull; hold.call(true, 7); ok("pulse: eats shields, tickles bare metal", h0 - v.hull > 0.0 and a1 > (h0 - v.hull) * 3.0, [a1, h0 - v.hull])
+	arm.call("pulse", 8.0); await ticks(2); hold.call(true, 1); var a1: float = lost.call(v); var a2: float = lost.call(w); ok("pulse: jumps from one to the next", a1 > 0.0 and a2 > 0.0 and a2 < a1, [a1, a2]); v.shield = 0.0; var h0 := v.hull; hold.call(true, 7); ok("pulse: takes shields off twice as fast as it takes metal", h0 - v.hull > 0.0 and a1 > (h0 - v.hull) * 2.0, [a1, h0 - v.hull])
 	arm.call("pulse", 22.0); await ticks(2); hold.call(true, 12); ok("pulse: too short for this", lost.call(v) == 0.0 and p.slots.main.mag < int(D.pulse.mag), lost.call(v))
 	# thermal: climbs, overheats, cools
-	arm.call("thermal", 8.0); await ticks(2); tough.call(v); hold.call(true, 24); var c1 := 5000.0 - v.hull; hold.call(true, 96); var h1 := v.hull; hold.call(true, 24); var c2 := h1 - v.hull; ok("thermal: hurts more the longer it stays on you", c1 > 0.0 and c2 > c1 * 2.0, [c1, c2])
-	hold.call(true, 60); var h2 := v.hull; ok("thermal: overheats", p.slots.main.get("over", false), p.wind); hold.call(true, 30); ok("thermal: and then does nothing", v.hull == h2); hold.call(false, 95); hold.call(true, 20); ok("thermal: works again once it has cooled", v.hull < h2 and h2 - v.hull < c2, [h2 - v.hull, c2])
+	arm.call("thermal", 8.0); await ticks(2); tough.call(v); hold.call(true, 24); var c1 := 5000.0 - v.hull; hold.call(true, 96); var h1 := v.hull; hold.call(true, 24); var c2 := h1 - v.hull; ok("thermal: hurts more the longer it stays on you", c1 > 0.0 and c2 > c1 * 1.5, [c1, c2])
+	hold.call(true, 96); var h2 := v.hull; ok("thermal: overheats", p.slots.main.get("over", false), p.wind); hold.call(true, 30); ok("thermal: and then does nothing", v.hull == h2); hold.call(false, 95); hold.call(true, 12); ok("thermal: works again once it has cooled", v.hull < h2 and h2 - v.hull < c2, [h2 - v.hull, c2])
 	wall.global_position = p.global_position + Vector3(0, 1, -5); await ticks(3); g.fx._bui = 0; hold.call(true, 10); await ticks(2); ok("thermal: scorches the wall", g.fx._bui > 0, g.fx._bui); wall.queue_free()
 	# chrono: spins up, three at a time, slows
-	arm.call("chrono", 8.0); await ticks(2); hold.call(true, 20); ok("chrono: the drum has to spin up", p.slots.main.mag == int(D.chrono.mag), p.slots.main.mag); hold.call(true, 9); hold.call(false, 30); ok("chrono: three bolts, even if you let go", p.slots.main.mag == int(D.chrono.mag) - 3, p.slots.main.mag)
+	arm.call("chrono", 8.0); await ticks(2); hold.call(true, 12); ok("chrono: the drum has to spin up", p.slots.main.mag == int(D.chrono.mag), p.slots.main.mag); hold.call(true, 9); hold.call(false, 30); ok("chrono: three bolts, even if you let go", p.slots.main.mag == int(D.chrono.mag) - 3, p.slots.main.mag)
 	ok("chrono: they take their time", lost.call(v) == 0.0); await ticks(24); ok("chrono: a hit hurts and slows", lost.call(v) > 20.0 and v.slow_t > 0.0 and v.slow_k < 0.7, [lost.call(v), v.slow_t]); ok("chrono: the bolts are gone", not g.get_children().any(func(q: Node) -> bool: return q is Energy.Orb and not q.is_queued_for_deletion()))
 	v.set_physics_process(true); v.mv = Vector2(0, 1); v.global_position = g.arena.spawns[0].pos; v.velocity = Vector3.ZERO; v.slow(0.7, 0.5); await ticks(32); var s1 := v.velocity.length(); await ticks(45); ok("chrono: legs slow down and recover", s1 < v.velocity.length() * 0.7, [s1, v.velocity.length()]); v.mv = Vector2.ZERO
 	# gravity: pulls everyone, collapse hurts only the others
@@ -279,6 +279,25 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 	var low: Control = held_.call(); for i in 7: await tap.call(JOY_BUTTON_DPAD_UP)
 	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
+## --feel: guns, legs and fists work together: an early pull still counts, a reload gives way, and a gun breaks the shield for the fist.
+func _feel(m: Node) -> void:
+	Game.line.traits = Defs.levels(1); m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 6, mallet = 0}); await ready_(m); var g: Match = m.game; var p := g.player; var v: Robot = g.robots[1]; v.brain = null; if g.state != "live": g.begin_play()
+	var give := func(id: String, mag: int) -> void: var sl := "side" if id in Defs.SIDES else "main"; p.slots[sl] = {id = id, mag = mag, res = 60, make = "anthro", sight = "iron"}; p.cur = sl; p.arm(); p.reload_t = 0.0; p.cool = 0.0; p.swap_t = 0.0; p.fire = false; p._fire_was = false; p._want = 0.0; p.bloom = 0.0
+	var step := func(k: int, on: bool) -> void: for i in k: p.cool = maxf(0.0, p.cool - 1.0 / 60.0); p.fire = on; p.ads = true; p._combat(1.0 / 60.0)
+	p.set_physics_process(false); v.set_physics_process(false)
+	give.call("magnum", 6); step.call(1, true); step.call(19, false); step.call(1, true); step.call(10, false); ok("a pull a moment too early still fires", p.slots.side.mag == 4, p.slots.side.mag)
+	give.call("magnum", 6); step.call(1, true); step.call(4, false); step.call(1, true); step.call(40, false); ok("one far too early does not", p.slots.side.mag == 5, p.slots.side.mag)
+	give.call("rifle", 12); p.reload(); step.call(6, false); step.call(2, true); ok("shooting breaks off a reload while there are rounds left", p.slots.main.mag < 12 and p.reload_t <= 0.0, [p.slots.main.mag, p.reload_t])
+	give.call("rifle", 0); p.reload(); step.call(6, false); step.call(2, true); ok("an empty gun finishes its reload first", p.reload_t > 0.0, p.reload_t)
+	var stand := func(d: float, side := 0.0) -> void: p.pitch = 0.0; v.alive = true; v.shield = v.shield_max; v.hull = v.tough(); v.protect_t = 0.0; v.leg_dmg = 0.0; v.global_position = p.global_position + p.view_dir() * d + p.aim_basis.x * side + p.up * 0.6; v.velocity = Vector3.ZERO; v.force_update_transform()
+	p.global_position += p.up * 40.0; p.force_update_transform(); p.traits = Defs.levels(1); v.traits = Defs.levels(5)
+	give.call("sniper", 5); p.ads = true; var clear := func(d: float) -> bool: return p._ray(p.eye(), p.eye() + p.view_dir() * d).is_empty()
+	for i in 12: if not clear.call(30.0): p.aim_basis = p.aim_basis.rotated(p.up, 0.5)
+	stand.call(20.0); await ticks(2); step.call(1, true); var one := v.alive; step.call(80, false); step.call(1, true); ok("sniper: two anywhere scrap a robot with every upgrade", one and not v.alive, [one, v.alive, v.shield, v.hull])
+	v.spawn({pos = p.global_position + p.view_dir() * 20.0, up = p.up}); stand.call(20.0, 0.47); give.call("sniper", 5); p.ads = true; await ticks(2); step.call(1, true); var near := v.shield < v.shield_max; stand.call(20.0, 0.80); step.call(80, false); await ticks(2); step.call(1, true); ok("sniper: shaving the paint off is a hit, a hand's breadth further is not", near and v.shield == v.shield_max, [near, v.shield])
+	stand.call(3.0); await ticks(2); ok("no call to finish somebody who still has a shield", p.punchable(true) == null and p.punchable() == v); v.shield = 0.0; ok("but once it is gone there is", p.punchable(true) == v); v.set_physics_process(true); p._strike(v); ok("and a punch does it, whatever the hull is made of", not v.alive, v.hull)
+	give.call("lmg", 80); p.set_physics_process(true); m.to_menu(); await ticks(3)
+
 ## Every flight of stairs of the arenas with storeys, up in three lanes and down again, without a jump.
 func _stairs(m: Node) -> void:
 	for map in range(10, 14):
@@ -337,6 +356,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--stairs" in OS.get_cmdline_user_args(): await _stairs(m); print("RESULT done"); get_tree().quit(); return
 	if "--barrels" in OS.get_cmdline_user_args(): await _only_barrels(m); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
@@ -345,8 +365,8 @@ func _ready() -> void:
 	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.buttons().size() > 0)
 	ok("both robots stand beside the page", Menu.AT.keys().all(func(k: String) -> bool: return absf(m.menu.rigs[k].position.x - Menu.AT[k]) < 0.01), Menu.AT.keys().map(func(k: String) -> Vector3: return m.menu.rigs[k].position))
 	var t0: int = Game.line.tokens; m.menu.open(Menu.UPGRADES); await get_tree().process_frame
-	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed costs 2 tokens", Game.line.traits.speed == 1 and Game.line.tokens == t0 - 2, Game.line)
-	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 1 and Game.line.tokens == 0)
+	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed 2 costs 4 tokens", Game.line.traits.speed == 2 and Game.line.tokens == t0 - 4, Game.line)
+	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 2 and Game.line.tokens == 0)
 	await _two_kinds(m)
 	Game.save(); Game.line.tokens = 99; Game._load(); ok("profile saves and loads", Game.line.tokens == 0 and Game.line.traits.speed == 1 and Game.line.loadout.main == "rifle")
 	Game.line.traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}
@@ -446,7 +466,7 @@ func _ready() -> void:
 				if not bad and rough < bs: bs = rough; best = {pos = sp.pos, b = b}
 		ok("found open ground", not best.is_empty()); p.velocity = Vector3.ZERO; p.aim_basis = best.b; p.global_position = best.pos; p.pitch = 0.0; await ticks(30)
 	await clear.call()
-	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 120.0, p.hull_max) # strength 5 in this test
+	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 82.0, p.hull_max) # strength 5 in this test
 	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
 	for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
 	if top > 1.85: print("RESULT note: a jump of %.2f m from %s, something lent a hand, once more" % [top, foot]); p.velocity = Vector3.ZERO; p.global_position = foot + p.up * 0.05; await ticks(60); await clear.call(); foot = p.global_position; top = 0.0; p.jump = true; for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
@@ -503,7 +523,7 @@ func _ready() -> void:
 	for s in [0, 2, 5]:
 		p.traits = {strength = s}; set_up.call(1.8); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); v.velocity = Vector3.ZERO; v.shield = 100.0; v.hull = 70.0; p._strike(v); blows.append([snappedf(170.0 - v.shield - v.hull, 0.1), snappedf(v.velocity.length(), 0.1)])
 	p.traits = had; p.set_physics_process(true)
-	ok("a stock punch takes 72", is_equal_approx(blows[0][0], 72.0), blows); ok("Strength 2 breaks a full shield with one punch", blows[1][0] > 100.0, blows); ok("Strength 5 hits twice as hard and throws twice as far, and a fresh robot survives it", blows[2][0] >= 143.9 and blows[2][0] < 170.0 and blows[2][1] > blows[0][1] * 2.0, blows)
+	ok("a stock punch takes 90", is_equal_approx(blows[0][0], 90.0), blows); ok("Strength 2 breaks a full shield with one punch", blows[1][0] > 100.0, blows); ok("Strength 5 hits harder and throws twice as far, and a fresh robot survives it", blows[2][0] >= 115.0 and blows[2][0] < 170.0 and blows[2][1] > blows[0][1] * 2.0, blows)
 	# a raised panel stands as high as it says, or it fights with the wall behind it
 	var pb := Parts.Builder.new(); pb.plate(0, 0, 1, 1, 0.06, 0.02, Color.WHITE, Vector2(12, 0), Transform3D.IDENTITY); var high := -9.0; for q: Vector3 in pb.v: high = maxf(high, q.z)
 	ok("panels stand proud of their wall", absf(high - 0.06) < 0.0001, high)
@@ -557,5 +577,5 @@ func _ready() -> void:
 				if path.size() and path[-1] == goal: good += 1
 		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
 	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(24); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
-	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m)
+	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m); m.to_menu(); await ticks(3); await _feel(m)
 	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()

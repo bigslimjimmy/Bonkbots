@@ -36,6 +36,7 @@ var _slideb := 0.0
 var _runp := 0.0
 var _roll := 0.0            # head over shoulder while falling
 var on_target := false      # crosshair is over an enemy
+var finish: Robot           # somebody ahead without a shield, near enough for a punch
 # from outside
 var view := Basis()         # where the camera looks, level with the ground the robot stands on
 var tilt := -0.16           # and how far up or down
@@ -231,7 +232,7 @@ func _drive(dt: float) -> void:
 	r.sprint = _run
 	if Input.is_action_just_pressed("zoom"): _zoom = not _zoom; if _zoom: _run = false; _snap = 0.14
 	if Input.is_action_just_pressed("ads"): _snap = 0.14; _run = false
-	if r.reload_t > 0.0 or r.swing_t > 0.0 or r.stun_t > 0.0: _zoom = false
+	if r.swing_t > 0.0 or r.stun_t > 0.0: _zoom = false # a reload only lowers the sight: it comes back up by itself
 	var was := r.ads; r.ads = (_zoom or Input.is_action_pressed("ads")) and r.reload_t <= 0.0 and r.swing_t <= 0.0
 	if r.ads != was: Sfx.play("aim_in" if r.ads else "aim_out", null, -10.0)
 	r.self_destruct = Input.is_action_pressed("selfdestruct")
@@ -281,7 +282,7 @@ func _stick_look(dt: float) -> void:
 	var want := Vector2.ZERO
 	if m > 0.0: want = v / m * (0.30 * m + 0.70 * pow(m, 2.6)) * (2.75 + 1.35 * _edge * (1.0 - _ads))
 	_slowt -= dt
-	if _slowt <= 0.0: _slowt = 0.06; if not _out or over(): _find_help()
+	if _slowt <= 0.0: _slowt = 0.06; finish = r.punchable(true); if not _out or over(): _find_help()
 	if _out and not over(): _help = null
 	var help := _aim_help(dt, m)
 	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.zoom(), _ads)
@@ -309,9 +310,9 @@ func _aim_help(dt: float, m: float) -> float:
 	_help_k = lerpf(_help_k, 1.0 - smoothstep(0.9, 2.4, k), minf(1.0, dt * 14.0))
 	if _snap > 0.0 and k < 4.0: r.look(off.x * minf(1.0, dt * 9.0), off.y * minf(1.0, dt * 6.0))
 	if _help_k > 0.02 and (m > 0.02 or r.mv.length() > 0.15):
-		var rel := _help.velocity - r.velocity; var b := r.aim_basis
-		r.look(-rel.dot(b.x) / d * dt * 0.45 * _help_k, rel.dot(b.y) / d * dt * 0.22 * _help_k)
-	return 1.0 - 0.48 * _help_k
+		var rel := _help.velocity - r.velocity; var b := r.aim_basis; var firm := 1.5 if r.ads and r.sight() == "scope" else 1.0 # one shot a second has to be worth lining up
+		r.look(-rel.dot(b.x) / d * dt * 0.45 * firm * _help_k, rel.dot(b.y) / d * dt * 0.22 * firm * _help_k)
+	return 1.0 - (0.60 if r.ads and r.sight() == "scope" else 0.48) * _help_k
 
 func _place(dt: float) -> void:
 	var t := r.get_global_transform_interpolated() if r.is_inside_tree() else Transform3D()
@@ -330,7 +331,7 @@ func _place(dt: float) -> void:
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0))
 	_dip = lerpf(_dip, 0.0, minf(1.0, dt * 9.0)); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0))
 	var zoomed := r.ads and r.cur != "mallet"
-	_ads = move_toward(_ads, 1.0 if zoomed else 0.0, dt * 9.0 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor else 0.0, dt * 6.0)
+	_ads = move_toward(_ads, 1.0 if zoomed else 0.0, dt * 9.0 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
 	var speed := r.velocity.length(); var sh := _shake * _shake * 0.05
 	if r.on_floor: _bob += dt * speed * 1.37
 	var roll := r.wall_side * 0.16 - r.mv.x * 0.012 * (1.0 - _ads)
@@ -342,7 +343,7 @@ func _place(dt: float) -> void:
 
 ## Over the shoulder, with a gun. It looks exactly where the robot aims.
 func _place_over(dt: float, t: Transform3D) -> void:
-	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 0.0, dt * 9.0); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor else 0.0, dt * 6.0)
+	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 0.0, dt * 9.0); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0)); view = r.aim_basis; tilt = r.pitch
 	var at := t.origin + up * (1.52 - _drop * 0.25 - (0.45 if r.sliding > 0.0 else 0.0)); if (at - _boom).length() > 4.0: _boom = at
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := 2.05 + 0.45 * _runp

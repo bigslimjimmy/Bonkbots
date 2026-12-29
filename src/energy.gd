@@ -55,7 +55,7 @@ func tick(w: Dictionary, s: Dictionary, dt: float, edge: bool) -> void:
 			r.wind = clampf(1.0 - r.cool * float(w.rpm) / 60.0, 0.0, 1.0); if r.fire and r.cool <= 0.0: _lob(w, s)
 
 func _spend(s: Dictionary, n: int, cool: float) -> void: s.mag -= n; r.cool = cool / _over(); r.fired_t = 0.0; r.protect_t = 0.0
-func _kick(w: Dictionary, k := 1.0) -> void: if r.pilot: r.pilot.kick(float(w.kick) * k * (1.0 - r.lvl("strength") * 0.09) * (0.65 if r.ads else 1.0))
+func _kick(w: Dictionary, k := 1.0) -> void: if r.pilot: r.pilot.kick(float(w.kick) * k * (1.0 - r.gain("strength", "kick")) * (0.65 if r.ads else 1.0))
 
 ## Everyone hostile whose body comes within `wide` of the line, nearest first: [robot, where it goes in, how far along].
 func _along(a: Vector3, b: Vector3, wide: float) -> Array:

@@ -53,7 +53,7 @@ var _blows := 0             # left in this string
 var _heavy := 0.0           # how far it means to wind this one up
 const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0, "missile": 26.0, "minigun": 17.0, "coil": 36.0, "pulse": 9.0, "thermal": 22.0, "chrono": 24.0, "gravity": 22.0}
 
-const STEADY := {"sniper": 0.45, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time
+const STEADY := {"sniper": 1.2, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time. The sniper scraps anybody in two, so nobody gets to be uncanny with it
 
 func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
 func reset() -> void: _dry = Vector3.INF; _shore = {}; _seen = {}; _plan = ""; _hold = 0.0; _idle = randf_range(0.3, 1.2); _blows = 0; _heavy = 0.0; keen = false; target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0

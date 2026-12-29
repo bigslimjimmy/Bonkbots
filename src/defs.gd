@@ -2,26 +2,26 @@ class_name Defs
 ## All tunable game data lives here.
 
 const WEAPONS := {
-	"rifle": {name = "AN-04 Carbine", slot = "main", dmg = 13.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.6, spread = 0.45, ads = 0.22, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
-	"shotgun": {name = "C-14 Breacher", slot = "main", dmg = 11.0, rpm = 85.0, mag = 7, reserve = 35, reload = 2.0, spread = 4.0, ads = 3.6, kick = 3.2, falloff = 13.0, auto = true, pellets = 9, head = 1.25, zoom = 1.3, move = 1.03, note = "Two blasts up close"},
-	"sniper": {name = "LR-9 Longwave", slot = "main", dmg = 80.0, rpm = 50.0, mag = 5, reserve = 25, reload = 2.4, spread = 1.1, ads = 0.0, kick = 3.8, falloff = 900.0, auto = false, pellets = 1, head = 2.25, zoom = 4.0, move = 0.96, note = "Planet to planet"},
-	"lmg": {name = "H-24 Heavy", slot = "main", dmg = 14.0, rpm = 540.0, mag = 90, reserve = 270, reload = 3.4, spread = 1.0, ads = 0.65, kick = 0.6, falloff = 80.0, auto = true, pellets = 1, head = 1.4, zoom = 1.5, move = 0.92, note = "Heavy, but never empty"},
-	"smg": {name = "SMG-4 Hornet", slot = "main", dmg = 9.5, rpm = 920.0, mag = 38, reserve = 190, reload = 1.35, spread = 1.25, ads = 0.9, kick = 0.4, falloff = 26.0, auto = true, pellets = 1, head = 1.4, zoom = 1.4, move = 1.08, note = "Fastest on its feet"},
-	"pistol": {name = "P-8 Clerk", slot = "side", dmg = 21.0, rpm = 340.0, mag = 14, reserve = 70, reload = 1.1, spread = 0.35, ads = 0.18, kick = 1.1, falloff = 40.0, auto = false, pellets = 1, head = 1.7, zoom = 1.6, move = 1.08, note = "Quick to draw"},
-	"magnum": {name = "M-12 Judge", slot = "side", dmg = 46.0, rpm = 130.0, mag = 6, reserve = 30, reload = 1.7, spread = 0.4, ads = 0.1, kick = 3.4, falloff = 60.0, auto = false, pellets = 1, head = 1.9, zoom = 1.8, move = 1.05, note = "Two in the head"},
-	"machpistol": {name = "P-8A Stutter", slot = "side", dmg = 8.5, rpm = 1000.0, mag = 22, reserve = 110, reload = 1.2, spread = 1.9, ads = 1.4, kick = 0.6, falloff = 18.0, auto = true, pellets = 1, head = 1.3, zoom = 1.15, move = 1.1, note = "Panic button"},
-	"missile": {name = "Comet Launcher", slot = "heavy", dmg = 120.0, rpm = 55.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 4.0, falloff = 900.0, auto = false, pellets = 1, head = 1.0, zoom = 1.4, move = 0.92, note = "Arena pickup"},
-	"minigun": {name = "Tempest Minigun", slot = "heavy", dmg = 11.0, rpm = 1500.0, mag = 220, reserve = 0, reload = 1.0, spread = 1.7, ads = 1.4, kick = 0.3, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.15, move = 0.82, spin = 0.55, note = "Arena pickup"},
-	"coil": {name = "SCL-8 Coil-Lance", slot = "heavy", energy = true, dmg = 115.0, rpm = 110.0, mag = 8, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 3.4, falloff = 900.0, auto = true, pellets = 1, head = 1.5, zoom = 1.8, move = 0.94, note = "Arena pickup",
-		charge = 0.7, tap = 0.10, pierce = 5, keep = 0.88, wide = 0.10, reach = 420.0}, # seconds to full; damage of an uncharged tap; robots it goes through; what each one leaves of it; beam radius
-	"pulse": {name = "PAR-4 Pulse-Arc", slot = "heavy", energy = true, dmg = 10.0, rpm = 600.0, mag = 110, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.22, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 1.0, note = "Arena pickup",
-		reach = 16.0, cone = 8.0, hop = 7.0, hops = 2, keep = 0.72, on_shield = 2.0, on_hull = 0.5}, # metres; degrees off the crosshair it still finds; jump length, how many, what each leaves; damage times
-	"thermal": {name = "TBR-12 Rupturer", slot = "heavy", energy = true, dmg = 5.5, rpm = 600.0, mag = 120, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.05, falloff = 900.0, auto = true, pellets = 1, head = 1.25, zoom = 1.5, move = 0.92, note = "Arena pickup",
-		reach = 60.0, wide = 0.16, ramp = 3.8, ramp_t = 1.6, grace = 0.25, hold = 3.0, vent = 1.5}, # damage grows to `ramp` times in ramp_t seconds on one target, and may lose it for `grace`; seconds until it overheats, and to cool off
-	"chrono": {name = "CPB-6 Chrono-Plasma", slot = "heavy", energy = true, dmg = 24.0, rpm = 100.0, mag = 48, reserve = 0, reload = 1.0, spread = 0.9, ads = 0.45, kick = 0.8, falloff = 900.0, auto = true, pellets = 1, head = 1.2, zoom = 1.4, move = 0.9, note = "Arena pickup",
-		wind_t = 0.45, burst = 3, gap = 0.085, speed = 42.0, wide = 0.22, splash = 1.9, slow = 0.55, slow_t = 0.9}, # seconds to spin up; bolts in a burst and between them; metres a second; splash radius; run speed times, for how long
-	"gravity": {name = "GAP-1 Gravity-Arc", slot = "heavy", energy = true, dmg = 90.0, rpm = 48.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.4, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 0.94, note = "Arena pickup",
-		speed = 25.0, lob = 3.0, reach = 8.5, pull = 36.0, drift = 11.0, life = 1.5, blast = 5.5, push = 13.0}, # throw; metres it reaches; how hard and how fast it draws you in; seconds; the collapse: radius and shove
+	"rifle": {name = "AN-04 Carbine", slot = "main", dmg = 15.0, rpm = 600.0, mag = 32, reserve = 160, reload = 1.5, spread = 0.40, ads = 0.18, kick = 0.55, falloff = 70.0, auto = true, pellets = 1, head = 1.6, zoom = 1.7, move = 1.0, note = "Steady at any range"},
+	"shotgun": {name = "C-14 Breacher", slot = "main", dmg = 11.5, rpm = 88.0, mag = 7, reserve = 35, reload = 1.9, spread = 3.9, ads = 3.3, kick = 3.0, falloff = 15.0, auto = true, pellets = 9, head = 1.25, zoom = 1.3, move = 1.03, note = "Two blasts up close"},
+	"sniper": {name = "LR-9 Longwave", slot = "main", dmg = 100.0, rpm = 54.0, mag = 5, reserve = 25, reload = 2.2, spread = 1.8, ads = 0.0, kick = 3.4, falloff = 900.0, auto = false, pellets = 1, head = 2.25, zoom = 3.2, move = 0.98, wide = 0.12, note = "Two anywhere, or one in the head"},
+	"lmg": {name = "H-24 Heavy", slot = "main", dmg = 14.0, rpm = 540.0, mag = 80, reserve = 240, reload = 3.2, spread = 1.3, ads = 0.7, kick = 0.75, falloff = 60.0, auto = true, pellets = 1, head = 1.3, zoom = 1.5, move = 0.90, brace = 0.84, note = "Never empty. Slow on its feet, slower while it fires"},
+	"smg": {name = "SMG-4 Hornet", slot = "main", dmg = 9.5, rpm = 920.0, mag = 38, reserve = 190, reload = 1.35, spread = 1.25, ads = 0.9, kick = 0.4, falloff = 26.0, auto = true, pellets = 1, head = 1.4, zoom = 1.4, move = 1.10, note = "Fastest on its feet"},
+	"pistol": {name = "P-8 Clerk", slot = "side", dmg = 21.0, rpm = 340.0, mag = 14, reserve = 70, reload = 1.1, spread = 0.35, ads = 0.18, kick = 1.1, falloff = 40.0, auto = false, pellets = 1, head = 1.7, zoom = 1.6, move = 1.08, draw = 0.18, note = "Quick to draw"},
+	"magnum": {name = "M-12 Judge", slot = "side", dmg = 46.0, rpm = 130.0, mag = 6, reserve = 30, reload = 1.7, spread = 0.4, ads = 0.1, kick = 3.4, falloff = 60.0, auto = false, pellets = 1, head = 1.9, zoom = 1.8, move = 1.05, draw = 0.24, note = "Two in the head"},
+	"machpistol": {name = "P-8A Stutter", slot = "side", dmg = 8.5, rpm = 1000.0, mag = 22, reserve = 110, reload = 1.2, spread = 1.9, ads = 1.4, kick = 0.6, falloff = 18.0, auto = true, pellets = 1, head = 1.3, zoom = 1.15, move = 1.1, draw = 0.18, note = "Panic button"},
+	"missile": {name = "Comet Launcher", slot = "heavy", dmg = 140.0, rpm = 62.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 4.0, falloff = 900.0, auto = false, pellets = 1, head = 1.0, zoom = 1.4, move = 0.92, note = "Arena pickup"},
+	"minigun": {name = "Tempest Minigun", slot = "heavy", dmg = 14.0, rpm = 1500.0, mag = 240, reserve = 0, reload = 1.0, spread = 1.3, ads = 0.9, kick = 0.3, falloff = 60.0, auto = true, pellets = 1, head = 1.2, zoom = 1.15, move = 0.90, brace = 0.82, spin = 0.30, note = "Arena pickup"},
+	"coil": {name = "SCL-8 Coil-Lance", slot = "heavy", energy = true, dmg = 225.0, rpm = 110.0, mag = 8, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 3.4, falloff = 900.0, auto = true, pellets = 1, head = 1.5, zoom = 1.8, move = 0.98, note = "Arena pickup",
+		charge = 0.5, tap = 0.12, pierce = 5, keep = 0.90, wide = 0.20, reach = 420.0}, # seconds to full; damage of an uncharged tap; robots it goes through; what each one leaves of it; beam radius
+	"pulse": {name = "PAR-4 Pulse-Arc", slot = "heavy", energy = true, dmg = 13.0, rpm = 600.0, mag = 120, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.22, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 1.05, note = "Arena pickup",
+		reach = 19.0, cone = 9.0, hop = 8.0, hops = 2, keep = 0.80, on_shield = 2.0, on_hull = 0.85}, # metres; degrees off the crosshair it still finds; jump length, how many, what each leaves; damage times
+	"thermal": {name = "TBR-12 Rupturer", slot = "heavy", energy = true, dmg = 13.0, rpm = 600.0, mag = 140, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 0.05, falloff = 900.0, auto = true, pellets = 1, head = 1.25, zoom = 1.5, move = 0.96, note = "Arena pickup",
+		reach = 70.0, wide = 0.20, ramp = 3.0, ramp_t = 0.9, grace = 0.40, hold = 3.6, vent = 1.3}, # damage grows to `ramp` times in ramp_t seconds on one target, and may lose it for `grace`; seconds until it overheats, and to cool off
+	"chrono": {name = "CPB-6 Chrono-Plasma", slot = "heavy", energy = true, dmg = 38.0, rpm = 110.0, mag = 54, reserve = 0, reload = 1.0, spread = 0.9, ads = 0.45, kick = 0.8, falloff = 900.0, auto = true, pellets = 1, head = 1.2, zoom = 1.4, move = 0.96, note = "Arena pickup",
+		wind_t = 0.30, burst = 3, gap = 0.075, speed = 62.0, wide = 0.30, splash = 2.6, slow = 0.55, slow_t = 0.9}, # seconds to spin up; bolts in a burst and between them; metres a second; splash radius; run speed times, for how long
+	"gravity": {name = "GAP-1 Gravity-Arc", slot = "heavy", energy = true, dmg = 170.0, rpm = 52.0, mag = 6, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.4, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.3, move = 0.96, note = "Arena pickup",
+		speed = 32.0, lob = 3.0, reach = 9.0, pull = 44.0, drift = 13.0, life = 1.2, blast = 6.5, push = 13.0}, # throw; metres it reaches; how hard and how fast it draws you in; seconds; the collapse: radius and shove
 }
 ## Weapons that lie about in the arena and are never chosen in the garage.
 const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity"]
@@ -56,12 +56,12 @@ const DUEL := {
 	tell = 0.30, # this long before a blow lands on the player it glints: press now and it is a parry
 	buffer = 0.28, chain = 0.75, cancel = 0.45, tap = 0.17, turn = 9.0, see = 32.0, keep = 42.0}
 ## How robots move. Everything here is before upgrades.
-const SHIELD := 100.0     # comes back by itself
+const SHIELD := 100.0     # the same for everybody. Comes back by itself
 const SHIELD_WAIT := 4.0  # seconds without a scratch before it does
 const SHIELD_RATE := 60.0
-const HULL := 70.0        # mostly doesn't: find a Repair Cell
-const FIST := 72.0        # a punch finishes anyone whose shield is down
-const BRAWN := {fist = 0.20, mallet = 0.12, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
+const HULL := 70.0        # of a new robot. Mostly doesn't: find a Repair Cell
+const FIST := 90.0        # a punch finishes anyone whose shield is down, whatever the hull is made of
+const BRAWN := {fist = 0.06, mallet = 0.07, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
 	run = 7.7,          # metres a second
 	sprint = 1.36,      # times run speed
@@ -106,6 +106,14 @@ const TRAITS := {
 	"software": {name = "Software", note = "More bandwidth and new tactics"},
 }
 const TRAIT_MAX := 5
+const TRAIT_MIN := 1 # everybody starts with this much of everything
+## What each level is worth. A robot with everything is a little better at all of it, not another class of robot: between bots of one skill it
+## comes out about 3 to 2 against a new one (dev/trial.gd). It used to be more than 2 to 1.
+const GAIN := {run = 0.16, accel = 1.5, spread = 0.03, light = 1.5, radar = 8.0, ear = 3.0, jump = 0.10, air = 0.8, wall = 0.07, reload = 0.04, draw = 0.06, servo = 5.0,
+	hull = 3.0, kick = 0.05, bloom = 0.03, wind = 0.05, band = 8.0, flow = 0.35}
+static func levels(n: int) -> Dictionary:
+	var out := {}; for t: String in TRAITS: out[t] = n
+	return out
 static func trait_cost(level: int) -> int: return 2 + level * 2
 
 const TACTICS := {
@@ -124,13 +132,13 @@ const PICKUPS := {
 	"light": {name = "Light-Sight", col = Color("63e6ff"), wait = 40.0},
 	"booster": {name = "Booster Pack", col = Color("ff5edb"), wait = 32.0},
 	"jump": {name = "Jump Pack", col = Color("a78bff"), wait = 32.0},
-	"missile": {name = "Comet Launcher", col = Color("ff4d2e"), wait = 50.0},
-	"minigun": {name = "Tempest Minigun", col = Color("ff4d2e"), wait = 50.0},
-	"coil": {name = "Solaris Coil-Lance", col = Color("b8ff5a"), wait = 50.0},
-	"pulse": {name = "Pulse-Arc Resonator", col = Color("5ab8ff"), wait = 50.0},
-	"thermal": {name = "Thermal Beam Rupturer", col = Color("ff7a3a"), wait = 50.0},
-	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 50.0},
-	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 50.0},
+	"missile": {name = "Comet Launcher", col = Color("ff4d2e"), wait = 60.0},
+	"minigun": {name = "Tempest Minigun", col = Color("ff4d2e"), wait = 60.0},
+	"coil": {name = "Solaris Coil-Lance", col = Color("b8ff5a"), wait = 60.0},
+	"pulse": {name = "Pulse-Arc Resonator", col = Color("5ab8ff"), wait = 60.0},
+	"thermal": {name = "Thermal Beam Rupturer", col = Color("ff7a3a"), wait = 60.0},
+	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 60.0},
+	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 60.0},
 	"drop": {name = "Supplies", col = Color("ffb35a"), wait = 0.0}, # out of the sky, see crate.gd
 	"gun": {name = "Weapon", col = Color("c8d2dc"), wait = 0.0},
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},

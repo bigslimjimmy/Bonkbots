@@ -48,12 +48,13 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 	if r.mallet == 0 and r.rounds > 1: out.mallet_round = randi_range(2, maxi(2, needed)) if r.rounds > 2 else 2
 	var count := [0, 0]; var split: bool = r.get("pals", 0) == 1
 	for i in people.size():
-		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; out.roster.append(e)
+		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; if r.get("even", 0) == 1: e.traits = Defs.levels(3)
+		out.roster.append(e)
 	var bots := mini(int(r.bots), 12 - people.size()); if r.mode == 0 and not split: bots = maxi(bots, people.size()) # friends on one team need someone to fight
 	var names := Defs.BOT_NAMES.duplicate(); names.shuffle()
 	var lot := randi() % 2 # as many of one kind as of the other
 	for i in bots:
-		var kind: String = Models.KINDS[(i + lot) % 2]; var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = "factory" if randf() < 0.5 else Defs.SKINS[kind].keys().pick_random(), traits = {}}; count[e.team] += 1
+		var kind: String = Models.KINDS[(i + lot) % 2]; var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = "factory" if randf() < 0.5 else Defs.SKINS[kind].keys().pick_random(), traits = Defs.levels(Defs.TRAIT_MIN)}; count[e.team] += 1
 		e.look = Models.whole(kind, Models.SETS.pick_random()); if randf() < 0.4: for s: String in Models.SLOTS: e.look[s] = Models.SETS.pick_random() # most have saved up for a whole set
 		var c := Defs.coat(kind, "works" if randf() < 0.5 else Defs.PAINTS[kind].keys().pick_random(), e.look); e.look.merge({a = c[0], b = c[1], glow = Defs.GLOWS.values().pick_random()})
 		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
@@ -302,7 +303,7 @@ func _take(r: Robot, kind: String) -> void:
 			for s: String in ["main", "side"]: r.slots[s].res = maxi(int(r.slots[s].res), int(Defs.WEAPONS[r.slots[s].id].reserve))
 			r.mun = Defs.MUN_MAX
 		"munition": r.mun = mini(Defs.MUN_MAX, r.mun + 1)
-		"light": r.light_t = 9.0 + r.lvl("perception") * 1.5
+		"light": r.light_t = 9.0 + r.gain("perception", "light")
 		"booster": r.boost_t = 12.0
 		"jump": r.jump_t = 12.0
 

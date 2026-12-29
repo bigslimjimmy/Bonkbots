@@ -347,6 +347,8 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 func _aim(c: Vector2, r: Robot, p: Pilot) -> void:
 	var id := r.weapon_id(); if r.duel.on() and not _scoped(r): _duel(c, r, p)
 	if Energy.is_one(id): Energy.hud(self, c, r, p)
+	if is_instance_valid(p.finish) and p.finish.alive and game.state == "live" and not p.cam.is_position_behind(p.finish.chest()): # its shield is gone and it is within reach
+		var s := "[%s] FINISH IT" % key("melee").to_upper(); var w := Style.wide(bold, s, 18) + 16; var a := c + Vector2(-w * 0.5, -92); draw_rect(Rect2(a, Vector2(w, 25)), P.pop); draw_string(bold, a + Vector2(8, 19), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, P.dark)
 	if p.marker.t > 0.0 and not r.duel.on():
 		var m: Color = P.hot if p.marker.dead else (P.pop if p.marker.zone == "head" else INK); var k := 22.0 if p.marker.dead else 16.0
 		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 10, c + d * k, m, 4 if p.marker.dead else 3, true)
@@ -407,7 +409,7 @@ func _status(H: float, r: Robot) -> void:
 	if k <= 0.3 or r.stun_t > 0.0 or r.lost >= 0:
 		var warn := "LINK JAMMED" if r.stun_t > 0.0 else ("ACTUATOR LOST" if r.lost >= 0 else ("CARAPACE FAILING" if xeno else "HULL CRITICAL")); var ww := Style.wide(bold, warn, 19) + 22; draw_rect(Rect2(bx - 2, by - 18, ww, 25), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(bx + 9, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, P.dark if blink else INK); by -= 34.0
 	elif not game.mallet: text(Vector2(bx, by), "[%s] SELF-DESTRUCT %s" % [key("sd").to_upper(), "USED" if r.sd_used else "READY"], 14, Style.soft(DIM, 0.55 if r.sd_used else 0.9)); by -= 26.0
-	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.lvl("perception") * 1.5], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, HOLD %s" % key("jump").to_upper(), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
+	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.gain("perception", "light")], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, HOLD %s" % key("jump").to_upper(), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
 		if b[0] > 0.0: text(Vector2(bx, by), b[1], 17, Defs.PICKUPS[b[2]].col, 0, bold); Style.cells(self, Vector2(bx, by + 7), Vector2(200, 6), b[0] / b[3], Defs.PICKUPS[b[2]].col, 20); by -= 34.0
 	var y: float = {"arcs": 316.0, "tube": 150.0}.get(look, 272.0) # what it has to say
 	for q: Array in _log: var a := minf(1.0, (4.5 - q[2]) * 1.5); text(Vector2(88 if look == "arcs" else 66, y), "> " + typed(q[0], q[2], 60.0), 15, Style.soft(q[1], a)); y += 20.0
@@ -486,7 +488,7 @@ func _radar(c: Vector2, r: Robot) -> void:
 		"tag": badge(Vector2(0, -7), _shows[0], 6.0, _shows[1]); if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
 
 func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
-	var R := chart.size.x * 0.5; var hears := 10.0 + r.lvl("perception") * 6.0; var reach := 38.0 + r.lvl("perception") * 14.0; var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
+	var R := chart.size.x * 0.5; var hears := 14.0 + r.gain("perception", "ear"); var reach := 46.0 + r.gain("perception", "radar"); var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
 	if game.arena.kind == "terrain": var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
 	for it: Node3D in _heavies: var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; _carry("pin", i, c + f.normalized() * minf(f.length(), R), [look, P.line]); i += 1 # beyond the edge they sit on the rim
 	for q: Dictionary in game.pickups: # supplies, until one has had some

@@ -43,7 +43,7 @@ func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.
 func on() -> bool: return r.cur == "mallet" or (r.slots.has(r.cur) and r.weapon().has("duel")) # before its first spawn a robot has nothing at all
 func table() -> Dictionary: return r.weapon().get("duel", Defs.HAMMER.duel)
 func says() -> Dictionary: return r.weapon().get("say", Defs.HAMMER.say)
-func most() -> float: return float(Defs.DUEL.servo) + r.lvl("agility") * 8.0
+func most() -> float: return float(Defs.DUEL.servo) + r.gain("agility", "servo")
 func striking() -> bool: return act in STRIKES
 func open() -> bool: return act == REEL and r.alive
 func guarding() -> bool: return act == GUARD or act == BLOCK
@@ -88,7 +88,7 @@ func tick(dt: float) -> void:
 			elif act == GUARD and not guard: _go(IDLE); lowered = 0.0
 		WIND:
 			if _want == DODGE and _take(w): r.wind = 0.0; return
-			if r.fire: r.wind = minf(1.0, r.wind + dt / float(w.full) * (1.0 + r.lvl("strength") * 0.08))
+			if r.fire: r.wind = minf(1.0, r.wind + dt / float(w.full) * (1.0 + r.gain("strength", "wind")))
 			elif t < float(D.tap): r.wind = 0.0; _strike(w, _next())
 			else: _power = r.wind; r.wind = 0.0; _strike(w, HEAVY)
 		DODGE: if t >= float(D.dodge.t): _go(IDLE)

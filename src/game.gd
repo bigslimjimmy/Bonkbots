@@ -6,12 +6,12 @@ var data := {
 	v = 0, # which round of changes the save has been through
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
 	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0, arms = 0},
-	net = {pals = 0, bots = 6},
+	net = {pals = 0, bots = 6, even = 0},
 	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, full = 0, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig", skip = [], melee_view = 0, gun_view = 0, melee_lock = 0},
 }
 
 static func fresh(kind: String) -> Dictionary:
-	return {xp = 0, tokens = 6, traits = {speed = 0, perception = 0, agility = 0, strength = 0, software = 0}, owned = {}, done = {}, stats = {}, skin = "factory",
+	return {xp = 0, tokens = 6, traits = Defs.levels(Defs.TRAIT_MIN), owned = {}, done = {}, stats = {}, skin = "factory",
 		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "cyan"},
 		loadout = {main = "rifle", side = "pistol", mun = "explosive", sights = {}}}
 ## The career of the robot in use.
@@ -73,6 +73,7 @@ func _modernise() -> void:
 	data.v = 7; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
+		for t: String in Defs.TRAITS: q.traits[t] = clampi(int(q.traits.get(t, 0)), Defs.TRAIT_MIN, Defs.TRAIT_MAX)
 		for s: String in Defs.SLOTS: ok.call(q.look, s, Defs.SETS, "base")
 		ok.call(q.look, "paint", Defs.PAINTS[kind], "works"); ok.call(q.look, "glow", Defs.GLOWS, "lime"); ok.call(q, "skin", Defs.SKINS[kind], "factory"); ok.call(q.loadout, "mun", Defs.MUNITIONS, "explosive")
 		if q.owned.has("sight:sniper:dot"): q.owned.erase("sight:sniper:dot"); q.tokens = int(q.tokens) + int(Defs.SIGHTS.dot.cost) # the sniper no longer takes one: money back
