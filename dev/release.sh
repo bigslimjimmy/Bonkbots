@@ -55,6 +55,7 @@ for f in "$work/project/bonk-bots.sh" "$work/project/install.sh" "$work/project/
 echo "Running the game's tests, this takes a minute or two"
 quiet timeout 900 "$godot" --headless --path "$work/project" -- --test > "$work/log" 2>&1 || true
 grep -qE "^RESULT [0-9]+ checks, 0 failed" "$work/log" || { grep -iE "fail|error" "$work/log" | head -n 30; tail -n 3 "$work/log"; stop "The game's own tests don't all pass. No release."; }
+! grep -A 1 "SHADER ERROR" "$work/log" || stop "A shader has a mistake (above). No release."
 grep -E "^RESULT [0-9]+ checks" "$work/log"
 
 # ---- build

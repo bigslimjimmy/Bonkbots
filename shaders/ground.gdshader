@@ -63,5 +63,6 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(N + dn * 1.15), 0.0)).xyz);
 	if (vein_power > 0.0) { // cracks: warped so they run jagged, thin at the ends
 		vec3 g = wp + (vec3(tnoise(wp * 0.7), tnoise(wp * 0.7 + 31.0), tnoise(wp * 0.7 + 67.0)) - 0.5) * 2.6; float v = abs(tnoise(g * 0.17) - 0.5), area = smoothstep(0.46, 0.70, tnoise(wp * 0.05 + 7.0)); float wd = 0.022 * area * (0.35 + n2);
-		float cr = 1.0 - smoothstep(wd * 0.35, wd + 0.001, v), halo = 1.0 - smoothstep(0.0, 0.10 * area + 0.001, v); EMISSION += vein * vein_power * (cr * (0.6 + 1.0 * (1.0 - c.a)) + halo * halo * 0.10) * step(0.02, area); }
+		float cr = 1.0 - smoothstep(wd * 0.35, wd + 0.001, v), halo = 1.0 - smoothstep(0.0, 0.10 * area + 0.001, v); float raft = smoothstep(0.34, 0.60, tnoise(wp * 1.5 + vec3(0.0, TIME * 0.05, TIME * 0.03)) * 0.62 + tnoise(wp * 5.1 + 11.0) * 0.38), heart = 1.0 - smoothstep(0.0, wd * 0.6 + 0.001, v); // rafts of crust on it, hottest in the middle
+		EMISSION += vein_power * (cr * (0.6 + 1.0 * (1.0 - c.a)) * mix(0.09, 0.95, raft) * mix(vein * vec3(0.80, 0.34, 0.24), vein * vec3(1.0, 1.22, 1.15), heart * raft) + vein * halo * halo * 0.10) * step(0.02, area); ALBEDO *= mix(1.0, 0.30, cr); }
 }
