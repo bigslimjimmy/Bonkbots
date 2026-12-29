@@ -43,7 +43,7 @@ var city: City              # stack: storeys, rooms and streets
 ## made for a small screen: on a monitor it draws about as many pixels as on its own and FSR fills in the rest. Graphics cards draw them all.
 func fit() -> void:
 	var sc: float = 0.72 if Game.data.set.detail == 0 else cfg.get("scale", 1.0); var px := Vector2(get_window().size)
-	if int(Game.data.set.get("full", 0)) == 0 and RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU: sc *= clampf(sqrt(1280.0 * 800.0 * 1.04 / maxf(px.x * px.y, 1.0)), 0.4, 1.0)
+	if int(Game.data.set.get("full", 0)) == 0 and RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU: var n := maxf(px.x * px.y, 1.0) / (1280.0 * 800.0); sc *= clampf(sqrt(clampf(1.04 - 0.19 * (n - 1.0), 0.7, 1.04) / n), 0.4, 1.0) # the picture as a whole costs more too, so a little less stays for the arena
 	if sc > 0.97: sc = 1.0
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc
 
