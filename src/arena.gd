@@ -21,6 +21,7 @@ var roof := 1e9             # flat worlds: nobody flies higher than this
 var noise := FastNoiseLite.new()
 var grid: AStar3D
 var motes: CPUParticles3D
+var dolls: Dolls           # robots that only stand around, where there are any
 var sun: DirectionalLight3D
 var grid_n := 0
 var grid_step := 6.0
@@ -192,7 +193,7 @@ func _environment() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_sky_contribution = cfg.get("amb_sky", 0.0)
 	e.ambient_light_color = Color(cfg.amb); e.ambient_light_energy = cfg.amb_e
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX if cfg.has("agx") else Environment.TONE_MAPPER_ACES; e.tonemap_white = 6.0; e.tonemap_exposure = cfg.get("expose", 1.0) * float(cfg.get("agx", 1.0))
-	e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.05
+	e.glow_enabled = true; e.glow_intensity = 0.8; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.0; for i in 7: e.set_glow_level(i, [0.0, 0.55, 0.60, 0.45, 0.45, 0.35, 0.0][i]) # a tight edge of light and a wide soft one
 	var gr: Array = cfg.get("grade", [1.0, 1.06, 1.08])
 	e.adjustment_enabled = true; e.adjustment_brightness = gr[0]; e.adjustment_contrast = gr[1]; e.adjustment_saturation = gr[2]
 	e.ssao_enabled = Game.data.set.get("detail", 1) > 0 and bool(cfg.get("ssao", kind != "terrain")); # outdoors it costs 3 ms and hardly shows: grass and dirt ground things there

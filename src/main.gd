@@ -93,7 +93,7 @@ var _fl := 0.0
 var _flt := 0.0
 var _flw := 0.0
 func _flare(dt: float) -> void:
-	if game.arena == null or game.arena.sun == null or game.arena.kind == "cyl": feed.material.set_shader_parameter("flare", 0.0); return
+	if game.arena == null or game.arena.sun == null or game.arena.kind == "cyl": feed.material.set_shader_parameter("flare", 0.0); feed.material.set_shader_parameter("rays", 0.0); return
 	var c := get_viewport().get_camera_3d(); if c == null: return
 	var d := game.arena.sun.global_basis.z; var at := c.global_position + d * 900.0; _flt -= dt
 	if _flt <= 0.0:
@@ -101,7 +101,12 @@ func _flare(dt: float) -> void:
 		if not c.is_position_behind(at):
 			var q := PhysicsRayQueryParameters3D.create(c.global_position + d * 0.3, c.global_position + d * 700.0, 1); _flw = 0.0 if c.get_world_3d().direct_space_state.intersect_ray(q) else 1.0
 	_fl = move_toward(_fl, _flw, dt * 7.0); feed.material.set_shader_parameter("flare", _fl * float(game.arena.cfg.get("flare", 1.0)))
-	if _fl > 0.0 and not c.is_position_behind(at): feed.material.set_shader_parameter("sun", c.unproject_position(at) / get_viewport().get_visible_rect().size); feed.material.set_shader_parameter("sun_col", game.arena.sun.light_color)
+	var ray := 0.0; var fm: ShaderMaterial = feed.material
+	if not c.is_position_behind(at): var p := c.unproject_position(at) / get_viewport().get_visible_rect().size; ray = clampf(1.75 - (p - Vector2(0.5, 0.5)).length() * 1.75, 0.0, 1.0); fm.set_shader_parameter("sun", p)
+	fm.set_shader_parameter("rays", ray * float(game.arena.cfg.get("rays", 0.8)))
+	if _tones != game.arena.cfg.id: # what the dark and the bright parts lean towards: the sky and the sun, unless the arena says otherwise
+		_tones = game.arena.cfg.id; var q: Array = game.arena.cfg.get("tones", [Color("4a72a0"), game.arena.sun.light_color]); fm.set_shader_parameter("shade", Color(q[0])); fm.set_shader_parameter("light", Color(q[1])); fm.set_shader_parameter("sun_col", game.arena.sun.light_color)
+var _tones := ""
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.link == null and pause == null and game.state == "live" and not game.use_ai_player: _pause()

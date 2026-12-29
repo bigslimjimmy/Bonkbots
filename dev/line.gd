@@ -1,24 +1,29 @@
 extends SceneTree
 ## Dev only: bakes the half-built robots of the two assembly lines, models/SM_Line_<Kind>_<stage>.res, out of the parts the real ones are made of.
-## 0 legs, 1 and a torso, 2 and arms, 3 and a head, 4 the whole robot holding a rifle at ease (its place is in the mesh's meta "gun").
+## 0 legs, 1 and a torso, 2 and arms, 3 and a head, 4 the whole robot holding a rifle at ease (its place is in the mesh's meta "gun"). Hanging limp from a hook: 5 a whole
+## one, 6 without its head, 7 without its legs, 8 legs alone. How the parts lie is in the meta "lay", so that Dolls can put a real robot in its place when one is shot down.
 ## XDG_DATA_HOME=... godot --headless --path . --script dev/line.gd
+const HAS := [1, 3, 7, 15, 15, 15, 7, 14, 1] # which parts are there: 1 legs, 2 torso, 4 arms, 8 head
 const DROP := 1 # which level of detail of the parts counts as close up
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var L: GDScript = load("res://dev/look.gd")
 	for kind: String in ["anthro", "xeno"]:
-		for st in 5:
+		for st in HAS.size():
 			var rig: Node3D = load("res://src/rig.gd").new(); root.add_child(rig); rig.build(L.full(kind + ":base", "works", "ff8a30")); rig.calm = 1.0; rig.live = false
 			rig.hold("rifle", {}, {}); for i in 90: rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
 			if st < 4: ease_off(rig, kind)
-			var M: Array = []; pick(rig.pelvis, M)
-			for l: Array in rig.legs: for m in l: pick(m, M)
-			for m in rig.hocks: pick(m, M)
-			if st > 0: pick(rig.torso, M); if rig.stem: pick(rig.stem, M)
-			if st > 1: for a: Array in rig.arms: pick(a[0], M); pick(a[1], M)
-			if st > 1: for m in rig.pads: pick(m, M)
-			if st > 2: pick(rig.head, M)
-			var out := bake(M); if st == 4: out.set_meta("gun", rig.gun.global_transform)
+			elif st > 4: limp(rig, kind)
+			var M: Array = []; var has: int = HAS[st]
+			if has & 1:
+				pick(rig.pelvis, M)
+				for l: Array in rig.legs: for m in l: pick(m, M)
+				for m in rig.hocks: pick(m, M)
+			if has & 2: pick(rig.torso, M); if rig.stem: pick(rig.stem, M)
+			if has & 4: for a: Array in rig.arms: pick(a[0], M); pick(a[1], M)
+			if has & 4: for m in rig.pads: pick(m, M)
+			if has & 8: pick(rig.head, M)
+			var out := bake(M); out.set_meta("lay", [rig.hips.transform, rig.aim.transform] + rig.meshes.map(func(m: MeshInstance3D) -> Transform3D: return m.transform)); if st == 4: out.set_meta("gun", rig.gun.global_transform)
 			out.set_meta("neck", rig.head.global_transform); out.set_meta("chest", rig.torso.global_transform); out.set_meta("arms", [rig.arms[0][0].global_transform, rig.arms[1][0].global_transform])
 			var f := "res://models/SM_Line_%s_%d.res" % [kind.capitalize(), st]; ResourceSaver.save(out, f, ResourceSaver.FLAG_COMPRESS)
 			var t := "LINE %s %d verts %d" % [kind, st, out.surface_get_array_len(0)]; for q in RenderingServer.mesh_get_surface(out.get_rid(), 0).get("lods", []): t += "  %.2f:%d" % [q.edge_length, q.index_data.size() / 6]
@@ -54,6 +59,16 @@ func ease_off(rig: Node3D, kind: String) -> void:
 		var s := i * 2 - 1.0; var A: Basis = (rig.aim.global_transform.basis as Basis).orthonormalized().inverse()
 		var up := Basis(Vector3.BACK, s * 0.16) * Basis(Vector3.RIGHT, -0.10 if kind == "anthro" else 0.16); rig.arms[i][0].basis = A * up; rig.arms[i][1].basis = Basis(Vector3.RIGHT, 0.24 if kind == "anthro" else 0.42)
 		if i < rig.pads.size(): rig.pads[i].basis = Basis(Vector3.BACK, s * 0.07)
+## Hung up by the shoulders: the legs hang and swing a little apart, the toes point down, the head has dropped on the chest.
+func limp(rig: Node3D, kind: String) -> void:
+	ease_off(rig, kind); var X := func(a: float) -> Basis: return Basis(Vector3.RIGHT, a)
+	if kind == "anthro":
+		rig.head.basis = Basis(Vector3.UP, 0.10) * X.call(-0.34)
+		for i in 2: rig.legs[i][0].basis = Basis(Vector3.BACK, (i * 2 - 1) * 0.035) * X.call([0.13, 0.05][i]); rig.legs[i][1].basis = X.call([-0.26, -0.15][i]); rig.legs[i][2].basis = X.call(-0.42)
+	else:
+		rig.hips.basis = X.call(-0.10); rig.head.basis = X.call(-0.30) * rig.head.basis
+		for i in 2: rig._leg(i, Vector3((i * 2 - 1) * 0.125, rig.R.sole - 0.09, [-0.02, 0.05][i]), Vector3(0, 0.12, -1), X.call(-0.75))
+	for i in 2: var s := i * 2 - 1.0; var A: Basis = (rig.aim.global_transform.basis as Basis).orthonormalized().inverse(); rig.arms[i][0].basis = A * Basis(Vector3.BACK, s * 0.10) * X.call([0.10, 0.03][i]); rig.arms[i][1].basis = X.call([0.20, 0.30][i])
 func pick(m: MeshInstance3D, M: Array) -> void: if m and m.mesh: M.append([m.mesh, m.global_transform])
 
 func ints(d: PackedByteArray, wide: bool) -> PackedInt32Array:

@@ -72,7 +72,8 @@ func _wall(a: Vector3, b: Vector3) -> Dictionary: return r._ray(a, b, 5)
 ## Coil-Lance: one line through everybody on it. k is how far it was charged.
 func _lance(w: Dictionary, s: Dictionary, k: float) -> void:
 	_spend(s, 1, 60.0 / float(w.rpm) * (0.5 + 0.5 * k)); var a := r.eye(); var d := r.view_dir(); var b := a + d * float(w.reach); var h := _wall(a, b); if h: b = h.position
-	var amt: float = float(w.dmg) * lerpf(w.tap, 1.0, k * k); var most: int = int(w.pierce) if k > 0.9 else 1; var n := 0; var pts := []
+	var amt: float = float(w.dmg) * lerpf(w.tap, 1.0, k * k); if h.has("doll"): r.arena.dolls.hurt(h.doll, amt * _worth(w, h.zone), h.zone, d, r, b); r.game.fx.strike(b, h.normal, d)
+	var most: int = int(w.pierce) if k > 0.9 else 1; var n := 0; var pts := []
 	for e: Array in _along(a, b, float(w.wide) * k):
 		var z: String = e[0].zone_at(e[1], d); e[0].hurt(amt * _worth(w, z), r, "coil", z, d); pts.append(e[1]); amt *= float(w.keep); n += 1
 		if n >= most: b = e[1] if most == 1 else b; break
@@ -95,6 +96,8 @@ func _arc(w: Dictionary, s: Dictionary) -> void:
 		got.append(at); var p := at.chest(); pts.append(p + Vector3(randfn(0, 0.14), randfn(0, 0.14), randfn(0, 0.14))); at.hurt(amt, r, "pulse", "limb", (p - a).normalized()); amt *= float(w.keep); a = p; at = null; var near := float(w.hop)
 		for o: Robot in r.game.robots:
 			if o.alive and r.enemy_of(o) and not o in got: var l := o.chest().distance_to(p); if l < near and not _wall(p, o.chest()): near = l; at = o
+	if pts.is_empty() and r.arena.dolls:
+		var o := r.arena.dolls.ahead(a, d, float(w.reach), deg_to_rad(float(w.cone)) * 0.7); if o and not r._ray(a, Dolls.chest(o), 1): pts.append(Dolls.chest(o)); r.arena.dolls.hurt(o, amt, "limb", d, r)
 	if pts.is_empty(): # nobody there: it crackles off into whatever is ahead
 		var q := (d + Vector3(randfn(0, 0.06), randfn(0, 0.06), randfn(0, 0.06))).normalized(); var h := _wall(a, a + q * float(w.reach) * 0.7); pts.append(h.position if h else a + q * float(w.reach) * randf_range(0.35, 0.7))
 	seen("pulse", pts, 1.0 if got.size() else 0.0); r.game.tell("zap", [r.idx, "pulse", pts, 1.0 if got.size() else 0.0], false)
@@ -117,10 +120,11 @@ func _beam(w: Dictionary, s: Dictionary, dt: float) -> void:
 	if o and o == foe: foe_t += dt; lost = 0.0
 	elif o: foe = o; foe_t = 0.0; lost = 0.0
 	else: lost += dt; if lost > float(w.grace): foe = null; foe_t = 0.0
-	if o == null and h: _scorch(b, h.normal)
+	if o == null and h and not h.has("doll"): _scorch(b, h.normal)
 	_tick -= dt * _over()
 	if _tick <= 0.0:
 		_tick = 60.0 / float(w.rpm); s.mag -= 1; _kick(w)
+		if o == null and h.has("doll"): r.arena.dolls.hurt(h.doll, float(w.dmg) * _worth(w, h.zone), h.zone, d, r, b); r.game.fx.sparks(b, h.normal, Color("ffb060"))
 		if o: var z := o.zone_at(b, d); o.hurt(float(w.dmg) * lerpf(1.0, w.ramp, clampf(foe_t / float(w.ramp_t), 0.0, 1.0)) * _worth(w, z), r, "thermal", z, d); r.game.fx.sparks(b, -d, Color("ffb060"))
 	seen("thermal", [b], heat); _tell -= dt; if _tell <= 0.0: _tell = 0.1; r.game.tell("zap", [r.idx, "thermal", [b], heat], false)
 	if heat >= 1.0: heat = 1.0; s.over = true; r._say("vent", r.global_position, 0.0); r.game.fx.sparks(muzzle(r), r.up, Color("ffd9a0")); if r.pilot: r.pilot.shake(0.25)
@@ -158,7 +162,7 @@ func seen(id: String, pts: Array, k: float) -> void:
 				a = pts[i]
 		"thermal":
 			end_was = end if beam_t > 0.0 else pts[0]; end = pts[0]; beam_t = 0.16
-			if not r.mine: _tick -= 0.1; var q := (end - r.eye()).normalized(); var h := r._ray(end - q * 0.4, end + q * 0.3, 5); if h: _scorch(h.position, h.normal)
+			if not r.mine: _tick -= 0.1; var q := (end - r.eye()).normalized(); var h := r._ray(end - q * 0.4, end + q * 0.3, 5); if h and not h.has("doll"): _scorch(h.position, h.normal)
 
 ## A shell of ours went off: flash and bang on every Deck, and for a gravity shot the well itself.
 static func land(g: Match, who: Robot, kind: String, p: Vector3) -> void:
@@ -183,7 +187,7 @@ static func _glow(parent: Node3D, mesh: String, mode: int, c: Color, size: float
 class Orb extends Shell:
 	var slip := Vector3.ZERO  # it is drawn leaving the muzzle, though it flies from the eye
 	var _n := Vector3.ZERO
-	var _hit: Robot
+	var _hit: Robot; var _toy := {}
 	var _b := Node3D.new()
 	var _ph := randf() * TAU
 	func _ready() -> void:
@@ -200,7 +204,7 @@ class Orb extends Shell:
 		if _done: return
 		if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): _done = true; life = -9.0; queue_free(); return
 		var w: Dictionary = Defs.WEAPONS[Energy.SHELLS[kind]]; if kind == "gravity": vel += game.arena.gravity_at(global_position) * dt
-		var a := global_position; var b := a + vel * dt; var q := PhysicsRayQueryParameters3D.create(a, b, 5); var h := get_world_3d().direct_space_state.intersect_ray(q); var stop := false
+		var a := global_position; var b := a + vel * dt; var q := PhysicsRayQueryParameters3D.create(a, b, 5); var h := get_world_3d().direct_space_state.intersect_ray(q); var stop := false; var D := game.arena.dolls; if D: h = D.ray(a, b, h); _toy = h if h.has("doll") else {}
 		if h: b = h.position; _n = h.normal; stop = true
 		for o: Robot in game.robots:
 			if not o.alive or not is_instance_valid(who) or not who.enemy_of(o) or o.global_position.distance_squared_to(a) > 16.0: continue
@@ -212,6 +216,7 @@ class Orb extends Shell:
 		_done = true; var p := global_position; var w: Dictionary = Defs.WEAPONS[Energy.SHELLS[kind]]
 		if kind == "gravity": p += _n * 0.95 if _n != Vector3.ZERO else Vector3.ZERO
 		Energy.land(game, who, kind, p); game.tell("burst", [who.idx, kind, p, id]); queue_free(); if kind == "gravity": return
+		if _toy: game.arena.dolls.hurt(_toy.doll, float(w.dmg) * who.dmg_mul, _toy.zone, vel.normalized(), who, p)
 		for o: Robot in game.robots:
 			if not o.alive or not who.enemy_of(o): continue
 			var d := vel.normalized()
@@ -249,6 +254,7 @@ class Well extends Node3D:
 			elif o.protect_t <= 0.0: # off the ground first: feet hold better than gravity does
 				var k := 1.0 - pow(l / float(w.reach), 2.0) * 0.75; if o.on_floor and o.velocity.dot(o.up) < 2.0: o.velocity += o.up * 3.0; o.on_floor = false; o._coyote = 0.0
 				o.velocity = o.velocity.move_toward(d * minf(l * 3.2, float(w.drift)), float(w.pull) * k * dt) - game.arena.gravity_at(o.global_position) * dt * 0.8 * k
+		if done and who.mine and game.arena.dolls: game.arena.dolls.blast(p, float(w.blast), float(w.dmg), who)
 		if done: game.fx.shell(p, float(w.blast), Energy.GLOW.gravity, 0.4); game.fx.shell(p, 1.6, Color.WHITE, 0.16); game.fx.disc(p, _up, float(w.reach) * 0.8, Color("ffb070"), 0.45); game.fx.light(p, Energy.GLOW.gravity, 8.0, 14.0, 0.3); game.fx.sparks(p, _up, Energy.GLOW.gravity, true); Sfx.bang("implode", p, 4.0); queue_free()
 
 # ---------------------------------------------------------------- the parts that move

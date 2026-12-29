@@ -126,7 +126,7 @@ func _parts(kind: String, k: int) -> void:
 				if _own(kind, s, q, d): o[s] = q; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look[s] = q; _wear(kind, look))
 			_stand(c, s, q, d, o[s] == q); c.shape = Cell.PART; c.pic = T; c.at = Menu.thumb("part", row, col); col += 1
 		row += 1
-	var n := 0; var base: Array = Defs.COATS[kind][o.torso]; var step_ := 414.0 / Defs.PAINTS[kind].size()
+	var n := 0; var base: Array = Defs.COATS[kind][o.torso]; var step_: float = 414.0 / Defs.PAINTS[kind].size()
 	for id: String in Defs.PAINTS[kind]:
 		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * step_, 655, step_ - 2.0, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func() -> void:
 			if _own(kind, "paint", id, d): o.paint = id; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look.paint = id; _wear(kind, look))

@@ -93,6 +93,7 @@ func begin_round(n := 0, m := false) -> void:
 	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
 	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
+	if arena.dolls: arena.dolls.game = self
 	if host: _pickups()
 	if not mallet: Crate.warm()
 	team_kills = [0, 0]
@@ -109,6 +110,7 @@ func go() -> void: # every Deck has the arena up
 	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
 
 func begin_play() -> void:
+	if link: Dolls.start()
 	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[arms()].shout) + "!" if mallet else "FIGHT!", "", 1.4)
 	if host: tell("live", [])
 
@@ -337,6 +339,7 @@ var _sid := 0
 
 func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, self_mul: float) -> void:
 	if state != "live" or not p.is_finite(): return
+	if arena.dolls: arena.dolls.blast(p, radius, dmg, who)
 	for r: Robot in robots:
 		if not r.alive or (who and r != who and not who.enemy_of(r)): continue
 		var to := r.chest() - p; var d := to.length()

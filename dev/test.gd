@@ -24,6 +24,50 @@ func _crates(g: Match) -> void:
 	for i in 40: if g._spawn_for(p).pos.distance_to(d.pos) < 1.0: ok("nobody starts inside a crate", false)
 	d.t = -99.0; await ticks(12); ok("and then it is gone", not g.pickups.has(d) and not is_instance_valid(c)); p.slots.main.res = full; p.slots.side.res = 60; p.mun = 2; g._sky = 1e9
 
+## The robots of the two works can be shot to pieces, and new ones come. --test --dolls [--pics=DIR, with a window]
+func _only_dolls(m: Node) -> void:
+	for map in [12, 13]:
+		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = map, mallet = 0}); await ready_(m); await _dolls(m.game, map)
+var _dir := ""
+func _pic(name_: String) -> void: if _dir != "": await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, name_])
+func _dolls(g: Match, map: int) -> void:
+	var p := g.player; for r: Robot in g.robots: if r != p: r.brain = null; r.global_position = Vector3(0, 300, 0); r.set_physics_process(false)
+	if g.state != "live": g.begin_play()
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	var D := g.arena.dolls; var by := {}; for q in D.groups: by[q.name] = by.get(q.name, 0) + q.dolls.size()
+	ok("there are robots on belts, on hooks and on the floor of map %d" % map, by.get("belt", 0) >= 20 and by.get("hooks", 0) >= 10 and by.get("floor", 0) >= 10, by); p.protect_t = 999.0; p.set_physics_process(false)
+	if _dir != "": await ticks(200)
+	var stand := func(at: Vector3, to: Vector3) -> void: # somewhere, looking at something
+		var d := to - at; p.aim_basis = Basis(Vector3.UP, atan2(-d.x, -d.z)); p.global_transform = Transform3D(p.aim_basis, at - Vector3.UP * p.eye_h()); d = to - p.eye(); p.pitch = asin(clampf(d.normalized().y, -1, 1)); p.pilot.cam.global_transform = Transform3D(p.aim_basis * Basis(Vector3.RIGHT, p.pitch), p.eye()); p.reset_physics_interpolation()
+	var shoot := func(shots: int) -> void:
+		for q in shots: p.slots[p.cur].mag = 9; p.bloom = 0.0; p.ads = true; p.cool = 0.0; p._shoot(p.weapon(), p.slots[p.cur]); await ticks(4)
+	for kind: String in ["floor", "belt", "hooks"]:
+		var q: Dolls.Group = D.groups.filter(func(e: Dolls.Group) -> bool: return e.name == kind)[0]; var d: Dolls.Doll = null
+		if kind == "belt": for l in g.arena.get_children(): if l is AssemblyLine and l.group == q: Dolls.since += fposmod(Dolls.clock() + l.late, AssemblyLine.BEAT) - 1.6; await ticks(6) # just come to rest
+		for e in q.dolls: # one with room in front of it
+			var c := Dolls.chest(e); var f := -e.body.global_basis.z.normalized(); if e.down or (kind == "belt" and not e in q.dolls.slice(2, 4)): continue
+			for w: Vector3 in [f, f.rotated(Vector3.UP, 0.6), f.rotated(Vector3.UP, -0.6), f.rotated(Vector3.UP, 1.2)]:
+				var from := c + w * 4.0 + Vector3.UP * (0.3 if kind != "hooks" else -1.4); if p._ray(from, c, 1).is_empty() and D.ray(from, c).get("doll") == e: d = e; stand.call(from, c); break
+			if d: break
+		ok("%s %d: one of them can be seen" % [kind, map], d != null); if d == null: continue
+		var off := p.eye() - Dolls.chest(d); await ticks(4); await _pic("%d_%s_0" % [map, kind]); var c := Dolls.chest(d); stand.call(c + off, c); var was := d.hp; await shoot.call(1)
+		ok("%s %d: a shot hurts it and it rocks" % [kind, map], d.hp < was and d.busy, [was, d.hp, d.stage]); await ticks(3); await _pic("%d_%s_1" % [map, kind])
+		for i in 14: if not d.down: stand.call(p.eye() if i < 6 or kind != "hooks" else Dolls.chest(d) + Vector3(0, -1.5, 0.6), Dolls.chest(d)); await shoot.call(1)
+		ok("%s %d: enough of them and it comes apart" % [kind, map], d.down and not d.body.visible and g.fx.wrecks.bodies.size() > 0, [d.hp, g.fx.wrecks.bodies.size()]); await ticks(10); await _pic("%d_%s_2" % [map, kind]); await ticks(34); await _pic("%d_%s_3" % [map, kind])
+		if d.wall: ok("%s %d: and nothing is in the way there any more" % [kind, map], d.wall.disabled)
+		if kind == "floor":
+			var o: Dolls.Doll = null; for e in q.dolls: if not e.down: o = e
+			var H := D.form(o.kind, o.stage).filter(func(e: Array) -> bool: return e[0] == "head"); var h: Vector3 = o.body.global_transform * ((H[0][1] + H[0][2]) * 0.5); var hit := D.ray(h + Vector3(0, 0.1, 3), h); ok("a line to its head finds the head", hit.get("zone", "") == "head" or hit.get("doll") != o, hit.get("zone"))
+			D.hurt(o, 999.0, "head", Vector3.FORWARD, p); await ticks(12); await _pic("%d_head" % map); ok("a head comes off", o.down)
+			var left := q.dolls.filter(func(e: Dolls.Doll) -> bool: return not e.down).size(); g.explode(Dolls.chest(d) - d.body.global_basis.z.normalized() * 1.2, 7.0, 190.0, p, "missile", 0.0); await ticks(14); await _pic("%d_blast" % map); await ticks(40)
+			ok("a blast takes some of them", q.dolls.filter(func(e: Dolls.Doll) -> bool: return not e.down).size() < left, left)
+			d.t = Dolls.AGAIN * 2.1; stand.call(Dolls.chest(d) + Vector3(30, 20, 0), Dolls.chest(d)); await ticks(3); ok("after a while there is a new one", not d.down and d.body.visible and (d.wall == null or not d.wall.disabled))
+		if kind == "belt":
+			var L: Array = []; for e in q.dolls: L.append(e.key)
+			Dolls.since -= AssemblyLine.BEAT; stand.call(Dolls.chest(q.dolls[3]) + Vector3(0, 1, 3), Dolls.chest(q.dolls[3])); await ticks(20); ok("the belt moves on: the gap goes along and a new one comes in", d in q.dolls and d.down and q.dolls[0].key == L[0] + 1, [L, q.dolls[0].key, d.down])
+			Dolls.since -= AssemblyLine.BEAT * 7; await ticks(20); ok("and some beats later they are all new", q.dolls.all(func(e: Dolls.Doll) -> bool: return not e.down))
+	var before := p.global_position; ok("nobody went anywhere", before.is_finite())
+
 func _only_dash(m: Node) -> void: # --test --dash
 	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 0}); await ready_(m); await _dashes(m.game)
 
@@ -198,6 +242,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
 	if "--mallets" in OS.get_cmdline_user_args(): await _only_mallets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage

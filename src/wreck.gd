@@ -87,7 +87,7 @@ func _ready() -> void:
 func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	if not rig.global_transform.is_finite() or not vel.is_finite() or not dir.is_finite(): return
 	while bodies.size() >= MAX: _drop(bodies.pop_front())
-	var r := rig.get_parent() as Robot; rng.seed = hash([r.idx, r.life]) if r else hash(how) # the same fall on every Deck
+	var r := rig.get_parent() as Robot; rng.seed = hash([r.idx, r.life]) if r else hash([how, Vector3i(rig.global_position * 4.0)]) # the same fall on every Deck
 	var b := Body.new(); b.R = rig.R; b.how = how; b.life = LIFE; b.up = rig.global_basis.y.normalized(); b.low = rig.crawl > 0.5; b.short = rig.lost; b.holder = Node3D.new(); add_child(b.holder)
 	b.p.resize(N); b.o.resize(N); b.g.resize(N); b.gn.resize(N); b.gt.resize(N)
 	var X := rig.torso.global_transform.orthonormalized()

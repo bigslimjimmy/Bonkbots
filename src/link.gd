@@ -18,11 +18,11 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
 	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
 	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
-	"leg": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
+	"leg": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
 const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop",
-	"leg", "zap"]
+	"leg", "zap", "doll"]
 
 func _ready() -> void:
 	process_physics_priority = 50
@@ -165,7 +165,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 			for p: Dictionary in g.pickups: p.node.queue_free()
 			g.pickups.clear()
 			for e: Variant in a[0]: if e is Array and e.size() == 7 and Net._types(e, [TYPE_INT, TYPE_STRING, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_DICTIONARY, TYPE_INT, TYPE_BOOL]): _add(e); if g.pickups.size(): g.pickups[-1].on = e[6]; g.pickups[-1].node.visible = e[6]
-		"go": g.go(); if a[0] != "intro": g.state = "live" if a[0] == "live" else "over"; g.clock = a[1]
+		"go": g.go(); if a[0] != "intro": g.state = "live" if a[0] == "live" else "over"; g.clock = a[1]; Dolls.start(g.rules.minutes * 60.0 - g.clock)
 		"live": if g.state == "intro": g.begin_play()
 		"over": g.apply_round(a[0], a[1], a[2], a[3])
 		"done": g.apply_match(a[0], a[1])
@@ -195,6 +195,8 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"leg":
 			if a[1] < 0: r.regrow()
 			elif a[1] < 2: r.lose_leg(bot(a[2]), a[3], a[4].limit_length(1.0), a[1])
+		"doll":
+			var D := g.arena.dolls; if D and a[1] >= 0 and a[1] < D.groups.size() and a[3] in ["head", "core", "burst", "leg", "limb"]: var o := D.groups[a[1]].find(a[2]); if o: D.fell(o, a[3], a[4].limit_length(1.0))
 		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break
 		"drop": if g.host and _gun_ok(a[3]): g._add_pickup("gun", a[1], a[2], a[3], a[0])
 		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])
@@ -213,5 +215,5 @@ func _shot(r: Robot, id: String, ends: Array) -> void:
 	for i in mini(ends.size(), 5):
 		if not ends[i] is Vector3 or not (ends[i] as Vector3).is_finite(): continue
 		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id, alien); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
-		if h and h.collider is Robot: g.fx.strike(ends[i], h.normal, d, i > 2, alien)
+		if h and (h.has("doll") or h.collider is Robot): g.fx.strike(ends[i], h.normal, d, i > 2, alien)
 		elif h: g.fx.hit(ends[i], h.normal, d, id, i > 2, alien)

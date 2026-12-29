@@ -7,6 +7,8 @@ uniform vec3 tint : source_color = vec3(1.0); uniform float wear = 0.0; // the v
 uniform float crt = 0.0; // the old screen: 0 off, 1 on
 uniform vec2 look = vec2(0.0); // which way the robot faces: what the glass reflects slides past as it turns
 uniform float zoom = 0.0; uniform float hurt = 0.0; uniform float flare = 0.0; uniform vec2 sun = vec2(0.5); uniform vec3 sun_col : source_color = vec3(1.0);
+uniform float rays = 0.0; // light falling past things in front of the sun
+uniform vec3 shade : source_color = vec3(0.30, 0.45, 0.62); uniform vec3 light : source_color = vec3(1.0, 0.88, 0.70); // what the dark and the bright parts of the picture lean towards
 varying flat float t; varying flat float bad; varying flat float dark; varying flat float lift; varying flat vec3 tn; // the same for the whole picture, so worked out once
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 // What a tube does to the picture. First the steps along edges are blended away, then every point is mixed with what is round it and about as
@@ -17,9 +19,9 @@ vec3 tube(vec2 uv, vec2 px, float split) {
 	float lo = min(lm, min(min(a, b), min(c, d))), hi = max(lm, max(max(a, b), max(c, d)));
 	if (hi - lo > 0.045) { vec2 dir = vec2((c + d) - (a + b), (a + c) - (b + d)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * 0.03, 0.008)), -7.0, 7.0) * px;
 		vec3 s = 0.5 * (textureLod(screen, uv - dir * 0.1667, 0.0).rgb + textureLod(screen, uv + dir * 0.1667, 0.0).rgb), w = s * 0.5 + 0.25 * (textureLod(screen, uv - dir * 0.5, 0.0).rgb + textureLod(screen, uv + dir * 0.5, 0.0).rgb); float l = lum(w); m = l < lo || l > hi ? s : w; lm = lum(m); }
-	vec3 sum = m * 1.6; float n = 1.6; vec3 far = vec3(0.0);
-	for (int i = 0; i < 8; i++) { float g = float(i) * 0.7854 + 0.39; vec2 o = vec2(cos(g), sin(g)); vec3 q = textureLod(screen, uv + o * px * vec2(3.1, 2.4), 0.0).rgb; float e = lum(q) - lm, k = exp(-e * e * 190.0); sum += q * k; n += k; if (i % 2 == 0) far += max(textureLod(screen, uv + o * px * 9.5, 0.0).rgb - 0.62, 0.0); }
-	return sum / n + far * 0.10;
+	vec3 sum = m * 2.0, all = vec3(0.0); float n = 2.0; vec3 far = vec3(0.0);
+	for (int i = 0; i < 8; i++) { float g = float(i) * 0.7854 + 0.39; vec2 o = vec2(cos(g), sin(g)); vec3 q = textureLod(screen, uv + o * px * vec2(3.1, 2.4), 0.0).rgb; float e = lum(q) - lm, k = exp(-e * e * 300.0); sum += q * k; n += k; all += q; if (i % 2 == 0) far += max(textureLod(screen, uv + o * px * 9.5, 0.0).rgb - 0.62, 0.0); }
+	return max(sum / n + (m - all * 0.125) * 0.42, 0.0) + far * 0.12; // flat faces smooth, edges crisp
 }
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 void vertex() {
@@ -35,7 +37,12 @@ void fragment() {
 	float ca = 0.0004 + 0.0011 * rim + 0.012 * glitch + 0.0016 * bad;
 	vec3 c = crt > 0.0 ? tube(uv, SCREEN_PIXEL_SIZE, ca + 0.0003) : vec3(textureLod(screen, uv + vec2(ca, 0.0), 0.0).r, textureLod(screen, uv, 0.0).g, textureLod(screen, uv - vec2(ca, 0.0), 0.0).b);
 	c *= 1.0 - edge * 0.10;
-	c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.94); c = c * (1.0 - 0.050 * vec3(0.80, 0.86, 1.0)) + 0.050 * vec3(0.80, 0.86, 1.0) * (1.0 - c) * (1.0 - c); // a lens in sunlight never shows true black
+	if (rays > 0.01) { // shafts: what is bright on the way to the sun reaches out from there, broken up so that no steps show
+		vec2 go = (sun - SCREEN_UV) * 0.075; float j = fract(52.9829 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))), w = 1.0; vec3 ray = vec3(0.0);
+		for (int i = 0; i < 9; i++) { ray += max(textureLod(screen, SCREEN_UV + go * (float(i) + j), 0.0).rgb - 0.70, 0.0) * w; w *= 0.93; }
+		vec2 p = (SCREEN_UV - sun) * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0); ray /= 1.0 + lum(ray) * 0.55; c += ray * sun_col * rays * 0.27 / (1.0 + dot(p, p) * 2.2) * (1.0 - 0.75 * lum(c)); }
+	{ float l = lum(c), dk = (1.0 - l) * (1.0 - l), hi = smoothstep(0.35, 1.0, l); c = mix(vec3(l), c, 1.10 - 0.16 * hi); // richer in the middle, and the ends lean apart
+		c += (shade - lum(shade)) * dk * 0.095 + (light - lum(light)) * hi * 0.16 * l; c = mix(c, c * c * (3.0 - 2.0 * c), 0.16); c = max(c, 0.0) * 0.985 + 0.015 * vec3(0.80, 0.86, 1.0); }
 	float asp = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
 	if (zoom > 0.01) { float rr = length(v * vec2(asp, 1.0)); c = mix(c, c * mix(1.0, 0.42, smoothstep(0.42, 0.80, rr)), zoom); } // optic: a clear middle, a dim edge
 	c = mix(c, c * mix(vec3(0.55), tn * 1.05, 0.86) * 0.80 + tn * lift, rim * dark); c += tn * 0.018 * rim * step(2.0, mod(FRAGCOORD.y, 3.0));
@@ -51,7 +58,7 @@ void fragment() {
 	if (emf + dead > 0.0) { float l = dot(c, vec3(0.3, 0.6, 0.1)); float hi = max(c.r, max(c.g, c.b)); float lit = smoothstep(0.72, 0.90, hi) * smoothstep(0.30, 0.50, hi - min(c.r, min(c.g, c.b))); // what glows keeps its colour: sights and outlined enemies
 		c = mix(c, vec3(l * 0.35, l * 0.7, l) * 0.9 + vec3(0.0, 0.012, 0.03), emf * 0.6 * (1.0 - smoothstep(0.75, 1.0, c.b)) * (1.0 - lit));
 		c = mix(c, vec3(l) * vec3(1.0, 0.75, 0.7) * 0.6, dead * 0.8); }
-	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.18 * crt); // a tube has deep blacks and rich colours
+	if (crt > 0.0) { c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.10 * crt); // a tube has deep blacks and rich colours
 		// beam and grille: dark between the lines, less so where it is bright; three stripes of phosphor; a slow shimmer
 		float l = clamp(lum(c) * 1.25, 0.0, 1.0), row = mod(FRAGCOORD.y, 3.0), beam = row < 1.0 ? mix(0.90, 1.0, l) : (row < 2.0 ? 1.0 : mix(0.62, 0.90, l)); vec3 grille = mix(vec3(0.955), vec3(1.05), step(abs(vec3(0.5, 1.5, 2.5) - mod(FRAGCOORD.x, 3.0)), vec3(0.6)));
 		c = c * mix(vec3(1.0), beam * grille * mix(1.17, 1.01, l) * (1.0 + 0.010 * sin(TIME * 2.1 + SCREEN_UV.y * 5.0)), crt) + (h(floor(FRAGCOORD.xy * 0.5) + t) - 0.5) * 0.014 * crt; c *= 1.0 - 0.16 * crt * smoothstep(0.24, 0.50, edge); }

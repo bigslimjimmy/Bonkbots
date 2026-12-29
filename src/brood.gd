@@ -11,7 +11,7 @@ const SIGNS := {body = "1  SPINES", arms = "2  CLAWS", head = "3  SKULLS", wake 
 static func solid(rec: Dictionary, what: String, _v: int) -> bool:
 	match what:
 		"city_husks":
-			for q in 3: Built.box(rec, Vector3((q - 1) * 1.5, 1.15, -0.10), Vector3(1.05, 2.3, 0.95))
+			for q in 3: Built.box(rec, Vector3((q - 1) * 1.5, 1.25, -0.48), Vector3(0.95, 2.5, 0.20)); for s: float in [-1.0, 1.0]: Built.box(rec, Vector3((q - 1) * 1.5 + s * 0.56, 1.15, -0.10), Vector3(0.14, 2.3, 0.80))
 		"city_eggs": Built.box(rec, Vector3(0, 0.55, 0), Vector3(2.3, 1.1, 1.5))
 		"city_basin": Built.drum(rec, Vector3.ZERO, 1.0, 0.9); Built.cone(rec, Vector3.ZERO, [[0.8, 1.1], [1.5, 1.75], [1.9, 1.8]])
 		"city_gill": Built.cone(rec, Vector3.ZERO, [[0.0, 1.5], [0.8, 1.25], [1.5, 0.75]])
@@ -357,7 +357,7 @@ static func leg(k: Kit, tool_: String) -> Array: # an insect's, without the inse
 	else: b.sweep([Vector3(0, 0, 0), Vector3(0, 0.14, 0.02), Vector3(0, R[2], 0)], [0.036, 0.030, 0.004], c, HULL, I, 8, 4)
 	ball(b, Vector3(0, R[2] * 0.62, 0.035), 0.022, glow(LIFE, 1.4), ON, 1.2, 8); out.append(b.done()); return out
 static func hook(k: Kit) -> ArrayMesh: # what a part hangs from, under the tendon that goes round
-	var b := Parts.Builder.new(); ball(b, Vector3(0, 0.03, 0), 0.09, k.shade(k.main, 1.1), PLATE, 1.0, 10); b.sweep([Vector3(0, 0.0, 0), Vector3(0, -0.16, 0.02), Vector3(0, -0.36, 0)], [0.05, 0.022, 0.03], k.shade(k.trim, 1.8), SKIN, I, 7, 3); for s: float in [-1.0, 1.0]: horn(b, Vector3(0, -0.34, 0), Vector3(s * 0.13, -0.40, 0), Vector3(s * 0.10, -0.54, 0), 0.028, Parts.solid(BONE))
+	var b := Parts.Builder.new(); ball(b, Vector3(0, 0.03, 0), 0.09, k.shade(k.main, 1.1), PLATE, 1.0, 10); b.sweep([Vector3(0, 0.0, 0), Vector3(0, -0.16, 0.02), Vector3(0, -0.36, 0)], [0.05, 0.022, 0.03], k.shade(k.trim, 1.8), SKIN, I, 7, 3); for s: float in [-1.0, 1.0]: horn(b, Vector3(0, -0.34, 0), Vector3(s * 0.13, -0.40, 0), Vector3(s * 0.10, -0.54, 0), 0.028, Parts.solid(BONE)); b.sweep([Vector3(s * 0.03, -0.20, 0.02), Vector3(s * 0.16, -0.27, 0.05), Vector3(s * 0.21, -0.42, 0.05), Vector3(s * 0.17, -0.60, 0.08)], [0.016, 0.022, 0.02, 0.012], k.shade(k.trim, 1.6), SKIN, I, 6, 3)
 	return b.done()
 
 # ---------------------------------------------------------------- putting it all where it goes
@@ -377,7 +377,7 @@ static func furnish(y: City) -> void:
 		elif op[0] == "thing":
 			var f := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(op[2], op[3], op[4]))
 			match op[1]:
-				"husks": for q in 3: Plant.finished(a, y, f * Transform3D(Basis(Vector3.UP, PI), Vector3((q - 1) * 1.5, 0.10, -0.06)))
+				"husks": for q in 3: Plant.finished(a, y, f * Transform3D(Basis(Vector3.UP, PI), Vector3((q - 1) * 1.5, 0.10, -0.06)), true)
 				"basin": Plant.pool(a, f.origin + Vector3.UP * 1.62, 1.56); a._lamp(f.origin + Vector3.UP * 2.6, Color(LIFE), 1.8, 8.0)
 				"gill": Plant.plume(a, f.origin + Vector3.UP * 1.6, 1.0, 9.0, 0.30, op[3] * 1.7, 0.05)
 		elif op[0] == "rib": # x, z of the foot, and which way it leans over: 1 south, -1 north

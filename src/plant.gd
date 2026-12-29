@@ -13,7 +13,6 @@ static func solid(rec: Dictionary, what: String, v: int) -> bool:
 	match what:
 		"city_pod":
 			Built.box(rec, Vector3(0, 0.12, 0), Vector3(4.4, 0.24, 1.7)); Built.box(rec, Vector3(0, 1.4, -0.78), Vector3(4.4, 2.8, 0.14)); Built.box(rec, Vector3(0, 2.74, 0), Vector3(4.4, 0.16, 1.7)); for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(s * 2.13, 1.4, 0), Vector3(0.14, 2.8, 1.7))
-			for q in 4: Built.box(rec, Vector3((q - 1.5) * 1.0, 1.15, -0.25), Vector3(0.6, 1.8, 0.42))
 		"city_ladle": Built.box(rec, Vector3(0, 0.45, 0), Vector3(3.3, 0.9, 1.7)); Built.cone(rec, Vector3.ZERO, [[0.9, 1.05], [1.3, 1.25], [3.0, 1.42]]); for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(s * 1.55, 1.5, 0), Vector3(0.3, 1.6, 0.6))
 		"city_ingots": Built.box(rec, Vector3(0, 0.55, 0), Vector3(2.3, 1.1, 1.3))
 		_: return false
@@ -141,7 +140,6 @@ static func _forge_solid(rec: Dictionary, what: String, _v: int) -> void:
 		var mid := AssemblyLine.at(AssemblyLine.MID).origin.x; for e: Array in [[-1.45, 1.42], [1.45, 1.42], [0.0, -1.42]]: Built.box(rec, Vector3(mid + float(e[0]), 2.0, e[1]), Vector3(0.34, 4.0, 0.30))
 		if what == "line_gun": Built.box(rec, Vector3(mid, 1.65, 0), Vector3(1.9, 3.3, 2.5))
 		else: for s: float in [-1.0, 1.0]: Built.box(rec, Vector3(mid + s * 1.36, 0.6, -1.42), Vector3(0.62, 1.2, 0.62))
-		for i in range(1, AssemblyLine.BOTS): Built.box(rec, AssemblyLine.at(i).origin + Vector3(0, 0.92, 0), Vector3(0.62, 1.8, 0.42))
 		Built.box(rec, Vector3(mid + 2.5, 0.55, 1.42), Vector3(0.7, 1.1, 0.42)); for x: float in RACKS: Built.box(rec, Vector3(x, 1.15, -1.47), Vector3(3.0, 2.3, 0.86))
 		return
 	match what:
@@ -339,11 +337,11 @@ static func furnish(y: City) -> void:
 			for i in RACKS.size(): spares(a, y, f * Transform3D(Basis(Vector3.UP, PI), Vector3(RACKS[i], 0, -1.47)), {body = ["bodies", "bodies"], arms = ["limbs", "limbs"], head = ["heads", "heads"], paint = ["heads", "limbs"], wake = ["limbs", "bodies"], gun = ["heads", "bodies"]}[op[5]][i])
 			var n := AssemblyLine.new(); n.transform = f; a.add_child(n); n.setup(a, op[5], y.P.get("makes", "anthro"), float(op[1]) * 0.37 + float(op[3])); var mid := AssemblyLine.at(AssemblyLine.MID).origin.x
 			words(a, f * Transform3D(Basis(), Vector3(mid, 4.50, 1.505)), SIGNS[op[5]], 0.32, "f4ead8", 1.1, 60.0); a._lamp(f * Vector3(mid, 3.0, 0.75), Color("e8f0ff"), 1.0, 6.5)
-		elif op[0] == "thing" and op[1] == "pod": var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(op[2], op[3], op[4])); for q in 4: finished(a, y, o * Transform3D(Basis(Vector3.UP, PI), Vector3((q - 1.5) * 1.0, 0.285, -0.22)))
+		elif op[0] == "thing" and op[1] == "pod": var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(op[2], op[3], op[4])); for q in 4: finished(a, y, o * Transform3D(Basis(Vector3.UP, PI), Vector3((q - 1.5) * 1.0, 0.285, -0.22)), true)
 		elif op[0] == "thing" and op[1] == "ladle": var top := y.at(op[2], op[3], op[4]) + Vector3.UP * 2.80; pool(a, top, 1.16); a._lamp(top + Vector3.UP * 1.0, Color("ff9a4a"), 2.2, 9.0)
 		elif op[0] == "thing" and op[1] == "ingots": a._lamp(y.at(op[2], op[3], op[4]) + Vector3.UP * 1.7, Color("ff7a3a"), 1.3, 6.0)
 		elif op[0] == "parade": # x, z, how many across, how many deep, quarter turns
-			var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(1, op[1], op[2])); for q in int(op[3]) * int(op[4]): var p := Vector3((q % int(op[3]) - (int(op[3]) - 1) * 0.5) * 1.25, 0.0, (q / int(op[3]) - (int(op[4]) - 1) * 0.5) * 1.5); if q != 4: finished(a, y, o * Transform3D(Basis(), p + Vector3.UP * 0.02)); stand(a, o * p)
+			var o := Transform3D(Basis(Vector3.UP, op[5] * PI * 0.5), y.at(1, op[1], op[2])); for q in int(op[3]) * int(op[4]): var p := Vector3((q % int(op[3]) - (int(op[3]) - 1) * 0.5) * 1.25, 0.0, (q / int(op[3]) - (int(op[4]) - 1) * 0.5) * 1.5); if q != 4: finished(a, y, o * Transform3D(Basis(), p + Vector3.UP * 0.02), true)
 			a._structure("city_f_squares", o, "", 1)
 	hall(y); overhead(y); world(y); horizon(y)
 
@@ -420,11 +418,15 @@ static func paint(m: MeshInstance3D, c: Array, g: Variant) -> void: Models.dress
 static func spares(a: Arena, y: City, f: Transform3D, what: String) -> void:
 	if y.P.get("makes", "anthro") == "anthro": f = f.translated_local(Vector3.DOWN * {heads = 0.072, bodies = 0.022, limbs = 0.0}[what]) # down onto the shelf
 	var m := MeshInstance3D.new(); m.mesh = Models.mesh("SM_Line_%s_%s" % [String(y.P.get("makes", "anthro")).capitalize(), what]); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 55.0; a.add_child(m); paint(m, AssemblyLine.PRIMER, Color.BLACK)
-static func finished(a: Arena, y: City, f: Transform3D) -> void:
+static func finished(a: Arena, y: City, f: Transform3D, solid := false) -> void:
 	var kind: String = y.P.get("makes", "anthro"); var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); var m := MeshInstance3D.new(); m.mesh = AssemblyLine.stage(kind, 4); m.transform = f; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 90.0; m.lod_bias = 0.6; a.add_child(m); paint(m, [Color(c[0][1]), Color(c[1][1])], Color("ffb648"))
 	var s := MeshInstance3D.new(); s.mesh = AssemblyLine.shade(kind, 4); s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; s.visibility_range_end = 45.0; m.add_child(s)
-	var r := MeshInstance3D.new(); r.mesh = Models.gun("rifle" if kind == "anthro" else "xeno_rifle"); Models.skin(r, Defs.SKINS[kind].factory); r.transform = AssemblyLine.stage(kind, 4).get_meta("gun"); r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; r.visibility_range_end = 45.0; r.lod_bias = 0.22; m.add_child(r)
-static func stand(a: Arena, at: Vector3) -> void: var s := BoxShape3D.new(); s.size = Vector3(0.62, 1.8, 0.42); a._hit(s, Transform3D(Basis(), at + Vector3.UP * 0.9))
+	var r := MeshInstance3D.new(); r.mesh = Models.gun("rifle" if kind == "anthro" else "xeno_rifle"); Models.skin(r, Defs.SKINS[kind].factory); r.transform = AssemblyLine.stage(kind, 4).get_meta("gun"); r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; r.visibility_range_end = 45.0; r.lod_bias = 0.22; r.set_meta("falls", true); m.add_child(r)
+	var D := Dolls.of(a); var g: Dolls.Group = null # one group for those that stand together
+	for q in D.groups: if q.name == "floor" and q.box.grow(3.0).has_point(f.origin): g = q; break
+	var room := AABB(f.origin - Vector3(0.9, 0.2, 0.9), Vector3(1.8, 2.4, 1.8)); if g: g.box = g.box.merge(room)
+	else: g = D.group("floor", room)
+	var d := D.add(g, kind, 4, m, f, g.dolls.size()); d.lit = true; d.paint = [Color(c[0][1]), Color(c[1][1]), Color("ffb648")]; d.more = [r]; d.own = 0.31; if solid: D.wall(d, f)
 static func pool(a: Arena, at: Vector3, r: float) -> void: # melt in something round
 	var b := Parts.Builder.new(); for q in 24: Built.quad(b, Vector3.ZERO, Vector3.ZERO, Vector3(sin(q * TAU / 24), 0, cos(q * TAU / 24)) * r, Vector3(sin((q + 1) * TAU / 24), 0, cos((q + 1) * TAU / 24)) * r, Vector3(0, -9, 0), Color(0, 0.25, 0, 1), Vector2.ZERO)
 	for i in b.v.size(): b.uv[i] = Vector2(0.5 + b.v[i].x / (r * 2.6), b.v[i].z)

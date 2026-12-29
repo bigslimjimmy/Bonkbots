@@ -39,7 +39,7 @@ func _physics_process(dt: float) -> void:
 		if best: vel = vel.slerp((best.chest() - global_position).normalized() * vel.length(), minf(1.0, dt * 1.6))
 	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + vel * dt, 7)
 	if is_instance_valid(who): q.exclude = [who.get_rid()]
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var h := get_world_3d().direct_space_state.intersect_ray(q); if game.arena.dolls: h = game.arena.dolls.ray(q.from, q.to, h)
 	if h:
 		if ghost and (kind == "missile" or h.collider is Robot): _done = true; visible = false; return
 		if kind == "missile" or h.collider is Robot: global_position = h.position; burst(); return

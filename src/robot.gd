@@ -119,7 +119,7 @@ var slow_t := 0.0            # seconds left of a plasma hit's time lag, and how 
 var slow_k := 1.0
 
 func _ready() -> void:
-	collision_layer = 2; collision_mask = 3
+	collision_layer = 2; collision_mask = 3 | Dolls.LAYER
 	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
 	build = Models.frame(look_def); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
 	add_child(_col); add_child(rig); rig.build(look_def); rig.tread = trod
@@ -273,7 +273,8 @@ var _asks: PhysicsRayQueryParameters3D # the same question sixty times a tick: o
 func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	if not a.is_finite() or not b.is_finite(): return {}
 	if _asks == null: _asks = PhysicsRayQueryParameters3D.new(); _asks.exclude = [get_rid()]
-	_asks.from = a; _asks.to = b; _asks.collision_mask = mask; return get_world_3d().direct_space_state.intersect_ray(_asks)
+	_asks.from = a; _asks.to = b; _asks.collision_mask = mask; var h := get_world_3d().direct_space_state.intersect_ray(_asks)
+	return arena.dolls.ray(a, b, h) if mask & 4 and arena and arena.dolls else h # whatever stops a shot stops at them too
 
 func _move(dt: float) -> void:
 	global_basis = aim_basis; up_direction = up
@@ -453,7 +454,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 	else:
 		var spread: float = lerpf(w.spread, w.ads, 1.0 if ads else 0.0) * (1.0 - lvl("perception") * 0.07) + bloom * (0.5 if ads else 1.0)
 		if not on_floor and not ads: spread *= 1.1
-		var tally := {}; var ends := []; var line := aimed()
+		var tally := {}; var ends := []; var line := aimed(); var toys := {}
 		for i in int(w.pellets):
 			var a := randf() * TAU; var q := deg_to_rad(spread) * sqrt(randf())
 			var d := (line * (Vector3(cos(a) * sin(q), sin(a) * sin(q), -cos(q)))).normalized()
@@ -461,7 +462,9 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 			var h := _ray(from, end, 7)
 			if h:
 				end = h.position
-				if h.collider is Robot:
+				if h.has("doll"):
+					var t: Dictionary = toys.get_or_add(h.doll, {amt = 0.0, z = h.zone}); t.amt += w.dmg * dmg_mul * (w.head if h.zone == "head" else 1.0); t.at = end; game.fx.strike(end, h.normal, d, i > 3, alien)
+				elif h.collider is Robot:
 					var r: Robot = h.collider
 					if enemy_of(r):
 						var z := r.zone_at(end, d); var dist := from.distance_to(end)
@@ -475,6 +478,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id, alien)
 		game.tell("shot", [idx, id, ends], false)
 		for r: Robot in tally: r.hurt(tally[r].amt, self, id, tally[r].z, dir)
+		for o: Dolls.Doll in toys: arena.dolls.hurt(o, toys[o].amt, toys[o].z, dir, self, toys[o].at)
 	bloom = minf(3.0, bloom + float(w.kick) * (0.5 - lvl("strength") * 0.05))
 	if pilot: pilot.kick(float(w.kick) * (1.0 - lvl("strength") * 0.09) * (0.65 if ads else 1.0))
 	if id == "missile": shove(-dir * 4.0)
@@ -510,7 +514,9 @@ func _punch() -> void:
 		if d > 5.4 or (d > 1.2 and to.normalized().dot(dir) < (0.62 if d < 2.6 else 0.90)) or _ray(from, r.chest(), 1): continue
 		var score := to.normalized().dot(dir) + (5.4 - d) * 0.12
 		if score > bs: bs = score; best = r
-	if best == null: return
+	if best == null:
+		if arena.dolls: for o in arena.dolls.reach(from, dir, 1.9, 0.6).slice(0, 1): game.fx.strike(Dolls.chest(o) - dir * 0.25, -dir, dir); arena.dolls.hurt(o, 46.0, "head" if pitch > 0.12 else "limb", dir, self); Sfx.play("clang", Dolls.chest(o), -9.0, 0.9)
+		return
 	if best.chest().distance_to(chest()) < 2.1: _strike(best)
 	elif down(): return # nobody lunges from the floor
 	else: lunge_at = best; lunge_t = 0.32; on_floor = false; _coyote = 0.0

@@ -1,7 +1,7 @@
 class_name AssemblyLine extends Node3D
 ## One section of a line: half-built robots on pallets that move on by one place at a time, and the station in the middle that gives them their next
-## part. It runs by the clock and changes nothing: what one bumps into are still shapes where the robots stand. Local x is the way it runs, and the
-## robots look along local z. Plant draws what doesn't move.
+## part. It runs by the clock, and what one bumps into are still shapes where the robots stand. They can be shot, see Dolls: then the place stays empty
+## until the belt has carried it out. Local x is the way it runs, and the robots look along local z. Plant draws what doesn't move.
 
 const LONG := 16.0; const PITCH := 2.3; const FIRST := 1.1; const BOTS := 6; const MID := 3 # the place where the work is done
 const BEAT := 5.4; const GO := 1.35; const TOP := 0.56 # seconds from one move to the next, how long a move takes, and how high the belt is
@@ -10,6 +10,7 @@ const PRIMER := ["a39c90", "6a655c"]
 const REACH := [0.98, 0.92, 0.36] # the bones of a robot's robot
 
 var job := "body"; var kind := "anthro"; var late := 0.0
+var trays: Array[Node3D] = []; var walls: Array[CollisionShape3D] = []; var group: Dolls.Group; var _beat := -1
 var bots: Array[MeshInstance3D] = []; var dark: Array[MeshInstance3D] = []; var glass: Array = []; var guns: Array = []; var slats: MeshInstance3D; var held: Array = []; var lift: Node3D; var arms: Array = []; var weld: MeshInstance3D; var flash: OmniLight3D
 var coat: Array = [Color.WHITE, Color.WHITE]; var eyes := Color("ffb648")
 var _was := -1; var _go := -1.0
@@ -31,9 +32,10 @@ func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 	job = job_; kind = kind_; late = phase; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); coat = [Color(c[0][1]), Color(c[1][1])]
 	var th := "" if kind == "xeno" else "forge"; var k := Kit.new(a._theme(th), 7); var pm := a._build_mat(th); slats = _mesh(_slat_mesh(k), pm); var pal := _pallet(k)
 	for i in BOTS:
-		var m := MeshInstance3D.new(); add_child(m); bots.append(m); m.lod_bias = 0.6; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var q := MeshInstance3D.new(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; q.visibility_range_end = 45.0; m.add_child(q); dark.append(q); var p := _mesh(pal, pm); remove_child(p); m.add_child(p)
+		var tray := Node3D.new(); add_child(tray); trays.append(tray); var m := MeshInstance3D.new(); tray.add_child(m); bots.append(m); m.lod_bias = 0.6; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var q := MeshInstance3D.new(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; q.visibility_range_end = 45.0; m.add_child(q); dark.append(q); var p := _mesh(pal, pm); remove_child(p); tray.add_child(p)
 		var g := MeshInstance3D.new(); g.mesh = Models.part(kind, "base", "glass"); g.material_override = Fx.mat(1); g.set_instance_shader_parameter("tint", Color(0.75, 0.95, 1.0, 0.34)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.transform = stage(kind, 3).get_meta("neck"); g.visibility_range_end = 26.0; m.add_child(g); glass.append(g)
 		if job == "gun": var r := MeshInstance3D.new(); r.mesh = Models.gun("rifle" if kind == "anthro" else "xeno_rifle"); Models.skin(r, Defs.SKINS[kind].factory); r.transform = stage(kind, 4).get_meta("gun"); r.lod_bias = 0.22; r.visibility_range_end = 45.0; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.add_child(r); guns.append(r)
+	var D := Dolls.of(a); group = D.group("belt", transform * AABB(Vector3(-0.5, 0.3, -0.9), Vector3(LONG + 1.0, 2.9, 1.8))); _turnover(int((Dolls.clock() + late) / BEAT), D)
 	if job in ["body", "arms", "head"]: _carrier(k, pm)
 	if job != "gun": for s: float in [-1.0, 1.0]: arms.append(Hand.new(self, k, pm, Vector3(FIRST + MID * PITCH + s * 1.36, 0.52, -1.42), job))
 	if job != "gun":
@@ -45,15 +47,28 @@ func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 func _mesh(m: Mesh, mat: Material) -> MeshInstance3D: var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; add_child(i); return i
 func _dress(i: int, st: int, a: Color, b: Color, g: Color) -> void:
 	var m := bots[i]; var q := stage(kind, st); if m.mesh != q: m.mesh = q; dark[i].mesh = shade(kind, st)
-	Models.dress(m, a, b, g); m.set_instance_shader_parameter("finish", 1.35); m.set_instance_shader_parameter("state", Vector4(0, 0, 0, 0.31)); (glass[i] as MeshInstance3D).visible = st >= 3
+	var d := group.dolls[i]; d.stage = st; d.paint = [a, b, g]; d.lit = g.get_luminance() > 0.3
+	Models.dress(m, a, b, g); m.set_instance_shader_parameter("finish", 1.35); d.tell(); (glass[i] as MeshInstance3D).visible = st >= 3
 	if guns: guns[i].visible = st == 4
+
+## The belt has moved on: everybody is one place further, and at the front there is a new one. Its number is the beat it came in on.
+func _turnover(n: int, D: Dolls = null) -> void:
+	var L := group.dolls; var keep := {}; for d in L: keep[d.key] = d
+	var now: Array[Dolls.Doll] = []; L.clear()
+	for i in BOTS:
+		var d: Dolls.Doll = keep.get(n - i); if d == null: d = Dolls.Doll.new(); d.kind = kind; d.key = n - i; d.group = group; d.own = 0.31; d.stage = JOBS[job][0]
+		if D and i < BOTS - 1: D.wall(d, transform * at(i + 1)); walls.append(d.wall)
+		d.wall = walls[i] if i < walls.size() else null; if d.wall: d.wall.set_deferred("disabled", d.down)
+		d.body = bots[i]; d.more = [glass[i]] + ([guns[i]] if guns else []); bots[i].visible = not d.down; d.place(); now.append(d)
+	L.assign(now); _beat = n
 
 func _process(_dt: float) -> void:
 	if _seen and not _seen.sees(): return
 	var cam := get_viewport().get_camera_3d(); if cam and _was >= 0 and cam.global_position.distance_squared_to(global_position + global_basis.x * 8.0) > 8100.0: return
-	var clock := Time.get_ticks_msec() * 0.001 + late; var n := int(clock / BEAT); var t := clock - n * BEAT; var go := smoothstep(0.0, 1.0, minf(1.0, t / GO)); go = go * go * (3.0 - 2.0 * go) * 0.5 + go * 0.5
+	var clock := Dolls.clock() + late; var n := int(clock / BEAT); if n != _beat: _turnover(n)
+	var t := clock - n * BEAT; var go := smoothstep(0.0, 1.0, minf(1.0, t / GO)); go = go * go * (3.0 - 2.0 * go) * 0.5 + go * 0.5
 	if go != _go: # it stands still most of the time
-		_go = go; for i in BOTS: bots[i].transform = at(i + go)
+		_go = go; for i in BOTS: trays[i].transform = at(i + go)
 		slats.position.x = fposmod((n + go) * PITCH, SLAT)
 	var done := t > GO + 1.25; var J: Array = JOBS[job]; var made := n * 2 + int(done)
 	if made != _was or job in ["paint", "wake"]:

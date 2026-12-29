@@ -386,16 +386,16 @@ func _drop(p: Vector3) -> bool:
 ## Room to be thrown d metres that way without ending in the lava?
 func _runway(way: Vector3, d: float) -> bool:
 	if not r.arena.cfg.has("burn") or way.length() < 0.1: return true
-	var p := r.global_position + r.up * 0.8; var w := way.normalized(); var wall := r._ray(p, p + w * d); if wall: d = maxf(0.6, p.distance_to(wall.position) - 0.5)
+	var p := r.global_position + r.up * 0.8; var w := way.normalized(); var wall := r._ray(p, p + w * d, 9); if wall: d = maxf(0.6, p.distance_to(wall.position) - 0.5)
 	return not (_drop(p + w * d * 0.5) or _drop(p + w * d))
 
 func _steer(d: Vector3) -> Vector3:
 	var up := r.up; var p := r.global_position
 	if _turnt > 0.0: return d.rotated(up, _turn)
-	var low := r._ray(p + up * 0.55, p + up * 0.55 + d * 2.6)
+	var low := r._ray(p + up * 0.55, p + up * 0.55 + d * 2.6, 9)
 	if low and low.normal.dot(up) < 0.55:
-		if not r._ray(p + up * 2.3, p + up * 2.3 + d * 3.0): r.jump = true; return d
-		var l := r._ray(p + up * 0.7, p + up * 0.7 + d.rotated(up, 1.0) * 5.0); var q := r._ray(p + up * 0.7, p + up * 0.7 + d.rotated(up, -1.0) * 5.0)
+		if not r._ray(p + up * 2.3, p + up * 2.3 + d * 3.0, 9): r.jump = true; return d
+		var l := r._ray(p + up * 0.7, p + up * 0.7 + d.rotated(up, 1.0) * 5.0, 9); var q := r._ray(p + up * 0.7, p + up * 0.7 + d.rotated(up, -1.0) * 5.0, 9)
 		var ld: float = p.distance_to(l.position) if l else 9.0; var rd: float = p.distance_to(q.position) if q else 9.0
 		_turn = 1.25 if ld > rd else -1.25; _turnt = 0.45
 		return d.rotated(up, _turn)

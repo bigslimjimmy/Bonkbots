@@ -193,6 +193,10 @@ func _land(w: Dictionary, m: Dictionary) -> void:
 	for e: Array in met:
 		var o: Robot = e[1]; var behind: bool = act != RIPOSTE and (e[2] as Vector3).dot(-o.aim_basis.z) > 0.5
 		o.duel.struck(r, act, _power, worth(m.dmg, _power) * r.brawn("mallet") * r.dmg_mul * (float(Defs.DUEL.back) if behind else 1.0) * (1.0 if r.on_floor else 1.2), e[2])
+	if r.arena.dolls and (met.is_empty() or act not in [SMASH, HEAVY, RIPOSTE]):
+		var toys := r.arena.dolls.reach(from, f, reach, float(m.arc)); if act in [SMASH, HEAVY, RIPOSTE]: toys = toys.slice(0, 1)
+		for o: Dolls.Doll in toys: var d := (Dolls.chest(o) - from).normalized(); r.game.fx.strike(Dolls.chest(o) - d * 0.3, -d, d); Sfx.play("clang", Dolls.chest(o), -5.0, 0.8); r.arena.dolls.hurt(o, worth(m.dmg, _power) * r.brawn("mallet") * 1.3, "head" if act == SMASH else "limb", d, r)
+		if toys: return
 	if met.is_empty() and act in [HEAVY, SMASH]: _bounce(reach, float(r.weapon().get("bounce", 0.0)))
 
 ## It bounces: bonk a wall, or the ground when looking down at it or out of a jump, and off you go.
