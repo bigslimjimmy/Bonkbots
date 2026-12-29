@@ -214,6 +214,6 @@ func _shot(r: Robot, id: String, ends: Array) -> void:
 	Sfx.shot(id, m, r.idx, alien); g.fx.muzzle(r.rig.gun, tip, r.view_dir(), id, false, alien); if not alien: g.fx.case_out(r.rig.gun, id, r.velocity)
 	for i in mini(ends.size(), 5):
 		if not ends[i] is Vector3 or not (ends[i] as Vector3).is_finite(): continue
-		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id, alien); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
+		var d: Vector3 = (ends[i] - m).normalized(); g.fx.tracer(m, ends[i], r._tracer(id), id, alien, r); var h := r._ray(ends[i] - d * 0.4, ends[i] + d * 0.4, 7) # what it struck, for the mark
 		if h and (h.has("doll") or h.collider is Robot): g.fx.strike(ends[i], h.normal, d, i > 2, alien)
 		elif h: g.fx.hit(ends[i], h.normal, d, id, i > 2, alien)

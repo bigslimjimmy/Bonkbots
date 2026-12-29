@@ -475,7 +475,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 						game.fx.strike(end, h.normal, d, i > 3, alien)
 				elif h.collider.collision_layer == 1: game.fx.hit(end, h.normal, d, id, i > 3, alien)
 				else: game.fx.sparks(end, h.normal, Color("63e6ff") if h.collider.collision_layer == 4 else Color("ffc27a"))
-			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id, alien)
+			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id, alien, self)
 		game.tell("shot", [idx, id, ends], false)
 		for r: Robot in tally: r.hurt(tally[r].amt, self, id, tally[r].z, dir)
 		for o: Dolls.Doll in toys: arena.dolls.hurt(o, toys[o].amt, toys[o].z, dir, self, toys[o].at)

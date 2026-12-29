@@ -151,13 +151,13 @@ func seen(id: String, pts: Array, k: float) -> void:
 	var fx := r.game.fx; var m := muzzle(r); var c: Color = GLOW[id]; r.fired_t = 0.0; if pts.is_empty(): return
 	match id:
 		"coil":
-			var b: Vector3 = pts[0]; fx.ribbon(m, b, Color("ffc27a"), lerpf(0.02, 0.085, k), lerpf(0.10, 0.42, k)); fx.light(m, Color("ffb060"), 1.0 + 4.0 * k, 5.0 + 6.0 * k, 0.12 + 0.12 * k); Sfx.play("coil" if k > 0.5 else "coil_tap", m, lerpf(-6.0, 2.0, k), lerpf(1.35, 1.0, k))
-			if k > 0.5: fx.ribbon(m, b, c, 0.022, 0.55, -0.13 * k); fx.ribbon(m, b, c, 0.016, 0.7, -0.21 * k); var d := (b - m).normalized(); for i in 3: fx.disc(m + d * (0.6 + i * 1.5), d, 0.5 - i * 0.08, c, 0.28 + i * 0.07)
+			var b: Vector3 = pts[0]; fx.ribbon(m, b, Color("ffc27a"), lerpf(0.02, 0.085, k), lerpf(0.10, 0.42, k), 0.0, 0, r); fx.light(m, Color("ffb060"), 1.0 + 4.0 * k, 5.0 + 6.0 * k, 0.12 + 0.12 * k); Sfx.play("coil" if k > 0.5 else "coil_tap", m, lerpf(-6.0, 2.0, k), lerpf(1.35, 1.0, k))
+			if k > 0.5: fx.ribbon(m, b, c, 0.022, 0.55, -0.13 * k, 0, r); fx.ribbon(m, b, c, 0.016, 0.7, -0.21 * k, 0, r); var d := (b - m).normalized(); for i in 3: fx.disc(m + d * (0.6 + i * 1.5), d, 0.5 - i * 0.08, c, 0.28 + i * 0.07, r, b, 0.6 + i * 1.5)
 			fx.sparks(b, (m - b).normalized(), c, k > 0.9); fx.light(b, c, 3.0 * k, 6.0, 0.2); for i in range(1, pts.size()): fx.sparks(pts[i], (b - m).normalized(), c); fx.shell(pts[i], 0.7, c, 0.2)
 		"pulse":
 			var a := m; Sfx.play("pulse" if k > 0.0 else "pulse_idle", m, -3.0); fx.light(m, c, 2.2, 6.0, 0.09)
 			for i in pts.size():
-				fx.ribbon(a, pts[i], c, 0.034 - i * 0.007, 0.13, 0.20 + a.distance_to(pts[i]) * 0.016); fx.ribbon(a, pts[i], Color("bfe6ff"), 0.013, 0.10, 0.34)
+				fx.ribbon(a, pts[i], c, 0.034 - i * 0.007, 0.13, 0.20 + a.distance_to(pts[i]) * 0.016, 0, null if i else r); fx.ribbon(a, pts[i], Color("bfe6ff"), 0.013, 0.10, 0.34, 0, null if i else r)
 				if k > 0.0: fx.light(pts[i], c, 1.4, 4.0, 0.10); fx.sparks(pts[i], (a - pts[i]).normalized(), c)
 				a = pts[i]
 		"thermal":
@@ -328,7 +328,7 @@ class Trim extends Node3D:
 				e.beam_t -= dt; if e.beam_t <= 0.0: return
 				var m := Energy.muzzle(r); if not r.mine: e.end_was = e.end_was.lerp(e.end, minf(1.0, dt * 18.0))
 				var b := e.end if r.mine else e.end_was; var c := Color("ff6a1c").lerp(Color("ffe0b0"), r.wind * 0.45); var fx := r.game.fx; Sfx.hum(r.idx, "thermal", m, -3.0, 0.9 + 0.35 * r.wind)
-				fx.ribbon(m, b, c, 0.050 + 0.030 * r.wind + 0.006 * sin(_t * 80.0), 0.06, 0.0, r.idx * 3 + 1); fx.ribbon(m, b, Color("ff9a4a"), 0.014, 0.06, 0.055 + 0.05 * r.wind, r.idx * 3 + 2); if randf() < dt * 12.0: fx.light(b, Color("ff8a3a"), 2.6, 5.0, 0.14); fx.light(m, Color("ff8a3a"), 1.2, 3.5, 0.14)
+				fx.ribbon(m, b, c, 0.050 + 0.030 * r.wind + 0.006 * sin(_t * 80.0), 0.06, 0.0, r.idx * 3 + 1, r); fx.ribbon(m, b, Color("ff9a4a"), 0.014, 0.06, 0.055 + 0.05 * r.wind, r.idx * 3 + 2, r); if randf() < dt * 12.0: fx.light(b, Color("ff8a3a"), 2.6, 5.0, 0.14); fx.light(m, Color("ff8a3a"), 1.2, 3.5, 0.14)
 
 # ---------------------------------------------------------------- the pilot's view: charge, heat or spin around the crosshair
 

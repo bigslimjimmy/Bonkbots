@@ -39,14 +39,15 @@ func _init() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 func _ready() -> void:
+	process_priority = 20 # after the pilot has put the gun where it is seen (10)
 	var bm := BoxMesh.new(); bm.size = Vector3(1, 1, 1)
-	for i in 56: _beams.append({n = _mi(bm, 0), t = 0.0, d = 0.1, w = 0.02, c = Color.WHITE})
+	for i in 56: _beams.append({n = _mi(bm, 0), t = 0.0, d = 0.1, w = 0.02, c = Color.WHITE, b = Vector3.ZERO, who = null, gun = ""})
 	var sm := SphereMesh.new(); sm.radius = 1; sm.height = 2; sm.radial_segments = 40; sm.rings = 20
 	for i in 12: _shells.append({n = _mi(sm, 1), t = 0.0, d = 0.4, r = 5.0, c = Color.WHITE})
 	for i in 8:
 		var l := OmniLight3D.new(); l.visible = false; l.shadow_enabled = false; add_child(l); _lights.append({n = l, t = 0.0, d = 0.1, e = 1.0})
 	var tm := TorusMesh.new(); tm.inner_radius = 0.975; tm.outer_radius = 1.0; tm.rings = 36; tm.ring_segments = 5
-	for i in 8: _discs.append({n = _mi(tm, 0), t = 0.0, d = 0.4, r = 1.0, c = Color.WHITE})
+	for i in 8: _discs.append({n = _mi(tm, 0), t = 0.0, d = 0.4, r = 1.0, c = Color.WHITE, who = null, gun = "", to = Vector3.ZERO, on = 0.0})
 	add_child(cloud); var e := arena.daylight(); cloud.daylight(e[0], e[1], e[2], e[3]); wrecks.arena = arena; add_child(wrecks)
 
 	_energy()
@@ -54,19 +55,27 @@ func _ready() -> void:
 func _energy() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP); st.set_normal(Vector3.UP); for i in 81: for x: float in [0.0, 1.0]: st.set_uv(Vector2(x, i / 80.0)); st.add_vertex(Vector3(x * 2.0 - 1.0, 0, i / 80.0))
 	var strip := st.commit(); strip.custom_aabb = AABB(Vector3(-1, -1, 0), Vector3(2, 2, 1))
-	for i in 40: var n := _mi(strip, 0); n.material_override = zap(0); _ribbons.append({n = n, t = 0.0, d = 0.1, w = 0.05, c = Color.WHITE, wild = 0.0, key = 0})
+	for i in 40: var n := _mi(strip, 0); n.material_override = zap(0); _ribbons.append({n = n, t = 0.0, d = 0.1, w = 0.05, c = Color.WHITE, wild = 0.0, key = 0, b = Vector3.ZERO, who = null, gun = ""})
 	var q := QuadMesh.new(); q.size = Vector2(2, 2); _burns = MultiMesh.new(); _burns.transform_format = MultiMesh.TRANSFORM_3D; _burns.use_custom_data = true; _burns.mesh = q; _burns.instance_count = 72; _burns.custom_aabb = AABB(Vector3.ONE * -900.0, Vector3.ONE * 1800.0)
 	var mm := MultiMeshInstance3D.new(); mm.multimesh = _burns; mm.material_override = zap(2); mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mm)
 	for i in 72: _burn.append([0.0, randf()]); _burns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 
 ## A lit band from a to b. wild over 0 makes it lightning, under 0 a helix of that radius. The same key moves the band instead of adding one.
-func ribbon(a: Vector3, b: Vector3, c: Color, w := 0.05, d := 0.1, wild := 0.0, key := 0) -> void:
+## who: whose shot it was. As long as it glows it starts at the barrel of the gun, wherever that has got to.
+func ribbon(a: Vector3, b: Vector3, c: Color, w := 0.05, d := 0.1, wild := 0.0, key := 0, who: Robot = null) -> void:
 	if not a.is_finite() or not b.is_finite() or a.distance_squared_to(b) < 0.01: return
 	var e: Dictionary = {}; if key: for q: Dictionary in _ribbons: if q.key == key and q.t > 0.0: e = q; break
 	if e.is_empty(): _ri = (_ri + 1) % _ribbons.size(); e = _ribbons[_ri]; e.n.set_instance_shader_parameter("shape", Vector4(w, wild, randf() * 9.0, 0.0))
 	elif e.w != w or e.wild != wild: e.n.set_instance_shader_parameter("shape", Vector4(w, wild, float(key % 97), 0.0))
-	e.t = d; e.d = d; e.w = w; e.c = c; e.wild = wild; e.key = key; var z := b - a; var x := z.cross(Vector3.UP if absf(z.normalized().y) < 0.95 else Vector3.RIGHT).normalized()
-	e.n.transform = Transform3D(Basis(x, z.cross(x).normalized(), z), a); e.n.visible = true; e.n.set_instance_shader_parameter("tint", c)
+	e.t = d; e.d = d; e.w = w; e.c = c; e.wild = wild; e.key = key; e.b = b; e.who = who; e.gun = who.gun_key() if who else ""
+	_lay(e.n, a, b); e.n.visible = true; e.n.set_instance_shader_parameter("tint", c)
+
+static func _lay(n: Node3D, a: Vector3, b: Vector3) -> void:
+	var z := b - a; var x := z.cross(Vector3.UP if absf(z.normalized().y) < 0.95 else Vector3.RIGHT).normalized(); n.transform = Transform3D(Basis(x, z.cross(x).normalized(), z), a)
+## Where the shot of `e` starts now. INF: nobody holds that gun any more, it stays where it is.
+static func _barrel(e: Dictionary) -> Vector3:
+	var o: Robot = e.who if is_instance_valid(e.who) else null; if o == null or not o.alive or not o.is_inside_tree() or o.gun_key() != e.gun: e.who = null; return Vector3.INF
+	return Energy.muzzle(o)
 
 ## A glowing burn that cools to soot and fades.
 func scorch(p: Vector3, n: Vector3, size: float) -> void:
@@ -75,8 +84,9 @@ func scorch(p: Vector3, n: Vector3, size: float) -> void:
 	_burns.set_instance_transform(_bui, Transform3D(Basis(x, n.cross(x), n).rotated(n, randf() * TAU).scaled_local(Vector3(size, size, 1.0)), p + n * 0.012)); _burns.set_instance_custom_data(_bui, Color(0.0, _burn[_bui][1], 0, 0))
 
 ## A flat ring racing outwards, square to `up`.
-func disc(p: Vector3, up: Vector3, r: float, c: Color, d := 0.4) -> void:
-	var e: Dictionary = _discs.pop_front(); _discs.append(e); e.t = d; e.d = d; e.r = r; e.c = c; e.n.position = p; e.b = Arena.frame(Vector3.ZERO, up, randf()).basis.orthonormalized(); e.n.basis = e.b * 0.05; e.n.visible = true
+## who, to, on: a ring round the shot of `who` that ends at `to`, so many metres from the barrel. It goes where the barrel goes.
+func disc(p: Vector3, up: Vector3, r: float, c: Color, d := 0.4, who: Robot = null, to := Vector3.ZERO, on := 0.0) -> void:
+	var e: Dictionary = _discs.pop_front(); _discs.append(e); e.who = who; e.gun = who.gun_key() if who else ""; e.to = to; e.on = on; e.t = d; e.d = d; e.r = r; e.c = c; e.n.position = p; e.b = Arena.frame(Vector3.ZERO, up, randf()).basis.orthonormalized(); e.n.basis = e.b * 0.05; e.n.visible = true
 
 ## A column of smoke. size 1 is a robot's worth.
 func smoke(p: Vector3, up: Vector3, col: Color, size := 1.0, _stem := true) -> void:
@@ -90,15 +100,16 @@ func _mi(m: Mesh, mode: int) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m; n.material_override = mat(mode); n.visible = false
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(n); return n
 
-func beam(a: Vector3, b: Vector3, c: Color, w := 0.025, d := 0.07) -> void:
+func beam(a: Vector3, b: Vector3, c: Color, w := 0.025, d := 0.07, who: Robot = null) -> void:
 	var len_ := a.distance_to(b)
 	if not (len_ >= 0.5 and len_ < 5000.0): return # also catches broken numbers
 	_bi = (_bi + 1) % _beams.size(); var e: Dictionary = _beams[_bi]
-	var z := (a - b) / len_
-	var x := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized()
-	e.basis = Basis(x, z.cross(x), z); e.len = len_; e.t = d; e.d = d; e.w = w
-	e.n.position = (a + b) * 0.5; e.n.visible = true; e.n.set_instance_shader_parameter("tint", c)
+	_span(e, a, b); e.t = d; e.d = d; e.w = w; e.b = b; e.who = who; e.gun = who.gun_key() if who else ""
+	e.n.visible = true; e.n.set_instance_shader_parameter("tint", c)
 	e.n.basis = e.basis * Basis.from_scale(Vector3(w, w, len_))
+
+static func _span(e: Dictionary, a: Vector3, b: Vector3) -> void:
+	var len_ := maxf(a.distance_to(b), 0.01); var z := (a - b) / len_; var x := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized(); e.basis = Basis(x, z.cross(x), z); e.len = len_; e.n.position = (a + b) * 0.5
 
 func shell(p: Vector3, r: float, c: Color, d := 0.4) -> void:
 	if not p.is_finite(): return
@@ -151,15 +162,15 @@ func strike(p: Vector3, n: Vector3, d: Vector3, small := false, alien := false) 
 	if not small: cloud.puff(p + off * 0.04, off * 1.4, 0.06, 0.45, 0.45, Color(0.35, 0.34, 0.33, 0.4)); cloud.puff(p, off * 0.6, 0.10, 0.34, 0.13, Color(0.5, 0.4, 0.3, 0.8), Cloud.FIRE)
 
 ## The round itself, seen as a streak on its way, and what the longest rifle leaves in the air.
-func tracer(a: Vector3, b: Vector3, c: Color, id: String, alien := false) -> void:
+func tracer(a: Vector3, b: Vector3, c: Color, id: String, alien := false, who: Robot = null) -> void:
 	var l := a.distance_to(b); if not (l > 1.0 and l < 5000.0): return
 	Sfx.passes(a, b)
 	if alien: # a bolt of light, and the line it burns in the air
 		var w: float = {"sniper": 2.0, "magnum": 1.5, "lmg": 1.2, "shotgun": 0.7, "smg": 0.8, "machpistol": 0.75, "pistol": 0.9}.get(id, 1.0); var v := 420.0 if id == "sniper" else 230.0; var u := (b - a) / l
 		cloud.spark(a, u * v, l / v, Color("d79bff"), 0.026 * w, Vector3.ZERO, 90.0, 0.01, 3.2 / v); cloud.spark(a, u * v, l / v, Color("fff2ff"), 0.010 * w, Vector3.ZERO, 90.0, 0.01, 2.6 / v)
-		ribbon(a, a + u * minf(l, 60.0), Color(0.70, 0.34, 1.0, 0.55), 0.030 * w, 0.40 if id == "sniper" else 0.075, 0.03 + 0.05 * w); return
+		ribbon(a, a + u * minf(l, 60.0), Color(0.70, 0.34, 1.0, 0.55), 0.030 * w, 0.40 if id == "sniper" else 0.075, 0.03 + 0.05 * w, 0, who); return
 	var fast := 620.0 if id == "sniper" else 340.0; cloud.spark(a, (b - a) / l * fast, l / fast, c, 0.020 if id == "sniper" else 0.011, Vector3.ZERO, 90.0, 0.01, (9.0 if id == "sniper" else 4.5) / fast)
-	if id == "sniper": beam(a, b, Color(c.r, c.g, c.b, 0.16), 0.016, 0.5)
+	if id == "sniper": beam(a, b, Color(c.r, c.g, c.b, 0.16), 0.016, 0.5, who)
 
 const FLAME := {"rifle": [0.44, 0.17], "smg": [0.30, 0.13], "lmg": [0.58, 0.22], "shotgun": [0.62, 0.34], "sniper": [0.85, 0.34], "pistol": [0.26, 0.13], "magnum": [0.48, 0.25], "machpistol": [0.26, 0.12], "minigun": [0.50, 0.21], "missile": [0.95, 0.55]}
 const FIRE_A := Color(1.0, 0.55, 0.22)
@@ -222,16 +233,17 @@ func _process(dt: float) -> void:
 		else: var s: Vector4 = f.get_meta("shot"); s.y = 1.0 - e[1] / e[2]; f.set_instance_shader_parameter("shot", s)
 	for e: Dictionary in _discs:
 		if e.t > 0.0:
-			e.t -= dt; var k: float = 1.0 - maxf(0.0, e.t / e.d); e.n.basis = e.b * Basis.from_scale(Vector3(1, 0.25, 1) * (0.05 + e.r * (1.0 - pow(1.0 - k, 2.5)))); var c: Color = e.c; c.a = 0.38 * pow(1.0 - k, 1.6); e.n.set_instance_shader_parameter("tint", c); if e.t <= 0.0: e.n.visible = false
+			e.t -= dt; var k: float = 1.0 - maxf(0.0, e.t / e.d); if e.who != null: var m := _barrel(e); if m.is_finite(): var f: Vector3 = (e.to - m).normalized(); e.n.position = m + f * e.on; e.b = Arena.frame(Vector3.ZERO, f, 0.0).basis.orthonormalized()
+			e.n.basis = e.b * Basis.from_scale(Vector3(1, 0.25, 1) * (0.05 + e.r * (1.0 - pow(1.0 - k, 2.5)))); var c: Color = e.c; c.a = 0.38 * pow(1.0 - k, 1.6); e.n.set_instance_shader_parameter("tint", c); if e.t <= 0.0: e.n.visible = false
 	for e: Dictionary in _beams:
 		if e.t > 0.0:
-			e.t -= dt; var k: float = maxf(0.0, e.t / e.d)
+			e.t -= dt; var k: float = maxf(0.0, e.t / e.d); if e.who != null: var m := _barrel(e); if m.is_finite(): _span(e, m, e.b)
 			if e.t <= 0.0: e.n.visible = false
 			else: e.n.basis = e.basis * Basis.from_scale(Vector3(e.w * k + 0.001, e.w * k + 0.001, e.len))
 	for e: Dictionary in _ribbons:
 		if e.t > 0.0:
-			e.t -= dt
-			if e.t <= 0.0: e.n.visible = false; e.key = 0
+			e.t -= dt; if e.who != null: var m := _barrel(e); if m.is_finite() and m.distance_squared_to(e.b) > 0.01: _lay(e.n, m, e.b)
+			if e.t <= 0.0: e.n.visible = false; e.key = 0; e.who = null
 			elif e.key == 0: var c: Color = e.c; c.a *= e.t / e.d; e.n.set_instance_shader_parameter("tint", c)
 	for i in _burn.size():
 		if _burn[i][0] > 0.0: _burn[i][0] -= dt; _burns.set_instance_custom_data(i, Color(1.0 - maxf(0.0, _burn[i][0]) / 5.0, _burn[i][1], 0, 0)); if _burn[i][0] <= 0.0: _burns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))

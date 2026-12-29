@@ -279,6 +279,35 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 	var low: Control = held_.call(); for i in 7: await tap.call(JOY_BUTTON_DPAD_UP)
 	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
+## --barrels: where on the screen every shot starts, measured from the light itself, against where the barrel of the gun in hand is.
+func _only_barrels(m: Node) -> void:
+	var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--guns="): only = a.substr(7)
+	for kind: String in ["anthro", "xeno"]:
+		Game.data.kind = kind; m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 0}); await ready_(m); var g: Match = m.game; var p := g.player; var cam := p.pilot.cam; var mid := cam.get_viewport().get_visible_rect().size * 0.5
+		for r: Robot in g.robots: if r != p: r.brain = null; r.global_position = Vector3(0, 300, 0); r.set_physics_process(false)
+		if g.state != "live": g.begin_play()
+		var own: Array = Defs.MAINS + Defs.SIDES
+		for id: String in own + Defs.HEAVIES:
+			if only != "" and not id in only.split(","): continue
+			for how: String in ["hip", "aim", "turn", "over"]:
+				p.reload_t = 0.0; p.cool = 0.0; p.wind = 0.0; p.protect_t = 9.0; p.pitch = 0.0; Game.data.set.gun_view = 1 if how == "over" else 0
+				var slot := "heavy" if id in Defs.HEAVIES else ("side" if id in Defs.SIDES else "main"); p.slots[slot] = {id = id, mag = 60, res = 90, make = kind, sight = "iron"}; p.cur = slot; p.arm(); p.pilot.show_gun(); p.pilot._zoom = how == "aim"; await ticks(40)
+				for q: Dictionary in g.fx._ribbons: q.t = 0.0
+				var far := 0.0; var at := Vector2.ZERO; var tip := Vector2.ZERO; var seen_ := 0; Input.action_press("fire")
+				for i in 90:
+					if i == 60 and id == "coil": Input.action_release("fire")
+					if how == "turn": p.pilot.look(0.05, 0.0)
+					await get_tree().process_frame; var o := p.pilot._out; var gun: MeshInstance3D = p.rig.gun if o else p.pilot.gun; var box := gun.get_aabb(); var gk: Dictionary = Models.GUNS[p.gun_key()]
+					var real := cam.unproject_position(gun.global_transform * Vector3(0.0, gk.bore, box.position.z)) - mid
+					for q: Dictionary in g.fx._ribbons:
+						if q.t < q.d * 0.7 or q.key == 77: continue
+						var a: Vector3 = q.n.global_position; if a.distance_to(cam.global_position) > 6.0: continue
+						var s := cam.unproject_position(a) - mid; seen_ += 1; if s.distance_to(real) > far: far = s.distance_to(real); at = s; tip = real
+					if i == (66 if id == "coil" else 30): await _pic("%s_%s_%s" % [kind, id, how])
+				Input.action_release("fire"); await ticks(6)
+				print("RESULT barrel %-6s %-10s %-4s  light starts at %4d,%4d  barrel at %4d,%4d  off by %3d px (%d seen)" % [kind, id, how, at.x, at.y, tip.x, tip.y, far, seen_])
+
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; await get_tree().process_frame
 	var m := get_parent()
@@ -286,6 +315,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--barrels" in OS.get_cmdline_user_args(): await _only_barrels(m); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage
 	m.to_menu(); await ticks(2)
