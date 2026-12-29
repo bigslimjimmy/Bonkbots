@@ -136,9 +136,11 @@ func eye() -> Vector3: return global_position + up * eye_h()
 func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
 func view_dir() -> Vector3: return aim_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
-func weapon() -> Dictionary: return Defs.MALLET if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
-func weapon_id() -> String: return "mallet" if cur == "mallet" else slots[cur].id
-func gear() -> Dictionary: return {} if cur == "mallet" else slots.get(cur, {})
+## What it has in its hands in a mallet round: "hammer" or "sword", the same for everybody. `cur` says "mallet" either way.
+func bat() -> String: return loadout.melee if loadout.has("melee") else (game.arms() if game else "hammer")
+func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
+func weapon_id() -> String: return bat() if cur == "mallet" else slots[cur].id
+func gear() -> Dictionary: return {make = look_def.get("kind", "anthro")} if cur == "mallet" else slots.get(cur, {})
 func gun_key() -> String: return Models.key(weapon_id(), gear().get("make", ""))
 func sight() -> String: return gear().get("sight", "")
 func zoom() -> float: return 1.0 if cur == "mallet" else Defs.zoom(weapon_id(), sight())
@@ -461,7 +463,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 						if t.n[z] > t.n.get(t.z, 0): t.z = z
 						game.fx.strike(end, h.normal, d, i > 3, alien)
 				elif h.collider.collision_layer == 1: game.fx.hit(end, h.normal, d, id, i > 3, alien)
-				else: game.fx.sparks(end, h.normal, Color("63e6ff"))
+				else: game.fx.sparks(end, h.normal, Color("63e6ff") if h.collider.collision_layer == 4 else Color("ffc27a"))
 			if i < 5: ends.append(end); game.fx.tracer(muzzle, end, _tracer(id), id, alien)
 		game.tell("shot", [idx, id, ends], false)
 		for r: Robot in tally: r.hurt(tally[r].amt, self, id, tally[r].z, dir)

@@ -41,7 +41,8 @@ func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.
 
 ## Is it holding something to duel with?
 func on() -> bool: return r.cur == "mallet" or (r.slots.has(r.cur) and r.weapon().has("duel")) # before its first spawn a robot has nothing at all
-func table() -> Dictionary: return r.weapon().get("duel", Defs.MALLET.duel)
+func table() -> Dictionary: return r.weapon().get("duel", Defs.HAMMER.duel)
+func says() -> Dictionary: return r.weapon().get("say", Defs.HAMMER.say)
 func most() -> float: return float(Defs.DUEL.servo) + r.lvl("agility") * 8.0
 func striking() -> bool: return act in STRIKES
 func open() -> bool: return act == REEL and r.alive
@@ -124,7 +125,7 @@ func _strike(w: Dictionary, a: int) -> void:
 	if a != HEAVY: _power = {SMASH: 0.45, RIPOSTE: 1.0}.get(a, 0.12)
 	_pay(worth(m.cost, _power)); _go(a); _hit = false; serial += 1; r.protect_t = 0.0; r.sliding = 0.0
 	if a in [SLASH, BACKSLASH, SMASH]: _chain = (a - SLASH + 1) % 3; _chain_t = -float(m.up)
-	r._say("swing", r.chest(), -3.0 + _power * 5.0, 1.22 - _power * 0.42)
+	r._say(says().swing, r.chest(), -3.0 + _power * 5.0, (1.22 if r.bat() != "hammer" else 1.02) - _power * 0.42)
 
 func _dodge() -> void:
 	var D: Dictionary = Defs.DUEL.dodge; way = r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y; var still := way.length() < 0.25
@@ -192,12 +193,15 @@ func _land(w: Dictionary, m: Dictionary) -> void:
 	for e: Array in met:
 		var o: Robot = e[1]; var behind: bool = act != RIPOSTE and (e[2] as Vector3).dot(-o.aim_basis.z) > 0.5
 		o.duel.struck(r, act, _power, worth(m.dmg, _power) * r.brawn("mallet") * r.dmg_mul * (float(Defs.DUEL.back) if behind else 1.0) * (1.0 if r.on_floor else 1.2), e[2])
-	if met.is_empty() and act in [HEAVY, SMASH]: _bounce(reach)
+	if met.is_empty() and act in [HEAVY, SMASH]: _bounce(reach, float(r.weapon().get("bounce", 0.0)))
 
-## Rubber bounces: bonk a wall, or the ground when looking down at it or out of a jump, and off you go.
-func _bounce(reach: float) -> void:
+## It bounces: bonk a wall, or the ground when looking down at it or out of a jump, and off you go.
+func _bounce(reach: float, k: float) -> void:
 	var from := r.eye(); var d := r.view_dir() if r.on_floor else (-r.aim_basis.z - r.up * 1.7).normalized(); var h := r._ray(from, from + d * (reach + 1.1), 1); if h.is_empty(): return
-	r.shove(h.normal * lerpf(5.0, 17.0, _power)); r._ring(h.position, 1.6 + _power * 2.0, Color("ff8a7a"), 0.3); r._say("boing", h.position, 1.0, 1.3 - _power * 0.5)
+	r.shove(h.normal * lerpf(5.0, 17.0, _power) * k); r._ring(h.position, 1.6 + _power * 2.0, Color("ff8a7a"), 0.3)
+	if k <= 0.0: return
+	if k >= 1.0: r._say("boing", h.position, 1.0, 1.3 - _power * 0.5)
+	else: r._say(says().block, h.position, 1.0, 0.95 - _power * 0.2); r.game.fx.sparks(h.position, h.normal, Color("ffc27a"), false) # steel leaves a mark
 	if r.pilot: r.pilot.shake(0.3 + _power * 0.5)
 
 ## A blow arrives. by: whose. kind: which of the acts. Asks the owner of this robot if that is another Deck.
@@ -212,7 +216,7 @@ func struck(by: Robot, kind: int, power: float, amt: float, dir: Vector3) -> voi
 			servo = minf(most(), servo + float(D.gain)); _go(PARRY, 0.30); _rest = 0.0; stop = 0.09; r._say("parry", at, 3.0); r._ring(at, 1.5, Color("fff0b8"), 0.22); r.game.fx.sparks(at, -dir, Color("ffe08a"), true); r.game.fx.light(at, Color("ffe08a"), 4.0, 6.0, 0.14)
 			if r.pilot: r.pilot.felt(PARRIED, power)
 			by.duel.felt(r, PARRIED, power); return
-		servo -= weight; _rest = D.rest; r.rig.jolt(dir, 0.5 + power * 0.5); r.shove(dir * push * 0.45); r._say("block", at, 0.0 + power * 3.0, 1.12 - power * 0.25); r.game.fx.sparks(at, -dir, Color("ffc27a"), false)
+		servo -= weight; _rest = D.rest; r.rig.jolt(dir, 0.5 + power * 0.5); r.shove(dir * push * 0.45); r._say(by.duel.says().block, at, 0.0 + power * 3.0, 1.12 - power * 0.25); r.game.fx.sparks(at, -dir, Color("ffc27a"), false)
 		if servo <= 0.0:
 			servo = 0.0; _rest = D.spent; _go(REEL, D.broken); r._say("shield_down", at, -4.0, 0.7); r._ring(at, 1.8, Color("ff8a5a"), 0.3); by.duel.felt(r, BROKE, power)
 			if r.pilot: r.pilot.felt(BROKE, power)
@@ -223,7 +227,7 @@ func struck(by: Robot, kind: int, power: float, amt: float, dir: Vector3) -> voi
 	var tough: bool = act == WIND and r.wind >= float(D.armour) and kind in [SLASH, BACKSLASH]
 	if on() and not tough: r.wind = 0.0; _want = IDLE; _go(FLINCH, float(D.flinch) + power * 0.30); stop = 0.05 + power * 0.05
 	if not tough: r.shove(dir * push + r.up * lift)
-	r._ring(r.chest(), (1.0 + power * 2.2) * by.brawn("heave"), Color("ffe08a"), 0.25); r._say("bonk", r.chest(), 1.0 + power * 3.0, 1.32 - power * 0.5 - by.lvl("strength") * 0.03); by.duel.felt(r, HIT, power)
+	r._ring(r.chest(), (1.0 + power * 2.2) * by.brawn("heave"), Color("ffe08a"), 0.25); r._say(by.duel.says().hit, r.chest(), 1.0 + power * 3.0, 1.32 - power * 0.5 - by.lvl("strength") * 0.03); by.duel.felt(r, HIT, power)
 	r.hurt(amt, by, by.weapon_id() if kind != RIPOSTE else "riposte", m.zone, dir)
 
 ## From another Deck, where its owner still shows a moment in the past here: it lands when it is seen to.

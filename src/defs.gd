@@ -25,14 +25,27 @@ const WEAPONS := {
 }
 ## Weapons that lie about in the arena and are never chosen in the garage.
 const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity"]
-const MALLET := {name = "Rubber Mallet", slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk",
-	duel = {reach = 2.55, carry = 4.4, guard = 0.15, full = 0.85, # how far the head of it gets, from how far a blow still carries you in, what a guard lets through, seconds until a heavy blow is fully wound
+## What a mallet round is fought with: hammers, or swords if the rules say so. say: what it sounds like going through the air, landing, and on a guard. verb: what it
+## did to somebody. shout: the same in one word. bounce: how much of a blow into a wall or the ground throws one back.
+const BLOWS := {reach = 2.55, carry = 4.4, guard = 0.15, full = 0.85, # how far the head of it gets, from how far a blow still carries you in, what a guard lets through, seconds until a heavy blow is fully wound
 		# up: seconds until it lands. down: until you are yourself again. arc: how square to it one has to stand (1 dead ahead, 0 beside). A pair runs from hardly wound to fully wound
 		light = [{up = 0.38, down = 0.32, dmg = 36.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
 			{up = 0.35, down = 0.32, dmg = 36.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
 			{up = 0.46, down = 0.50, dmg = 52.0, cost = 18.0, push = 10.0, lift = 2.6, weight = 26.0, arc = 0.55, zone = "head"}],
 		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.50, zone = "head"},
-		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}}
+		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}
+const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk", duel = BLOWS}
+const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Out of service", duel = BLOWS} # the first of them, put away
+const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 30.0, rpm = 140.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
+	say = {swing = "slash", hit = "cut", block = "clash"}, verb = "SLICED", shout = "SLICE", bounce = 0.0,
+	duel = {reach = 2.70, carry = 4.4, guard = 0.18, full = 0.72,
+		light = [{up = 0.33, down = 0.28, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
+			{up = 0.30, down = 0.28, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
+			{up = 0.41, down = 0.44, dmg = 44.0, cost = 16.0, push = 6.0, lift = 1.4, weight = 20.0, arc = 0.50, zone = "head"}],
+		heavy = {up = 0.28, down = 0.50, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
+		riposte = {up = 0.32, down = 0.52, dmg = 140.0, cost = 0.0, push = 12.0, lift = 6.5, weight = 0.0, arc = 0.40, reach = 3.2, zone = "head"}}}
+const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
+const ARMS := ["hammer", "sword"] # as in the rules
 ## Fighting hand to hand, the same for every weapon that has a `duel` table of its own. Servo power is what blows, dodges and a held guard are paid with.
 const DUEL := {
 	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
@@ -77,7 +90,7 @@ const LEG := {
 	lies = 14.0,        # seconds the lost leg stays where it fell
 }
 ## How heavy each gun feels in the hands: 1 is a rifle. Only moves the picture, never the shot.
-const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6}
+const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6, "sword": 1.2, "hammer": 1.8}
 const INKED := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"] # the order of every table of guns
 const MAINS := ["rifle", "shotgun", "sniper", "lmg", "smg"]
 const SIDES := ["pistol", "magnum", "machpistol"]
@@ -118,6 +131,7 @@ const PICKUPS := {
 	"thermal": {name = "Thermal Beam Rupturer", col = Color("ff7a3a"), wait = 50.0},
 	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 50.0},
 	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 50.0},
+	"drop": {name = "Supplies", col = Color("ffb35a"), wait = 0.0}, # out of the sky, see crate.gd
 	"gun": {name = "Weapon", col = Color("c8d2dc"), wait = 0.0},
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
 }
@@ -216,9 +230,9 @@ static func zoom(id: String, with: String) -> float:
 	if id == "sniper" and with != "scope": return 1.9 * float(SIGHTS.holo.mul)
 	return float(WEAPONS[id].zoom) * float(SIGHTS.get(with, {mul = 1.0}).mul)
 ## What the Xenobots call the same guns.
-const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter"}
-const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol"}
-static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String(WEAPONS[id].name)
+const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter", "sword": "XB-6 Shear", "hammer": "XK-3 Molar"}
+const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol", "mallet": "Rubber mallet", "sword": "Two-handed sword", "hammer": "War hammer"}
+static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String((MELEE[id] if MELEE.has(id) else WEAPONS[id]).name)
 
 const ACHIEVEMENTS := {
 	"first": {name = "Hello, World", alien = "First Light", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},

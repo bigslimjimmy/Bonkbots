@@ -262,7 +262,7 @@ func _play() -> void:
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
-	_pick("Mallet round", "Large rubber mallets, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"])
+	_pick("Mallet round", "Big two-handed hammers, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "What everyone swings in it. Swords are the two-handed kind.", r, "arms", [0, 1], ["Hammers", "Swords"])
 	_row("Quit", "", "Back to Steam.", func(): Game.save(); get_tree().quit())
 
 # ---------------------------------------------------------------- friends
@@ -321,7 +321,7 @@ func _friends_host() -> void:
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	var maps := range(1, Defs.MAPS.size() + 1); _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
-	_pick("Mallet round", "Large rubber mallets, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
+	_pick("Mallet round", "Big two-handed hammers, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "What everyone swings in it. Swords are the two-handed kind.", r, "arms", [0, 1], ["Hammers", "Swords"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
 
 func _friends_client() -> void:
 	if Net.conn == null: return
@@ -369,7 +369,7 @@ func _settings() -> void:
 	_pick("Aim smoothing", "Off is instant. More smoothing feels heavier.", s, "smooth", [0, 1, 2], ["Off", "Light", "Heavy"]); _pick("Look dead zone", "Raise this if your view drifts on its own.", s, "dead", [0.05, 0.1, 0.15, 0.2, 0.25], ["5%", "10%", "15%", "20%", "25%"]); _pick("Move dead zone", "Raise this if your robot walks on its own.", s, "dead_move", [0.06, 0.12, 0.18, 0.24, 0.3], ["6%", "12%", "18%", "24%", "30%"])
 	_pick("Mouse and gyro sensitivity", "For gyro aiming, set Gyro to Mouse in this game's Steam controller settings.", s, "mouse", sens, pct.call(sens))
 	_pick("Invert look", "", s, "invert", [0, 1], ["Off", "On"], func(): s.invert = bool(s.invert)); _pick("Aim help", "The stick drags over enemies, follows them a little, and leans in as you zoom.", s, "assist", [0, 1], ["Off", "On"], func(): s.assist = bool(s.assist))
-	_pick("Mallet view", "With a mallet in hand the camera stands behind the robot. Or look out of its eyes, as with a gun.", s, "melee_view", [0, 1], ["Behind the robot", "Through its eyes"]); _pick("Mallet lock-on", "Locks on to whoever you hit first. Off leaves it to the lock button.", s, "melee_lock", [0, 1], ["Helps you", "By hand"])
+	_pick("Mallet view", "With a hammer or sword in hand the camera stands behind the robot. Or look out of its eyes, as with a gun.", s, "melee_view", [0, 1], ["Behind the robot", "Through its eyes"]); _pick("Mallet lock-on", "Locks on to whoever you hit first. Off leaves it to the lock button.", s, "melee_lock", [0, 1], ["Helps you", "By hand"])
 	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
 	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
 	_pick("Visor color", "What your HUD and this terminal glow in: teal for an Anthrobot, violet for a Xenobot, or something else.", s, "visor", ["robot", "arena"] + Defs.GLOWS.keys(), ["Follows the robot", "Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())

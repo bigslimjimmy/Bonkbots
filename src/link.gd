@@ -12,7 +12,7 @@ var _ghosts := {}          # shells flying here that belong to someone else
 const DELAY := 55.0        # ms others are shown behind their real position, plus whatever the network wobbles
 static var guns: Array = ["mallet"] + Defs.WEAPONS.keys()
 static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits for the gun, one for who made it, two for the sight
-	var id := r.weapon_id(); return maxi(0, guns.find(id)) | (32 if r.gear().get("make", "") == "xeno" else 0) | (maxi(0, Defs.sights(id).find(r.sight())) << 6)
+	var id := "mallet" if r.cur == "mallet" else r.weapon_id(); return maxi(0, guns.find(id)) | (32 if r.gear().get("make", "") == "xeno" else 0) | (maxi(0, Defs.sights(id).find(r.sight())) << 6)
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
@@ -200,7 +200,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])
 		"took": for p: Dictionary in g.pickups: if p.id == a[0]: if bot(a[1]): g.give(bot(a[1]), p); break
 		"on": for p: Dictionary in g.pickups: if p.id == a[0]: p.on = true; p.node.visible = true
-		"off": for p: Dictionary in g.pickups.filter(func(q: Dictionary) -> bool: return q.id == a[0]): p.node.queue_free(); g.pickups.erase(p)
+		"off": for p: Dictionary in g.pickups.filter(func(q: Dictionary) -> bool: return q.id == a[0]): Match.gone(p); g.pickups.erase(p)
 		"gone": if g.host: _left(from)
 		"says": g.toast(String(a[0]).left(80), "", 3.0)
 

@@ -45,7 +45,7 @@ func _ready() -> void:
 		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
 		Game.data.set.melee_view = int(a.has("eyes")) # --eyes: a mallet round through the robot's own eyes
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
-		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), mallet = int(a.get("mallet", "1"))}, true)
+		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), arms = int(a.get("arms", "0")), mallet = int(a.get("mallet", "1"))}, true)
 	next = float(a.get("first", "5"))
 	if a.has("hear"): _rec = AudioEffectRecord.new(); AudioServer.add_bus_effect(0, _rec); _rec.set_recording_active(true)
 
@@ -100,6 +100,12 @@ func _process(dt: float) -> void:
 			last[r] = r.global_position
 	if a.has("board") and g: Input.action_press("board")
 	if a.has("pause") and g and g.state == "live" and t > float(a.pause): a.erase("pause"); get_parent()._pause()
+	if a.has("drop") and g and g.state == "live" and t > float(a.drop): # --drop=S [--make=xeno]: supplies come down near the player, who goes to fetch them
+		if not has_meta("drop"):
+			var l: Array = (g.arena.item_spots + g.arena.spawns).filter(func(s: Dictionary) -> bool: return g._open(s) and s.pos.distance_to(g.player.global_position) > 9.0); l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.pos.distance_squared_to(g.player.global_position) < y.pos.distance_squared_to(g.player.global_position)); set_meta("drop", l[0] if l else {}); print("RESULT drop at %s" % [l[0] if l else "nowhere"]); if l: g.drop_in(l[0], str(a.get("make", ""))); g.player.slots.main.res = 3; g.player.mun = 0
+		elif not get_meta("drop").is_empty():
+			var pl: Robot = g.player; var to: Vector3 = get_meta("drop").pos + pl.up * 1.2 - pl.eye(); pl.brain = null; pl.protect_t = 1.0; pl.pitch = asin(clampf(to.normalized().dot(pl.up), -1.0, 1.0)); to = to.slide(pl.up); pl.aim_basis = Basis.looking_at(to, pl.up); if to.length() > 1.0 and t > float(a.drop) + 2.0: Input.action_press("fwd")
+			else: Input.action_release("fwd")
 	if a.has("off"): Game.data.set.feed = false
 	if a.has("hud"): Game.data.set.hud = a.hud # rig, arcs, tube
 	if a.has("crt"): Game.data.set.crt = a.crt == "1"

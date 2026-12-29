@@ -19,6 +19,7 @@ func go() -> void:
 			var n_ := kind.capitalize() + set_.capitalize(); if a.size() > 1 and not a[-1] in ["arms", "holds"] and not n_.contains(a[-1]): continue
 			for left: bool in [false, true]: arm(kind, set_, left)
 	if "holds" in a: holds()
+	if "grips" in a: grips()
 	busy = false
 
 # ---------------------------------------------------------------- the arms
@@ -259,14 +260,43 @@ func posed(H: Transform3D, P: Dictionary, m: ArrayMesh) -> PackedVector3Array: #
 func txt(H: Transform3D, P: Dictionary) -> String:
 	var q := H.basis.get_rotation_quaternion(); var f := []; for x: float in P.f: f.append("%.2f" % x)
 	return "{o = Vector3(%.4f, %.4f, %.4f), q = Quaternion(%.4f, %.4f, %.4f, %.4f), f = [%s], t = Quaternion(%.4f, %.4f, %.4f, %.4f), tb = Vector2(%.2f, %.2f)}" % [H.origin.x, H.origin.y, H.origin.z, q.x, q.y, q.z, q.w, ", ".join(f), P.t.x, P.t.y, P.t.z, P.t.w, P.tb.x, P.tb.y]
+## A fist round a straight handle of this radius along z, its head toward -z: the handle lies across the palm, a little aslant, every finger goes round it
+## until it can't, joint by joint, and the thumb comes over from the other side, next to the forefinger. [the hand in the handle's space, its pose]
+const SLANT := 0.24
+func clench(rad: float, left: bool) -> Array:
+	var cx := -0.0160 - rad; var f := []; var cy := func(z: float) -> float: return -0.0770 + tan(SLANT) * z
+	for i in 4:
+		var p := Vector2(R.KNUCKLE[i].x, R.KNUCKLE[i].y); var c := Vector2(cx, cy.call(R.KNUCKLE[i].z)); var was := 0.0; f.append(0.0)
+		for j in 3:
+			var far: float = rad + R.THICK[j] * (1.0 if i < 3 else 0.92) - 0.0012; var d := c - p; var a := atan2(d.y, -d.x) + acos(clampf(far / d.length(), -1.0, 1.0)); a = clampf(a, was, was + (1.62 if j else 1.35)); f.append(a - was); was = a; p += Vector2(-sin(a), -cos(a)) * float(R.BONE[i][j])
+	var p := Vector2(R.THUMB.x, R.THUMB.y); var c := Vector2(cx, cy.call(-0.048)); var b := []
+	for j in 3: var d := c - p; var a := atan2(d.x, -d.y) + acos(clampf((rad + R.THUMB_THICK[j] - 0.0010) / d.length(), -1.0, 1.0)); a = clampf(a, b[-1] if j else -0.4, b[-1] + 1.3 if j else 1.2); b.append(a); p += Vector2(-cos(a), -sin(a)) * float(R.THUMB_BONE[j])
+	var t: Quaternion = R.thumb_dir(v(-cos(b[0]), -sin(b[0]), -0.25), v(-sin(b[0]), cos(b[0]), 0)); var B := Basis(X, SLANT); var H := Transform3D(B, -(B * v(cx, cy.call(0.0), 0)))
+	print("    clench %.4f  fingers %s  thumb %s" % [rad, f.map(func(q: float) -> float: return snappedf(q, 0.01)), b.map(func(q: float) -> float: return snappedf(q, 0.01))])
+	if left: H = R.flip(H)
+	return [H, R.pose(f, t, Vector2(b[1] - b[0], b[2] - b[1]))]
+## The same fists for whoever is seen from outside: models/SK_Bot_<Kind><Set>_grip_l/r.res, the wrist at the origin.
+func grips() -> void:
+	var Fo: Object = load("res://dev/forge.gd").new()
+	for kind: String in M.KINDS: for set_: String in M.SETS: for left: bool in [false, true]:
+		var id := "SK_Bot_%s%s_" % [kind.capitalize(), set_.capitalize()]; var m: ArrayMesh = load("res://models/%sview_%s.res" % [id, "l" if left else "r"]); var a := m.surface_get_arrays(0); var W := world(Transform3D(), clench(0.0255, left)[1], left); var bo: PackedInt32Array = a[Mesh.ARRAY_BONES]; var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var N: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var I := PackedInt32Array(); var src: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in V.size(): var k := bo[i * 4]; if k > 1: V[i] = W[k - 2] * V[i]; N[i] = W[k - 2].basis * N[i]
+		for i in range(0, src.size(), 3): if bo[src[i] * 4] > 0: I.append_array([src[i], src[i + 1], src[i + 2]])
+		a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_INDEX] = I; a[Mesh.ARRAY_BONES] = null; a[Mesh.ARRAY_WEIGHTS] = null; a[Mesh.ARRAY_TANGENT] = null
+		var o := ArrayMesh.new(); o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var st := SurfaceTool.new(); st.create_from(o, 0); st.deindex(); st.index(); o = Fo.thin(st.commit(), 3200)
+		ResourceSaver.save(o, "res://models/%sgrip_%s.res" % [id, "l" if left else "r"], ResourceSaver.FLAG_COMPRESS); print("GRIP %s%s %d of %d triangles" % [id, "l" if left else "r", o.surface_get_array_index_len(0) / 3, I.size() / 3])
+	Fo.free()
+
 func holds() -> void:
+	var Mv: GDScript = load("res://src/moves.gd")
 	var out := "class_name Holds\n## Where the pilot's hands go on each weapon and how the fingers lie. Written by dev/forge_view.gd, which closes them on the real models. Do not edit.\n## o, q: the wrist in the weapon's space. f, t, tb: see Arm.pose().\nconst R := {\n"; var ls := ""; var ms := ""; var hand: ArrayMesh = load("res://models/SK_Bot_AnthroBase_view_r.res")
 	for id: String in M.GUNS:
 		var m: ArrayMesh = M.gun(id); if m == null: continue
 		var own: String = id; id = id.trim_prefix("xeno_"); tri = m.generate_triangle_mesh(); var g: Dictionary = M.GUNS[own]; print(own)
-		if id == "mallet":
-			var rb := frame(v(1, 0.15, 0), v(0, 0, 1), false); var r1 := seize(rb, v(0, 0, 0.10), false, [v(-0.6, -0.7, -0.2), v(-0.5, 0.6, -0.4)]); out += "\t%s = %s,\n" % [own, txt(r1[0], r1[1])]
-			var lb := frame(v(-1, -0.15, 0), v(0, 0, 1), true); var l1 := seize(lb, v(0, 0, -0.17), true, [v(0.6, 0.7, -0.2), v(0.5, -0.4, -0.5)]); ls += "\t%s = %s,\n" % [own, txt(l1[0], l1[1])]; continue
+		if id in ["mallet", "sword", "hammer"]:
+			var zr := 0.10; var zl := -0.17; if Mv.GRIP.has(own): zr = Mv.GRIP[own][0]; zl = Mv.GRIP[own][1] # held anywhere along it, so what is kept is measured from the middle of the handle
+			var rad: float = {"hammer": 0.0232}.get(own, 0.0270); var g1 := clench(rad, false); var g2 := clench(rad, true); g1[0].origin.z += zr; g2[0].origin.z += zl
+			out += "\t%s = %s,\n" % [own, txt(g1[0], g1[1])]; ls += "\t%s = %s,\n" % [own, txt(g2[0], g2[1])]; continue
 		var lean := lean_of(m, g.grip); var down := v(0, -1, lean).normalized(); var behind := v(0, lean, 1).normalized(); print("    lean %.2f" % lean)
 		var back := X * cos(0.42) + behind * sin(0.42); var r := seize(frame(back, down, false), g.grip + down * 0.004, false, [v(-0.93, 0.02, -0.36), v(-0.30, 0.55, 0.78)], true)
 		trigger(r[0], r[1], v(0.001, -0.026, TRIG.get(own, TRIG.get(id, g.grip.z - 0.07)))); out += "\t%s = %s,\n" % [own, txt(r[0], r[1])]

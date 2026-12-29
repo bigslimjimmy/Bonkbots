@@ -13,6 +13,8 @@ var gun: MeshInstance3D
 var sling: MeshInstance3D
 var pads: Array = []      # the plates over the shoulder joints, where the arms have them
 var arms: Array = []   # [upper, lower]
+var hands: Array = []  # [left, right]: a fist of its own, closed round whatever is for hand to hand. Hidden while there is a gun
+var _fore: Array = []  # the forearms with the fist they hold guns with, and without one
 var legs: Array = []   # [thigh, shin, foot]
 var hocks: Array = []  # the third bone of a leg that stands on its toes, for those that have one
 var stem: MeshInstance3D # a neck that moves, likewise
@@ -39,7 +41,7 @@ func _part(parent: Node3D, mesh: Mesh, at: Vector3, slot: int, mud := 0.0) -> Me
 
 func build(look: Dictionary) -> void:
 	for c in get_children(): c.free()
-	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; pads = []; legs = []; hocks = []; stem = null; pelvis = null; meshes = []
+	hips = Node3D.new(); aim = Node3D.new(); gun = MeshInstance3D.new(); arms = []; hands = []; pads = []; legs = []; hocks = []; stem = null; pelvis = null; meshes = []
 	var p := Models.robot(look); _look = look; R = Models.frame(look); style = R.kind; tint = Color(look.glow).lightened(0.2); _sh = 0.0
 	add_child(hips); hips.position.y = R.hips
 	torso = _part(hips, p.torso, Vector3(0, 0.04, 0), 1)
@@ -50,23 +52,27 @@ func build(look: Dictionary) -> void:
 	aim.position = Vector3(0, R.aim, R.get("aimz", 0.0)); torso.add_child(aim)
 	for i in 2:
 		var s := i * 2 - 1; var u := _part(aim, p.armu[i], Vector3(s * float(R.shoulder), 0, 0), 2); arms.append([u, _part(u, p.arml[i], Vector3(0, -R.armu, 0), 2)])
+		var f := Models.part(R.kind, look.get("arms", "base"), "grip_" + "lr"[i]); hands.append(_part(arms[i][1], f, Vector3(0, -float(R.arml) * WRIST, 0), 2)); hands[i].visible = false
 		if p.get("pad"): pads.append(_part(torso, p.pad[i], aim.position + Vector3(s * float(R.shoulder), 0, 0), 2))
 		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0), 3); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 3, R.hips - R.thigh); var a: Node3D = k; var at := Vector3(0, -R.shin, 0); var low: float = R.hips - R.thigh - R.shin
 		if p.get("meta"): a = _part(k, p.meta[i], at, 3, R.sole + R.meta); hocks.append(a); at = Vector3(0, -R.meta, 0); low = R.sole + 0.11
 		legs.append([l, k, _part(a, p.foot[i], at, 3, low)])
 	sling = MeshInstance3D.new(); sling.mesh = Models.gun("sling"); gun.add_child(sling); aim.add_child(gun)
+	_fore = [p.arml, ["l", "r"].map(func(s: String) -> ArrayMesh: return Models.part(R.kind, look.get("arms", "base"), "armb_" + s))]
 	hold(holding)
 
 ## gear: {make, sight}, as in a robot's slots.
 var gun_key := "rifle"
+var both := false          # something for hand to hand, held in both of them
 func hold(id: String, skin := {}, gear := {}) -> void:
 	if live and id != holding: _draw = 0.0; _back = Vector3.ZERO; _climb = Vector3.ZERO
-	holding = id; if _mag != Vector4.ZERO: _mag = Vector4.ZERO; gun.set_instance_shader_parameter("mag", _mag)
+	holding = id; both = Defs.MELEE.has(id); if _mag != Vector4.ZERO: _mag = Vector4.ZERO; gun.set_instance_shader_parameter("mag", _mag)
+	for i in 2: arms[i][1].mesh = _fore[1 if both else 0][i]; hands[i].visible = both; _round[i] = NAN
 	gun_key = Models.key(id, gear.get("make", style)); if skin.is_empty(): skin = Defs.SKINS[Models.kind_of(gun_key)].factory
 	gun.mesh = Models.gun(gun_key); Models.skin(gun, skin); Models.fit(gun, gun_key, Defs.sight(id, gear.get("sight"))); Models.skin(sling, Defs.SKINS.anthro.factory); var sl: Array = Models.GUNS[gun_key].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
 	Energy.fit(gun, id, skin, false, get_parent() as Robot)
-	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "mallet": Vector3(0.05, -0.2, -0.45), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36)); gun.position = _hold; _butt = Models.BUTT.get(gun_key, 0.0)
+	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36) if not both else Vector3(0.05, -0.2, -0.45)); gun.position = _hold; _butt = Models.BUTT.get(gun_key, 0.0)
 
 func emf(on: bool) -> void:
 	for m: MeshInstance3D in meshes: m.material_overlay = Parts.material("emf") if on else null
@@ -111,6 +117,42 @@ func _reach(i: int, to: Vector3, elbow: Vector3) -> void:
 	var y1 := -e.normalized(); var x1 := y1.cross(side.cross(n).cross(y1)).normalized(); if x1.length_squared() < 0.5: x1 = Vector3.RIGHT
 	var B1 := Basis(x1, y1, x1.cross(y1)); var y2 := -(n * len_ - e).normalized(); var x2 := (x1 - y2 * x1.dot(y2)).normalized(); var B2 := Basis(x2, y2, x2.cross(y2))
 	u.basis = B1; arms[i][1].basis = B1.inverse() * B2
+
+## A hand round the handle of something for hand to hand. The hand stays on the handle, at `at` in its space, and may turn about it as it likes: so it turns until the
+## forearm comes straight into it. What is left the wrist bends, and past STIFF the elbow gives way. off: how far it has let go, to `there` instead.
+const WRIST := 0.703      # of the way from the elbow to the middle of a fist
+const STIFF := 0.42
+var _round: Array[float] = [NAN, NAN]
+func _clasp(i: int, at: Vector3, pole: Vector3, dt: float, off := 0.0, there := Vector3.ZERO) -> void:
+	var h: Dictionary = (Holds.R if i else Holds.L)[gun_key]; var t := Transform3D(Basis(h.q as Quaternion), h.o); t.origin.z = at.z; var X := gun.transform * Transform3D(Basis(), Vector3(at.x, at.y, 0)); var a := X.basis.z; var c := t.basis.y.z
+	var was := atan2(-t.basis.y.x, t.basis.y.y); var want := 0.0 if is_nan(_round[i]) else _round[i]; var w := Vector3.ZERO; var e := Vector3.ZERO
+	for q in (2 if _close or not live else 1):
+		w = X * (Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t).origin; e = _elbow(i, w, pole, a, c); var y := X.basis.inverse() * (e - w).normalized(); if Vector2(y.x, y.y).length() > 0.12: want = atan2(-y.x, y.y) - was
+	var sure := Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t; w = X * sure.origin; e = _elbow(i, w, pole, a, c); var worst := (X.basis * sure.basis.y).angle_to(e - w)
+	if worst > 0.85: # close to the shoulder that doesn't settle: look all the way round
+		var from := want; var base := 0.0 if is_nan(_round[i]) else _round[i]; worst += 0.12 * absf(angle_difference(base, want))
+		for q in 12:
+			var f := from + (q + 1) * TAU / 13.0; var s := Transform3D(Basis(Vector3.BACK, f), Vector3.ZERO) * t; w = X * s.origin; e = _elbow(i, w, pole, a, c); var b := (X.basis * s.basis.y).angle_to(e - w) + 0.12 * absf(angle_difference(base, f)); if b < worst: worst = b; want = f
+	_round[i] = want if is_nan(_round[i]) or dt <= 0.0 else wrapf(_round[i] + clampf(angle_difference(_round[i], want) * (1.0 - exp(-dt * 45.0)), -dt * 32.0, dt * 32.0), -PI, PI); var lag := angle_difference(want, _round[i]); if absf(lag) > 0.6: _round[i] = wrapf(want + signf(lag) * 0.6, -PI, PI)
+	var H := X * (Transform3D(Basis(Vector3.BACK, _round[i]), Vector3.ZERO) * t); if off > 0.0: H.origin = H.origin.lerp(there, off)
+	w = H.origin; e = _elbow(i, w, pole, a, c, off); var u: MeshInstance3D = arms[i][0]; var S := u.position; var y1 := (S - e).normalized(); var y2 := (e - w).normalized(); var x1 := y1.cross(y2).normalized()
+	x1 = Vector3.RIGHT if x1.length_squared() < 0.5 else x1; u.basis = Basis(x1, y1, x1.cross(y1)); var x2 := (x1 - y2 * x1.dot(y2)).normalized(); var hx := H.basis.x - y2 * H.basis.x.dot(y2)
+	x2 = x2.rotated(y2, clampf(x2.signed_angle_to(hx.normalized(), y2) * 0.75, -2.0, 2.0)); var F := Transform3D(Basis(x2, y2, x2.cross(y2)), e); if off > 0.0: H.basis = H.basis.orthonormalized().slerp(F.basis.orthonormalized(), off)
+	arms[i][1].basis = u.basis.transposed() * F.basis; hands[i].transform = F.affine_inverse() * H
+## Brings the weapon as near as both arms need it, for a hand has to be able to get to it.
+func _within(at: Array[Vector3], off: float) -> void:
+	for q in 3:
+		for i in 2:
+			if i == 0 and off > 0.3: continue
+			var h: Dictionary = (Holds.R if i else Holds.L)[gun_key]; var o: Vector3 = h.o; o.z = 0.0; if not is_nan(_round[i]): o = o.rotated(Vector3.BACK, _round[i])
+			var d: Vector3 = gun.transform * (at[i] + o) - (arms[i][0].position as Vector3); var l := d.length(); var most := (float(R.armu) + float(R.arml) * WRIST) * 0.985; if l > most: gun.position -= d * ((l - most) / l)
+## Where the elbow is while the wrist is at w: as far toward the pole as the wrist allows. a: the handle, c: the cosine the hand wants between it and the forearm.
+func _elbow(i: int, w: Vector3, pole: Vector3, a: Vector3, c: float, off := 0.0) -> Vector3:
+	var S: Vector3 = arms[i][0].position; var U: float = R.armu; var L := float(R.arml) * WRIST; var d := w - S; var far := clampf(d.length(), 0.10, U + L - 0.002); var n := d.normalized(); var k := (U * U - L * L + far * far) / (2.0 * far); var h := sqrt(maxf(0.0, U * U - k * k))
+	var u := (pole - n * pole.dot(n)).normalized(); var m := S + n * k; var A := (m - w).dot(a) / L; var B := h * u.dot(a) / L; var got := acos(clampf(A + B, -1.0, 1.0)); var ok := acos(c); if absf(got - ok) <= STIFF or off > 0.5: return m + u * h
+	var v := n.cross(u); var C := h * v.dot(a) / L; var far_ := sqrt(B * B + C * C); if far_ < 0.02: return m + u * h
+	var y := acos(clampf((cos(clampf(got, ok - STIFF, ok + STIFF)) - A) / far_, -1.0, 1.0)); var p := atan2(C, B); var t1 := wrapf(p + y, -PI, PI); var t2 := wrapf(p - y, -PI, PI); var th := clampf(t1 if absf(t1) < absf(t2) else t2, -1.9, 1.9) * (1.0 - off)
+	return m + (u * cos(th) + v * sin(th)) * h
 
 var calm := 0.0   # 1 = standing easy with the gun lowered, as on the garage turntable
 
@@ -316,7 +358,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var bank := clampf(_rate * sp * 0.0045, -0.16, 0.16) * (1.0 - _slid) * (1.0 - crawl) if live else 0.0 # into a turn, as anyone at speed
 	var drop := -c * 0.060 * shy; var turn_ := s_ * lerpf(0.10, 0.15, rl) * shy # the hip over the free leg sinks; the hip of the leading leg goes ahead
 	hips.rotation = Vector3(-_lean.x * 0.6 * (1.0 - _slid) + 0.5 * _slid + _knock.z * 0.5, stance * -0.18 + _yaw + turn_, _lean.y * (1.0 - _slid) + wall * 0.35 - _knock.x * 0.5 + drop + bank)
-	var hunch := float(R.get("stoop", 1.0)) * (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if holding == "mallet" else 1.0) * (1.0 - _slid) + maxf(0.0, _sink) * 1.3 + 0.13 * rl + 0.012 * cos(beat_ * 2.0) * amp - 0.05 * _ease * still
+	var hunch := float(R.get("stoop", 1.0)) * (0.20 * stance + 0.17 * amp + 0.10 * _air) * (0.0 if both else 1.0) * (1.0 - _slid) + maxf(0.0, _sink) * 1.3 + 0.13 * rl + 0.012 * cos(beat_ * 2.0) * amp - 0.05 * _ease * still
 	var sway := -s_ * lerpf(0.05, 0.19, rl) * shy # the shoulders go against the hips
 	hunch += (float(R.get("bow", 0.0)) + ease_ * float(rest.bow)) * (1.0 - _slid)
 	# a long gun wants its shoulder back and the other one forward, so the butt sits on the chest and not in it
@@ -363,35 +405,38 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var M := (hips.basis * torso.basis).orthonormalized(); var back := M.transposed(); var E := (back * Basis(Vector3.RIGHT, pitch)).get_euler() # the eyes stay level and on the target whatever the body does under them
 	var level := E.y; var up_ := E.z * 0.8 * (1.0 - calm); var nod := lerpf(E.x, tilt, calm)
 	var to_gun := smoothstep(0.0, 1.0, _busy) * (1.0 - smoothstep(0.62, 0.80, maxf(loading, 0.0)))
-	head.rotation = Vector3(clampf(nod - 0.34 * to_gun - ease_ * float(rest.nod), -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun - ease_ * float(rest.turn), clampf(up_, -0.4, 0.4) + (0.0 if holding in ["mallet", "missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
+	head.rotation = Vector3(clampf(nod - 0.34 * to_gun - ease_ * float(rest.nod), -0.9, 0.9), clampf(level * (1.0 - calm) + _rate * 0.03, -0.7, 0.7) - 0.16 * to_gun - ease_ * float(rest.turn), clampf(up_, -0.4, 0.4) + (0.0 if both or holding in ["missile", "minigun"] else -0.10 * (1.0 - calm) * (1.0 - _rush) * (1.0 - _ease)))
 	if not stem: head.rotation.x = maxf(head.rotation.x, -0.55); var dn := clampf(-head.rotation.x / 0.55, 0.0, 1.0); head.position = Vector3(0, R.neck + 0.008 * dn, -0.020 * dn) # looking down, the chin goes out over the collar
 	if stem: # the long neck does part of the turning, and keeps the head where it was while the body works under it
 		stem.rotation = Vector3(clampf(nod * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + bob * 0.8 - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
-	if holding == "mallet":
+	if both:
 		aim.rotation = Vector3(clampf(tilt, -0.6, 0.6) * 0.5 * (1.0 - ball) if duel else tilt * 0.6, 0, 0)
 		if duel: gun.transform = mv.X; head.rotation *= 1.0 - ball * 0.6; head.rotation.x -= 0.5 * ball - 0.35 * mv.free
-		else: gun.position = _hold; gun.rotation = Vector3(0.5, 0, 0)
+		else: var W: Array = Moves.way(holding).carry; gun.transform = Transform3D(Basis(Moves.turned(W[1], W[2])), W[0]) # on show
 	else:
 		aim.basis = (back * Basis.from_euler(Vector3(pitch, _twist * 0.55, 0.0))).slerp(Basis.from_euler(Vector3(tilt * 0.25, level * 0.2 + _twist * 0.55, 0.0)), _rush)
 		if calm > 0.0: aim.basis = aim.basis.orthonormalized().slerp(Basis.from_euler(Vector3(tilt - 0.55, 0.42, 0.0)) if _butt <= 0.0 else Basis(), calm)
 		var P: Vector3 = R.pocket; gun.rotation = Vector3(0, 0, -0.12 * calm); gun.position = _hold + Vector3(-0.03, -0.17, 0.06) * calm if _butt <= 0.0 else aim.basis.inverse() * P - Vector3(0, 0, _butt + 0.030 * clampf(-pitch, 0.0, 1.0))
 		if calm > 0.0 and _butt > 0.0: var B := back * Basis.looking_at(rest.dir, Vector3.UP); gun.transform = gun.transform.interpolate_with(Transform3D(B, back * (rest.butt as Vector3) - B * Vector3(0, 0, _butt)), calm) # across the chest, as on the sheets
 	var home := aim.basis.orthonormalized().inverse(); for i in 2: arms[i][0].position = home * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0) # the joints belong to the chest, wherever the gun points
-	var fore := _along(gun.transform, G.fore) if not duel else gun.transform * Moves.along_handle(1, mv.wide); var grip: Vector3 = gun.transform * (G.grip if not duel else Moves.along_handle(0, mv.wide)); var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
-	if duel: fore = fore.lerp(Vector3(-0.46, -0.24 + 0.05 * sin(_t * 9.0), 0.02), smoothstep(0.0, 1.0, mv.free)); out = Vector3(-1.0, -0.9, 0.1); elbow = Vector3(1.0, -0.8, 0.25)
-	if calm > 0.0: var down := aim.basis.inverse(); elbow = elbow.lerp(down * (rest.elbow as Vector3), calm); out = out.lerp(down * (rest.out as Vector3), calm) # standing easy, the elbows hang
-	if live and holding != "mallet":
+	var apart := mv.wide if duel else 1.0; var fore := _along(gun.transform, G.fore) if not both else gun.transform * Moves.along_handle(1, apart, gun_key); var grip: Vector3 = gun.transform * (G.grip if not both else Moves.along_handle(0, apart, gun_key)); var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
+	if both: out = Vector3(-1.0, -0.9, 0.1); elbow = Vector3(1.0, -0.8, 0.25)
+	if calm > 0.0 and not both: var down := aim.basis.inverse(); elbow = elbow.lerp(down * (rest.elbow as Vector3), calm); out = out.lerp(down * (rest.out as Vector3), calm) # standing easy, the elbows hang
+	if live and not both:
 		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
 		if _rush > 0.0 and holding in SMALL: out = out.lerp(Vector3(-0.35, -0.7, 0.9), _rush); elbow = elbow.lerp(Vector3(0.35, -0.7, 0.9), _rush)
 		if _toss > 0.0: out = out.lerp(Vector3(-1.0, -0.2, 0.3), smoothstep(0.0, 0.3, _toss))
 	if crawl > 0.0: # looks ahead, one hand for the gun, the other claws at the ground
 		var look := M.transposed() * Basis(Vector3.RIGHT, clampf(pitch, -1.0, 1.1)); head.basis = head.basis.orthonormalized().slerp(look, crawl); aim.basis = aim.basis.orthonormalized().slerp(M.transposed() * Basis(Vector3.RIGHT, pitch), crawl)
-		if holding != "mallet": gun.position = gun.position.lerp(Vector3(0.15, -0.03, -0.50), crawl)
+		if not both: gun.position = gun.position.lerp(Vector3(0.15, -0.03, -0.50), crawl)
 		var k := smoothstep(0.42, 1.0, beat); var claw := Vector3(-0.33, 0.045 + _gnd[0] + (sin(beat / 0.42 * PI) * 0.13 if beat < 0.42 else 0.0) * _drag, lerpf(lerpf(-0.14, -0.70, smoothstep(0.0, 0.42, beat)), -0.14, k) if _drag > 0.05 else -0.45)
 		if crawl < 1.0: claw.z = lerpf(-0.75, claw.z, smoothstep(0.7, 1.0, crawl)) # hands out to break the fall
 		var at := (hips.transform * torso.transform * aim.transform).affine_inverse() * claw; fore = (gun.transform * G.fore).lerp(at, smoothstep(0.1, 0.65, crawl)); out = out.lerp(Vector3(-1.0, 0.35, 0.3), crawl)
 		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
-	_reach(1, grip, elbow); _reach(0, fore, out)
+	if both:
+		var on: Array[Vector3] = [Moves.along_handle(1, apart, gun_key), Moves.along_handle(0, apart, gun_key)]; var off := smoothstep(0.0, 1.0, mv.free) if duel else 0.0; _within(on, off)
+		_clasp(1, on[1], elbow, dt); _clasp(0, on[0], out, dt, off, Vector3(-0.44, -0.16 + 0.05 * sin(_t * 9.0), 0.02))
+	else: _reach(1, grip, elbow); _reach(0, fore, out)
 	for i in pads.size(): pads[i].basis = lie((aim.basis * arms[i][0].basis * Vector3.DOWN).normalized(), lerpf(0.45, 0.10, calm)) # at ease the plates sit level
 	if stem: head.basis = stem.basis.orthonormalized().transposed() * head.basis.orthonormalized()
 	if ball > 0.0: _over(mv.roll, ball)
@@ -402,13 +447,13 @@ func _streak(dt: float, duel: bool) -> void:
 	for q: Array in _been: q[2] += dt
 	while _been.size() and _been[0][2] > 0.13: _been.pop_front()
 	var on := duel and fight.striking() and visible; if on: var up := float(Duel.row(fight.table(), fight.act).up); on = fight.t > up * 0.55 and fight.t < up + 0.14
-	if on: var X := gun.global_transform; _been.append([X * Vector3(0, 0, -1.02), X * Vector3(0, 0, -0.62), 0.0])
+	if on: var X := gun.global_transform; _been.append([X * Vector3(0, 0, -1.40), X * Vector3(0, 0, -0.45), 0.0] if holding == "sword" else [X * Vector3(0, 0, -1.02), X * Vector3(0, 0, -0.62), 0.0])
 	if _been.size() < 3:
 		if not on: _been.clear()
 		if _wake: _wake.visible = false
 		return
 	if _wake == null: _wake = MeshInstance3D.new(); _wake.mesh = ImmediateMesh.new(); _wake.top_level = true; _wake.material_override = Fx.mat(4); _wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _wake.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; _wake.custom_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0); add_child(_wake)
-	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20))
+	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); var k_ := 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20; _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, k_) if holding != "sword" else (Color(0.62, 0.30, 1.0, k_ * 1.9) if gun_key == "xeno_sword" else Color(1.0, 0.32, 0.16, k_ * 1.9)))
 	var m: ImmediateMesh = _wake.mesh; m.clear_surfaces(); m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in n - 1: # rounded off between one frame and the next
 		var a: Array = _been[maxi(0, i - 1)]; var b: Array = _been[i]; var c: Array = _been[i + 1]; var d: Array = _been[mini(n - 1, i + 2)]

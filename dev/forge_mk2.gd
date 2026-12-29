@@ -46,6 +46,7 @@ static func part(what: String, _left := false) -> Array:
 		"pelvis": pelvis(b, q)
 		"armu": armu(b, q)
 		"arml": fore(b, q.arml - 0.105); kit().hand(b, q.arml, 1.0, A, 1.0)
+		"armb": fore(b, q.arml - 0.105)
 		"claw": fore(b, q.arml - 0.105); xeno().paw(b, q.arml - 0.105, "heavy")
 		"legu": legu(b, q)
 		"legl": legl(b, q)

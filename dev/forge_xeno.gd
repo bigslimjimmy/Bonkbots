@@ -47,6 +47,7 @@ static func part(set_: String, what: String, left := false) -> Array:
 		"pelvis": b = pelvis(q, set_)
 		"armu": b = armu(q, set_)
 		"arml": b = Smith.new(); fore(b, q.arml - 0.105, set_); kit().hand(b, q.arml, 0.98, B if set_ == "proto" else A, 0.92); claws(b, q.arml, 0.98)
+		"armb": b = Smith.new(); fore(b, q.arml - 0.105, set_)
 		"claw": b = Smith.new(); fore(b, q.arml - 0.105, set_); paw(b, q.arml - 0.105, set_)
 		"legu": b = legu(q, set_)
 		"legl": b = legl(q, set_)

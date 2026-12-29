@@ -37,7 +37,7 @@ static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:
 	var W := h.size.x; var H := h.size.y; var P := h.P; var k := r.hull / maxf(r.hull_max, 1.0); var word: Array = [["NOMINAL", P.life], ["STRAINED", P.pop.lerp(AMBER, 0.6)], ["CRITICAL", P.hot]][0 if k > 0.6 else (1 if k > 0.3 else 2)]; var line := Style.soft(P.line, 0.75); var glass := Style.soft(P.panel, 1.1)
 	h.draw_set_transform(Vector2(W - 312, H - 218), 0.095); var w := h.text(Vector2(2, -9), "TACTICAL VITALITY: ", 15, h.INK, 0, h.bold); h.text(Vector2(w + 2, -9), word[0], 15, word[1], 0, h.bold)
 	for q: PackedVector2Array in [PackedVector2Array([Vector2(8, 0), Vector2(204, 0), Vector2(204, 62), Vector2(0, 62), Vector2(0, 8)]), PackedVector2Array([Vector2(0, 67), Vector2(204, 67), Vector2(204, 90), Vector2(196, 98), Vector2(0, 98)]), PackedVector2Array([Vector2(214, 30), Vector2(246, 30), Vector2(254, 38), Vector2(254, 98), Vector2(214, 98)])]: h.draw_colored_polygon(q, glass); q.append(q[0]); h.draw_polyline(q, line, 1.4, true)
-	if g.bonk: h.text(Vector2(102, 46), "BONK", 40, P.hot, 1, h.wide)
+	if g.bonk: h.text(Vector2(102, 46), g.shout, 40, P.hot, 1, h.wide)
 	elif not icon(h, g.id, g.make, Rect2(6, 8, 192, 48), P.ink): h.text(Vector2(102, 38), g.nm.get_slice(" ", 0), 24, h.INK, 1, h.bold)
 	var tail := "" if g.bonk or g.rest == "---" else " / %s" % g.rest; var num: String = "" if g.bonk else "%02d" % g.mag; var z := 15; while z > 10 and Style.wide(h.font, g.nm + " // ", z) > 192.0 - Style.wide(h.bold, num, 22) - Style.wide(h.font, tail, 16): z -= 1
 	var x := 8.0 + h.text(Vector2(8, 89), (g.how if g.wait else g.nm) + " // ", z, P.pop if g.wait else h.INK); x += h.text(Vector2(x, 90), num, 22, g.col, 0, h.bold); h.text(Vector2(x, 89), tail, 16, h.DIM)
@@ -61,7 +61,7 @@ static func tube_gun(h: Hud, _r: Robot, g: Dictionary) -> void:
 	var W := h.size.x; var H := h.size.y; var P := h.P; var F := PackedVector2Array([Vector2(W - 322, H - 29), Vector2(W - 322, H - 82), Vector2(W - 302, H - 104), Vector2(W - 42, H - 112), Vector2(W - 34, H - 60), Vector2(W - 62, H - 32)])
 	h.draw_colored_polygon(F, Style.soft(P.panel, 1.35)); F.append(F[0]); h.draw_polyline(F, Style.soft(P.line, 0.85), 1.8, true); var col: Color = P.life if g.col == h.INK else g.col
 	h.draw_set_transform(Vector2(W - 300, H - 52), -0.028); var x := 0.0
-	if g.bonk: h.text(Vector2(0, 4), "BONK BONK", 36, P.hot, 0, h.bold)
+	if g.bonk: h.text(Vector2(0, 4), g.shout + " " + g.shout, 36, P.hot, 0, h.bold)
 	elif g.wait: h.text(Vector2(0, 2), g.how, 34, P.pop, 0, h.bold); Style.cells(h, Vector2(0, 11), Vector2(236, 5), g.frac, P.pop, 20)
 	else: x += h.text(Vector2(0, 4), "AMMO: ", 34, P.line, 0, h.bold); x += h.text(Vector2(x, 4), "%02d" % g.mag, 34, col, 0, h.bold); if g.rest != "---": x += h.text(Vector2(x, 4), " / ", 34, P.line, 0, h.bold); h.text(Vector2(x, 4), g.rest, 34, col, 0, h.bold)
 	h.text(Vector2(0, -36), g.nm + (" // " + g.mode if g.mode != "" else ""), 14, h.INK, 0, h.bold); if g.other != "": h.text(Vector2(250, -70), "[%s] %s" % [h.key("swap"), g.other], 14, h.DIM, 2)

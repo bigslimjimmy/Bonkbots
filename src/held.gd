@@ -10,7 +10,7 @@ const HIP := {"": [Vector3(0.127, -0.121, -0.500), Vector3(0.012, 0.085, 0.0)], 
 	"missile": [Vector3(0.200, -0.190, -0.420), Vector3(0.0, 0.050, 0.0)], "minigun": [Vector3(0.285, -0.265, -0.700), Vector3(0.070, 0.270, 0.04)], "gravity": [Vector3(0.135, -0.140, -0.440), Vector3(0.010, 0.080, 0.0)]}
 ## How far in front of the eye the weapon's middle is held when aiming.
 const AIM := {"rifle": -0.325, "lmg": -0.350, "smg": -0.350, "shotgun": -0.370, "sniper": -0.340, "coil": -0.360, "pulse": -0.380, "thermal": -0.380, "chrono": -0.390, "gravity": -0.410}
-const HEFT := {"pistol": 0.45, "machpistol": 0.45, "magnum": 0.65, "smg": 0.7, "rifle": 1.0, "shotgun": 1.1, "sniper": 1.35, "lmg": 1.5, "missile": 1.8, "minigun": 2.2, "mallet": 1.4, "coil": 1.4, "thermal": 1.4, "chrono": 1.3, "gravity": 1.2}
+const HEFT := {"pistol": 0.45, "machpistol": 0.45, "magnum": 0.65, "smg": 0.7, "rifle": 1.0, "shotgun": 1.1, "sniper": 1.35, "lmg": 1.5, "missile": 1.8, "minigun": 2.2, "mallet": 1.4, "sword": 1.0, "hammer": 1.7, "coil": 1.4, "thermal": 1.4, "chrono": 1.3, "gravity": 1.2}
 const TRAVEL := {"pistol": 0.034, "machpistol": 0.034, "magnum": 0.042, "rifle": 0.026, "shotgun": 0.028, "smg": 0.034, "lmg": 0.026, "sniper": 0.072}
 
 const REST_L := Vector3(-0.160, -0.450, -0.150); const REST_R := Vector3(0.250, -0.480, 0.020); const BEND_L := Vector3(-0.55, -1.0, 0.0); const BEND_R := Vector3(0.9, -1.0, 0.1) # where the shoulders are, and which way the elbows go
@@ -47,10 +47,10 @@ static func _span(right: Vector3, left: Vector3, face: Vector3) -> Transform3D: 
 ## and the left one over it, so the closed fingers of both face the pilot.
 var _round := [0.0, 0.0]
 func _wrap(X: Transform3D, h: Dictionary, i: int, shoulder: Vector3, pole: Vector3, dt: float) -> Transform3D:
-	var t := _at(h); t.origin.z = Moves.along_handle(i, _apart).z; var was := atan2(-t.basis.y.x, t.basis.y.y); var want: float = _round[i]
+	var t := _at(h); var on := Moves.along_handle(i, _apart, key); t.origin.z = on.z; X = X * Transform3D(Basis(), Vector3(0, on.y, 0)); var was := atan2(-t.basis.y.x, t.basis.y.y); var want: float = _round[i]
 	for q in 2: var w := X * (Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t).origin; var y := X.basis.inverse() * Arm.fore_dir(w, shoulder, pole); if Vector2(y.x, y.y).length() > 0.12: want = atan2(-y.x, y.y) - was
 	_round[i] = wrapf(_round[i] + clampf(angle_difference(_round[i], want) * (1.0 - exp(-dt * 26.0)), -dt * 13.0, dt * 13.0), -PI, PI) if dt > 0.0 else want
-	return Transform3D(Basis(Vector3.BACK, _round[i]), Vector3.ZERO) * t
+	return Transform3D(Basis(Vector3.BACK, _round[i]), Vector3(0, on.y, 0)) * t
 static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k)
 
 func show_gun() -> void:
@@ -127,7 +127,10 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
 		pos = Vector3(0.20, -0.215, -0.36) + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
 		_apart = 1.0 - clampf(up + hit, 0.0, 1.0); var sway := Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go # held across the body, hands wide apart; the blow draws them together
-		var X := _mix(_mix(_span(Vector3(0.105, -0.185, -0.60) + sway, Vector3(-0.235, -0.285, -0.50) + sway * 0.6, Vector3(-0.4, 0.70, -0.7)), _span(Vector3(0.20, -0.10 + (0.07 if du.act == Duel.PARRY else 0.0), -0.56 + (0.08 if du.act == Duel.BLOCK else 0.0)), Vector3(-0.27, -0.185, -0.50), Vector3(0.0, 0.3, -1.0)), g), Transform3D(Basis.from_euler(rot), pos), 1.0 - _apart); pos = X.origin; rot = X.basis.get_euler()
+		var lift := 0.07 if du.act == Duel.PARRY else 0.0; var give := 0.08 if du.act == Duel.BLOCK else 0.0; var A: Transform3D; var B: Transform3D
+		if id == "sword": A = Transform3D(Basis(Moves.turned(Vector3(-0.28, 0.56, -0.78), Vector3(0.0, -0.8, -0.6))), Vector3(0.115, -0.275, -0.47) + sway); B = Transform3D(Basis(Moves.turned(Vector3(-0.90, 0.36, -0.24), Vector3(0.0, 0.0, -1.0))), Vector3(0.23, -0.165 + lift, -0.52 + give))
+		else: A = _span(Vector3(0.105, -0.185, -0.60) + sway, Vector3(-0.235, -0.285, -0.50) + sway * 0.6, Vector3(-0.4, 0.70, -0.7)); B = _span(Vector3(0.20, -0.10 + lift, -0.56 + give), Vector3(-0.27, -0.185, -0.50), Vector3(0.0, 0.3, -1.0))
+		var X := _mix(_mix(A, B, g), Transform3D(Basis.from_euler(rot), pos), 1.0 - _apart); pos = X.origin; rot = X.basis.get_euler()
 		pos += Vector3(0.02, -0.11, 0.05) * w; rot += Vector3(-0.22, 0.08, -0.22) * w
 		if r.wind >= 1.0 and du.act == Duel.WIND: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2

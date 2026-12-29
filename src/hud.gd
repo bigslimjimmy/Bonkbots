@@ -232,7 +232,7 @@ func _top(W: float, r: Robot) -> void:
 	if foe: text(Vector2(X, Y), "THREAT DETECTED:", 14, DIM, al); text(Vector2(X, Y + 19), _force(), 18, Color("ffb0a4"), al, bold)
 	else: text(Vector2(X, Y), "ROUND %d/%d" % [game.round_no, game.rules.rounds], 14, DIM, al); text(Vector2(X, Y + 19), ("LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0))) + " // %s WATCHING" % _big(game.watching), 15, INK, al)
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
-	var goal := "BONK EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
+	var goal := String(Defs.MELEE[game.arms()].shout) + " EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
 	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "%s-UNIT %02d // [%s] SCORES" % ["XENO" if xeno else "ANTHRO", r.idx + 1, key("board").to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
 func _force() -> String: # what one is up against
@@ -275,10 +275,10 @@ func _feed(W: float) -> void:
 func _intro(c: Vector2, _W: float) -> void:
 	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
 	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
-	var k := "MALLETS ONLY" if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	var k := game.arms().to_upper() + "S ONLY" if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
-		var l := [["lock", "lock on"], ["light", "bonk"], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
+		var l := [["lock", "lock on"], ["light", String(Defs.MELEE[game.arms()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
 		var x := c.x - w * 0.5 + 8.0; for e: Array in l: x += text(Vector2(x, c.y + 184), key(e[0]).to_upper(), 19, P.pop, 0, bold) + 7.0; x += text(Vector2(x, c.y + 184), e[1], 19, INK) + 27.0
 
 ## Brackets round the moons while you wait.
@@ -428,24 +428,24 @@ func _grown_status(H: float, r: Robot, k: float, kc: Color, sk: float, blink: bo
 
 func _ammo(W: float, H: float, r: Robot) -> void:
 	var w := r.weapon(); var bonk := r.cur == "mallet"; var s: Dictionary = {} if bonk else r.slots[r.cur]; var mag: int = s.get("mag", 0); var res: int = s.get("res", 0); var full: int = maxi(1, int(w.get("mag", 1))); var low := not bonk and mag <= full * 0.25; var col: Color = (P.hot if fmod(_age, 0.4) < 0.26 or mag > 0 else Style.soft(P.hot, 0.35)) if low else INK
-	var nm := "H-90 MALLET" if bonk else Defs.gun_name(s.id, s.get("make", "")).to_upper(); var rest := "---" if w.get("slot", "") == "heavy" else str(res); var wait: bool = r.reload_t > 0.0; var how := "REGROWING" if xeno and wait else ("RELOADING" if wait else ("BONK" if bonk else (String({"shotgun": "PUMP", "sniper": "BOLT"}[s.id]) if s.id in ["shotgun", "sniper"] and s.get("make", "") != "xeno" else ("AUTO" if w.get("auto", false) else "SEMI")))); var frac: float = float(mag) / full if not wait else 1.0 - r.reload_t / maxf(0.01, float(w.reload)); var n := mini(full, 40); var o: Vector2
+	var nm := Defs.gun_name(r.weapon_id(), r.gear().get("make", "")).to_upper(); var shout := String(w.get("shout", "")); var rest := "---" if w.get("slot", "") == "heavy" else str(res); var wait: bool = r.reload_t > 0.0; var how := "REGROWING" if xeno and wait else ("RELOADING" if wait else (shout if bonk else (String({"shotgun": "PUMP", "sniper": "BOLT"}[s.id]) if s.id in ["shotgun", "sniper"] and s.get("make", "") != "xeno" else ("AUTO" if w.get("auto", false) else "SEMI")))); var frac: float = float(mag) / full if not wait else 1.0 - r.reload_t / maxf(0.01, float(w.reload)); var n := mini(full, 40); var o: Vector2
 	var mun := func(at: Vector2, z: int) -> void: var tw := text(at, "[%s]" % key("throw"), z, P.pop if r.mun > 0 else DIM, 0, bold); tw += text(at + Vector2(tw + 7, 0), "STUN" if r.loadout.mun == "stun" else "FRAG", z, INK if r.mun > 0 else DIM, 0, bold) + 14; for i in 4: draw_rect(Rect2(at + Vector2(tw + 3 + i * 10, -z * 0.68), Vector2(7, z * 0.7)), P.pop if i < r.mun else Style.soft(P.line, 0.20))
 	var hands := func(at: Vector2, z: int) -> void: # with a mallet: what the two buttons one lives by are
 		var x := 0.0; for e: Array in [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 5.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + 12.0
 	if xeno: # goes on where the gauges leave off
 		o = Vector2(76, H - 304); for q: Array in [[Vector2(14, 158), 10.0], [Vector2(25, 146), 6.5], [Vector2(6, 143), 4.5]]: draw_circle(o + q[0], q[1], Style.soft(P.line, 0.35), true, -1, true); draw_circle(o + q[0], q[1] * 0.62, P.line.lightened(0.5) if not low else P.hot, true, -1, true)
-		text(o + Vector2(56, 146), "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), "BONK" if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), how if wait or bonk else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)
+		text(o + Vector2(56, 146), "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), shout if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), how if wait or bonk else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)
 		text(o + Vector2(56, 188), nm, 14, DIM, 0, bold)
 		if bonk: hands.call(o + Vector2(30, 246), 14)
 		else: mun.call(o + Vector2(30, 246), 15)
 		if not bonk: var b: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(o + Vector2(170, 246), "[%s] %s" % [key("swap"), Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)], 14, DIM)
 	elif look != "rig":
-		var b: Dictionary = {} if bonk else r.slots["side" if r.cur == "main" else "main"]; Callable(Dials, look + "_gun").call(self, r, {id = "" if bonk else s.id, make = s.get("make", ""), nm = nm, bonk = bonk, mode = how if not wait else "", mag = mag, rest = rest, wait = wait, how = how, frac = frac, n = n, col = col, other = "" if bonk else Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)})
+		var b: Dictionary = {} if bonk else r.slots["side" if r.cur == "main" else "main"]; Callable(Dials, look + "_gun").call(self, r, {id = "" if bonk else s.id, make = s.get("make", ""), nm = nm, bonk = bonk, shout = shout, mode = how if not wait else "", mag = mag, rest = rest, wait = wait, how = how, frac = frac, n = n, col = col, other = "" if bonk else Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)})
 	else:
 		draw_set_transform(Vector2(W - 78, H - 156), 0.030); var F := PackedVector2Array([Vector2(0, 0), Vector2(-196, -4), Vector2(-214, 14), Vector2(-300, 16), Vector2(-294, 80), Vector2(-4, 80)]); draw_colored_polygon(F, Style.soft(P.panel, 1.15)); F.append(F[0]); draw_polyline(F, Style.soft(P.line, 0.75), 1.5, true); draw_line(Vector2(7, 2), Vector2(3, 80), Style.soft(P.line, 0.8), 3.0, true)
 		var ns := 17; while ns > 12 and Style.wide(bold, nm + " //", ns) > 186: ns -= 1
 		text(Vector2(-12, 17), nm + " //", ns, INK, 2, bold); var x := -284.0
-		if bonk: text(Vector2(x, 62), "BONK", 44, P.hot, 0, wide)
+		if bonk: text(Vector2(x, 62), shout, 44, P.hot, 0, wide)
 		else: x += text(Vector2(x, 58), "%02d" % mag, 42 if mag < 100 else 36, col, 0, bold) + 8; x += text(Vector2(x, 57), "/ %s" % rest, 23, DIM, 0, bold) + 16; text(Vector2(maxf(x, -126.0), 56), "// " + how, 21 if not wait else 16, P.pop if wait else INK, 0, bold); Style.cells(self, Vector2(-284, 66), Vector2(270, 7), frac, P.pop if wait else col, n, 1.0 if n > 24 else 2.0) # one cell a round
 		if bonk: hands.call(Vector2(-292, 100), 15)
 		else: mun.call(Vector2(-292, 100), 16)
@@ -479,12 +479,18 @@ func _radar(c: Vector2, r: Robot) -> void:
 				1: draw_colored_polygon(PackedVector2Array([Vector2(0, -6), Vector2(5, 4), Vector2(-5, 4)]), _shows[1])
 				-1: draw_colored_polygon(PackedVector2Array([Vector2(0, 6), Vector2(5, -4), Vector2(-5, -4)]), _shows[1])
 				_: draw_circle(O, 5, _shows[1], true, -1, true)
+		"box": var t := Defs.PICKUPS.drop.col as Color; draw_rect(Rect2(-5, -5, 10, 10), Style.soft(P.panel, 1.6)); draw_rect(Rect2(-5, -5, 10, 10), t, false, 2.0); draw_line(Vector2(-5, 0), Vector2(5, 0), t, 1.6)
+		"drop": var t := Defs.PICKUPS.drop.col as Color; text(Vector2(0, -17), "%dm" % _shows[0], 16, t, 1, bold); for e: Array in [[Color(0, 0, 0, 0.4), 4.6], [t, 2.2]]: draw_polyline(PackedVector2Array([Vector2(-8, -9), Vector2(0, -1), Vector2(8, -9)]), e[0], e[1], true)
 		"tag": badge(Vector2(0, -7), _shows[0], 6.0, _shows[1]); if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
 
 func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
 	var R := chart.size.x * 0.5; var hears := 10.0 + r.lvl("perception") * 6.0; var reach := 38.0 + r.lvl("perception") * 14.0; var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
 	if game.arena.kind == "terrain": var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
 	for it: Node3D in _heavies: var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; _carry("pin", i, c + f.normalized() * minf(f.length(), R), [look, P.line]); i += 1 # beyond the edge they sit on the rim
+	for q: Dictionary in game.pickups: # supplies, until one has had some
+		if q.kind != "drop" or not is_instance_valid(q.node) or q.node.spent: continue
+		var l: Vector3 = inv * (q.pos - r.global_position); var f := Vector2(l.x, l.z) / reach * R; _carry("box", 0, c + f.normalized() * minf(f.length(), R), [look, P.line]); var at: Vector3 = q.pos + q.up * 2.35; var cam := r.pilot.cam; if cam.is_position_behind(at): continue
+		var s := cam.unproject_position(at); if Rect2(-50, -50, size.x + 100, size.y + 100).has_point(s): _carry("drop", 0, s, [int(l.length()), look, P.line])
 	for o: Robot in game.robots:
 		if o == r or not o.alive: continue
 		var foe := r.enemy_of(o); var l := inv * (o.global_position - r.global_position); var d := l.length()

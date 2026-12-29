@@ -12,12 +12,12 @@ func go() -> void:
 	for what: String in env("WHAT", "carry,run,guard,parry,slash,backslash,smash,heavy,riposte,reel").split(","): await strip(what)
 	quit()
 func strip(what: String) -> void:
-	var r: Node3D = load("res://src/robot.gd").new(); r.look_def = load("res://dev/look.gd").full(env("BODY", "anthro:base"), "works", "ff8a30"); r.cur = "mallet"; r.skin = {a = Color("8a8f94"), b = Color("3a3d42"), g = Color("ff8a30")}; r.set_process(false); r.set_physics_process(false); w.add_child(r); root.get_node("Sfx").set_process(false) if root.has_node("Sfx") else null; r.set_process(false); r.set_physics_process(false); r.alive = true; r.visible = false; r.on_floor = true
+	var r: Node3D = load("res://src/robot.gd").new(); r.look_def = load("res://dev/look.gd").full(env("BODY", "anthro:base"), "works", "ff8a30"); r.cur = "mallet"; r.loadout = {melee = env("WITH", "mallet")}; r.skin = {a = Color("8a8f94"), b = Color("3a3d42"), g = Color("ff8a30")}; r.set_process(false); r.set_physics_process(false); w.add_child(r); root.get_node("Sfx").set_process(false) if root.has_node("Sfx") else null; r.set_process(false); r.set_physics_process(false); r.alive = true; r.visible = false; r.on_floor = true
 	var h: Node3D = load("res://src/held.gd").new(r); c.add_child(h); var d: RefCounted = r.duel; var run := what == "run"; r.velocity = Vector3(0, 0, -7.7) if run else Vector3.ZERO; var bob := 0.0
 	var acts := {slash = D.SLASH, backslash = D.BACKSLASH, smash = D.SMASH, heavy = D.HEAVY, riposte = D.RIPOSTE, guard = D.GUARD, parry = D.PARRY, dodge = D.DODGE, reel = D.REEL, carry = D.IDLE, clash = D.CLASH, flinch = D.FLINCH, block = D.BLOCK, run = D.IDLE, wind = D.WIND}
 	for i in 90: h.place(1.0 / 60.0, Basis(), 72.0, 0.0, 0.0, 0.0, 0.0)
 	if what == "heavy": d.act = D.WIND; for i in 50: r.wind = i / 50.0; h.place(1.0 / 60.0, Basis(), 72.0, 0.0, 0.0, 0.0, 0.0)
-	d.act = acts[what]; d.t = 0.0; var row: Dictionary = D.row(Df.MALLET.duel, d.act); var len_: float = float(row.up) + float(row.down) if row.size() else {"reel": 1.2, "parry": 0.4, "clash": 0.4, "flinch": 0.4, "block": 0.3}.get(what, 0.6)
+	d.act = acts[what]; d.t = 0.0; var row: Dictionary = D.row(d.table(), d.act); var len_: float = float(row.up) + float(row.down) if row.size() else {"reel": 1.2, "parry": 0.4, "clash": 0.4, "flinch": 0.4, "block": 0.3}.get(what, 0.6)
 	var n := 10; var t := 0.0; var shots: Array[Image] = []; var worst := [0.0, 0.0]; var flip := [0.0, 0.0]; var was := [0.0, 0.0]
 	for k in n:
 		var to: float = float(row.up) * (0.35 + 0.65 * k / 5.0) if row.size() and k < 6 else (float(row.up) + float(row.down) * (k - 5) / 5.0 if row.size() else len_ * (k + 0.5) / n)

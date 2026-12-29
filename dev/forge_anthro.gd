@@ -221,8 +221,9 @@ static func elbow(b, l: float, r: float, w: float, m: Array, hub: Array) -> void
 	b.cyl(v(-w, -l, 0), v(w, -l, 0), r * 0.82, RIB, 22, 0.003); for i in 5: var a := i * PI / 5.0; b.hoop(v(0, -l, 0), v(0, cos(a), sin(a)), r * 0.98, r * 0.18, r * 0.24, K, 24, 0.002)
 	for g: float in GG: Kit.knob(b, v(g * w * 0.84, -l, 0), X * g, r, r * 0.36, m, hub)
 
-static func arml(q: Dictionary, s: String) -> RefCounted:
-	var b = Smith.new(); fore(b, float(q.arml) - 0.105, s); Kit.hand(b, q.arml, 1.06, A, 1.12); return b
+static func arml(q: Dictionary, s: String, fist := true) -> RefCounted:
+	var b = Smith.new(); fore(b, float(q.arml) - 0.105, s); if fist: Kit.hand(b, q.arml, 1.06, A, 1.12)
+	return b
 ## Forearm from the elbow at the origin to the wrist at -w; the pilot sees this one too.
 static func fore(b, w: float, s: String) -> void:
 	var sub: int = SOFT[s][0]; var hold: float = SOFT[s][1]
@@ -410,6 +411,7 @@ static func _part(q: Dictionary, set_: String, what: String) -> Array:
 		"pelvis": return [pelvis(q, set_), null]
 		"armu": return [armu(q, set_), null]
 		"arml": return [arml(q, set_), null]
+		"armb": return [arml(q, set_, false), null] # the same forearm without its fist, see grips() in forge_view.gd
 		"pad": return [pad(q, set_), null]
 		"legu": return [legu(q, set_), null]
 		"legl": return [legl(q, set_), null]

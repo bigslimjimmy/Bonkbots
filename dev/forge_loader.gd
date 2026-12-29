@@ -26,6 +26,7 @@ static func part(what: String, left := false) -> Array:
 		"pad": pad(b)
 		"armu": armu(b)
 		"arml": fore(b, Q.arml - 0.105, left); Kit.hand(b, Q.arml, 1.12, A, 1.08)
+		"armb": fore(b, Q.arml - 0.105, left)
 		"legu": legu(b, left)
 		"legl": legl(b)
 		"foot": foot(b)

@@ -325,7 +325,9 @@ func _pick_side_for(o: Robot) -> void: target = o; _pick_side()
 func _new_goal() -> void:
 	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.duel.on() else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
 	if _below(): var top: Array = r.arena.places.filter(func(q: Dictionary) -> bool: return not _under(q.pos)); goal = top.pick_random().pos; return
-	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind != "scrap" and not _under(p.pos))
+	for p: Dictionary in r.game.pickups: # something fell out of the sky: whoever is short of anything, and anybody curious
+		if p.kind == "drop" and not p.used.has(r.idx) and not _under(p.pos) and p.pos.distance_to(r.global_position) < 90.0 and randf() < (0.75 if r.mun == 0 or r.slots.main.res < Defs.WEAPONS[r.slots.main.id].reserve * 0.4 else 0.3): goal = p.pos; _hunt = false; return
+	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind not in ["scrap", "drop"] and not _under(p.pos))
 	if not _hunt and spots.size():
 		spots.sort_custom(func(a, b): return a.pos.distance_squared_to(r.global_position) < b.pos.distance_squared_to(r.global_position))
 		goal = spots[randi() % mini(5, spots.size())].pos

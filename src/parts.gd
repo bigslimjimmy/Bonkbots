@@ -203,12 +203,17 @@ class Builder:
 		return mesh
 
 static var _mats := {}
+## Bone the size of something held in two hands: fine in the grain, with few cracks.
+const BONE := {size = 2.4, along = Vector3.BACK, stain = Vector3(0.57, 0.425, 0.365), cracks = 0.22}
 static func material(which := "body") -> ShaderMaterial:
 	if not _mats.has(which):
 		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/%s.gdshader" % which)
-		if which in ["body", "mech", "mechview"]: Arena.textured(m)
-		if which.begins_with("mech"): m.set_shader_parameter("stencil", load("res://tex/stencil.res"))
+		m.shader = load("res://shaders/%s.gdshader" % which.get_slice("_", 0))
+		if which in ["body", "mech", "mechview"] or which.begins_with("bone"): Arena.textured(m)
+		if which.begins_with("mech") or which.begins_with("bone"): m.set_shader_parameter("stencil", load("res://tex/stencil.res"))
+		if which.begins_with("bone"): for k: String in BONE: m.set_shader_parameter(k, BONE[k])
+		if which == "bone_view": m.set_shader_parameter("view", true)
+		if which == "bone_pod": m.set_shader_parameter("size", 1.0); m.set_shader_parameter("along", Vector3.UP); m.set_shader_parameter("stain", Vector3(0.62, 0.465, 0.295)); m.set_shader_parameter("cracks", 0.80)
 		_mats[which] = m
 	return _mats[which]
 
