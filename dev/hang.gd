@@ -4,7 +4,8 @@ func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var a := {map = "5", out = "hang.png", n = "12", least = "0.12"}
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("=", true, 1); a[p[0]] = p[1] if p.size() > 1 else "1"
-	var D: GDScript = load("res://src/defs.gd"); var F: GDScript = load("res://src/footing.gd"); var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); A.setup(D.MAPS[int(a.map) - 1])
+	var D: GDScript = load("res://src/defs.gd"); var F: GDScript = load("res://src/footing.gd"); var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); var M: Dictionary = D.MAPS[int(a.map) - 1].duplicate(true); if a.has("bare"): M.bank = 0.0
+	A.setup(M)
 	for x: Node in root.find_children("*", "CanvasLayer", true, false): x.visible = false
 	var L := []; var seen := {}
 	for e: Array in A._feet:

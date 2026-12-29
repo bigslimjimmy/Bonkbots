@@ -4,12 +4,14 @@ func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var a := {map = "6", out = "feet.png", n = "12", seed = "1", only = "", fov = "60", down = "0.7"}
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("=", true, 1); a[p[0]] = p[1] if p.size() > 1 else "1"
-	var D: GDScript = load("res://src/defs.gd"); var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); A.setup(D.MAPS[int(a.map) - 1])
+	var D: GDScript = load("res://src/defs.gd"); var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); var M: Dictionary = D.MAPS[int(a.map) - 1].duplicate(true); if a.has("bare"): M.bank = 0.0
+	A.setup(M)
 	for x: Node in root.find_children("*", "CanvasLayer", true, false): x.visible = false
 	var c := Camera3D.new(); c.near = 0.05; c.far = 1600.0; c.fov = float(a.fov); root.add_child(c); c.make_current()
 	for k in 3: await physics_frame
 	var r := RandomNumberGenerator.new(); r.seed = int(a.seed); var S := []; var space := A.get_world_3d().direct_space_state
 	for t: Array in A._taken: if float(t[1]) > 1.4 and float(t[1]) < 9.0: S.append(t)
+	if S.is_empty(): for q: Dictionary in A.item_spots + A.spawns: S.append([q.pos, 1.0])
 	var n := int(a.n); var only: PackedStringArray = str(a.only).split(",", false); var O := Image.create(1920, 400 * ceili((only.size() if only.size() else n) / 3.0), false, Image.FORMAT_RGB8); var k := 0; var tries := 0; var put := 0
 	while k < n and tries < 400:
 		tries += 1; var t: Array = S[r.randi() % S.size()]; var up := Vector3.UP

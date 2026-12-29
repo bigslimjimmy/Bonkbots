@@ -1,0 +1,19 @@
+# New
+- Lock and parry. In the mallet round the camera stands behind your robot, and it's a duel. R3 locks on, RB swings, hold RT for a heavy blow, LT guards, B dodges. Raise the guard at the last moment and you parry: the other robot staggers and is yours for one big hit. Everything costs servo power, so nobody swings forever.
+- Fabrication Plant, a human forge on a planet of magma. Robots are put together on the lines while you fight between them. The floor is lava.
+- Brood Forge, where the Xenos grow theirs over a green and purple melt.
+
+# Better
+- Mallets are carried across the chest with both hands, wrists straight, and swung with some weight.
+- Strength makes your blows count. Every level hits 20% harder and throws the other robot further, with fists and with the mallet.
+- New sounds in the menus: one soft boop for each press.
+- Everything stands in the ground now. Snow, sand and soil bank up against walls, posts and trees, and slabs of rock lie on each other.
+
+# Fixed
+- Walls and floors flickered, worst of all in Quarantine, The Narrows and Longdrop. All 13 arenas have been gone over for it.
+- Lamps, pipes, railings, stones and corners that hung in the air.
+- Things behind a corner that blinked in and out.
+- Bushes grew in the streams and on launch pads.
+
+If you'd rather swing the mallet through the robot's own eyes, SETTINGS has a switch for it.
+Friends who play together all need 0.8.0.
