@@ -12,6 +12,7 @@ From a friend's notes after a day of playing.
 - Railings stood across the top of stairs in Brood Forge, the Fabrication Plant, The Narrows and Longdrop. Every flight is open now.
 - Holes in the floor under the stairs of Brood Forge and the Fabrication Plant.
 - One flight in the Fabrication Plant led straight into a trough of molten metal.
+- A supply crate hands out to everybody who stands at it, also where it came down lower than expected.
 - The Coil-Lance's beam, and every other trail of light, stays at the barrel when you turn.
 
 Friends who play together all need 0.11.0.

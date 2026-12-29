@@ -226,7 +226,7 @@ func _physics_process(dt: float) -> void:
 		if p.kind in ["scrap", "gun"]: p.t -= 0.06; if p.t < -18.0: p.on = false; continue
 		if p.kind == "drop":
 			p.t -= 0.06; if p.t < -Crate.DOWN - Crate.STAYS: p.on = false; continue
-			if p.node.landed: for r: Robot in robots: if r.alive and not p.used.has(r.idx) and r.global_position.distance_squared_to(p.pos) < 4.0: give(r, p)
+			if p.node.landed: for r: Robot in robots: if r.alive and not p.used.has(r.idx) and r.global_position.distance_squared_to(p.node._floor) < 4.0: give(r, p) # from where it stands: that can be a metre below where it was sent
 			continue
 		if (p.kind == "gun" or p.kind in Defs.HEAVIES): # weapons are picked up by hand
 			for r: Robot in robots:
