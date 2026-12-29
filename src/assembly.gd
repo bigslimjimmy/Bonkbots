@@ -12,7 +12,8 @@ const REACH := [0.98, 0.92, 0.36] # the bones of a robot's robot
 var job := "body"; var kind := "anthro"; var late := 0.0
 var bots: Array[MeshInstance3D] = []; var dark: Array[MeshInstance3D] = []; var glass: Array = []; var guns: Array = []; var slats: MeshInstance3D; var held: Array = []; var lift: Node3D; var arms: Array = []; var weld: MeshInstance3D; var flash: OmniLight3D
 var coat: Array = [Color.WHITE, Color.WHITE]; var eyes := Color("ffb648")
-var _was := -1
+var _was := -1; var _go := -1.0
+var _seen: Fx.Watcher # it runs by the clock, so nobody has to turn it while nobody looks
 
 static func stage(kind_: String, i: int) -> ArrayMesh: return Models.mesh("SM_Line_%s_%d" % [kind_.capitalize(), i])
 ## What throws the shadow of one: its coarsest version, so that forty of them don't cost what forty of them would.
@@ -39,7 +40,7 @@ func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 		weld = MeshInstance3D.new(); weld.mesh = _sparks(); var w := ShaderMaterial.new(); w.shader = load("res://shaders/weld.gdshader"); weld.material_override = w; weld.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); weld.visibility_range_end = 60.0; add_child(weld)
 		if job in ["paint", "wake"]: weld.set_instance_shader_parameter("tint", Color("ffffff") if job == "paint" else eyes); weld.visible = job == "wake"
 		flash = OmniLight3D.new(); flash.light_color = Color("cfe4ff" if kind != "xeno" else "a8ff8a") if job != "wake" else eyes; flash.omni_range = 5.0; flash.light_energy = 0.0; flash.distance_fade_enabled = true; flash.distance_fade_begin = 30.0; flash.distance_fade_length = 8.0; add_child(flash)
-	_process(0.0)
+	_process(0.0); _seen = Fx.watcher(self, AABB(Vector3(-4, -1, -5), Vector3(LONG + 8, 8, 10)))
 
 func _mesh(m: Mesh, mat: Material) -> MeshInstance3D: var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; add_child(i); return i
 func _dress(i: int, st: int, a: Color, b: Color, g: Color) -> void:
@@ -48,10 +49,12 @@ func _dress(i: int, st: int, a: Color, b: Color, g: Color) -> void:
 	if guns: guns[i].visible = st == 4
 
 func _process(_dt: float) -> void:
+	if _seen and not _seen.sees(): return
 	var cam := get_viewport().get_camera_3d(); if cam and _was >= 0 and cam.global_position.distance_squared_to(global_position + global_basis.x * 8.0) > 8100.0: return
 	var clock := Time.get_ticks_msec() * 0.001 + late; var n := int(clock / BEAT); var t := clock - n * BEAT; var go := smoothstep(0.0, 1.0, minf(1.0, t / GO)); go = go * go * (3.0 - 2.0 * go) * 0.5 + go * 0.5
-	for i in BOTS: bots[i].transform = at(i + go)
-	slats.position.x = fposmod((n + go) * PITCH, SLAT)
+	if go != _go: # it stands still most of the time
+		_go = go; for i in BOTS: bots[i].transform = at(i + go)
+		slats.position.x = fposmod((n + go) * PITCH, SLAT)
 	var done := t > GO + 1.25; var J: Array = JOBS[job]; var made := n * 2 + int(done)
 	if made != _was or job in ["paint", "wake"]:
 		_was = made; var prim := [Color(PRIMER[0]), Color(PRIMER[1])]; var out := Color.BLACK; var u := smoothstep(GO + 0.6, BEAT - 1.3, t)

@@ -10,7 +10,7 @@ class Watch extends Node: # one before everybody else and one after
 	func _physics_process(_d: float) -> void:
 		if last: boss.p_phys += Time.get_ticks_usec() - boss.q0; boss.steps += 1
 		else: boss.q0 = Time.get_ticks_usec()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", diff = "2", free = false, seed = "3", tell = "8"}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", diff = "2", free = false, seed = "3", tell = "8", cuts = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 
@@ -22,6 +22,41 @@ func _ready() -> void:
 	process_physics_priority = 5000
 	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet)}, true)
 
+## --cuts: switches one thing off at a time, three seconds each, four times round, and prints how long the main thread is at work per frame without it.
+var cut := -1; var undo := Callable(); var cost := {}; var busy0 := 0; var n0 := 0; var fr := 0; var cut_t := 0.0
+func _busy() -> int: return int(FileAccess.open("/proc/self/schedstat", FileAccess.READ).get_line().get_slice(" ", 0)) # ns on the processor
+func _cuts(dt: float) -> void:
+	fr += 1; cut_t -= dt; if cut_t > 0.0: return
+	var K := CUTS
+	if cut >= 0 and n0 > 0: cost.get_or_add(K[cut % K.size()], []).append((_busy() - busy0) * 0.000001 / maxi(1, fr))
+	if n0 == 0 and cut >= 0: n0 = 1; busy0 = _busy(); fr = 0; cut_t = 2.6; return # settled: now count
+	if undo.is_valid(): undo.call()
+	cut += 1; n0 = 0; fr = 0; cut_t = 0.5
+	if cut >= K.size() * 4:
+		var base: float = cost["all on"].reduce(func(a: float, x: float) -> float: return a + x, 0.0) / 4.0
+		for k: String in K: var v: float = cost[k].reduce(func(a: float, x: float) -> float: return a + x, 0.0) / 4.0; print("STRESS CUT %-28s main thread %.2f ms (%+.2f)   %s" % [k, v, v - base, " ".join(cost[k].map(func(x: float) -> String: return "%.1f" % x))])
+		get_tree().quit(); return
+	undo = _off(K[cut % K.size()])
+
+const CUTS := ["all on", "the read-outs", "glass, feed and rim too", "occlusion", "smoothing between ticks", "sun shadows", "lamps", "the arena", "robots' bodies", "robots at all", "pickups", "lines and rail"]
+func _hide(L: Array, on: bool) -> void: for n: Variant in L: if is_instance_valid(n): n.visible = on
+func _halt(L: Array, on: bool) -> void: for n: Variant in L: if is_instance_valid(n): n.process_mode = PROCESS_MODE_INHERIT if on else PROCESS_MODE_DISABLED
+func _off(k: String) -> Callable: # and how to put it back
+	var m := get_parent(); var A := g.arena; var L := []
+	match k:
+		"the read-outs": L = [m.hud]
+		"glass, feed and rim too": L = [m.glass, m.feed, m.rim]
+		"lamps": L = A.find_children("*", "OmniLight3D", true, false)
+		"the arena": L = [A]
+		"robots' bodies": L = g.robots
+		"pickups": L = g.pickups.map(func(q: Dictionary) -> Node: return q.node)
+		"occlusion": get_viewport().use_occlusion_culling = false; return func() -> void: get_viewport().use_occlusion_culling = true
+		"smoothing between ticks": get_tree().physics_interpolation = false; return func() -> void: get_tree().physics_interpolation = true
+		"sun shadows": A.sun.shadow_enabled = false; return func() -> void: A.sun.shadow_enabled = true
+		"robots at all": L = g.robots.duplicate(); _halt(L, false); return _halt.bind(L, true)
+		"lines and rail": L = A.get_children().filter(func(x: Node) -> bool: return x is Overhead or x is AssemblyLine); _halt(L, false); return _halt.bind(L, true)
+	_hide(L, false); return _hide.bind(L, true)
+
 func _pipes() -> int: # things the graphics card had to be taught on the spot
 	var n := 0
 	for k: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW]: n += RenderingServer.get_rendering_info(k)
@@ -31,6 +66,7 @@ func done() -> void: # the last thing in every frame
 	var now := Time.get_ticks_usec(); var dt := now - prev; prev = now; g = get_parent().game
 	if g == null or g.state in ["loading"] or g.arena == null: p_phys = 0; steps = 0; pipes = _pipes(); return
 	if g.state == "live": t += dt * 0.000001
+	if opt.cuts and t > 4.0: _cuts(dt * 0.000001); return
 	var k := 0; for r: Robot in g.robots: k += r.deaths
 	if k != kills: kills = k; ev = 0.5
 	ev -= dt * 0.000001; var np := _pipes()

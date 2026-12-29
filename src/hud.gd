@@ -1,5 +1,6 @@
 class_name Hud extends Control
-## Everything the pilot sees on top of the video link: read-outs of a terminal, drawn by hand each frame in the visor's colour.
+## Everything the pilot sees on top of the video link: read-outs of a terminal, drawn by hand in the visor's colour. What follows the eye (the marks
+## in the middle, whoever is in sight) is drawn anew every frame; the rest are panes of their own, that are drawn again when what they show changes.
 ## It is drawn on glass of its own (shaders/visor.gdshader), which comes apart as the robot does.
 
 var game: Match
@@ -22,13 +23,30 @@ var _was := {}
 var xeno := false            # a Xenobot sees another instrument: grown, violet, everything at the left
 var look := "rig"            # how an Anthrobot has its own laid out, see dials.gd
 var _met := {}               # who has come into sight: robot -> [seconds in sight, seen at the last look]
+var part := ""               # which pane this is; empty is the one that draws the middle and keeps the others
+var _panes := {}
+var _turns := {}
+var _heavies: Array = []     # the heavy weapons lying about, and the nearest of them
+var _near: Node3D
+var _near_d := 1e9
+var _shows: Variant          # what a pane showed when it was last drawn
+var _kept := 0.0             # and how long ago that was
 const FOE := Color("ff5a4a")
+var _below := 58.0
+var _small := {}             # what is carried about: marks on the chart, names over heads
+var _stamp := 0
+const PANES := ["tags", "cross", "rings", "ticks", "sweep", "N", "E", "S", "W", "pips", "top", "feed", "status", "ammo", "toasts"] # from back to front
 const SMALL := 16
 const RUBBISH := "#%&$*/<>=+?!0101░▒▓█"
 
 func _ready() -> void:
 	size = get_viewport_rect().size; get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size); mouse_filter = MOUSE_FILTER_IGNORE # its parent, the glass, has no size of its own
+	if part != "": set_process(false); set_physics_process(false); return
 	chart = ColorRect.new(); chart.mouse_filter = MOUSE_FILTER_IGNORE; chart.show_behind_parent = true; chart.size = Vector2(148, 148); var m := ShaderMaterial.new(); m.shader = load("res://shaders/chart.gdshader"); chart.material = m; add_child(chart)
+	for k: String in PANES:
+		var h := Hud.new(); h.part = k; h.game = game; h.chart = chart; h.visible = false; h.show_behind_parent = k in ["tags", "cross"]; _panes[k] = h
+		if k in ["ticks", "sweep"]: _turns[k] = Node2D.new(); add_child(_turns[k]); _turns[k].add_child(h) # a Control that is turned is drawn anew each time
+		else: add_child(h)
 
 func _process(d: float) -> void:
 	xeno = game != null and game.player != null and game.player.build.get("kind", "anthro") == "xeno"; look = "grown" if xeno else String(Game.data.set.get("hud", "rig")); chart.size = Vector2.ONE * {"grown": 132.0, "arcs": 136.0, "tube": 122.0}.get(look, 148.0); chart.position = {"grown": Vector2(size.x - 206.0, 78.0), "arcs": Vector2(108, size.y - 200.0), "tube": Vector2(70, size.y - 196.0)}.get(look, Vector2(72, 66))
@@ -37,7 +55,54 @@ func _process(d: float) -> void:
 	for e: Array in _log: e[2] += d
 	for e: Variant in _met: _met[e] += d
 	_log = _log.filter(func(e: Array) -> bool: return e[2] < 4.5)
-	if game and game.player: _watch(game.player, d)
+	if game and game.player: _watch(game.player, d); _keep(d)
+
+## Decides which panes have to be drawn again. Each is told by what it shows, and to be on the safe side they are anyway every half second or so.
+func _keep(d: float) -> void:
+	var r := game.player; var up_: bool = not board and not game.state in ["loading", "over", "done"] and game.arena != null; var on: bool = up_ and r.alive
+	if not up_: for k: String in PANES: _panes[k].visible = false
+	if not up_: return
+	var c := chart.position + chart.size * 0.5; var R := chart.size.x * 0.5; var hd := _heading(-r.pilot.frame().z, r); _heavies = game.get_heavies(); _near = null; _near_d = 1e9
+	for it: Node3D in _heavies: var l := it.global_position.distance_to(r.global_position); if l < _near_d: _near_d = l; _near = it
+	var any := [look, P.line, size, Game.pad, Game.data.set.layout, int(_age * 11.0) if wear * 0.10 + hit * 0.30 >= 0.02 else -1] # what all of them go by
+	_pane("rings", on, d, [look, P.line]); _pane("ticks", on and not xeno, d, [look, P.line]); _pane("sweep", on, d, [look, P.line]); _pane("pips", on, d, [look, P.line]); _pane("tags", on, d, [look, P.line])
+	_panes.rings.position = c; _turns.ticks.position = c; _turns.ticks.rotation = -hd; _turns.sweep.position = c; _turns.sweep.rotation = fmod(_age * 1.6, TAU)
+	for k in 4: var n := "NESW"[k]; _pane(n, on, d, [look, P.line]); _panes[n].position = c + Vector2.from_angle(k * PI / 2 - PI / 2 - hd) * (R - 11 if xeno else R + 17)
+	_pane("top", up_, d, [any, _top_key(r)]); _pane("feed", up_, d, [any, game.feed.map(func(f: Dictionary) -> Array: return [f.verb, f.a, f.b, int(clampf(f.t, 0, 1) * 30.0)])]); _pane("toasts", up_, d, [any, game.toasts.map(func(t: Dictionary) -> Array: return [t.text, t.sub, t.col, int(clampf(t.t * 3.0, 0, 1) * 30.0)])])
+	if on: _pane("status", on, d, [any, _status_key(r)]); _pane("ammo", on, d, [any, _ammo_key(r)]); _pane("cross", _scoped(r) or not r.duel.on(), d, [any, _cross_key(r, r.pilot)]); _chart(c, r); _names(r, any[5])
+	else: for k: String in ["status", "ammo", "cross"]: _panes[k].visible = false
+	for k: String in _small: for h: Hud in _small[k]: if h.visible and h._stamp != Engine.get_process_frames(): h.visible = false
+func _pane(k: String, on: bool, d: float, shows: Variant) -> void:
+	var h: Hud = _panes[k]; h._kept += d; if h.visible != on: h.visible = on; h._shows = null
+	if not on or (shows != null and h._shows == shows and (shows[0] is String or h._kept < 0.5 + 0.037 * h.get_index())): return # not all of them in the same frame
+	h._kept = 0.0; h._log = _log; h._met = _met; h._near = _near; h._near_d = _near_d; h._range = _range; h._below = _below; _tell(h, shows)
+func _tell(h: Hud, shows: Array) -> void: h._shows = shows; h.P = P; h.INK = INK; h.DIM = DIM; h.xeno = xeno; h.look = look; h._age = _age; h.wear = wear; h.hit = hit; h.queue_redraw()
+## Something small that moves about: drawn once, and then only carried. i: its place among its kind.
+func _carry(k: String, i: int, at: Vector2, shows: Array) -> void:
+	var L: Array = _small.get_or_add(k, [])
+	while L.size() <= i: var n := Hud.new(); n.part = k; n.game = game; n.chart = chart; _panes["tags" if k == "tag" else "pips"].add_child(n); n.rotation = 0.0 if k == "tag" else 0.0001; L.append(n) # turned by nothing worth mentioning: only what stands straight is rounded to whole points
+	var h: Hud = L[i]; h._stamp = Engine.get_process_frames(); h.position = at; if not h.visible: h.visible = true
+	if h._shows != shows: _tell(h, shows)
+
+func _top_key(r: Robot) -> Array:
+	var foe := 0; for e: Variant in _met: if is_instance_valid(e) and (e as Robot).alive: foe |= 2 if (e as Robot).build.get("kind", "anthro") == "xeno" else 1
+	return [game.state, ceili(maxf(0.0, game.clock)), game.team_kills.duplicate(), game.team_wins.duplicate(), game.robots.map(func(o: Robot) -> int: return o.kills * 1000 + o.deaths) if game.ffa else [], int(_near_d) if _near else -1, _near.get_meta("kind") if _near else "", foe, game.round_no, _big(game.watching), 0 if game.link == null else Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), fmod(_age, 1.2) < 0.8, _age < 14.0, game.mallet, game.ffa]
+func _status_key(r: Robot) -> Array:
+	var W: float = {"grown": 160.0, "arcs": 352.0, "tube": 88.0}.get(look, 268.0) # how long the longest gauge is: less than a point's worth of change doesn't show
+	var k := r.hull / r.hull_max; var bad := k <= 0.3 or r.shield <= 0.0 or r.stun_t > 0.0 or r.lost >= 0
+	return [ceili(r.hull), roundi(k * W), roundi(r.shield), roundi(r.shield / maxf(1.0, r.shield_max) * W), r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max, roundi(r.band / r.band_max * 268.0), k > 0.6, k > 0.3, r.tactic_id(), r.stun_t > 0.0, r.lost >= 0, bad and fmod(_age, 0.5) < 0.28, r.sd_used, game.mallet, r.mun, r.duel.on(), int(r.light_t * 17.0), int(r.boost_t * 17.0), int(r.jump_t * 17.0), int(r.over_t * 33.0), _log.map(func(q: Array) -> Array: return [q[0], mini(int(q[2] * 60.0), String(q[0]).length()), int(minf(1.0, (4.5 - q[2]) * 1.5) * 30.0)])]
+func _ammo_key(r: Robot) -> Array:
+	var s: Dictionary = r.slots.get(r.cur, {}); var b: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); var few: bool = r.cur != "mallet" and s.get("mag", 0) <= maxi(1, int(r.weapon().get("mag", 1))) * 0.25; var k := r.hull / maxf(r.hull_max, 1.0)
+	return [r.cur, s.get("id", ""), s.get("make", ""), s.get("mag", 0), s.get("res", 0), int(r.reload_t * 200.0), b.get("id", ""), b.get("make", ""), r.mun, r.loadout.get("mun", ""), r.near.get("kind", ""), r.near.get("gun", {}).get("id", ""), r.near.get("gun", {}).get("make", ""), few and fmod(_age, 0.4) < 0.26, few and fmod(_age, 0.6) < 0.36, k > 0.6, k > 0.3]
+
+func _scoped(r: Robot) -> bool: return r.sight() == "scope" and r.pilot._ads > 0.75
+func _open(r: Robot, p: Pilot) -> float: var w := r.weapon(); return 6.0 + tan(deg_to_rad(lerpf(w.spread, w.ads, p._ads) + r.bloom * (0.5 if r.ads else 1.0))) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5 # how far the marks stand open, in points
+func _see(id: String, p: Pilot) -> float: return 1.0 if id in ["missile", "minigun"] else 1.0 - smoothstep(0.15, 0.55, p._ads) # a gun with a sight is aimed by it: the marks go as it comes up. Two of the heavies have none
+func _cross_key(r: Robot, p: Pilot) -> Array:
+	var id := r.weapon_id(); var far := int(_range) if _range > 0.0 and game.state == "live" else -1
+	if _scoped(r): return ["scope", p.on_target, "%.1f" % r.zoom(), int(_range) if _range > 0.0 else -1]
+	var see := _see(id, p); var glassed := see <= 0.0 and p.through_glass(); if glassed: _below = p.below_glass()
+	return [id, p.on_target, p._ads < 0.5, roundi(see * 40.0), glassed, roundi(_below) if glassed else 0, roundi(_open(r, p) * 4.0) if see > 0.0 else 0, far, int(r.reload_t / r.weapon().reload * 240.0) if r.reload_t > 0.0 else -1]
 
 func _arrive() -> void: # new world: its colour, and a survey of its ground
 	var a := game.arena; _seen = a.cfg.id; _age = 0.0; P = Style.palette(Style.tint(_seen)); INK = P.ink; DIM = P.dim
@@ -103,15 +168,24 @@ func _load_page(c: Vector2) -> void:
 func _draw() -> void:
 	if game == null or game.player == null: return
 	var W := size.x; var H := size.y; var c := size * 0.5; var r := game.player; var p := r.pilot
+	match part:
+		"": pass
+		"tags": return
+		"cross": _cross(c, r, p); return
+		"top": _top(W, r); return
+		"feed": _feed(W); return
+		"status": _status(H, r); return
+		"ammo": _ammo(W, H, r); return
+		"toasts": _toasts(c, H); return
+		_: _radar(chart.position + chart.size * 0.5, r); return
 	if game.state == "loading":
 		_load_page(c); return
 	if game.state in ["over", "done"] or board: _board(c, W, H); return
 	var on := r.alive and game.state in ["intro", "live"]
-	if on: _tags(r, p); _cross(c, r, p) # the scope blacks out the edges, so it goes under the read-outs
-	_top(W, r); _feed(W); if on: _callouts(p)
+	if on: _tags(r, p); _aim(c, r, p)
+	if on: _callouts(p)
 	if game.state == "intro": _intro(c, W); _sights(p)
 	if on:
-		_status(H, r); _ammo(W, H, r); _radar(chart.position + chart.size * 0.5, r)
 		for h: Dictionary in p.hurts:
 			var l: Vector3 = p.frame().inverse() * -h.dir; var a := atan2(l.x, -l.z) - PI / 2
 			draw_arc(c, 150, a - 0.28, a + 0.28, 14, Color(1, 0.30, 0.2, minf(1.0, h.t)), 8, true); draw_arc(c, 162, a - 0.20, a + 0.20, 12, Color(1, 0.30, 0.2, minf(1.0, h.t) * 0.5), 2, true)
@@ -122,6 +196,8 @@ func _draw() -> void:
 		var left := maxf(0.0, r.respawn_t); text(Vector2(c.x, 236), "SIGNAL LOST", 60, P.hot, 1, wide)
 		if r.nemesis and r.nemesis != r: text(Vector2(c.x, 272), "> SCRAPPED BY %s" % r.nemesis.callsign.to_upper(), 24, INK, 1, bold)
 		text(Vector2(c.x, H - 128), "> SHIPPING NEW ROBOT // %d" % ceili(left), 24, INK, 1, bold); Style.cells(self, Vector2(c.x - 170, H - 112), Vector2(340, 8), 1.0 - left / maxf(0.1, 3.0), P.line, 24)
+
+func _toasts(c: Vector2, H: float) -> void:
 	var y := H * 0.31
 	for t: Dictionary in game.toasts:
 		var col: Color = t.col; col.a = clampf(t.t * 3.0, 0, 1); var sub := INK; sub.a = col.a
@@ -148,9 +224,9 @@ func _top(W: float, r: Robot) -> void:
 		for i in 2: # red is a diamond and blue a block, so nobody needs the colours to tell them apart
 			var s := i * 2.0 - 1.0; var col: Color = Defs.TEAM_COL[i].lightened(0.32); text(Vector2(x + s * 82, y), "%02d" % game.team_kills[i], 28, col, 1, bold); badge(Vector2(x + s * 116, y - 9), i, 6.5, col); var n := int(game.rules.rounds / 2) + 1
 			for k in n: draw_rect(Rect2(x + s * 82 + (k - n * 0.5) * 11 + 1, y + 6, 9, 4), col if k < game.team_wins[i] else Style.soft(col, 0.28))
-	draw_set_transform(Vector2.ZERO); var near: Node3D = null; var best := 1e9 # the heavy weapons lying about are what everyone runs for
-	for it: Node3D in game.get_heavies(): var d := it.global_position.distance_to(r.global_position); if d < best: best = d; near = it
-	if near and game.state == "live": var s := "%dm %s" % [best, String(Defs.WEAPONS[near.get_meta("kind")].name).to_upper()]; var yy: float = {"arcs": 64.0, "tube": 104.0}.get(look, 86.0); var w := text(Vector2(x + 10, yy), s, 15, Style.soft(P.pop, 0.9), 1, bold); _pin(Vector2(x - w * 0.5 - 4, yy - 5), 6.0)
+	draw_set_transform(Vector2.ZERO)
+	if is_instance_valid(_near) and game.state == "live": # the heavy weapons lying about are what everyone runs for
+		var s := "%dm %s" % [_near_d, String(Defs.WEAPONS[_near.get_meta("kind")].name).to_upper()]; var yy: float = {"arcs": 64.0, "tube": 104.0}.get(look, 86.0); var w := text(Vector2(x + 10, yy), s, 15, Style.soft(P.pop, 0.9), 1, bold); _pin(Vector2(x - w * 0.5 - 4, yy - 5))
 	var foe := false; for e: Variant in _met: foe = foe or (is_instance_valid(e) and (e as Robot).alive)
 	var al := 0 if xeno else 2; var X := 118.0 if xeno else W - 74.0; var Y := 84.0
 	if foe: text(Vector2(X, Y), "THREAT DETECTED:", 14, DIM, al); text(Vector2(X, Y + 19), _force(), 18, Color("ffb0a4"), al, bold)
@@ -183,7 +259,8 @@ func badge(q: Vector2, team: int, k: float, col: Color) -> void:
 	if team == 0: draw_colored_polygon(PackedVector2Array([q + Vector2(0, -k * 1.3), q + Vector2(k * 1.1, 0), q + Vector2(0, k * 1.3), q + Vector2(-k * 1.1, 0)]), col)
 	else: draw_rect(Rect2(q - Vector2(k, k) * 0.92, Vector2(k, k) * 1.84), col)
 
-func _pin(q: Vector2, k: float) -> void: var H := PackedVector2Array(); for i in 7: H.append(q + Vector2.from_angle(i * TAU / 6 + PI / 6) * k); if i == 6: draw_polyline(H, P.pop, 1.4, true); draw_line(q + Vector2(0, -k * 0.4), q + Vector2(0, k * 0.1), P.pop, 1.6); draw_circle(q + Vector2(0, k * 0.45), 0.9, P.pop)
+static var HEX := PackedVector2Array(range(7).map(func(i: int) -> Vector2: return Vector2.from_angle(i * TAU / 6 + PI / 6) * 6.0))
+func _pin(q: Vector2) -> void: draw_set_transform(q); draw_polyline(HEX, P.pop, 1.4, true); draw_line(Vector2(0, -2.4), Vector2(0, 0.6), P.pop, 1.6); draw_circle(Vector2(0, 2.7), 0.9, P.pop); draw_set_transform(Vector2.ZERO)
 
 func _big(n: float) -> String: return "%.1fM" % (n / 1e6) if n >= 1e6 else "%dK" % int(n / 1000)
 
@@ -222,14 +299,6 @@ func _tags(r: Robot, p: Pilot) -> void:
 			var d := o.global_position.distance_to(r.global_position); var beat := fmod(Time.get_ticks_msec() / 900.0, 1.0); var R := clampf(900.0 / maxf(d, 1.0), 13.0, 90.0)
 			draw_arc(s, R, 0, TAU, 28, P.line, 2.5); draw_arc(s, R * (1.0 + beat * 0.8), 0, TAU, 28, Style.soft(P.line, 1.0 - beat), 2)
 			text(s + Vector2(0, R + 20), "%dm" % d, 17, INK, 1, bold)
-	if game.ffa: return
-	for o: Robot in game.robots:
-		if o == r or not o.alive or o.team != r.team: continue
-		var at := o.global_position + o.up * 2.25
-		if p.cam.is_position_behind(at): continue
-		var s := p.cam.unproject_position(at)
-		if not Rect2(-50, -50, size.x + 100, size.y + 100).has_point(s): continue
-		badge(s + Vector2(0, -7), o.team, 6.0, team_col(o.team)); if at.distance_to(r.global_position) < 45.0: text(s + Vector2(0, -20), o.callsign.to_upper(), 17, team_col(o.team), 1, bold)
 
 ## What each gun shows from the hip. g is how far the shots can stray, in pixels: the marks open with it.
 func _mark(c: Vector2, id: String, g: float, col: Color) -> void:
@@ -255,7 +324,7 @@ func _mark(c: Vector2, id: String, g: float, col: Color) -> void:
 
 func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 	var w := r.weapon(); var id := r.weapon_id()
-	if r.sight() == "scope" and p._ads > 0.75: # scope: a chevron on a post, with three dots of hold-off
+	if _scoped(r): # scope: a chevron on a post, with three dots of hold-off
 		var R := size.y * 0.46; var L: Color = P.line; draw_arc(c, R + 500, 0, TAU, 96, Color(0.01, 0.02, 0.02, 0.95), 1000); draw_arc(c, R, 0, TAU, 96, L, 2.5, true); draw_arc(c, R - 9, 0, TAU, 96, Style.soft(L, 0.35), 1.0, true)
 		for k in 36: var d := Vector2.from_angle(k * TAU / 36); draw_line(c + d * (R - 9), c + d * (R - (26 if k % 9 == 0 else 16)), Style.soft(L, 0.7), 1.2, true)
 		var red := FOE if p.on_target else INK
@@ -263,16 +332,18 @@ func _cross(c: Vector2, r: Robot, p: Pilot) -> void:
 		draw_line(c + Vector2(0, 19), c + Vector2(0, R - 26), Style.soft(INK, 0.9), 1.6, true)
 		for q in 3: draw_circle(c + Vector2(-24 - q * 21, 32 + q * 25), 3.0 - q * 0.4, INK, true, -1, true)
 		text(c + Vector2(R * 0.42, -12), "x%.1f" % r.zoom(), 18, DIM); if _range > 0.0: text(c + Vector2(R * 0.42, 26), "%dm" % _range, 22, INK, 0, bold)
-	elif r.duel.on(): _duel(c, r, p)
 	else:
-		var sp: float = lerpf(w.spread, w.ads, p._ads) + r.bloom * (0.5 if r.ads else 1.0); var ret: Color = FOE if p.on_target else ((P.line.lightened(0.35) if xeno else P.ink) if p._ads < 0.5 else INK)
-		var see := 1.0 if id in ["missile", "minigun"] else 1.0 - smoothstep(0.15, 0.55, p._ads) # a gun with a sight is aimed by it: the marks go as it comes up. Two of the heavies have none
-		var g := 6.0 + tan(deg_to_rad(sp)) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5; var far := _range > 0.0 and game.state == "live"
+		var ret: Color = FOE if p.on_target else ((P.line.lightened(0.35) if xeno else P.ink) if p._ads < 0.5 else INK)
+		var see := _see(id, p); var g := _open(r, p); var far := _range > 0.0 and game.state == "live"
 		if see <= 0.0: # the visor only adds the distance
-			text(c + Vector2(0, p.below_glass() if p.through_glass() else 96.0), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
+			text(c + Vector2(0, _below if p.through_glass() else 96.0), "[%s %s]" % ["LOCK" if p.on_target else "RNG", "%dm" % _range if far else "---"], 16, Color("ffcf8a") if p.on_target else Style.soft(INK, 0.85), 1, bold)
 		else:
 			_mark(c, id, maxf(g, 9.0), Style.soft(ret, see)); if far: text(c + Vector2(0, maxf(g, 9.0) + (44 if look == "rig" else 36)), "%dm" % _range, 16, Style.soft(INK, 0.85 * see), 1)
 		if r.reload_t > 0.0: draw_arc(c, 40, -PI / 2, -PI / 2 + TAU * (1.0 - r.reload_t / w.reload), 40, P.pop, 3, true)
+
+## And what comes on top of them: the duel, the read-out of an energy weapon, and a cross when a shot went home.
+func _aim(c: Vector2, r: Robot, p: Pilot) -> void:
+	var id := r.weapon_id(); if r.duel.on() and not _scoped(r): _duel(c, r, p)
 	if Energy.is_one(id): Energy.hud(self, c, r, p)
 	if p.marker.t > 0.0 and not r.duel.on():
 		var m: Color = P.hot if p.marker.dead else (P.pop if p.marker.zone == "head" else INK); var k := 22.0 if p.marker.dead else 16.0
@@ -385,25 +456,48 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 	if r.near: text(Vector2(c.x, c.y + 146), "[%s] SWAP %s FOR %s" % [key("interact"), Defs.gun_name(r.weapon_id(), r.slots[r.cur].get("make", "")).to_upper(), (Defs.gun_name(r.near.gun.id, r.near.gun.get("make", "")) if r.near.kind == "gun" else Defs.gun_name(r.near.kind)).to_upper()], 21, P.pop, 1, bold)
 	if low and s.res > 0 and r.reload_t <= 0.0: text(Vector2(c.x, c.y + 112), "[%s] RELOAD" % key("reload"), 20, P.hot if fmod(_age, 0.6) < 0.36 else INK, 1, bold)
 
-func _radar(c: Vector2, r: Robot) -> void: # the chart sits underneath; this draws what moves
-	var R := chart.size.x * 0.5; var reach := 38.0 + r.lvl("perception") * 14.0; var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material
+## The chart sits underneath; this draws what turns with the view and what moves. Everything but the last pane is laid round its own middle.
+func _radar(c: Vector2, r: Robot) -> void:
+	var R := chart.size.x * 0.5; var O := Vector2.ZERO
+	match part:
+		"rings":
+			draw_arc(O, R, 0, TAU, 72, Style.soft(P.line, 0.9), 2.0, true); draw_line(Vector2(-R, 0), Vector2(R, 0), Style.soft(P.line, 0.14), 1); draw_line(Vector2(0, -R), Vector2(0, R), Style.soft(P.line, 0.14), 1); draw_arc(O, R * 0.5, 0, TAU, 40, Style.soft(P.line, 0.14), 1.0, true)
+			if xeno: for e: Array in [[R + 9, -1.2, 0.5, 2.6], [R + 9, 1.9, 3.3, 2.6], [R + 14, -0.9, 0.2, 1.0], [R + 5, 3.5, 4.6, 1.0]]: draw_arc(O, e[0], e[1], e[2], 30, Style.soft(P.alt, 0.8), e[3], true)
+			return
+		"ticks":
+			for k in 72: var d := Vector2.from_angle(k * TAU / 72); draw_line(d * (R + 3), d * (R + (9 if k % 18 == 0 else 6)), Style.soft(P.line, 0.7 if k % 6 == 0 else 0.3), 1.2)
+			return
+		"sweep":
+			for q in 7: draw_line(O, Vector2.from_angle(-q * 0.045) * R, Style.soft(P.line, 0.26 * (1.0 - q / 7.0)), 1.5)
+			return
+		"N", "E", "S", "W": text(Vector2(0, 5), part, 17 if part == "N" else 14, INK if part == "N" else DIM, 1, bold); return
+	match part:
+		"pips": draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(0, 3), c + Vector2(-6, 7)]), INK)
+		"pin": draw_circle(O, 8, Style.soft(P.panel, 1.6), true, -1, true); _pin(O)
+		"pip":
+			match int(_shows[0]):
+				1: draw_colored_polygon(PackedVector2Array([Vector2(0, -6), Vector2(5, 4), Vector2(-5, 4)]), _shows[1])
+				-1: draw_colored_polygon(PackedVector2Array([Vector2(0, 6), Vector2(5, -4), Vector2(-5, -4)]), _shows[1])
+				_: draw_circle(O, 5, _shows[1], true, -1, true)
+		"tag": badge(Vector2(0, -7), _shows[0], 6.0, _shows[1]); if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
+
+func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
+	var R := chart.size.x * 0.5; var hears := 10.0 + r.lvl("perception") * 6.0; var reach := 38.0 + r.lvl("perception") * 14.0; var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
 	if game.arena.kind == "terrain": var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
-	draw_arc(c, R, 0, TAU, 72, Style.soft(P.line, 0.9), 2.0, true); draw_line(c - Vector2(R, 0), c + Vector2(R, 0), Style.soft(P.line, 0.14), 1); draw_line(c - Vector2(0, R), c + Vector2(0, R), Style.soft(P.line, 0.14), 1); draw_arc(c, R * 0.5, 0, TAU, 40, Style.soft(P.line, 0.14), 1.0, true); var hd := _heading(f3, r)
-	if xeno: for e: Array in [[R + 9, -1.2, 0.5, 2.6], [R + 9, 1.9, 3.3, 2.6], [R + 14, -0.9, 0.2, 1.0], [R + 5, 3.5, 4.6, 1.0]]: draw_arc(c, e[0], e[1], e[2], 30, Style.soft(P.alt, 0.8), e[3], true)
-	else: for k in 72: var d := Vector2.from_angle(k * TAU / 72 - hd); draw_line(c + d * (R + 3), c + d * (R + (9 if k % 18 == 0 else 6)), Style.soft(P.line, 0.7 if k % 6 == 0 else 0.3), 1.2)
-	for k in 4: var q := c + Vector2.from_angle(k * PI / 2 - PI / 2 - hd) * (R - 11 if xeno else R + 17); text(q + Vector2(0, 5), "NESW"[k], 14 if k else 17, INK if k == 0 else DIM, 1, bold)
-	var sweep := fmod(_age * 1.6, TAU); for q in 7: draw_line(c, c + Vector2.from_angle(sweep - q * 0.045) * R, Style.soft(P.line, 0.26 * (1.0 - q / 7.0)), 1.5)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(6, 7), c + Vector2(0, 3), c + Vector2(-6, 7)]), INK); var inv := r.pilot.frame().inverse()
-	for it: Node3D in game.get_heavies(): var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; f = f.normalized() * minf(f.length(), R); draw_circle(c + f, 8, Style.soft(P.panel, 1.6), true, -1, true); _pin(c + f, 6.0) # beyond the edge they sit on the rim
+	for it: Node3D in _heavies: var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; _carry("pin", i, c + f.normalized() * minf(f.length(), R), [look, P.line]); i += 1 # beyond the edge they sit on the rim
 	for o: Robot in game.robots:
 		if o == r or not o.alive: continue
 		var foe := r.enemy_of(o); var l := inv * (o.global_position - r.global_position); var d := l.length()
-		if d > reach or (foe and o.fired_t > 2.0 and d > 10.0 + r.lvl("perception") * 6.0 and r.light_t <= 0.0): continue
-		var f := Vector2(l.x, l.z); f = f.normalized() * minf(f.length() / reach, 1.0) * (R - 8)
-		var col := FOE if game.ffa else team_col(o.team)
-		if l.y > 5.0: draw_colored_polygon(PackedVector2Array([c + f + Vector2(0, -6), c + f + Vector2(5, 4), c + f + Vector2(-5, 4)]), col)
-		elif l.y < -5.0: draw_colored_polygon(PackedVector2Array([c + f + Vector2(0, 6), c + f + Vector2(5, -4), c + f + Vector2(-5, -4)]), col)
-		else: draw_circle(c + f, 5, col, true, -1, true)
+		if d > reach or (foe and o.fired_t > 2.0 and d > hears and r.light_t <= 0.0): continue
+		var f := Vector2(l.x, l.z); _carry("pip", o.idx, c + f.normalized() * minf(f.length() / reach, 1.0) * (R - 8), [1 if l.y > 5.0 else (-1 if l.y < -5.0 else 0), FOE if game.ffa else team_col(o.team)])
+
+func _names(r: Robot, slot: int) -> void: # over one's mates
+	if game.ffa: return
+	var cam := r.pilot.cam; var on := Rect2(-50, -50, size.x + 100, size.y + 100)
+	for o: Robot in game.robots:
+		if o == r or not o.alive or o.team != r.team: continue
+		var at := o.global_position + o.up * 2.25; if cam.is_position_behind(at): continue
+		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team, team_col(o.team), o.callsign.to_upper() if at.distance_to(r.global_position) < 45.0 else "", slot])
 
 func _board(c: Vector2, W: float, H: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Style.soft(P.dark.darkened(0.4), 0.86)); var over: bool = game.state in ["over", "done"]; var top := 178.0; Style.corners(self, Rect2(28, 28, W - 56, H - 56), Style.soft(P.line, 0.7), 26.0)

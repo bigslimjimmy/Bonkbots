@@ -135,7 +135,10 @@ func _pickups() -> void:
 	var heavies := Defs.HEAVIES.duplicate(); heavies.shuffle()
 	for h: Dictionary in arena.heavy_spots: _add_pickup(heavies[i % heavies.size()], h.pos, h.up); i += 1
 
-func get_heavies() -> Array: return pickups.filter(func(p): return p.on and p.kind in Defs.HEAVIES).map(func(p): return p.node)
+func get_heavies() -> Array:
+	var l := []
+	for p: Dictionary in pickups: if p.on and p.kind in Defs.HEAVIES: l.append(p.node)
+	return l
 
 ## by: whose robot dropped it, for its paint. id: given by the host.
 func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id := 0) -> Dictionary:

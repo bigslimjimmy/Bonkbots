@@ -25,6 +25,7 @@ func _ready() -> void:
 	if "--duel" in OS.get_cmdline_user_args(): add_child(load("res://dev/duel.gd").new()); return
 	if "--soak" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new()); return
 	if "--stress" in OS.get_cmdline_user_args(): add_child(load("res://dev/stress.gd").new()); return
+	if "--readouts" in OS.get_cmdline_user_args(): add_child(load("res://dev/readouts.gd").new()); return
 	if "--walk" in OS.get_cmdline_user_args(): add_child(load("res://dev/walk.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return
 	to_menu()

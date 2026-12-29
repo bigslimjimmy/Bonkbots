@@ -2,6 +2,12 @@ class_name Fx extends Node3D
 ## Pooled visual effects: tracers, sparks, blasts and flashes. Robot wreckage lives in wreck.gd.
 
 static var _m := {}
+## Says whether any of the box can be seen, for things that needn't move while nobody looks. Without a screen everything counts as seen.
+class Watcher extends VisibleOnScreenNotifier3D:
+	static var blind := DisplayServer.get_name() == "headless"
+	var born := Engine.get_process_frames()
+	func sees() -> bool: return blind or is_on_screen() or Engine.get_process_frames() < born + 6 # it hasn't had the time to look yet
+static func watcher(on: Node3D, box: AABB) -> Watcher: var w := Watcher.new(); w.aabb = box; on.add_child(w); return w
 static func mat(mode: int) -> ShaderMaterial:
 	if not _m.has(mode):
 		var s := ShaderMaterial.new(); s.shader = load("res://shaders/fx.gdshader"); s.set_shader_parameter("mode", mode); _m[mode] = s

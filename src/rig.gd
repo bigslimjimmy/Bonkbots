@@ -138,6 +138,7 @@ var _closet := randf() * 0.3
 var _feelt := 0.0
 var _foot := 0
 var _skip := 0.0
+var _seen: Fx.Watcher # with room around it, for its shadow
 var _gnd := PackedFloat32Array([0, 0])     # ground under each foot, above or below the robot's own
 var _gwant := PackedFloat32Array([0, 0])
 var _nrm := PackedVector3Array([Vector3.UP, Vector3.UP])
@@ -283,10 +284,10 @@ func _stand(i: int, want: Vector3, turn: float, dt: float, X: Transform3D) -> fl
 
 ## vel is in the robot's own space.
 func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool, wall: float) -> void:
-	if live: # far away, every second frame will do
-		_closet -= dt; _skip += dt
+	if live: # far away every second frame will do, and out of sight every third
+		_closet -= dt; _skip += dt; if _seen == null: _seen = Fx.watcher(self, AABB(Vector3(-3, -2, -3), Vector3(6, 6, 6)))
 		if _closet <= 0.0: _closet = 0.3; var c := get_viewport().get_camera_3d(); _close = c != null and c.global_position.distance_squared_to(global_position) < NEAR * NEAR
-		if not _close and _skip < 0.024: return
+		if _skip < (0.040 if _seen and not _seen.sees() else (0.0 if _close else 0.024)): return
 		dt = _skip; _skip = 0.0
 	dt = minf(dt, 0.05); _t += dt; if live: _acts(dt)
 	var duel := fight != null and fight.on() and crawl <= 0.0; var mv := moves; var ball := 0.0

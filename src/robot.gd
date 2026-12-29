@@ -217,7 +217,9 @@ func _physics_process(dt: float) -> void:
 	if not alive: return
 	if not mine: game.link.follow(self, dt); return
 	if not _sound(): return
-	for k in ["cool", "swap_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "protect_t", "swing_t", "tactic_wait", "_padcool", "_slidecool", "_wall_t", "_leapt", "_jbuf", "_coyote", "lunge_t", "throw_t"]: set(k, maxf(0.0, get(k) - dt))
+	cool = maxf(0.0, cool - dt); swap_t = maxf(0.0, swap_t - dt); stun_t = maxf(0.0, stun_t - dt); light_t = maxf(0.0, light_t - dt); boost_t = maxf(0.0, boost_t - dt); jump_t = maxf(0.0, jump_t - dt)
+	over_t = maxf(0.0, over_t - dt); protect_t = maxf(0.0, protect_t - dt); swing_t = maxf(0.0, swing_t - dt); tactic_wait = maxf(0.0, tactic_wait - dt); lunge_t = maxf(0.0, lunge_t - dt); throw_t = maxf(0.0, throw_t - dt)
+	_padcool = maxf(0.0, _padcool - dt); _slidecool = maxf(0.0, _slidecool - dt); _wall_t = maxf(0.0, _wall_t - dt); _leapt = maxf(0.0, _leapt - dt); _jbuf = maxf(0.0, _jbuf - dt); _coyote = maxf(0.0, _coyote - dt)
 	hurt_t += dt; fired_t += dt; _legs(dt)
 	slow_t = maxf(0.0, slow_t - dt)
 	if game.state != "live": mv = Vector2.ZERO; fire = false; jump = false; self_destruct = false
@@ -262,10 +264,11 @@ func _process(dt: float) -> void:
 
 # ---------------------------------------------------------------- movement
 
+var _asks: PhysicsRayQueryParameters3D # the same question sixty times a tick: only the ends change
 func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	if not a.is_finite() or not b.is_finite(): return {}
-	var q := PhysicsRayQueryParameters3D.create(a, b, mask); q.exclude = [get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(q)
+	if _asks == null: _asks = PhysicsRayQueryParameters3D.new(); _asks.exclude = [get_rid()]
+	_asks.from = a; _asks.to = b; _asks.collision_mask = mask; return get_world_3d().direct_space_state.intersect_ray(_asks)
 
 func _move(dt: float) -> void:
 	global_basis = aim_basis; up_direction = up

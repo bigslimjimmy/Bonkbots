@@ -277,8 +277,12 @@ func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 		if r.arena.hot(pos) or (r.arena.city and not r.on_floor and pos.y < r.arena.city.T - 0.4 and _drop(pos + r.up * 0.5)): _wade(pos); return # out, out, out
 		if r.on_floor: _dry = pos
 	if dir.length() > 0.05:
-		var k := minf(1.0, dir.length()); dir = _steer(dir.normalized()) if _way_up.is_empty() else dir.normalized()
-		if (r.arena.rim > 0.0 and not _below() or r.arena.cfg.has("burn")) and _way_up.is_empty(): dir = _mind_the_gap(dir)
+		var k := minf(1.0, dir.length()); dir = dir.normalized()
+		if _way_up.is_empty():
+			if _fresh and r.on_floor and dir.dot(_asked) > 0.996: _fresh = false; dir = _went # a moment ago the way was clear, and it is the same way
+			else:
+				_asked = dir; dir = _steer(dir); if r.arena.rim > 0.0 and not _below() or r.arena.cfg.has("burn"): dir = _mind_the_gap(dir)
+				_went = dir; _fresh = true
 		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if face.length() > 0.05:
@@ -354,6 +358,7 @@ func _mind_the_gap(d: Vector3) -> Vector3:
 			if a != 0.0: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
 			return q
 	return (_dry - r.global_position).slide(r.up).normalized() if _dry.is_finite() and r.arena.cfg.has("burn") else d
+var _asked := Vector3.ZERO; var _went := Vector3.ZERO; var _fresh := false # which way it wanted to go last, and which way it found
 var _dry := Vector3.INF # where it last stood safely
 ## In the lava: makes for the nearest edge it can haul itself onto, out from under any deck first.
 var _shore := {}

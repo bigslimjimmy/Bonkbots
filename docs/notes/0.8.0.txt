@@ -8,6 +8,7 @@
 - Strength makes your blows count. Every level hits 20% harder and throws the other robot further, with fists and with the mallet.
 - New sounds in the menus: one soft boop for each press.
 - Everything stands in the ground now. Snow, sand and soil bank up against walls, posts and trees, and slabs of rock lie on each other.
+- Full matches with 12 robots ask less of the Deck.
 
 # Fixed
 - Walls and floors flickered, worst of all in Quarantine, The Narrows and Longdrop. All 13 arenas have been gone over for it.

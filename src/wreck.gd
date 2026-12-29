@@ -329,9 +329,10 @@ func _last_pull(b: Body, t: float, s: float) -> void: # it had plans
 
 # ---------------------------------------------------------------- gravity
 
+var _asks := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
 func _ray(a: Vector3, c: Vector3) -> Dictionary:
 	if not a.is_finite() or not c.is_finite(): return {}
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, c, 1))
+	_asks.from = a; _asks.to = c; return get_world_3d().direct_space_state.intersect_ray(_asks)
 
 func _step(b: Body) -> void:
 	b.t += TICK
@@ -502,7 +503,7 @@ func shards(p: Vector3, v: Vector3, n: int, heat: float, wild: float, big := 1.0
 	var g := arena.gravity_at(p); var up := -g.normalized() if g.length() > 0.1 else Vector3.UP; var h := _ray(p, p - up * 5.0)
 	for i in n:
 		_spi = (_spi + 1) % SHARDS; var d := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized(); var e: Dictionary = _sp[_spi]
-		e.p = p + d * 0.08; e.v = v + d * wild * randf_range(0.4, 1.0) + up * randf() * 1.5; e.b = Basis(d, randf() * TAU); e.a = d; e.s = randf_range(8, 24); e.t = randf_range(5.0, 7.0); e.h = heat * randf_range(0.5, 1.0); e.z = randf_range(0.012, 0.046) * big; e.d = randf(); e.g = h.position if h else p - up * 50.0; e.n = h.normal if h else up; e.still = false; e.k = g
+		e.p = p + d * 0.08; e.v = v + d * wild * randf_range(0.4, 1.0) + up * randf() * 1.5; e.b = Basis(d, randf() * TAU); e.a = d; e.s = randf_range(8, 24); e.t = randf_range(5.0, 7.0); e.h = heat * randf_range(0.5, 1.0); e.z = randf_range(0.012, 0.046) * big; e.d = randf(); e.g = h.position if h else p - up * 50.0; e.n = h.normal if h else up; e.still = false; e.k = g; _shard.set_instance_custom_data(_spi, Color(e.h * e.h, e.d, 0, 0))
 
 ## The plasma flash itself: a blue-white star with an orange fringe, always facing you.
 func flare(p: Vector3, _n: Vector3) -> void: _flare.position = p; _flaret = 0.26; _flare.visible = true
@@ -524,13 +525,14 @@ func _process(dt: float) -> void:
 		var e: Dictionary = _sp[i]; if e.t <= 0.0: continue
 		e.t -= dt
 		if e.t <= 0.0: _shard.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -900, 0))); continue
-		if e.still and e.h <= 0.0 and e.t > 0.5: continue
+		var going: bool = not e.still or e.t < 0.5; if not going and e.h <= 0.0: continue # lies there, cold
 		if not e.still:
 			e.v += e.k * dt; e.p += e.v * dt; e.b = Basis(e.a, e.s * dt) * (e.b as Basis)
 			if (e.p - e.g).dot(e.n) < 0.012 and e.v.dot(e.n) < 0.0:
 				if e.v.length() > 2.2: e.v = (e.v as Vector3).bounce(e.n) * 0.34; e.s *= 0.5
 				else: e.still = true; e.p -= e.n * ((e.p - e.g).dot(e.n) - 0.006); e.b = Arena.frame(Vector3.ZERO, e.n, e.s).basis.orthonormalized() * Basis(Vector3.RIGHT, PI / 2)
-		e.h = maxf(0.0, e.h - dt * 0.55); _shard.set_instance_transform(i, Transform3D((e.b as Basis).scaled_local(Vector3.ONE * e.z * minf(1.0, e.t * 2.0)), e.p)); _shard.set_instance_custom_data(i, Color(e.h * e.h, e.d, 0, 0))
+		if e.h > 0.0: e.h = maxf(0.0, e.h - dt * 0.55); _shard.set_instance_custom_data(i, Color(e.h * e.h, e.d, 0, 0))
+		if going: _shard.set_instance_transform(i, Transform3D((e.b as Basis).scaled_local(Vector3.ONE * e.z * minf(1.0, e.t * 2.0)), e.p))
 	for e: Dictionary in _arcs: if e.t > 0.0: e.t -= dt; if e.t <= 0.0: e.n.visible = false
 	if _flaret > 0.0: _flaret -= dt; _flare.set_instance_shader_parameter("age", 1.0 - maxf(0.0, _flaret) / 0.26); if _flaret <= 0.0: _flare.visible = false
 var _acc := 0.0
