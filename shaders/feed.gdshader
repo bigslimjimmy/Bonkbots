@@ -19,9 +19,9 @@ vec3 tube(vec2 uv, vec2 px, float split) {
 	float lo = min(lm, min(min(a, b), min(c, d))), hi = max(lm, max(max(a, b), max(c, d)));
 	if (hi - lo > 0.045) { vec2 dir = vec2((c + d) - (a + b), (a + c) - (b + d)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * 0.03, 0.008)), -7.0, 7.0) * px;
 		vec3 s = 0.5 * (textureLod(screen, uv - dir * 0.1667, 0.0).rgb + textureLod(screen, uv + dir * 0.1667, 0.0).rgb), w = s * 0.5 + 0.25 * (textureLod(screen, uv - dir * 0.5, 0.0).rgb + textureLod(screen, uv + dir * 0.5, 0.0).rgb); float l = lum(w); m = l < lo || l > hi ? s : w; lm = lum(m); }
-	vec3 sum = m * 2.0, all = vec3(0.0); float n = 2.0; vec3 far = vec3(0.0);
-	for (int i = 0; i < 8; i++) { float g = float(i) * 0.7854 + 0.39; vec2 o = vec2(cos(g), sin(g)); vec3 q = textureLod(screen, uv + o * px * vec2(3.1, 2.4), 0.0).rgb; float e = lum(q) - lm, k = exp(-e * e * 300.0); sum += q * k; n += k; all += q; if (i % 2 == 0) far += max(textureLod(screen, uv + o * px * 9.5, 0.0).rgb - 0.62, 0.0); }
-	return max(sum / n + (m - all * 0.125) * 0.42, 0.0) + far * 0.12; // flat faces smooth, edges crisp
+	vec3 sum = m * 1.7, all = vec3(0.0); float n = 1.7; vec3 far = vec3(0.0);
+	for (int i = 0; i < 8; i++) { float g = float(i) * 0.7854 + 0.39; vec2 o = vec2(cos(g), sin(g)); vec3 q = textureLod(screen, uv + o * px * vec2(3.1, 2.4), 0.0).rgb; float e = lum(q) - lm, k = exp(-e * e * 200.0); sum += q * k; n += k; all += q; if (i % 2 == 0) far += max(textureLod(screen, uv + o * px * 9.5, 0.0).rgb - 0.62, 0.0); }
+	return max(sum / n + (m - all * 0.125) * 0.13, 0.0) + far * 0.12; // flat faces smooth, edges crisp
 }
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
 void vertex() {
