@@ -21,7 +21,7 @@ Sky and landscape keys for a map in `defs.gd`: `moon`, `giant`, `moonlet` = [bea
 
 ## Controls (Settings > Button layout has "Classic" too)
 RT fire, LT throw, click right stick = zoom on/off, click left stick = sprint (again = slide), B melee, Y swap weapon, X tactic,
-RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct.
+RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct. View switches between first and third person, held it shows the scores. F11: full screen or a window.
 
 ## Friends
 FRIENDS page: host, or join from the list (same Wi-Fi) or with codes (internet; both sides must type the other's code). Up to 4 players.
@@ -36,6 +36,9 @@ Private projects need an access key on each device (`state/access-key`, readable
 `dev/release.sh VERSION` checks and builds a release from what's committed and uploads nothing. **Every version is published only after its owner has said yes to that version.** Notes: `docs/notes/VERSION.txt`.
 `dev/launchtest.sh` tests all of it against a pretend GitHub. `dev/harness.gd --menu --bay=DIR` takes the launcher's pictures from the game.
 
+## Windows
+`dev/windows.sh OUTDIR GODOT.zip` turns a finished build into `BonkBots-Windows-VERSION.zip`: the same game with Godot's own Windows program, no launcher, no updates by itself. Tested under Proton; it plays with Decks of the same version.
+
 ## Music
 `mus/` (makers and licences in `mus/README.md`), `src/radio.gd` plays it: hangar tunes, a new track every round with its drop on GO.
 
@@ -43,11 +46,12 @@ Private projects need an access key on each device (`state/access-key`, readable
 Verdant Reach: solarpunk valley. Overgrowth: jungle and lagoon at first light. Quarantine: laboratories the plants have taken over. Redline Citadel: refinery in red mesas at dusk.
 Shatterbelt: gardens on the pieces of a moon, above the clouds. Cinder Twins: basalt and lava. The Spindle: farmland inside a turning drum. Whiteout Moon: snow, conifers and frozen scrub. Vesper Spires: alien towers under a violet evening.
 The Narrows: a rainy canyon of a city, seven storeys from the street to the roofs. Longdrop: a shaft town under two suns, ten storeys.
-Those two are kind `stack`: `src/plans.gd` is the plan (4 m cells, 4.5 m storeys), `src/city.gd` lays it out and finds the ways, `src/facade.gd` draws the walls and what stands on them. `dev/plan.gd` prints whether every place can be reached.
+Fabrication Plant and Brood Forge: where Anthrobots are built and Xenobots are grown, over a melt that burns (`src/plant.gd`, `src/brood.gd`). `src/overhead.gd` and `src/assembly.gd` move the half-built robots, `src/dolls.gd` lets them be shot to pieces, `dev/line.gd` bakes them.
+Those four are kind `stack`: `src/plans.gd` is the plan (4 m cells, 4.5 m storeys), `src/city.gd` lays it out and finds the ways, `src/facade.gd` draws the walls and what stands on them. `dev/plan.gd` prints whether every place can be reached.
 Arena "Journey" plays nine of them in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
 
 ## Checks
-Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test`;
+Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test` (only some of them: `--menus`, `--dolls`, `--dash`, `--mallets`, `--energy`);
 bot matches: `dev/harness.gd` lists the options; `dev/shoot.sh DIR NAME --map=1` takes screenshots off-screen.
 `--sights=0` photographs every gun aimed (`--hip` from the hip), `--menu --tab=N` the menus, `--board` the scoreboard, `--hull=0.2` a damaged robot, `--die=S` the death page.
 `--split=S` freezes a match after S seconds and prints what each layer of the HUD costs the GPU; for timing a match add `--first=900`, saving pictures takes half a second each.

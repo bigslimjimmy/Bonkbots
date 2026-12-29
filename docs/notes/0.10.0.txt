@@ -1,0 +1,18 @@
+# New
+- First or third person, whenever you like. The View button switches in the middle of a match, and the line at the bottom of the screen says so. SETTINGS, Gun view sets how you start. Hold View for the scores.
+- Both works are running. Half-built robots ride along on hooks overhead, stop, get their next part and move on. Every robot that hangs, stands or lies on a belt can be shot to pieces: heads come off, cores go up. New ones come down the line.
+- New paint for both kinds of robot: brown, camouflage and violet camouflage. The Anthrobots' is sprayed on in patches, the Xenobots' grew in as stripes. No tokens needed.
+- A version for Windows.
+
+# Better
+- Robots walk and run like something with weight: hips, chest and weapon move with the legs, Anthrobots vault over a straight leg, Xenobots spring.
+- Guns sound like guns: a crack, a body and a tail.
+- The menus tap and click like a machine.
+- Light, color and air in every arena. Shafts of sun, bluer skies over Verdant Reach and Overgrowth, a sky you can see over Longdrop, volcanoes with gullies and running lava around both works, crust on the lava of the Cinder Twins, a clearer night over the Vesper Spires.
+- Leaves thin out in front of the camera instead of filling the screen.
+- On a monitor or TV the arena is drawn to fit what the Deck can do at 60. SETTINGS, Big screens has a switch for that.
+
+# Fixed
+- Packet Dash sometimes took the energy and went nowhere. It always goes now, and if there's no room at all it costs nothing.
+
+Friends who play together all need 0.10.0.
