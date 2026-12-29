@@ -42,6 +42,9 @@ void mech_star(vec3 tone_, vec2 u2, vec3 N, vec3 V, out vec3 col, out float r, o
 	vec3 deep = tone_ * vec3(0.62, 0.30, 0.95), hot = mix(tone_, vec3(1.0, 0.92, 1.0), 0.62); float back = 1.0 - clamp(dot(N, V), 0.0, 1.0);
 	lit = deep * (0.12 + 0.30 * m) + deep * arm * 0.85 + mix(tone_, hot, 0.5) * thread * (0.35 + 0.8 * m) + hot * core * 0.95 + tone_ * smoothstep(0.80, 0.90, vnoise(vec3(u2 * 16.0, 3.0))) * 0.8 + tone_ * back * back * 0.35; lit *= mix(1.0, 0.35, smoothstep(0.80, 1.0, d)); col = deep * 0.06; r = 0.07;
 }
+#ifndef CAMO_FINE
+#define CAMO_FINE 1.0
+#endif
 // Camouflage, sprayed on in patches that run on round the plates. p: where on the part, in metres. k: the colour it starts from, and which pattern.
 vec3 camo(vec3 p, vec4 k) {
 	bool grown = k.a < 0.63, violet = grown ? k.a < 0.50 : k.a < 0.77; vec3 q = p + state.w * 5.1;
@@ -56,7 +59,7 @@ vec3 camo(vec3 p, vec4 k) {
 }
 void mech(int code_, vec3 tone_, vec4 low_, vec2 uv, float ao, vec2 u2, vec3 N, vec3 V, vec3 P, out vec3 col, out float met, out float r, out vec3 nn, out vec3 lit) {
 	int pal = code_ & 3; bool sten = code_ >= 8 && pal != 3, painted = pal == 1 || pal == 2 || code_ == 11; met = unmoved(uv.x) - 2.0 * float(code_); r = uv.y; col = tone_; lit = vec3(0.0); nn = N;
-	if (paint_a.a < 0.93 && pal == 1) { vec3 t0 = tone_ / max(paint_a.rgb, vec3(0.004)); tone_ = t0 * camo(vec3(low_.z, low_.x, low_.w), paint_a); col = tone_; }
+	if (paint_a.a < 0.93 && pal == 1) { vec3 t0 = tone_ / max(paint_a.rgb, vec3(0.004)); tone_ = t0 * camo(vec3(low_.z, low_.x, low_.w) * CAMO_FINE, paint_a); col = tone_; }
 	if (code_ == 15) { if (uv.y < 0.07) mech_star(tone_ * lamp, u2, N, V, col, r, lit); else mech_glass(tone_ * lamp, u2, N, V, col, r, lit); met = 0.0; return; }
 	if (pal == 3 && !painted) { lit = tone_ * lamp; col = tone_ * 0.04; r = 0.10; met = 0.0; return; } // a lamp behind clear glass
 	if (met > 0.4 && r < 0.2 && !painted) return; // lenses, piston rods and solar cells are wiped clean

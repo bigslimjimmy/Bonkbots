@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode fog_disabled; // mist lies on the ground, not on what is held up to the eye
 #include "lib.gdshaderinc"
+#define CAMO_FINE 2.4 // so close to the eye the same patches would each cover half an arm
 #include "mech.gdshaderinc"
 // What the player holds. Depth is squeezed toward the lens so it never pokes into a wall.
 instance uniform vec4 mag = vec4(0.0); // the magazine: where it is, and how far it is tipped, in the weapon's space

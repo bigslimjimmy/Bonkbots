@@ -18,6 +18,7 @@ void fragment() {
 		vec4 t = texture(tex, UV); t.rgb = mix(t.rgb, vec3(dot(t.rgb, vec3(0.42, 0.42, 0.16))) * vec3(1.02, 1.12, 0.52), calm); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.28), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.45; // small versions keep their leaf cover
 		c = mix(t.rgb * high * (0.55 + 0.95 * shade), mix(low, high, clamp(dot(t.rgb, vec3(1.4)) * 2.0 * shade, 0.0, 1.0)), dye);
 	}
+	if (cards > 0.5 && !IN_SHADOW_PASS) ALPHA *= smoothstep(0.35, 1.7, length(VERTEX)); // nobody plays with a leaf over his eyes: they thin out in front of the lens
 	if (cards > 0.5 && !IN_SHADOW_PASS) ALPHA *= smoothstep(0.12, 0.34, abs(dot(normalize(cross(dFdx(VERTEX), dFdy(VERTEX))), VIEW))); // a card seen on edge is only a streak
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	c = mix(c, c * vec3(1.10, 1.00, 0.84), patch_.x); c *= patch_.y; if (snow > 0.0) { float s = snow * smoothstep(0.55, 0.67, tnoise(at_ * 2.6) * 0.42 + tnoise(at_ * 9.0) * 0.24 + tnoise(at_ * 41.0) * 0.14 + shade * 0.28); c = mix(c, vec3(0.80, 0.85, 0.91), s * 0.92); } ALBEDO = c; ROUGHNESS = 0.8; BACKLIGHT = c * 0.5; AO = 0.35 + 0.65 * clamp(shade * 1.1, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
