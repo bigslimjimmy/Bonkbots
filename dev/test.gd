@@ -25,6 +25,47 @@ func _crates(g: Match) -> void:
 	d.t = -99.0; await ticks(12); ok("and then it is gone", not g.pickups.has(d) and not is_instance_valid(c)); p.slots.main.res = full; p.slots.side.res = 60; p.mun = 2; g._sky = 1e9
 
 ## The robots of the two works can be shot to pieces, and new ones come. --test --dolls [--pics=DIR, with a window]
+## Every page of the menu with the buttons of a controller and nothing else: everything can be reached, is on the screen when it is, and there is a way back.
+func _only_menus(m: Node) -> void:
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.trim_prefix("--pics=")
+	m.to_menu(); await ticks(6); Game.pad_dev = 6; Game.pad = true; Game.bind()
+	var press := func(b: int, wait := 3) -> void:
+		for down: bool in [true, false]:
+			var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = b; e.pressed = down; Input.parse_input_event(e); for i in wait: await get_tree().process_frame
+	var on := func() -> Control: return m.get_viewport().gui_get_focus_owner()
+	var seen_ := func(c: Control) -> bool: var r := c.get_global_rect(); return m.get_viewport().get_visible_rect().grow(1.0).encloses(r) and (not m.menu.scroll.is_visible_in_tree() or m.menu.scroll.get_global_rect().grow(1.0).encloses(r))
+	var name_ := func(c: Control) -> String: return "nothing" if c == null else (str(c.cap) if c is Archive.Cell else str(c.get("text")))
+	for kind: String in Defs.KINDS:
+		m.menu.open(0); m.menu.become(kind); await ticks(3)
+		for t in Menu.TABS.size():
+			await ticks(3); var what := "%s, %s" % [Menu.TABS[t], kind]; ok("%s: that's the page" % what, m.menu.tab == t, m.menu.tab)
+			ok("%s: something is selected" % what, on.call() != null and on.call() in m.menu.buttons(), name_.call(on.call())); await _pic("%s_%d" % [kind, t])
+			if m.menu.scroll.visible:
+				var all: Array = m.menu.buttons(); var was := {}; var off := []; var stuck := []
+				for i in all.size() + 1:
+					var c: Control = on.call(); if c == null: stuck.append(i); break
+					was[name_.call(c)] = true; await ticks(2); if not seen_.call(c): off.append(name_.call(c))
+					if c.has_node("v") and "\u2039" in c.get_node("v").text and c.is_visible_in_tree():
+						var v0: String = c.get_node("v").text; var many := all.size(); var me: String = c.text
+						await press.call(JOY_BUTTON_DPAD_RIGHT); var c1: Control = on.call(); if c1 == null or name_.call(c1) != me: stuck.append("%s goes to %s" % [me, name_.call(c1)])
+						await press.call(JOY_BUTTON_DPAD_LEFT); all = m.menu.buttons(); c = on.call(); if c == null or c.get_node_or_null("v") == null or c.get_node("v").text != v0 or all.size() != many: stuck.append("%s: %s" % [me, v0])
+						if c: was[name_.call(c)] = true
+					await press.call(JOY_BUTTON_DPAD_DOWN)
+				ok("%s: down goes through all of it" % what, all.all(func(b: Button) -> bool: return was.has(b.text)), all.filter(func(b: Button) -> bool: return not was.has(b.text)).map(name_)); ok("%s: what is selected is on the screen" % what, off.is_empty(), off); ok("%s: a step changes that row and stays there" % what, stuck.is_empty(), stuck)
+				await _pic("%s_%db" % [kind, t])
+				for i in all.size() + 2: await press.call(JOY_BUTTON_DPAD_UP)
+				ok("%s: and up again" % what, on.call() == all[0] or on.call() == all[-1], name_.call(on.call()))
+			else: ok("%s: what is selected is on the screen" % what, m.menu.buttons().filter(func(b: Button) -> bool: return not m.get_viewport().get_visible_rect().grow(1.0).encloses(b.get_global_rect())).is_empty())
+			await press.call(JOY_BUTTON_RIGHT_SHOULDER)
+		ok("%s: after the last page comes the first" % kind, m.menu.tab == 0, m.menu.tab)
+		for t in range(1, Menu.TABS.size()):
+			m.menu.open(t); await ticks(3); await press.call(JOY_BUTTON_Y); await ticks(3); ok("%s: the other robot, same page" % Menu.TABS[t], m.menu.tab == t and Game.data.kind != kind and on.call() != null, [m.menu.tab, Game.data.kind]); await press.call(JOY_BUTTON_Y); await ticks(3)
+			await press.call(JOY_BUTTON_B); await ticks(3); ok("%s: B goes back" % Menu.TABS[t], m.menu.tab == 0 and Game.data.kind == kind and on.call() != null, m.menu.tab)
+	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 12, mallet = 0}); await ready_(m); await ticks(10)
+	await press.call(JOY_BUTTON_START); await ticks(4); ok("Start pauses", m.pause != null and get_tree().paused); await _pic("pause"); ok("Resume is selected", name_.call(on.call()) == "Resume", name_.call(on.call()))
+	await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); ok("down to Leave match", name_.call(on.call()) == "Leave match", name_.call(on.call())); await press.call(JOY_BUTTON_DPAD_UP); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(4); ok("A on Resume goes on", m.pause == null and not get_tree().paused)
+	await press.call(JOY_BUTTON_START); await ticks(4); await press.call(JOY_BUTTON_B); await ticks(4); ok("B leaves the pause too", m.pause == null and not get_tree().paused); if m.pause: await press.call(JOY_BUTTON_START); await ticks(3)
+	await press.call(JOY_BUTTON_START); await ticks(4); await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(8); ok("Leave match leads to the menu", m.game == null and m.menu != null and m.menu.tab == 0 and on.call() != null)
 func _only_dolls(m: Node) -> void:
 	for map in [12, 13]:
 		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = map, mallet = 0}); await ready_(m); await _dolls(m.game, map)
@@ -243,6 +284,7 @@ func _ready() -> void:
 	var m := get_parent()
 	if "--mallets" in OS.get_cmdline_user_args(): await _only_mallets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--energy" in OS.get_cmdline_user_args(): await _only_energy(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	# garage

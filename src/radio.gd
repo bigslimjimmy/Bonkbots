@@ -79,7 +79,7 @@ class Card extends Control:
 			var n := Style.wide(F, s, 14) + Style.wide(G, u, 14) + 12.0; var e := size.x - 34.0 - n; draw_rect(Rect2(e, 22, n, 22), Color(P.dark, 0.8 * a)); draw_rect(Rect2(e, 22, 3, 22), Color(P.line, a))
 			draw_string(F, Vector2(e + 9, 38), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(P.ink, a)); draw_string(G, Vector2(e + 9 + Style.wide(F, s, 14), 38), u, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(P.line, a)); return
 		if radio.where == Radio.HANGAR: # there is room for two lines there
-			w = maxf(Style.wide(F, s, 17), Style.wide(G, by, 15)) + 60.0; var e := size.x - 46.0 - w; draw_rect(Rect2(e, 44, w, 46), Color(P.dark, 0.72 * a)); draw_rect(Rect2(e, 44, 3, 46), Color(P.line, a)); for i in 5: var h := 5.0 + 24.0 * absf(sin(t * (5.1 + i * 1.7) + i * 1.3)); draw_rect(Rect2(e + 14 + i * 5, 81.0 - h, 3, h), Color(P.line, 0.9 * a))
+			w = maxf(Style.wide(F, s, 17), Style.wide(G, by, 15)) + 60.0; var e := maxf(size.x - 46.0 - w, minf(size.x * 0.5 + 296.0, size.x - 14.0 - w)); draw_rect(Rect2(e, 44, w, 46), Color(P.dark, 0.72 * a)); draw_rect(Rect2(e, 44, 3, 46), Color(P.line, a)); for i in 5: var h := 5.0 + 24.0 * absf(sin(t * (5.1 + i * 1.7) + i * 1.3)); draw_rect(Rect2(e + 14 + i * 5, 81.0 - h, 3, h), Color(P.line, 0.9 * a))
 			draw_string(F, Vector2(e + 48, 64), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(P.ink, a)); draw_string(G, Vector2(e + 48, 82), by, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(P.line, a)); return
 		var x := size.x - w - 34.0; var y := size.y - 40.0; draw_rect(Rect2(x, y, w, 27), Color(P.dark, 0.72 * a)); draw_rect(Rect2(x, y, 3, 27), Color(P.line, a))
 		for i in 5: var h := 4.0 + 13.0 * absf(sin(t * (5.1 + i * 1.7) + i * 1.3)); draw_rect(Rect2(x + 14 + i * 5, y + 22.0 - h, 3, h), Color(P.line, 0.9 * a))
