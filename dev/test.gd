@@ -296,6 +296,14 @@ func _feel(m: Node) -> void:
 	stand.call(20.0); await ticks(2); step.call(1, true); var one := v.alive; step.call(80, false); step.call(1, true); ok("sniper: two anywhere scrap a robot with every upgrade", one and not v.alive, [one, v.alive, v.shield, v.hull])
 	v.spawn({pos = p.global_position + p.view_dir() * 20.0, up = p.up}); stand.call(20.0, 0.47); give.call("sniper", 5); p.ads = true; await ticks(2); step.call(1, true); var near := v.shield < v.shield_max; stand.call(20.0, 0.80); step.call(80, false); await ticks(2); step.call(1, true); ok("sniper: shaving the paint off is a hit, a hand's breadth further is not", near and v.shield == v.shield_max, [near, v.shield])
 	stand.call(3.0); await ticks(2); ok("no call to finish somebody who still has a shield", p.punchable(true) == null and p.punchable() == v); v.shield = 0.0; ok("but once it is gone there is", p.punchable(true) == v); v.set_physics_process(true); p._strike(v); ok("and a punch does it, whatever the hull is made of", not v.alive, v.hull)
+	if _dir != "": # what it looks like: the call to finish it, through the scope, and running while it reloads
+		for how: String in ["finish", "scope", "run"]:
+			p.spawn(g.arena.spawns[3]); p.set_physics_process(true); await ticks(30)
+			for i in 24: var o := p.eye() + p.view_dir() * 4.0; var h := p._ray(o, o - p.up * 3.0); if h.is_empty() or absf(h.position.y - p.global_position.y) > 0.3 or not p._ray(p.eye() - p.up * 0.6, o - p.up * 0.6).is_empty(): p.aim_basis = p.aim_basis.rotated(p.up, 0.26)
+			v.spawn({pos = p.global_position + p.view_dir() * (4.0 if how == "finish" else 34.0) + p.up * 0.3, up = p.up}); v.set_physics_process(true); await ticks(20); v.protect_t = 0.0; v.shield = 0.0; v.hurt_t = 0.0
+			give.call("sniper" if how == "scope" else "rifle", 5); if how == "scope": p.slots.main.sight = "scope"; p.arm(); p.pilot.show_gun(); p.pilot._zoom = true
+			if how == "run": p.reload(); Input.action_press("fwd"); await ticks(3); Input.action_press("sprint"); await ticks(2); Input.action_release("sprint")
+			await ticks(24); await _pic("feel_" + how); Input.action_release("fwd"); p.pilot._zoom = false
 	give.call("lmg", 80); p.set_physics_process(true); m.to_menu(); await ticks(3)
 
 ## Every flight of stairs of the arenas with storeys, up in three lanes and down again, without a jump.
@@ -356,6 +364,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--stairs" in OS.get_cmdline_user_args(): await _stairs(m); print("RESULT done"); get_tree().quit(); return
 	if "--barrels" in OS.get_cmdline_user_args(): await _only_barrels(m); get_tree().quit(); return
