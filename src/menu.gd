@@ -65,9 +65,11 @@ var _stale := false
 var keypad: Keypad
 func _exit_tree() -> void: Net.listen(false)
 
+static func _aloft() -> bool: return int(Game.data.rules.mode) == 2 # Rocket Bonk goes where there is an edge
 ## The arena the next match starts in, as far as anybody knows.
 func _outside() -> String:
-	var m := int(Game.data.rules.map); return Defs.MAPS[Defs.JOURNEY[0] if m == 0 else (clampi(m, 1, Defs.MAPS.size()) - 1 if m > 0 else Defs.MAPS.size() - 1)].id
+	var m := int(Game.data.rules.map); if _aloft() and (m <= 0 or Defs.MAPS[m - 1].kind != "isles"): return Defs.MAPS[Defs.MAPS.find_custom(func(e: Dictionary) -> bool: return e.kind == "isles")].id
+	return Defs.MAPS[Defs.JOURNEY[0] if m == 0 else (clampi(m, 1, Defs.MAPS.size()) - 1 if m > 0 else Defs.MAPS.size() - 1)].id
 
 func _dye() -> void:
 	ui.theme = Style.theme(P); note.add_theme_color_override("font_color", P.ink); keys.add_theme_color_override("font_color", P.dim)
@@ -95,7 +97,7 @@ class Deco extends Control:
 		Style.corners(self, Rect2(22, 19, W - 44, H - 38), Style.soft(L, 0.75), 26.0); Style.logo(self, Vector2(x, 26), 47.0, P); put(Vector2(x, 93), "REMOTE COMBAT SPORT // PILOT TERMINAL" + ("█" if fmod(t, 1.1) < 0.6 else " "), 17, P.dim, 0.5)
 		# the sheet the list is on, and where the door leads
 		var r := Rect2(x - 312, 134, 624, H - 228); draw_rect(r, Color(D, 0.86)); draw_rect(Rect2(r.position, Vector2(r.size.x, 22)), Color(L, 0.20)); draw_rect(r, Style.soft(L, 0.42), false, 1.5); draw_line(r.position + Vector2(0, 22), r.position + Vector2(r.size.x, 22), Style.soft(L, 0.42), 1.0); Style.corners(self, r, L, 18.0, 3.0)
-		var F := Style.font("-Bold"); var how := int(Game.data.rules.map); var to := "THE JOURNEY STARTS HERE" if how == 0 else ("SHUFFLED: ANYWHERE" if how < 0 else "NEXT ARENA"); var ma: Dictionary = Defs.MAPS[Defs.MAPS.find_custom(func(m: Dictionary) -> bool: return m.id == menu.place)]
+		var F := Style.font("-Bold"); var how := int(Game.data.rules.map) if not Menu._aloft() else 1; var to := "THE JOURNEY STARTS HERE" if how == 0 else ("SHUFFLED: ANYWHERE" if how < 0 else "NEXT ARENA"); var ma: Dictionary = Defs.MAPS[Defs.MAPS.find_custom(func(m: Dictionary) -> bool: return m.id == menu.place)]
 		put(r.position + Vector2(9, 17), TABS[menu.tab], 17, P.ink, 0.0, F); put(Vector2(r.end.x - 9, r.position.y + 17), ma.name.to_upper() if how >= 0 else "SOMEWHERE", 17, P.ink, 1.0, F); put(Vector2(r.end.x - 21 - Style.wide(F, ma.name.to_upper() if how >= 0 else "SOMEWHERE", 17), r.position.y + 16), to, 15, L, 1.0)
 		for s: float in [-1.0, 1.0]: # rulers down its sides
 			var e := x + s * 318.0; for k in 41: draw_line(Vector2(e, r.position.y + r.size.y * k / 40.0), Vector2(e + s * (12 if k % 5 == 0 else 6), r.position.y + r.size.y * k / 40.0), Style.soft(L, 0.55 if k % 5 == 0 else 0.28), 1.0)
@@ -249,10 +251,10 @@ func _refresh() -> void:
 func _play() -> void:
 	var r: Dictionary = Game.data.rules
 	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("buy", null, -2.0); play.emit(r.duplicate())); _big_row(go, 32)
-	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _refresh.call_deferred())
+	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _retune.call_deferred())
 	_arenas(r)
 	_pick("Bots", "Bots fill both teams evenly with you.", r, "bots", [1, 3, 5, 7, 9, 11], ["1", "3", "5", "7", "9", "11"])
-	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS)
+	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you. Rookies alone are practice: no tokens.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS)
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
@@ -324,7 +326,7 @@ func _friends_host() -> void:
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
 	_pick("Friends are", "In Red v Blue: all on your side against the bots, or spread over both teams.", n, "pals", [0, 1], ["Together", "Against each other"])
 	_pick("Upgrades", "The same for all: every pilot's robot gets three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
-	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _refresh.call_deferred())
+	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _retune.call_deferred())
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	_arenas(r)
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])

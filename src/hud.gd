@@ -205,9 +205,17 @@ func _toasts(c: Vector2, H: float) -> void:
 	var y := H * 0.31
 	for t: Dictionary in game.toasts:
 		var col: Color = t.col; col.a = clampf(t.t * 3.0, 0, 1); var sub := INK; sub.a = col.a
+		_shade(Vector2(c.x, y - 11.0 + (12.0 if t.sub else 0.0)), Vector2(maxf(bold.get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x, font.get_string_size(t.sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x) * 0.5 + 90.0, 34.0 if t.sub else 22.0), 0.5 * col.a)
 		text(Vector2(c.x, y), t.text, 32, col, 1, bold); y -= 26 if t.sub else 0
 		if t.sub: text(Vector2(c.x, y + 50), t.sub, 20, sub, 1)
 		y -= 42
+
+## A soft dark patch behind words that have to be read in front of a bright sky.
+func _shade(c: Vector2, h: Vector2, a: float) -> void:
+	var on := Color(P.dark, a); var off := Color(P.dark, 0.0); var L := h.x; var m := L * 0.45; var y := h.y; var e := y * 0.35
+	for q: Array in [[-L, -m, off, on], [-m, m, on, on], [m, L, on, off]]:
+		draw_polygon(PackedVector2Array([c + Vector2(q[0], -y + e), c + Vector2(q[1], -y + e), c + Vector2(q[1], y - e), c + Vector2(q[0], y - e)]), PackedColorArray([q[2], q[3], q[3], q[2]]))
+		for s: float in [-1.0, 1.0]: draw_polygon(PackedVector2Array([c + Vector2(q[0], s * (y - e)), c + Vector2(q[1], s * (y - e)), c + Vector2(q[1], s * y), c + Vector2(q[0], s * y)]), PackedColorArray([q[2], q[3], off, off]))
 
 ## Heading of a direction, a turn being two pi and north nought.
 func _heading(v: Vector3, r: Robot) -> float:

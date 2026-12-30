@@ -125,7 +125,7 @@ func refit() -> void:
 
 func begin_play() -> void:
 	if link: Dolls.start()
-	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else ("ROCKET BONK!" if rockets else "FIGHT!"), "", 1.4)
+	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else ("ROCKET BONK!" if rockets else "FIGHT!"), "" if pays() or round_no > 1 else "Practice against rookies: no tokens", 1.4 if pays() or round_no > 1 else 2.6)
 	if host: tell("live", [])
 
 func _spawn_for(r: Robot) -> Dictionary:
