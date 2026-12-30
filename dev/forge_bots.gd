@@ -61,6 +61,8 @@ static func _on(b, S, uu: float, y: float, t := 0.0) -> Transform3D: var o: Vect
 
 ## Closed round a grip that runs through (-0.014, -l) along z. Outer face, the back of the hand, to +x. h: size, m: plate.
 static func hand(b, l: float, h: float, m: Array, big := 1.0) -> void:
+	var was: bool = Smith.bare; Smith.bare = false; _hand(b, l, h, m, big); Smith.bare = was
+static func _hand(b, l: float, h: float, m: Array, big: float) -> void:
 	var o := v(0, -l, 0); b.cyl(o + v(0.004, 0.105, 0), o + v(0.008, 0.055, 0), 0.0215 * h, D, 16); boot(b, o + v(0.003, 0.098, 0), o + v(0.006, 0.064, 0), 0.027 * h, 0.025 * h, 3)
 	b.form([[0.070, 0.021, 0.029], [0.052, 0.024, 0.041], [-0.006, 0.022, 0.045], [-0.020, 0.013, 0.043]].map(func(q: Array) -> Array: var c := 0.008 * h; var w: float = q[1] * h * 0.62; var d: float = q[2] * h; var x := 0.012 * h; return [v(x + w, 0, c - d), v(x + w, 0, d - c), v(x + w - c, 0, d), v(x - w, 0, d - c), v(x - w, 0, c - d), v(x + w - c, 0, -d)].map(func(p: Vector3) -> Vector3: return p + o + Y * float(q[0]) * h)), D, 0.003)
 	var bk: Transform3D = b.face(o + v(0.0262 * h, 0.024 * h, 0), X); hatch(b, bk, [u(-0.036, -0.030), u(0.036, -0.030), u(0.041, -0.016), u(0.034, 0.028), u(-0.034, 0.028), u(-0.041, -0.016)].map(func(q: Vector2) -> Vector2: return q * h * big), 0.009, m, [3, 4], 0.0042)

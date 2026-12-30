@@ -8,6 +8,15 @@ const TEXT := ["M-09 COMBAT", "CAUTION: ACTUATOR", "T4-COMBAT", "AN-04 CARBINE",
 	"UNIT 07", "SAFE  SEMI  AUTO", "5.56 SOLAR CELL", "DO NOT PAINT", "BATT. 48V", "EXHAUST - HOT", "SECTOR 4", "MADE UNDER THE SUN", "H-90 INDUSTRIAL", "COMET", "TEMPEST", "||| |||| | ||| ||", "/////////////", "CELL A", "CELL B", "OPTICS - CLEAN DAILY",
 	"SCL-8", "PAR-4", "TBR-12", "CPB-6", "GAP-1", "SOLARIS COIL-LANCE", "PULSE-ARC", "THERMAL RUPTURER", "CHRONO-PLASMA", "GRAVITY-ARC", "KEEP RINGS CLEAR", "PLASMA: DO NOT DRINK", "CORE 4200 K", "THIS PART SPINS", "CRYSTAL - KEEP DRY", "CHARGE BEFORE USE"]
 
+## While this is on, big dark pieces are left out: armour is made as shells alone, the underharness (dev/harness.gd) brings what lies below.
+## Screws, slots and vents stay. keep(): a material that stays whatever its size.
+static var bare := false
+static func keep(m: Array) -> Array: return [m[0], m[1], true]
+static func gone(m: Variant, size: float) -> bool: return bare and m is Array and m.size() < 3 and size > 0.078 and m[1].x < 1.5 and maxf(m[0].r, maxf(m[0].g, m[0].b)) < 0.30
+static func far(p: Vector3) -> bool: return p.z > 0.185 or p.y > 0.545 # aerials, spines, tanks: what stands off the body stays
+static func span(P: Array) -> float: # how long the box round some points is, from corner to corner
+	var lo := Vector3(9, 9, 9); var hi := -lo; for p: Vector3 in P: lo = lo.min(p); hi = hi.max(p)
+	return lo.distance_to(hi)
 static func mt(hex: Variant, metal: float, rough: float, code := 0) -> Array: var c: Color = Color(hex).srgb_to_linear(); return [Color(sqrt(c.r), sqrt(c.g), sqrt(c.b), 1.0), Vector2(metal * 0.98 + 2.0 * code, rough)]
 static var A := mt("ffffff", 0.0, 0.60, 1)
 static var A2 := mt("dedede", 0.0, 0.64, 1) # same paint, another batch
@@ -30,7 +39,8 @@ static var P1 := mt("0d1a33", 0.5, 0.14)    # solar cells
 static var P2 := mt("132646", 0.5, 0.16)
 
 static func code(m: Array) -> int: return int((m[1].x + 0.1) * 0.5)
-static func edge(m: Array) -> Array: return [m[0], m[1] + Vector2(8.0, 0.0)] if code(m) & 7 < 3 else m
+static var calm := false # edges a little lighter instead of worn bright: the underharness
+static func edge(m: Array) -> Array: return [Color(m[0].r * 1.16, m[0].g * 1.16, m[0].b * 1.16, m[0].a), m[1]] if calm and code(m) & 7 < 3 else ([m[0], m[1] + Vector2(8.0, 0.0)] if code(m) & 7 < 3 else m)
 static func at(p: Vector3, rot := Vector3.ZERO) -> Transform3D: return Transform3D(Basis.from_euler(rot), p)
 ## Frame with +z along `z`, and +y as close to `up` as it goes.
 static func face(p: Vector3, z: Vector3, up := Vector3.UP) -> Transform3D:
@@ -50,6 +60,7 @@ func emit(p: Array, nn: Array, outward: Vector3, m: Array, xf: Transform3D, t :=
 
 ## Convex hull of the points with every sharp edge cut back by `bev`.
 func hull(P: Array, m: Array, bev := 0.004, xf := Transform3D.IDENTITY) -> void:
+	if gone(m, span(P)) and not far(xf * ((P[0] + P[-1]) * 0.5)): return
 	var pts: Array[Vector3] = []; var mid := Vector3.ZERO
 	for p: Vector3 in P:
 		var dup := false; for q in pts: if q.distance_squared_to(p) < 1e-9: dup = true; break
@@ -122,6 +133,7 @@ static func rect(cx: float, cy: float, w: float, h: float, cut := 0.0) -> Array:
 
 ## Turned part: corners of the profile [[y, r], ...] are rounded over.
 func turn(pr: Array, m: Array, xf := Transform3D.IDENTITY, segs := 20, bev := 0.0015) -> void:
+	if bare and gone(m, Vector2(absf(pr[-1][0] - pr[0][0]), 2.0 * pr.reduce(func(a: float, p: Array) -> float: return maxf(a, p[1]), 0.0)).length()) and not far(xf * Vector3(0, (pr[0][0] + pr[-1][0]) * 0.5, 0)): return
 	if bev <= 0.0: bev = 1e-9
 	var L := pr.size(); var E := [] # [y0, r0, y1, r1, normal0, normal1, edge]
 	var P := []; for p: Array in pr: P.append(Vector2(p[1], p[0]))
@@ -147,6 +159,11 @@ func cyl(a: Vector3, b: Vector3, r: float, m: Array, segs := 18, bev := 0.0015, 
 func hoop(p: Vector3, axis: Vector3, r: float, w: float, l: float, m: Array, segs := 22, bev := 0.0012) -> void: var x := along(p, p + axis); turn([[-l / 2, r - w], [-l / 2, r], [l / 2, r], [l / 2, r - w], [-l / 2, r - w]], m, x, segs, bev)
 func wire(pts: Array, r: Variant, m: Array, segs := 7, sub := 5, flat := 1.0) -> void: sweep(pts, r, m[0], m[1], Transform3D.IDENTITY, mini(segs, 7), mini(sub, 4), flat)
 
+func skin(rows: Array, col: Color, m: Vector2, xf := Transform3D.IDENTITY, caps := true, inward := false) -> void:
+	if bare: var P := []; for r: PackedVector3Array in rows: P.append_array(Array(r)); if r == rows[-1] and gone([col, m], span(P)): return
+	super(rows, col, m, xf, caps, inward)
+func sweep(pts: Array, radii: Variant, col: Color, m := Vector2(0.9, 0.4), xf := Transform3D.IDENTITY, segs := 8, sub := 4, flat := 1.0) -> void: if not (bare and gone([col, m], span(pts)) and not far(xf * pts[pts.size() / 2])): super(pts, radii, col, m, xf, segs, sub, flat)
+
 ## Marks what was made since `from` as a moving part: 1 comes out with the magazine, 2 slides with the bolt. shaders/mechview.gdshader moves it.
 func tag(from: int, k: int) -> void: for i in range(from, v.size()): uv[i].x += 32.0 * k
 func cap(p: Vector3, z: Vector3, r := 0.005, m := D2) -> void: # socket-head screw
@@ -171,6 +188,7 @@ func disc(p: Vector3, ax: Vector3, r: float, w: float, m := D, hub := A) -> void
 	var f := along(p, p + ax); turn([[0.0, r], [w, r], [w, r * 0.80], [w * 0.62, r * 0.76], [w * 0.62, r * 0.66]], m, f, 22, r * 0.05); turn([[w * 0.4, r * 0.67], [w * 0.92, r * 0.62], [w * 0.92, r * 0.30], [w * 0.7, r * 0.26], [w * 0.7, 0.0]], hub, f, 20, r * 0.04)
 	for q in 5: var t := q * TAU / 5; cap(f * Vector3(cos(t) * r * 0.46, w * 0.92, sin(t) * r * 0.46), ax, r * 0.075)
 func ram(a: Vector3, b: Vector3, r: float, split := 0.55) -> void: # hydraulic cylinder and rod
+	if bare and a.distance_to(b) > 0.078 and not far((a + b) * 0.5): return
 	var m := a.lerp(b, split); cyl(a, m, r, D, 12); cyl(m.lerp(a, 0.12), m, r * 1.2, D2, 12, 0.0); cyl(m, b, r * 0.52, H, 8, 0.0); for p: Vector3 in [a, b]: ball_(p, r * 1.05, D2, 1.0, 8, 5)
 func ball_(p: Vector3, r: float, m: Array, sq := 1.0, segs := 14, k := 8) -> void:
 	var rows := []; for q in k + 1: var a := (q / float(k) - 0.5) * PI * 0.985; var row := PackedVector3Array(); for i in segs: var t := i * TAU / segs; row.append(Vector3(cos(t) * cos(a) * r, sin(a) * r * sq, sin(t) * cos(a) * r)); if i == segs - 1: rows.append(row)
@@ -181,6 +199,27 @@ func vents(f: Transform3D, w: float, h: float, k: int, m := K) -> void: # dark s
 func loop_(p: Vector3, up: Vector3, w: float, h: float, r: float, m := D, ax := Vector3.RIGHT) -> void: wire([p - ax * w / 2 - up * h * 0.1, p - ax * w / 2 + up * h * 0.7, p - ax * w * 0.32 + up * h, p + ax * w * 0.32 + up * h, p + ax * w / 2 + up * h * 0.7, p + ax * w / 2 - up * h * 0.1], r, m, 7, 3)
 
 func grow(k: float) -> void: for i in v.size(): v[i] *= k
+## The pieces it is made of, what hangs together: [first corner of each corner's piece, {piece: [box, nothing on it is painted]}].
+func pieces() -> Array:
+	var id := {}; var up := PackedInt32Array(); var at := PackedInt32Array()
+	var root := func(k: int) -> int:
+		while up[k] != k: up[k] = up[up[k]]; k = up[k]
+		return k
+	for i in v.size():
+		var k := Vector3i((v[i] * 20000.0).round()); if not id.has(k): id[k] = up.size(); up.append(up.size())
+		at.append(id[k]); if i % 3: up[root.call(at[i])] = root.call(at[i - 1])
+	var out := {}
+	for i in v.size():
+		var r: int = root.call(at[i]); at[i] = r; var plain: bool = code([c[i], uv[i]]) & 7 == 0
+		if out.has(r): out[r][0] = (out[r][0] as AABB).expand(v[i]); out[r][1] = out[r][1] and plain
+		else: out[r] = [AABB(v[i], Vector3.ZERO), plain]
+	return [at, out]
+## Leaves out the pieces for which test(box, unpainted) is true.
+func prune(test: Callable) -> void:
+	var p := pieces(); var bad := {}; for r: int in p[1]: if test.call(p[1][r][0], p[1][r][1]): bad[r] = true
+	if bad.is_empty(): return
+	var o: RefCounted = get_script().new(); for i in v.size(): if not bad.has(p[0][i]): o._copy(self, i)
+	v = o.v; n = o.n; c = o.c; uv = o.uv; uv2 = o.uv2
 func merge(o: RefCounted) -> void: v.append_array(o.v); n.append_array(o.n); c.append_array(o.c); uv.append_array(o.uv); uv2.append_array(o.uv2)
 func mirrored() -> RefCounted:
 	var b = get_script().new(); var F := Vector3(-1, 1, 1)
@@ -222,6 +261,7 @@ func finish(split := 0.085, reach := 0.10) -> ArrayMesh:
 ## Any closed solid: points, and faces as [loop of point numbers, material]. Convex edges are cut back by `bev` and shaded round;
 ## a null material leaves a face out. Hollows are fine, unlike in hull().
 func solid(P: Array, faces: Array, bev := 0.003, xf := Transform3D.IDENTITY) -> void:
+	if bare and faces.all(func(f: Array) -> bool: return f[1] == null or gone(f[1], 9.0)) and span(P) > 0.078: return
 	var same := []
 	for i in P.size(): # points in the same place are one point
 		var k := i
@@ -351,6 +391,7 @@ class Soft:
 ## A sheet of armour lying on a Soft shape. V: rows [height, first angle, last angle, rise in the middle] from bottom to top. t: how far it stands
 ## off the shape, sink: how deep its edge folds back. The rim is rounded and worn.
 func shell(S: Soft, V: Array, nu: int, t: float, m: Array, sink := 0.004, xf := Transform3D.IDENTITY, rim := 0.0022) -> void:
+	if gone(m, 9.0): return
 	var R := V.size(); var full := V.map(func(q: Array) -> bool: return absf(absf(q[2] - q[1]) - 1.0) < 1e-4); var top := []; var nn := []; var In := []; var T := []
 	for r in R:
 		var a := []; var b := []; var c_ := []; var run := 0.0

@@ -38,8 +38,11 @@ static func ball(b, p: Vector3, r: float, w: float) -> void:
 	for g: float in GG: b.hoop(p + X * g * w * 0.92, X, r * 0.74, r * 0.20, r * 0.24, RING, 24, 0.003); b.cyl(p + X * g * w * 0.80, p + X * g * w * 1.04, r * 0.40, D2, 16, 0.002)
 
 static func part(set_: String, what: String, left := false) -> Array:
-	if set_ == "heavy": return load("res://dev/forge_mk2.gd").part(what, left)
-	if set_ == "base": return load("res://dev/forge_xrcu.gd").part(what)
+	var Under: GDScript = load("res://dev/harness.gd"); Smith.bare = Under.has("xeno", what); var o: Array = load("res://dev/forge_mk2.gd").part(what, left) if set_ == "heavy" else (load("res://dev/forge_xrcu.gd").part(what) if set_ == "base" else _part(set_, what)); Smith.bare = false; if what == "torso": Under.tidy(o[0], set_ == "base")
+	if set_ != "base": load("res://dev/tailor.gd").fit(o, "xeno", what, WAS) # the base is drawn to size
+	if Under.has("xeno", what): Under.dress(o[0], Under.part("xeno", what)) # the shells go over the one skeleton all of them share
+	return o
+static func _part(set_: String, what: String) -> Array:
 	var q: Dictionary = WAS if what not in ["neck", "arml", "armb", "claw"] else Models.frame(Models.whole("xeno", set_)); var b
 	match what:
 		"head": b = head(set_)
@@ -54,22 +57,9 @@ static func part(set_: String, what: String, left := false) -> Array:
 		"legl": b = legl(q, set_)
 		"meta": b = meta(q, set_)
 		"foot": b = foot(q, set_)
-	fit(b, what); return [b, null]
-## The size the older sets were modelled at; fit() brings them to the proportions of the first.
-const WAS := {hips = 0.990, thigh = 0.400, shin = 0.385, meta = 0.345, sole = 0.078, hipw = 0.128, aim = 0.405, neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], armu = 0.285, arml = 0.350, shoulder = 0.222}
-static func fit(b, what: String) -> void:
-	var N: Dictionary = Models.frame(Models.whole("xeno", "scout")); var a := 1.0
-	match what:
-		"armu": a = N.armu / WAS.armu
-		"legu": a = N.thigh / WAS.thigh
-		"legl": a = N.shin / WAS.shin
-		"meta": a = N.meta / WAS.meta
-		"torso":
-			for i in b.v.size():
-				var p: Vector3 = b.v[i]; var y := p.y; var k := lerpf(0.86, 1.0, smoothstep(0.08, 0.24, y)) if absf(p.x) < 0.19 else 1.0; p.x *= k; p.z *= lerpf(0.5, 1.0, k)
-				p.y = y * (N.aim / WAS.aim if y > 0.0 else 1.0) if y < WAS.aim else y + N.aim - WAS.aim; b.v[i] = p
-			return
-	for i in b.v.size(): if b.v[i].y < 0.0: b.v[i].y *= a
+	return [b, null]
+## The size the older sets were modelled at; dev/tailor.gd brings them to the owner's sheet.
+const WAS := {hips = 0.990, thigh = 0.400, shin = 0.385, meta = 0.345, sole = 0.122, hipw = 0.128, aim = 0.405, neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], armu = 0.285, arml = 0.350, shoulder = 0.222}
 
 # ---------------------------------------------------------------- the body
 
@@ -264,10 +254,10 @@ static func meta(q: Dictionary, s: String) -> RefCounted:
 ## Three thick toes with claws and one behind, the toe joint at the origin and the ground `sole` below it.
 static func foot(q: Dictionary, s: String) -> RefCounted:
 	var b = Smith.new(); var y0: float = -q.sole / 1.14; var grown := s == "proto"; var m: Array = B if grown else A
-	var Q := soft([[-0.060, 0.030, y0 + 0.018, 0.020, 2.3], [-0.020, 0.044, y0 + 0.012, 0.030, 2.4], [0.040, 0.050, y0 + 0.010, 0.022, 2.5], [0.078, 0.044, y0 + 0.010, -0.002, 2.5]]); b.body(Q, [-0.060, -0.040, -0.020, 0.010, 0.040, 0.060, 0.078], 22, HIDE, LAST); b.shell(Q, [[-0.030, 0.33, 0.67], [-0.016, 0.29, 0.71], [0.030, 0.28, 0.72], [0.058, 0.31, 0.69]], 14, 0.0050, m, 0.008, LAST, 0.0036)
+	var Q := soft([[-0.066, 0.012, y0 * 0.66, y0 * 0.40, 2.1], [-0.050, 0.025, y0 * 0.80, y0 * 0.14, 2.2], [-0.026, 0.036, y0 + 0.018, 0.012, 2.3], [0.010, 0.046, y0 + 0.012, 0.026, 2.4], [0.040, 0.050, y0 + 0.010, 0.018, 2.5], [0.066, 0.046, y0 + 0.012, -0.010, 2.4], [0.090, 0.036, y0 + 0.018, y0 * 0.36, 2.3]]); b.body(Q, [-0.066, -0.058, -0.050, -0.038, -0.026, -0.008, 0.010, 0.026, 0.040, 0.054, 0.066, 0.078, 0.090], 22, HIDE, LAST); b.shell(Q, [[-0.030, 0.33, 0.67], [-0.016, 0.29, 0.71], [0.030, 0.28, 0.72], [0.058, 0.31, 0.69]], 14, 0.0050, m, 0.008, LAST, 0.0036)
 	for e: Array in [[-0.42, 0.150, 0.94], [0.0, 0.176, 1.06], [0.42, 0.150, 0.94]]:
 		var d := v(sin(e[0]), 0, -cos(e[0])); var L: float = e[1]; var k: float = e[2]; var up := Y * y0; var P := [d * 0.040 + up * 0.52, d * L * 0.52 + up * 0.36, d * L * 0.80 + up + Y * 0.028 * k, d * L * 0.98 + up + Y * 0.021 * k]
-		horn(b, P, [0.0260 * k, 0.0250 * k, 0.0220 * k, 0.0170 * k], HIDE, 14); horn(b, [P[0] + Y * 0.008, (P[0] + P[1]) * 0.5 + Y * 0.013, P[1] + Y * 0.006], [0.0200 * k, 0.0245 * k, 0.0190 * k], m, 14, 0.9); horn(b, [P[1] + Y * 0.006 + d * 0.010, (P[1] + P[2]) * 0.5 + Y * 0.010, P[2] + Y * 0.004], [0.0190 * k, 0.0225 * k, 0.0180 * k], m, 14, 0.9)
+		horn(b, P, [0.0260 * k, 0.0250 * k, 0.0220 * k, 0.0170 * k], HIDE, 14); horn(b, [P[0] + Y * 0.013, (P[0] + P[1]) * 0.5 + Y * 0.018, P[1] + Y * 0.012], [0.0200 * k, 0.0245 * k, 0.0190 * k], m, 14, 0.9); horn(b, [P[1] + Y * 0.012 + d * 0.010, (P[1] + P[2]) * 0.5 + Y * 0.015, P[2] + Y * 0.008], [0.0190 * k, 0.0225 * k, 0.0180 * k], m, 14, 0.9)
 		horn(b, [d * L * 0.88 + up + Y * 0.024 * k, d * L * 1.04 + up + Y * 0.031 * k, d * L * 1.22 + up + Y * 0.020 * k, d * L * 1.36 + up - Y * 0.001], [0.0180 * k, 0.0170 * k, 0.0110 * k, 0.0010], CLAW, 14, 0.82); b.blk(d * L * 0.86 + up + Y * 0.007, v(0.032 * k, 0.014, L * 0.30), K, 0.004, v(0, atan2(-d.x, -d.z), 0)); if grown: b.wire([P[0] + Y * 0.034, P[1] + Y * 0.032], 0.0040, VIOLET, 6, 3)
 	horn(b, [v(0, y0 * 0.35, 0.030), v(0, y0 * 0.48, 0.066), v(0, y0 + 0.026, 0.092)], [0.0240, 0.0200, 0.0160], m, 14); horn(b, [v(0, y0 + 0.030, 0.084), v(0, y0 + 0.024, 0.116), v(0, y0 - 0.001, 0.148)], [0.0160, 0.0110, 0.0010], CLAW, 12, 0.82); b.blk(v(0, y0 + 0.007, 0.074), v(0.028, 0.014, 0.046), K, 0.004); b.grow(1.14); return b
 

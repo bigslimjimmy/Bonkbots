@@ -8,9 +8,8 @@ const Y := Vector3.UP
 const GG := [-1.0, 1.0]
 const Smith := preload("res://dev/smith.gd")
 const Kit := preload("res://dev/forge_bots.gd")
-## What it was drawn at, before it is all made SIZE as big.
+## What it was drawn at; dev/tailor.gd brings it to the owner's sheet.
 const Q := {aim = 0.490, neck = 0.638, shoulder = 0.268, hipw = 0.155, armu = 0.300, arml = 0.375, thigh = 0.455, shin = 0.470, hips = 1.020}
-const SIZE := 0.975
 static var A = Smith.A; static var A2 = Smith.A2; static var B = Smith.B; static var G = Smith.G; static var E = Smith.E; static var C = Smith.C
 static var D = Smith.D; static var D2 = Smith.D2; static var K = Smith.K; static var S = Smith.S; static var L = Smith.L; static var Br = Smith.Y
 static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
@@ -25,12 +24,12 @@ static func part(what: String, left := false) -> Array:
 		"pelvis": pelvis(b)
 		"pad": pad(b)
 		"armu": armu(b)
-		"arml": fore(b, Q.arml - 0.105, left); Kit.hand(b, Q.arml, 1.12, A, 1.08)
-		"armb": fore(b, Q.arml - 0.105, left)
+		"arml": fore(b, 0.250, left); Kit.hand(b, 0.355, 1.04, A, 1.14)
+		"armb": fore(b, 0.250, left)
 		"legu": legu(b, left)
 		"legl": legl(b)
 		"foot": foot(b)
-	b.grow(SIZE); return [b, null]
+	return [b, null]
 
 ## The keel and the open cradle over it. Turns with the hips.
 static func pelvis(b) -> void:

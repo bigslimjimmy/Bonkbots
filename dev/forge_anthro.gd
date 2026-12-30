@@ -222,7 +222,7 @@ static func elbow(b, l: float, r: float, w: float, m: Array, hub: Array) -> void
 	for g: float in GG: Kit.knob(b, v(g * w * 0.84, -l, 0), X * g, r, r * 0.36, m, hub)
 
 static func arml(q: Dictionary, s: String, fist := true) -> RefCounted:
-	var b = Smith.new(); fore(b, float(q.arml) - 0.105, s); if fist: Kit.hand(b, q.arml, 1.06, A, 1.12)
+	var b = Smith.new(); fore(b, float(q.arml) - 0.105, s); if fist: Kit.hand(b, q.arml, 1.04, A, 1.14)
 	return b
 ## Forearm from the elbow at the origin to the wrist at -w; the pilot sees this one too.
 static func fore(b, w: float, s: String) -> void:
@@ -293,7 +293,7 @@ static func foot(q: Dictionary, s: String) -> RefCounted:
 	var b = Smith.new(); var y0: float = -(float(q.hips) - float(q.thigh) - float(q.shin))
 	b.ball_(Vector3.ZERO, 0.044, RIB, 1.0, 20, 10); b.octs([[-0.040, 0.050, -0.056, 0.060, 0.016, 0.016], [0.014, 0.054, -0.058, 0.056, 0.018, 0.018], [0.036, 0.050, -0.052, 0.050, 0.018, 0.018]], WORKS, 0.005)
 	if s == "proto":
-		for e: Array in [[-0.52, 0.215, 0.034], [0.52, 0.215, 0.034], [PI, 0.130, 0.036], [0.0, 0.110, 0.030]]:
+		for e: Array in [[-0.27, 0.224, 0.036], [0.27, 0.224, 0.036], [PI, 0.130, 0.036], [0.0, 0.110, 0.030]]:
 			var d := v(sin(e[0]), 0, -cos(e[0])); var L_: float = e[1]; var h: float = e[2]; var a := d.cross(Y); var rg := func(t_: float, w_: float, y1: float, y2: float) -> Array: var p := d * L_ * t_; return [p - a * w_ + Y * y1, p - a * w_ * 0.92 + Y * lerpf(y1, y2, 0.6), p - a * w_ * 0.6 + Y * y2, p + a * w_ * 0.6 + Y * y2, p + a * w_ * 0.92 + Y * lerpf(y1, y2, 0.6), p + a * w_ + Y * y1]
 			b.form([rg.call(0.10, h, y0 + 0.012, y0 + 0.108), rg.call(0.40, h * 1.12, y0 + 0.012, y0 + 0.086), rg.call(0.86, h * 1.22, y0 + 0.012, y0 + 0.042), rg.call(1.0, h * 0.92, y0 + 0.012, y0 + 0.026)], A, 0.0055); b.form([rg.call(0.08, h * 0.96, y0, y0 + 0.014), rg.call(0.84, h * 1.18, y0, y0 + 0.014), rg.call(0.98, h * 0.90, y0, y0 + 0.014)], K, 0.003); b.cap(d * L_ * 0.40 + Y * (y0 + 0.086), Y, 0.0055, D2)
 		b.octs([[y0 + 0.070, 0.046, -0.050, 0.050, 0.014, 0.014], [y0 + 0.120, 0.052, -0.060, 0.056, 0.016, 0.016], [y0 + 0.140, 0.046, -0.052, 0.050, 0.016, 0.016]], A2, 0.005); for g: float in GG: Kit.knob(b, v(g * 0.052, 0.0, 0), X * g, 0.036, 0.014, D2, WORKS); b.wire([v(g * 0.030, 0.040, 0.050), v(g * 0.040, 0.010, 0.084), v(g * 0.030, y0 + 0.070, 0.090)], 0.0080, RED if g > 0 else K, 7, 4)
@@ -399,27 +399,17 @@ static func head_proto(b) -> void:
 		b.wire([v(g * 0.112, 0.090, 0.056), v(g * 0.110, 0.070, 0.092), v(g * 0.088, 0.018, 0.098), v(g * 0.064, 0.006, 0.066), v(g * 0.044, 0.016, 0.040)], 0.0085, RED, 7, 4); b.wire([v(g * 0.104, 0.084, 0.030), v(g * 0.092, 0.036, 0.046), v(g * 0.062, 0.014, 0.030), v(g * 0.044, 0.022, 0.020)], 0.0065, K if g > 0 else Smith.mt("c8a030", 0.0, 0.5), 7, 4)
 	b.wire([v(-0.110, 0.158, 0.050), v(-0.112, 0.192, 0.080), v(-0.096, 0.180, 0.120), v(-0.080, 0.120, 0.122)], 0.0065, D2, 7, 4); b.cyl(v(-0.062, 0.030, -0.110), v(-0.096, 0.064, -0.040), 0.0150, WORKS, 16, 0.003); b.cyl(v(-0.058, 0.026, -0.118), v(-0.066, 0.034, -0.102), 0.0165, Smith.Y, 16, 0.003); antenna(b, v(0.120, 0.160, 0.020), 0.150)
 
-## The size they were modelled at, and what became of it: longer legs, a slim waist, the shoulders up, the neck down.
+## The size they were modelled at; dev/tailor.gd brings them to the owner's sheet.
 const WAS := {hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.132, aim = 0.408, neck = 0.562, shoulder = 0.226, armu = 0.285, arml = 0.355}
-const NOW := {hips = 1.000, thigh = 0.425, shin = 0.465, hipw = 0.138, aim = 0.437, neck = 0.545, shoulder = 0.236, armu = 0.262, arml = 0.355}
-static func fit(b, what: String) -> void:
-	var a := 1.0
-	match what:
-		"armu": a = NOW.armu / WAS.armu
-		"legu": a = NOW.thigh / WAS.thigh
-		"legl": a = NOW.shin / WAS.shin
-		"foot": a = (NOW.hips - NOW.thigh - NOW.shin) / (WAS.hips - WAS.thigh - WAS.shin)
-		"torso":
-			for i in b.v.size():
-				var p: Vector3 = b.v[i]; var y := p.y; var k := lerpf(0.86, 1.0, smoothstep(0.10, 0.27, y)); p.x *= k; p.z *= lerpf(0.5, 1.0, k)
-				p.y = y * (NOW.aim / WAS.aim if y > 0.0 else 1.0) if y < WAS.aim else NOW.aim + (y - WAS.aim) * (NOW.neck - NOW.aim) / (WAS.neck - WAS.aim); b.v[i] = p
-			return
-	for i in b.v.size(): if b.v[i].y < 0.0: b.v[i].y *= a
 static func part(set_: String, what: String, left := false) -> Array:
-	if set_ == "heavy": return load("res://dev/forge_loader.gd").part(what, left)
-	if set_ == "base": return load("res://dev/forge_rcu.gd").part(what)
-	var o := _part(WAS, set_, what); fit(o[0], what) # these sets are modelled at one size, brought to the proportions of the first, and scaled
-	if what != "head": o[0].grow(Models.SCALE[set_]["torso" if what == "torso" else ("arms" if what.begins_with("arm") or what == "pad" else "legs")])
+	var o: Array; var was := WAS; var Loader: GDScript = load("res://dev/forge_loader.gd"); var Under: GDScript = load("res://dev/harness.gd"); Smith.bare = Under.has("anthro", what) and not (set_ == "heavy" and what == "foot")
+	match set_:
+		"heavy": o = Loader.part(what, left); was = Loader.Q
+		"base": o = load("res://dev/forge_rcu.gd").part(what) # drawn to size
+		_: o = _part(WAS, set_, what)
+	Smith.bare = false; if what == "torso": Under.tidy(o[0], set_ == "base")
+	if set_ != "base": load("res://dev/tailor.gd").fit(o, "anthro", what, was)
+	if Under.has("anthro", what): Under.dress(o[0], Under.part("anthro", what)) # the shells go over the one skeleton all of them share
 	return o
 static func _part(q: Dictionary, set_: String, what: String) -> Array:
 	match what:

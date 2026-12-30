@@ -1,239 +1,213 @@
-extends Node
-## Dev only: godot --path . -- --dev --sandbox [--map=N] [--mode=0|1] [--mallet=0|1|2] [--secs=S] [--shots=DIR] [--every=S] [--menu] [--speed=X] [--rounds=N] [--bots=N]
-const Look := preload("res://dev/look.gd")
-var a := {}
-var t := 0.0
-var shot := 0
-var next := 0.0
-var frames := 0
-var worst := 0.0
-var falls := 0
-var travel := {}
-var last := {}
-var log_t := 0.0
-var cam_hold := 0.0
-var cam: Camera3D
-var samples: Array = []
-var gpu := 0.0
-var cpu := 0.0
-var phys := 0.0
-var slow := []
-var cpus := []
+extends RefCounted
+## Dev only: the underharness, after the owner's sheet (requests/2026-12-30-underharness.jpg): the dark skeleton of a robot, one for all
+## Anthrobots and one for all Xenobots. It carries the build; every armour is a set of shells put over it. Shells are made with Smith.bare on,
+## which leaves out the big dark pieces they used to bring themselves.
+const F := Vector3.FORWARD
+const Z := Vector3.BACK
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+const GG := [-1.0, 1.0]
+const I := Transform3D.IDENTITY
+const Smith := preload("res://dev/smith.gd")
+const Kit := preload("res://dev/forge_bots.gd")
+const Man := preload("res://dev/forge_anthro.gd")
+const Rcu := preload("res://dev/forge_rcu.gd")
+const Grown := preload("res://dev/forge_xeno.gd")
+const Xrcu := preload("res://dev/forge_xrcu.gd")
+static var FR: Array = Smith.mt("3e403b", 0.30, 0.54)        # the frame
+static var MID: Array = Smith.mt("272a2c", 0.30, 0.54)
+static var DK: Array = Smith.mt("16181b", 0.10, 0.62)        # what lies in its windows
+static var DISC: Array = Smith.mt("56594f", 0.34, 0.50)      # joint covers, the breastbone
+static var BONE: Array = Smith.mt("393740", 0.30, 0.48)      # the Xenobots' frame: the same metal, grown
+static var BONE2: Array = Smith.mt("4e4b57", 0.30, 0.48)
+static var SINEW: Array = Smith.mt("232128", 0.15, 0.50)
+static var HIDE: Array = Smith.mt("121115", 0.12, 0.54)
+static var K = Smith.K
+static func v(x: float, y: float, z: float) -> Vector3: return Vector3(x, y, z)
+static func u(x: float, y: float) -> Vector2: return Vector2(x, y)
 
-func _ready() -> void:
-	process_mode = PROCESS_MODE_ALWAYS
-	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("="); a[p[0]] = p[1] if p.size() > 1 else "1"
-	var m := get_parent()
-	if a.has("menu"):
-		if a.has("place"): Game.data.rules.map = int(a.place)
-		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
-		if a.has("as"): Game.data.kind = a.as
-		m.to_menu(); if a.has("tab"): m.menu.open.call_deferred(int(a.tab))
-		if a.has("bay"): get_tree().create_timer(3.0).timeout.connect(func() -> void: # --bay=<folder>: the launch bay without its terminal, and the wordmark: pictures for the launcher (Launcher look: launcher/look.gd)
-			for c: CanvasItem in [m.menu._lens, m.menu.glass, Sfx.radio._card]: c.visible = false
-			for i in 4: await get_tree().process_frame
-			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg(a.bay + "/bay.jpg", 0.86)
-			var s: Image = (load("res://tex/logo.res") as Texture2D).get_image(); if s.is_compressed(): s.decompress()
-			s.convert(Image.FORMAT_RGBA8); var o := Image.create(1376, 270, false, Image.FORMAT_RGBA8); var P := Style.palette(Color(Style.KIN.anthro)); var g: Color = P.line.lightened(0.1)
-			for y in 270: for x in 1376: var i: Color = s.get_pixel(x, y); var b: Color = s.get_pixel(x, y + 270); var ga := b.a * 0.62; var al := i.a + ga * (1.0 - i.a); var c: Color = Color(g.r * b.r, g.g * b.g, g.b * b.b).lerp(Color(P.ink.r * i.r, P.ink.g * i.g, P.ink.b * i.b), i.a / maxf(al, 0.001)); o.set_pixel(x, y, Color(c, al))
-			o.resize(688, 135, Image.INTERPOLATE_LANCZOS); o.save_png(a.bay + "/logo.png"); print("RESULT bay"))
-		if a.has("row"): get_tree().create_timer(1.5).timeout.connect(func() -> void: var B: Array = m.menu.buttons(); (B[posmod(int(a.row), B.size())] as Button).grab_focus()) # --row=-3: the third from the end
-		if a.has("press"): get_tree().create_timer(2.0).timeout.connect(func() -> void: # --press="Your name": presses that row
-			for b: Button in m.menu.find_children("*", "Button", true, false): if b.text.strip_edges() == a.press or str(b.get("cap")) == a.press or b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == a.press): b.grab_focus(); b.pressed.emit(); return
-			print("RESULT ERROR no such row"))
-	else:
-		if a.has("body"): Look.wear(Game, a.body, a.get("paint", "works"))
-		Game.data.set.gun_view = int(a.has("over")) # --over: with a gun, seen over the shoulder
-		Game.data.set.melee_view = int(a.has("eyes")) # --eyes: a mallet round through the robot's own eyes
-		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
-		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), arms = int(a.get("arms", "0")), mallet = int(a.get("mallet", "1"))}, true)
-	next = float(a.get("first", "5"))
-	if a.has("hear"): _rec = AudioEffectRecord.new(); AudioServer.add_bus_effect(0, _rec); _rec.set_recording_active(true)
+const HAS := {"anthro": ["torso", "pelvis", "armu", "arml", "armb", "legu", "legl", "foot"], "xeno": ["torso", "pelvis", "armu", "arml", "armb", "claw", "legu", "legl", "meta"]}
+static func has(kind: String, what: String) -> bool: return what in HAS[kind]
+static func part(kind: String, what: String) -> RefCounted:
+	var q: Dictionary = Models.frame(Models.whole(kind)); var b = Smith.new(); var w: float = float(q.arml) - 0.105; Smith.calm = true
+	match kind + " " + what:
+		"anthro torso": a_torso(b, q)
+		"anthro pelvis": a_pelvis(b, q)
+		"anthro armu": a_armu(b, q)
+		"anthro arml", "anthro armb": a_fore(b, w)
+		"anthro legu": a_legu(b, q)
+		"anthro legl": a_legl(b, q)
+		"anthro foot": a_foot(b, q)
+		"xeno torso": x_torso(b, q)
+		"xeno pelvis": x_pelvis(b, q)
+		"xeno armu": x_armu(b, q)
+		"xeno arml", "xeno armb", "xeno claw": x_fore(b, w)
+		"xeno legu": x_legu(b, q)
+		"xeno legl": x_legl(b, q)
+		"xeno meta": x_meta(b, q)
+		"xeno foot": Xrcu.foot(b, q)
+		"anthro head": a_head(b)
+		"xeno head": x_head(b)
+	Smith.calm = false; return b
+## Hoses, rods and knobs an armour had round its waist, and is left with bits of.
+static func tidy(b, base: bool) -> void: b.prune(func(box: AABB, plain: bool) -> bool: var p := box.get_center(); return plain and box.end.y < 0.245 and p.y < (0.185 if base else 0.235) and (base or absf(p.x) > 0.072 or box.size.length() < 0.030))
+## Shells and skeleton become one. Bolts, slots and lamps of plates that are gone would hang in the air: a small piece stays only where
+## there is something bigger within reach.
+static func dress(b, under) -> void:
+	var big := PackedVector3Array(under.v); var p: Array = b.pieces(); for i in b.v.size(): if p[1][p[0][i]][0].size.length() > 0.065: big.append(b.v[i])
+	var near := {}; for q: Vector3 in load("res://dev/tailor.gd").strew(big, 90000): near[Vector3i((q * 125.0).floor())] = true # cells of 8 mm
+	b.prune(func(box: AABB, _plain: bool) -> bool:
+		if box.size.length() > 0.065 or Smith.far(box.get_center()): return false
+		var g := box.grow(0.002); var lo := Vector3i((g.position * 125.0).floor()); var hi := Vector3i((g.end * 125.0).floor())
+		for x in range(lo.x, hi.x + 1): for y in range(lo.y, hi.y + 1): for z in range(lo.z, hi.z + 1): if near.has(Vector3i(x, y, z)): return false
+		return true)
+	b.merge(under)
+## A window in the frame.
+static func pane(b, f: Transform3D, w: float, h: float, rim := 0.006, m: Array = FR) -> void: Rcu.inset(b, f, b.rect(0, 0, w, h, minf(w, h) * 0.16), rim, m, DK, 0.0030, 0.0002)
+static func bar(b, a: Vector3, c: Vector3, up: Vector3, w: float, t: float, m: Array, bev := 0.004) -> void: # a flat bar from a to c, w wide along `up`, t thick
+	var d := (c - a).normalized(); var n := d.cross(up).normalized(); var s := n.cross(d).normalized(); var P := []
+	for e: Vector3 in [a, c]: for i: float in GG: for j: float in GG: P.append(e + s * i * w * 0.5 + n * j * t * 0.5)
+	b.hull(P, m, bev)
 
-var jit := {}
-var pup := {}
-var prot := {}
-func _physics_process(_dt: float) -> void: # counts how often a robot's "up" swings back and forth: that is what you see as shaking
-	var g: Match = get_parent().game
-	if g == null or g.state != "live": return
-	for r: Robot in g.robots:
-		if r.alive and pup.has(r):
-			var rot: Vector3 = pup[r].cross(r.up)
-			if rot.length() > 0.004 and prot.has(r) and prot[r].length() > 0.004 and rot.normalized().dot(prot[r].normalized()) < -0.5: jit[r] = jit.get(r, 0) + 1
-			prot[r] = rot
-		pup[r] = r.up
+# ================================================================ Anthrobot
+static func a_torso(b, q: Dictionary) -> void:
+	var y: float = q.aim; var Q := Man.soft([[-0.060, 0.066, -0.072, 0.062, 2.4], [0.080, 0.070, -0.076, 0.072, 2.4], [0.200, 0.086, -0.090, 0.090, 2.5], [0.270, 0.126, -0.126, 0.106, 2.6], [0.380, 0.140, -0.142, 0.112, 2.6], [0.470, 0.126, -0.116, 0.104, 2.6], [0.520, 0.086, -0.074, 0.076, 2.4]])
+	b.body(Q, [-0.060, 0.0, 0.080, 0.150, 0.200, 0.235, 0.270, 0.325, 0.380, 0.430, 0.470, 0.500, 0.520], 24, DK)
+	b.hull([v(-0.034, 0.506, -0.122), v(0.034, 0.506, -0.122), v(-0.037, 0.490, -0.136), v(0.037, 0.490, -0.136), v(-0.036, 0.372, -0.178), v(0.036, 0.372, -0.178), v(-0.034, 0.306, -0.166), v(0.034, 0.306, -0.166), v(-0.036, 0.500, -0.090), v(0.036, 0.500, -0.090), v(-0.036, 0.306, -0.110), v(0.036, 0.306, -0.110)], DISC, 0.006); b.seam(v(-0.037, 0.440, -0.1545), v(0.037, 0.440, -0.1545), v(0, 0.35, -1), 0.0024)
+	for g: float in GG:
+		bar(b, v(g * 0.030, 0.506, -0.104), v(g * 0.112, 0.524, -0.082), Y, 0.022, 0.018, FR); bar(b, v(g * 0.108, 0.523, -0.083), v(g * 0.186, 0.532, -0.030), Y, 0.024, 0.020, FR) # collar bones
+		for i in 5: # ribs: they hang from the flanks and curve up into the breastbone
+			var y1 := 0.470 - i * 0.034; var s: float = [0.88, 0.96, 1.0, 1.01, 1.0][i]; var zf: float = [-0.134, -0.146, -0.156, -0.164, -0.166][i]; b.sweep([v(g * 0.030, y1, zf), v(g * 0.076 * s, y1 - 0.007, zf + 0.002), v(g * 0.126 * s, y1 + 0.004, zf + 0.036), v(g * 0.150 * s, y1 + 0.012, -0.060), v(g * 0.153 * s, y1 + 0.006, 0.010), v(g * 0.138 * s, y1, 0.082)], [0.0105, 0.0115, 0.0120, 0.0115, 0.0100, 0.0080], DISC[0], DISC[1], I, 9, 3, 1.0)
+		bar(b, v(g * 0.036, 0.322, -0.158), v(g * 0.142, 0.262, -0.112), Y, 0.040, 0.018, FR, 0.006); b.hull([v(g * 0.138, 0.284, -0.118), v(g * 0.138, 0.240, -0.116), v(g * 0.158, 0.282, -0.060), v(g * 0.156, 0.240, -0.060), v(g * 0.158, 0.284, 0.060), v(g * 0.154, 0.244, 0.060), v(g * 0.128, 0.284, 0.112), v(g * 0.126, 0.248, 0.110), v(g * 0.120, 0.262, -0.080), v(g * 0.110, 0.262, 0.080)], FR, 0.0065)
+		for i in 2: b.ext(b.rect(0, 0, 0.034, 0.012, 0.003), -0.001, 0.0010, DK, 0.0, b.face(v(g * lerpf(0.060, 0.106, i), lerpf(0.308, 0.282, i), lerpf(-0.1570, -0.1375, i)), v(g * 0.40, 0, -1).normalized()) * Transform3D(Basis(Z, g * 0.50), Vector3.ZERO))
+		# the socket the arm hangs in
+		var h := v(g * 0.146, y, 0.014); b.cyl(h - X * g * 0.056, h - X * g * 0.004, 0.084, DK, 28, 0.004); b.hoop(h - X * g * 0.004, X, 0.096, 0.013, 0.030, MID, 34, 0.004); b.hoop(h, X, 0.081, 0.011, 0.026, FR, 32, 0.003); b.hoop(h - X * g * 0.002, X, 0.066, 0.011, 0.026, MID, 28, 0.003); b.cyl(h - X * g * 0.020, h + X * g * 0.004, 0.052, DK, 24, 0.003)
+		# back: shoulder blades, and bars that run down and out from the spine
+		b.hull([v(g * 0.062, 0.520, 0.104), v(g * 0.146, 0.512, 0.094), v(g * 0.152, 0.430, 0.106), v(g * 0.110, 0.366, 0.120), v(g * 0.062, 0.370, 0.126), v(g * 0.062, 0.520, 0.070), v(g * 0.140, 0.510, 0.070), v(g * 0.110, 0.366, 0.090), v(g * 0.062, 0.370, 0.090)], FR, 0.0060); bar(b, v(g * 0.044, 0.350, 0.124), v(g * 0.132, 0.272, 0.104), Y, 0.034, 0.018, FR, 0.005)
+		# round the waist: two pistons and the hoses that fill it out
+		b.ram(v(g * 0.110, 0.246, -0.074), v(g * 0.090, 0.070, -0.070), 0.0120, 0.45); b.ram(v(g * 0.108, 0.246, 0.070), v(g * 0.088, 0.060, 0.070), 0.0130, 0.5)
+		for e: Array in [[0.132, 0.252, -0.044, 0.116, -0.040, 0.0135, K], [0.136, 0.252, -0.006, 0.122, -0.002, 0.0135, MID], [0.132, 0.252, 0.032, 0.118, 0.034, 0.0135, K]]: Rcu.plug(b, [v(g * e[0], e[1], e[2]), v(g * lerpf(e[0], e[3], 0.7), 0.165, lerpf(e[2], e[4], 0.5)), v(g * e[3], 0.095, e[4]), v(g * (e[3] - 0.004), 0.030, e[4] * 0.96)], e[5], e[6])
+		# strands from the collar bones up to the skull
+		b.ram(v(g * 0.076, 0.522, -0.050), v(g * 0.044, 0.580, -0.026), 0.0085, 0.5); b.wire([v(g * 0.100, 0.516, 0.010), v(g * 0.066, 0.548, 0.012), v(g * 0.046, 0.592, 0.018)], 0.0085, MID, 7, 4); b.wire([v(g * 0.080, 0.514, 0.064), v(g * 0.054, 0.548, 0.054), v(g * 0.036, 0.592, 0.044)], 0.0085, K, 7, 4)
+	# spine: a plate with a window, blocks below it all the way down, and the same in front
+	b.hull([v(-0.046, 0.546, 0.090), v(0.046, 0.546, 0.090), v(-0.052, 0.520, 0.132), v(0.052, 0.520, 0.132), v(-0.052, 0.370, 0.140), v(0.052, 0.370, 0.140), v(-0.036, 0.312, 0.126), v(0.036, 0.312, 0.126), v(-0.036, 0.312, 0.080), v(0.036, 0.312, 0.080)], FR, 0.0065); pane(b, Kit.fz(b, 0.520, 0.132, 0.370, 0.140, 0.446), 0.056, 0.110)
+	for i in 6: b.hull([v(-0.034, 0.298 - i * 0.046, 0.076 - i * 0.004), v(0.034, 0.298 - i * 0.046, 0.076 - i * 0.004), v(-0.030, 0.292 - i * 0.046, 0.108 - i * 0.006), v(0.030, 0.292 - i * 0.046, 0.108 - i * 0.006), v(-0.034, 0.262 - i * 0.046, 0.072 - i * 0.004), v(0.034, 0.262 - i * 0.046, 0.072 - i * 0.004), v(-0.026, 0.264 - i * 0.046, 0.100 - i * 0.006), v(0.026, 0.264 - i * 0.046, 0.100 - i * 0.006)], FR if i % 2 else MID, 0.0050)
+	for i in 6: var y1 := 0.284 - i * 0.047; var w: float = 0.046 - absf(i - 2.5) * 0.002; var z: float = [-0.150, -0.134, -0.122, -0.113, -0.106, -0.101][i]; b.hull([v(-w, y1, z + 0.012), v(w, y1, z + 0.012), v(-w * 0.80, y1 - 0.004, z), v(w * 0.80, y1 - 0.004, z), v(-w * 0.80, y1 - 0.034, z + 0.004), v(w * 0.80, y1 - 0.034, z + 0.004), v(-w, y1 - 0.038, z + 0.016), v(w, y1 - 0.038, z + 0.016), v(-w - 0.022, y1 - 0.004, z + 0.052), v(w + 0.022, y1 - 0.004, z + 0.052), v(-w - 0.022, y1 - 0.032, z + 0.054), v(w + 0.022, y1 - 0.032, z + 0.054)], MID if i % 2 else FR, 0.0048)
+	Man.stalk(b, 0.500, float(q.neck))
+static func a_head(b) -> void: # only for show: the armoured heads are whole
+	Man.neck(b, 0.98); var Q := Man.soft(Rcu.LID.map(func(q: Array) -> Array: return [q[0] - 0.008, maxf(0.004, q[1] - 0.012), q[2] + 0.012, q[3] - 0.012, q[4]])); var ys := [0.092, 0.110, 0.128, 0.150, 0.180, 0.205, 0.220, 0.236, 0.250, 0.258, 0.2625]; b.body(Q, ys, 28, MID)
+	b.shell(Q, [[0.130, -0.066, 0.066], [0.200, -0.072, 0.072], [0.226, -0.084, 0.084], [0.246, -0.120, 0.120], [0.257, -0.190, 0.190]], 10, 0.0060, DISC, 0.008, I, 0.0030); b.shell(Q, [[0.130, 0.420, 0.580], [0.204, 0.436, 0.564], [0.230, 0.430, 0.570], [0.246, 0.400, 0.600], [0.257, 0.330, 0.670]], 8, 0.0060, DISC, 0.008, I, 0.0030); b.shell(Q, [[0.104, 0.250, 0.750], [0.130, 0.240, 0.760], [0.164, 0.240, 0.760]], 24, 0.0090, FR, 0.010, I, 0.0034)
+	for g: float in GG: b.shell(Q, [[0.196, 0.110 * g, 0.400 * g], [0.216, 0.114 * g, 0.400 * g], [0.236, 0.130 * g, 0.390 * g], [0.250, 0.170 * g, 0.350 * g]], 14, 0.0035, FR, 0.008, I, 0.0030)
+	Rcu.visor(b, FR, MID, MID); b.hull([v(-0.060, 0.030, -0.030), v(0.060, 0.030, -0.030), v(-0.052, 0.036, 0.060), v(0.052, 0.036, 0.060), v(-0.084, 0.100, -0.084), v(0.084, 0.100, -0.084), v(-0.078, 0.100, 0.096), v(0.078, 0.100, 0.096)], DK, 0.006); b.hull([v(-0.062, 0.110, -0.096), v(0.062, 0.110, -0.096), v(-0.044, 0.046, -0.104), v(0.044, 0.046, -0.104), v(-0.038, 0.030, -0.090), v(0.038, 0.030, -0.090), v(-0.050, 0.034, -0.050), v(0.050, 0.034, -0.050), v(-0.066, 0.100, -0.050), v(0.066, 0.100, -0.050)], MID, 0.005)
+	for g: float in GG: b.hull([v(g * 0.074, 0.104, -0.076), v(g * 0.084, 0.106, -0.040), v(g * 0.078, 0.084, -0.076), v(g * 0.086, 0.076, -0.020), v(g * 0.052, 0.036, -0.100), v(g * 0.060, 0.034, -0.070), v(g * 0.046, 0.056, -0.106), v(g * 0.066, 0.090, -0.060), v(g * 0.044, 0.036, -0.080), v(g * 0.082, 0.110, 0.030), v(g * 0.074, 0.084, 0.024)], FR, 0.0050)
+	b.hull([v(-0.032, 0.076, -0.122), v(0.032, 0.076, -0.122), v(-0.034, 0.068, -0.132), v(0.034, 0.068, -0.132), v(-0.030, 0.040, -0.128), v(0.030, 0.040, -0.128), v(-0.028, 0.028, -0.110), v(0.028, 0.028, -0.110), v(-0.032, 0.072, -0.090), v(0.032, 0.072, -0.090), v(-0.028, 0.032, -0.080), v(0.028, 0.032, -0.080)], DISC, 0.0050); Man.ears(b, v(0.108, 0.152, 0.012), 0.056, FR, DISC)
+static func x_head(b) -> void: # only for show
+	Man.neck(b, 0.86); var J := Man.soft([[-0.030, 0.038, -0.128, 0.000, 2.4], [0.010, 0.054, -0.138, 0.034, 2.5], [0.050, 0.074, -0.142, 0.070, 2.6], [0.100, 0.084, -0.146, 0.110, 2.6], [0.140, 0.088, -0.138, 0.142, 2.5], [0.176, 0.082, -0.116, 0.146, 2.4], [0.206, 0.064, -0.080, 0.122, 2.3], [0.224, 0.038, -0.034, 0.084, 2.2], [0.229, 0.010, 0.012, 0.038, 2.0]]); var ys := [-0.030, -0.010, 0.010, 0.030, 0.050, 0.075, 0.100, 0.120, 0.140, 0.158, 0.176, 0.192, 0.206, 0.217, 0.224, 0.229]; b.body(J, ys, 28, SINEW)
+	b.shell(J, [[0.132, -0.050, 0.050], [0.170, -0.062, 0.062], [0.200, -0.090, 0.090], [0.219, -0.160, 0.160]], 10, 0.0060, BONE2, 0.008, I, 0.0040); b.shell(J, [[0.110, 0.420, 0.580], [0.160, 0.426, 0.574], [0.196, 0.410, 0.590], [0.219, 0.340, 0.660]], 10, 0.0060, BONE2, 0.008, I, 0.0040)
+	for g: float in GG: b.shell(J, [[0.140, 0.085 * g, 0.385 * g], [0.170, 0.095 * g, 0.390 * g], [0.198, 0.125 * g, 0.375 * g], [0.216, 0.200 * g, 0.310 * g]], 14, 0.0035, BONE, 0.008, I, 0.0034)
+	Xrcu.visage(b, SINEW, BONE)
+static func a_pelvis(b, q: Dictionary) -> void:
+	var w: float = q.hipw; b.octs([[-0.070, 0.034, -0.050, 0.056, 0.012, 0.012], [-0.030, 0.050, -0.084, 0.090, 0.018, 0.018], [0.040, 0.076, -0.092, 0.098, 0.022, 0.022], [0.104, 0.092, -0.084, 0.092, 0.026, 0.026]], DK, 0.004)
+	var c = Man.Cage.new({u0 = [0.040, 0.076, -0.118], u1 = [0.080, 0.114, -0.106], u2 = [0.128, 0.142, -0.070], u3 = [0.140, 0.146, 0.004], u4 = [0.128, 0.142, 0.078], u5 = [0.080, 0.114, 0.114], u6 = [0.040, 0.076, 0.126],
+		l0 = [0.064, 0.030, -0.122], l1 = [0.098, 0.066, -0.108], l2 = [0.138, 0.100, -0.070], l3 = [0.150, 0.100, 0.004], l4 = [0.138, 0.100, 0.078], l5 = [0.098, 0.066, 0.116], l6 = [0.064, 0.030, 0.130], p1 = [0.046, -0.040, -0.108], p2 = [0.036, -0.078, -0.064], r1 = [0.044, -0.040, 0.112], r2 = [0.034, -0.078, 0.066]})
+	b.slab(c.V, c.both("~u0 u0 l0 ~l0|~l0 l0 p1 ~p1|~p1 p1 p2 ~p2|u0 u1 l1 l0|u1 u2 l2 l1|u2 u3 l3 l2|u3 u4 l4 l3|u4 u5 l5 l4|u5 u6 l6 l5|~u6 u6 l6 ~l6|~l6 l6 r1 ~r1|~r1 r1 r2 ~r2"), FR, 0.0, 0.016, 0.0055, 0.0, 0, 0.35, v(0, 0.05, 0))
+	for g: float in GG:
+		Rcu.drum(b, v(g * 0.050, 0, 0.004), v(g * (w - 0.034), 0, 0.004), 0.068, 4); b.hoop(v(g * (w - 0.040), 0, 0.004), X, 0.0720, 0.012, 0.014, FR, 34, 0.003)
+		for i in 4: var a := -0.55 + i * 0.36; b.wire([v(g * 0.080, 0.066, a * 0.130), v(g * 0.104, 0.014, a * 0.140), v(g * 0.096, -0.040, a * 0.120), v(g * 0.062, -0.072, a * 0.080)], 0.0100, MID if i % 2 else K, 7, 4)
+static func a_armu(b, q: Dictionary) -> void:
+	var l: float = q.armu; Rcu.drum(b, v(-0.088, 0, 0), v(-0.030, 0, 0), 0.060, 3); b.ball_(Vector3.ZERO, 0.056, DK, 1.0, 22, 11)
+	b.cyl(v(-0.004, 0, -0.062), v(-0.004, 0, 0.062), 0.048, MID, 30, 0.004); for g: float in GG: b.hoop(v(-0.004, 0, g * 0.056), Z, 0.0540, 0.012, 0.016, FR, 32, 0.004); Rcu.cover(b, v(-0.004, 0, g * 0.062), Z * g, 0.0400, 0.012, DISC, FR)
+	b.hull([v(0.040, 0.054, -0.026), v(0.040, 0.054, 0.026), v(0.055, 0.042, -0.036), v(0.055, 0.042, 0.036), v(0.061, 0.010, -0.040), v(0.061, 0.010, 0.040), v(0.059, -0.034, -0.032), v(0.059, -0.034, 0.032), v(0.046, -0.058, -0.024), v(0.046, -0.058, 0.024), v(0.040, 0.040, -0.034), v(0.040, 0.040, 0.034), v(0.042, -0.040, -0.028), v(0.042, -0.040, 0.028)], FR, 0.0070) # an ear of metal outside the joint
+	b.cyl(v(0.004, -0.02, 0), v(0.002, -l, 0), 0.030, DK, 18, 0.0); b.octs([Kit.ob(-0.064, -0.032, 0.036, -0.040, 0.040, 0.010), Kit.ob(-0.080, -0.040, 0.044, -0.048, 0.048, 0.012), Kit.ob(-0.194, -0.038, 0.042, -0.046, 0.046, 0.012), Kit.ob(-0.212, -0.030, 0.034, -0.038, 0.038, 0.010)], FR, 0.0060)
+	for g: float in GG: pane(b, b.face(v(0.002, -0.138, g * 0.0472), Z * g), 0.052, 0.104, 0.005)
+	pane(b, b.face(v(0.0432, -0.138, 0), X), 0.058, 0.104, 0.005); for i in 2: b.hoop(v(0.002, -0.218 - i * 0.011, 0), Y, 0.0400, 0.010, 0.0085, K if i else MID, 22, 0.003)
+	Rcu.elbow(b, l)
+static func a_fore(b, w: float) -> void:
+	b.cyl(v(0, -0.016, 0.004), v(0, -w - 0.006, 0), 0.028, DK, 18); b.octs([Kit.ob(-0.030, -0.038, 0.042, -0.040, 0.046, 0.012), Kit.ob(-0.050, -0.046, 0.050, -0.050, 0.056, 0.013), Kit.ob(-w + 0.026, -0.035, 0.038, -0.037, 0.038, 0.010), Kit.ob(-w + 0.010, -0.031, 0.034, -0.032, 0.032, 0.009)], FR, 0.0060); var h := w - 0.100; var ym := -0.056 - h * 0.5
+	pane(b, Kit.fz(b, -0.050, -0.050, -w + 0.026, -0.037, ym, 0.002), 0.050, h, 0.005); pane(b, Kit.fz(b, -0.050, 0.056, -w + 0.026, 0.038, ym, 0.002), 0.050, h, 0.005); pane(b, Kit.fx(b, -0.050, 0.050, -w + 0.026, 0.038, ym), 0.056, h, 0.005)
+	b.hull([v(-0.018, -0.090, 0.054), v(0.024, -0.090, 0.054), v(-0.018, -0.080, 0.066), v(0.024, -0.080, 0.066), v(-0.014, -0.004, 0.074), v(0.020, -0.004, 0.074), v(-0.012, 0.026, 0.068), v(0.018, 0.026, 0.068), v(-0.014, -0.010, 0.056), v(0.020, -0.010, 0.056)], MID, 0.0060)
+	b.hoop(v(0.002, -w + 0.004, 0), Y, 0.0410, 0.012, 0.012, K, 26, 0.004); b.hoop(v(0.002, -w - 0.009, 0), Y, 0.0370, 0.010, 0.012, MID, 26, 0.003)
+static func a_legu(b, q: Dictionary) -> void:
+	var l: float = q.thigh; b.cyl(v(0, -0.02, 0), v(0, -l, 0), 0.044, DK, 20, 0.0)
+	b.cyl(v(-0.074, 0, 0.003), v(0.050, 0, 0.003), 0.066, DK, 30, 0.004); for i in 4: b.hoop(v(-0.062 + i * 0.030, 0, 0.003), X, 0.0720, 0.012, 0.022, MID, 34, 0.005) # the hip: a fat drum
+	b.octs([Kit.ob(-0.070, -0.060, 0.046, -0.072, 0.074, 0.016), Kit.ob(-0.088, -0.072, 0.050, -0.088, 0.086, 0.020), Kit.ob(-0.284, -0.062, 0.050, -0.085, 0.060, 0.018), Kit.ob(-0.304, -0.050, 0.044, -0.066, 0.048, 0.014)], FR, 0.0075)
+	pane(b, Kit.fz(b, -0.088, -0.088, -0.284, -0.085, -0.186, -0.010), 0.074, 0.160); pane(b, Kit.fz(b, -0.088, 0.086, -0.284, 0.060, -0.186, -0.010), 0.074, 0.160)
+	# one long plate outside, from round the hip joint down to the knee, with a window in it
+	b.cut(uu([[-0.060, 0.016], [-0.044, 0.046], [0.0, 0.062], [0.046, 0.046], [0.064, 0.016], [0.070, -0.040], [0.084, -0.088], [0.078, -0.180], [0.060, -0.284], [0.034, -0.318], [-0.050, -0.318], [-0.082, -0.284], [-0.088, -0.180], [-0.086, -0.088], [-0.068, -0.040]]), 0.0085, FR, 0.0045, [uu([[-0.056, -0.098], [0.056, -0.098], [0.056, -0.180], [0.042, -0.250], [-0.056, -0.250], [-0.062, -0.180]])], 0.012, Transform3D(Basis(), v(0.0545, 0, 0))); b.blk(v(0.046, -0.176, -0.002), v(0.010, 0.170, 0.130), DK, 0.0)
+	Rcu.cover(b, v(0.060, 0.0, 0.002), X, 0.0480, 0.010, DISC, FR); b.cap(v(0.0635, -0.286, -0.020), X, 0.0070, DISC)
+	for g: float in GG: b.hull([v(g * 0.030, -0.286, -0.052), v(g * 0.030, -0.286, 0.048), v(g * 0.056, -0.286, -0.052), v(g * 0.056, -0.286, 0.048), v(g * 0.036, -l - 0.020, -0.030), v(g * 0.036, -l - 0.020, 0.032), v(g * 0.057, -l - 0.020, -0.028), v(g * 0.057, -l - 0.020, 0.030)], FR, 0.006); Rcu.cover(b, v(g * 0.058, -l, 0.002), X * g, 0.0450, 0.012, DISC, FR); b.hoop(v(g * 0.050, -l, 0.002), X, 0.0600, 0.013, 0.020, MID, 32, 0.004)
+	b.cyl(v(-0.050, -l, 0), v(0.050, -l, 0), 0.0500, DK, 26, 0.003); for i in 6: var a := i * PI / 6.0; b.hoop(v(0, -l, 0), v(0, cos(a), sin(a)), 0.0555, 0.0085, 0.0130, K, 28, 0.002)
+	b.blk(v(0.0, -0.342, -0.052), v(0.058, 0.076, 0.030), MID, 0.006); b.blk(v(0.0, -0.342, 0.046), v(0.058, 0.080, 0.026), FR, 0.006); b.ram(v(0, -0.290, 0.052), v(0, -l + 0.010, 0.054), 0.0130, 0.5)
+static func a_legl(b, q: Dictionary) -> void:
+	var l: float = q.shin; b.cyl(v(0, -0.02, 0), v(0, -l, 0), 0.034, DK, 18, 0.0)
+	b.hull([v(-0.036, 0.046, -0.072), v(0.036, 0.046, -0.072), v(-0.038, 0.030, -0.092), v(0.038, 0.030, -0.092), v(-0.038, -0.020, -0.104), v(0.038, -0.020, -0.104), v(-0.034, -0.100, -0.086), v(0.034, -0.100, -0.086), v(-0.036, 0.036, -0.064), v(0.036, 0.036, -0.064), v(-0.036, -0.030, -0.066), v(0.036, -0.030, -0.066), v(-0.034, -0.110, -0.060), v(0.034, -0.110, -0.060)], FR, 0.0080); b.blk(v(0, -0.066, -0.040), v(0.066, 0.090, 0.050), DK, 0.006)
+	b.octs([[-0.104, 0.050, -0.066, 0.064, 0.014, 0.014], [-0.126, 0.060, -0.078, 0.080, 0.018, 0.018], [-0.180, 0.0555, -0.0750, 0.082, 0.017, 0.017], [-0.260, 0.0490, -0.0705, 0.046, 0.015, 0.015], [-0.330, 0.0430, -0.0665, 0.040, 0.013, 0.013], [-0.352, 0.036, -0.056, 0.034, 0.011, 0.011]], FR, 0.0070)
+	pane(b, Kit.fz(b, -0.126, -0.078, -0.330, -0.0665, -0.232), 0.050, 0.170, 0.005); pane(b, Kit.fz(b, -0.260, 0.046, -0.330, 0.040, -0.294), 0.044, 0.050, 0.005); b.ram(v(0, -0.200, 0.060), v(0, -l + 0.030, 0.046), 0.0140, 0.5)
+	for g: float in GG:
+		b.hull([v(g * 0.044, -0.056, -0.030), v(g * 0.044, -0.056, 0.040), v(g * 0.066, -0.066, -0.026), v(g * 0.066, -0.066, 0.036), v(g * 0.050, -0.110, -0.052), v(g * 0.050, -0.110, 0.060), v(g * 0.071, -0.120, -0.040), v(g * 0.071, -0.120, 0.050), v(g * 0.050, -0.200, -0.010), v(g * 0.050, -0.200, 0.036), v(g * 0.060, -0.186, -0.010), v(g * 0.060, -0.186, 0.030)], FR, 0.0070); b.cap(v(g * 0.0690, -0.084, 0.006), X * g, 0.0070, DISC)
+		b.hoop(v(g * 0.046, -l, 0.004), X, 0.0470, 0.011, 0.018, MID, 30, 0.004); Rcu.cover(b, v(g * 0.0505, -l, 0.004), X * g, 0.0390, 0.012, DISC, FR)
+	b.cyl(v(-0.046, -l, 0.004), v(0.046, -l, 0.004), 0.0430, DK, 24, 0.003); for i in 5: var a := i * PI / 5.0; b.hoop(v(0, -l, 0.004), v(0, cos(a), sin(a)), 0.0480, 0.0075, 0.0120, K, 26, 0.002)
+static func a_foot(b, q: Dictionary) -> void:
+	var y0: float = -(float(q.hips) - float(q.thigh) - float(q.shin)); b.ball_(v(0, 0, 0.004), 0.042, DK, 1.0, 20, 10); b.octs([[-0.120, 0.044, -0.060, 0.056, 0.014, 0.014], [-0.050, 0.040, -0.048, 0.052, 0.014, 0.014], [0.016, 0.034, -0.036, 0.040, 0.012, 0.012]], MID, 0.006); for g: float in GG: Rcu.cover(b, v(g * 0.044, -0.064, 0.006), X * g, 0.0280, 0.010, DISC, FR)
+	b.hull([v(-0.040, y0 + 0.020, -0.226), v(0.040, y0 + 0.020, -0.226), v(-0.036, y0 + 0.040, -0.222), v(0.036, y0 + 0.040, -0.222), v(-0.052, y0 + 0.020, -0.140), v(0.052, y0 + 0.020, -0.140), v(-0.042, y0 + 0.070, -0.132), v(0.042, y0 + 0.070, -0.132), v(-0.036, y0 + 0.118, -0.070), v(0.036, y0 + 0.118, -0.070), v(-0.046, y0 + 0.020, 0.040), v(0.046, y0 + 0.020, 0.040), v(-0.036, y0 + 0.096, 0.030), v(0.036, y0 + 0.096, 0.030)], FR, 0.0070); b.hull([v(-0.046, y0 + 0.018, 0.020), v(0.046, y0 + 0.018, 0.020), v(-0.044, y0 + 0.090, 0.028), v(0.044, y0 + 0.090, 0.028), v(-0.036, y0 + 0.018, 0.092), v(0.036, y0 + 0.018, 0.092), v(-0.032, y0 + 0.090, 0.074), v(0.032, y0 + 0.090, 0.074)], FR, 0.0070)
 
-var _rec: AudioEffectRecord
-var _loud := {}
-## Who makes the noise: adds up the power of everything playing, by name, louder ones first.
-func _weigh(dt: float) -> void:
-	var c := get_viewport().get_camera_3d(); if c == null: return
-	for p in Sfx.get_children():
-		if not p.get("playing") or p.stream == null: continue
-		var v: float = p.volume_db
-		if p is AudioStreamPlayer3D: v = minf(p.max_db, v + linear_to_db(p.unit_size / maxf(0.1, c.global_position.distance_to(p.global_position))))
-		var id: String = (p.stream as AudioStream).resource_path.get_file().get_basename() if p.stream.resource_path != "" else "music"; id = id.rstrip("0123456789").trim_suffix("_"); _loud[id] = _loud.get(id, 0.0) + db_to_linear(v) * db_to_linear(v) * dt
-func _process(dt: float) -> void:
-	if _rec: _weigh(dt)
-	if _rec and t > float(a.get("secs", "14")) - 0.6: _rec.set_recording_active(false); var w := _rec.get_recording(); w.save_to_wav(a.hear); var ks := _loud.keys(); ks.sort_custom(func(x: String, y: String) -> bool: return _loud[x] > _loud[y]); print("RESULT LOUD " + "  ".join(ks.slice(0, 22).map(func(x: String) -> String: return "%s:%.0f" % [x, linear_to_db(sqrt(_loud[x] / 30.0))]))); print("RESULT HEARD %.1f s -> %s" % [w.get_length(), a.hear]); _rec = null
-	t += dt; frames += 1; var g: Match = get_parent().game
-	var vp := get_viewport().get_viewport_rid()
-	if frames == 1: RenderingServer.viewport_set_measure_render_time(vp, true)
-	if t > 6.0:
-		worst = maxf(worst, dt); samples.append(dt); if dt > 0.024: slow.append("%.1f:%d" % [t, dt * 1000.0])
-		cpus.append([Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_gpu(vp)]); gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp); cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000; phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000
-	if g and g.state == "live":
-		if a.has("log") and t > log_t:
-			log_t = t + float(a.log); var k := 0; var vis := 0; var dry := 0; var near := []; var lo := 0; var fl := 0
-			for r: Robot in g.robots:
-				k += r.kills; if not r.alive: continue
-				vis += int(r.brain.visible_); dry += int(r.cur != "mallet" and r.slots.main.mag + r.slots.main.res + r.slots.side.mag + r.slots.side.res == 0); fl += int(r.on_floor); lo += int(r.slots.main.mag + r.slots.main.res == 0)
-				var nd := 999.0
-				for o: Robot in g.robots: if o.alive and r.enemy_of(o): nd = minf(nd, o.global_position.distance_to(r.global_position))
-				near.append(int(nd))
-			if a.has("bots_log"):
-				for r: Robot in g.robots:
-					var goal: Vector3 = r.brain.goal; var pa: PackedVector3Array = r.brain.memo.get("path", PackedVector3Array())
-					print("RESULT   %-13s alive=%s pos=%s v=%.1f floor=%s mv=%.1f stun=%.1f vis=%s goal=%s d=%d path=%d step=%s next=%s hull=%d ammo=%d/%d" % [r.callsign, r.alive, Vector3i(r.global_position), r.velocity.length(), r.on_floor, r.mv.length(), r.stun_t, r.brain.visible_, Vector3i(goal), goal.distance_to(r.global_position), pa.size(), r.brain.memo.get("step", -1), Vector3i(pa[r.brain.memo.step]) if pa.size() > int(r.brain.memo.get("step", 0)) else "-", r.hull, r.slots[r.cur].mag, r.slots[r.cur].res])
-			print("RESULT t=%d kills=%d seeing=%d main_empty=%d all_empty=%d on_floor=%d nearest=%s" % [t, k, vis, lo, dry, fl, near])
-		for r: Robot in g.robots:
-			if r.alive and last.has(r): travel[r] = travel.get(r, 0.0) + minf(3.0, last[r].distance_to(r.global_position))
-			last[r] = r.global_position
-	if a.has("board") and g: Input.action_press("board")
-	if a.has("pause") and g and g.state == "live" and t > float(a.pause): a.erase("pause"); get_parent()._pause()
-	if a.has("drop") and g and g.state == "live" and t > float(a.drop): # --drop=S [--make=xeno]: supplies come down near the player, who goes to fetch them
-		if not has_meta("drop"):
-			var l: Array = (g.arena.item_spots + g.arena.spawns).filter(func(s: Dictionary) -> bool: return g._open(s) and s.pos.distance_to(g.player.global_position) > 9.0); l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.pos.distance_squared_to(g.player.global_position) < y.pos.distance_squared_to(g.player.global_position)); set_meta("drop", l[0] if l else {}); print("RESULT drop at %s" % [l[0] if l else "nowhere"]); if l: g.drop_in(l[0], str(a.get("make", ""))); g.player.slots.main.res = 3; g.player.mun = 0
-		elif not get_meta("drop").is_empty():
-			var pl: Robot = g.player; var to: Vector3 = get_meta("drop").pos + pl.up * 1.2 - pl.eye(); pl.brain = null; pl.protect_t = 1.0; pl.pitch = asin(clampf(to.normalized().dot(pl.up), -1.0, 1.0)); to = to.slide(pl.up); pl.aim_basis = Basis.looking_at(to, pl.up); if to.length() > 1.0 and t > float(a.drop) + 2.0: Input.action_press("fwd")
-			else: Input.action_release("fwd")
-	if a.has("off"): Game.data.set.feed = false
-	if a.has("hud"): Game.data.set.hud = a.hud # rig, arcs, tube
-	if a.has("crt"): Game.data.set.crt = a.crt == "1"
-	if a.has("die") and g and g.state == "live" and t > float(a.die): a.die = str(t + 9.0); g.player.protect_t = 0.0; g.player.shield = 0.0; g.player.hurt(400.0, g.robots.filter(func(x: Robot) -> bool: return g.player.enemy_of(x))[0], "rifle", String(a.get("zone", "core")), Vector3.FORWARD)
-	if a.has("split") and g and g.state == "live" and t > float(a.split): a.erase("split"); _split(g)
-	if a.has("sights") and g and g.state == "live": # a new gun for each photograph, aimed unless --hip
-		var ids := Array(String(a.get("guns", "rifle,shotgun,sniper,lmg,smg,pistol,magnum,machpistol,missile,minigun")).split(",")); var pl: Robot = g.player; var id: String = ids[(shot + int(a.sights)) % ids.size()]
-		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false
-		if pl.slots.has(pl.cur) and (pl.slots[pl.cur].id != id or pl.slots[pl.cur].get("sight") != Defs.sight(id, a.get("sight", "dot")) or pl.slots[pl.cur].get("make") != a.get("make", pl.build.kind)): pl.slots[pl.cur] = {id = id, mag = Defs.WEAPONS[id].mag, res = 60, make = a.get("make", pl.build.kind), sight = Defs.sight(id, a.get("sight", "dot"))}; pl.pilot.show_gun()
-		pl.protect_t = 5.0; pl.pitch = 0.0; pl.pilot._zoom = not a.has("hip"); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
-		foe.global_position = pl.global_position + pl.view_dir() * float(a.get("foe", "13")) + pl.up * 0.1; foe.velocity = Vector3.ZERO
-		if a.has("rel"): var ks := str(a.rel).split_floats(","); pl.slots[pl.cur].mag = 0 if a.has("dry") else 3; pl.reload_t = pl.weapon().reload * (1.0 - (ks[mini(shot, ks.size() - 1)] if t > float(a.get("first", "5")) - 0.5 else 0.0)); pl.slots[pl.cur].id = ids[0] # stages of a reload, one a photograph
-		if a.has("run"): pl.pilot._runp = 1.0; pl.pilot._bob += dt * 9.0
-		if a.has("act") and t > float(a.get("first", "5")) - 0.5: # stages of a throw, a blow or a mallet swing, one a photograph: --act=throw --at=0.1,0.3,0.6
-			var ks := str(a.at).split_floats(","); var k: float = ks[mini(shot, ks.size() - 1)]
-			match str(a.act):
-				"throw": pl.throw_t = 0.3 * (1.0 - k)
-				"blow": pl.pilot.held._strike = 1.0 - k
-				"wind": pl.cur = "mallet"; pl.wind = k; pl.duel.act = Duel.WIND
-				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.duel.act = Duel.SLASH; pl.duel.t = k * 0.7
-				"guard": pl.cur = "mallet"; pl.duel.guard = true; pl.duel.act = Duel.GUARD; pl.duel.t = k
-		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
-	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
-	if a.has("hull") and g and g.state == "live" and t > 4.0: g.player.hull = g.player.hull_max * float(a.hull); g.player.shield = 0.0; g.player.hurt_t = 0.0 # hold the robot at so much of its hull
-	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno:base
-		for r: Robot in g.robots:
-			if r != g.player: r.look_def.merge(Look.full(a.foes), true); r.build = Models.frame(r.look_def); r._lie(false); r.rig.build(r.look_def); r.arm()
-		a.erase("foes")
-	if a.has("stage") and g and g.state in ["intro", "live"]: # a posed picture: --stage=x,z,bearing,pitch  --cast=kind:set/paint,right,ahead,turn[,gun]|...   (metres from the player; turn 0 = facing the player)
-		var P := str(a.stage).split_floats(","); var pl: Robot = g.player; var A: Arena = g.arena; var stand := func(r: Robot, x: float, z: float) -> void:
-			var h := r._ray(Vector3(x, 90.0, z), Vector3(x, -60.0, z), 1); r.global_position = (h.position if h else Vector3(x, A.land.at(x, z), z)) + Vector3.UP * 0.03; r.velocity = Vector3.ZERO; r.reset_physics_interpolation()
-		if not has_meta("set"):
-			set_meta("set", true); var gun_ := str(a.get("gun", "rifle")); var held_ := {id = gun_, mag = 28, res = 90, make = pl.look_def.kind, sight = str(a.get("sight", "holo"))}; pl.slots.main = held_; pl.cur = "main"; pl.arm(); pl.pilot.show_gun()
-			stand.call(pl, P[0], P[1]); var C := str(a.get("cast", "")).split("|", false); var out := []
-			for r: Robot in g.robots:
-				r.brain = null; r.mv = Vector2.ZERO; r.fire = false
-				if r == pl: continue
-				if out.size() >= C.size(): r.global_position = Vector3(0, -400, 0); r.visible = false; continue
-				var q := C[out.size()].split(","); r.look_def.merge(Look.full(q[0].get_slice("/", 0), q[0].get_slice("/", 1) if "/" in q[0] else "works"), true); r.build = Models.frame(r.look_def); r.rig.build(r.look_def); r.arm(); if q.size() > 4: r.slots.main = {id = q[4], mag = 30, res = 90, make = r.look_def.kind, sight = "dot"}; r.cur = "main"; r.rig.hold(q[4], {}, {make = r.look_def.kind, sight = "dot"})
-				var f := Basis(Vector3.UP, deg_to_rad(P[2])); var at := pl.global_position + f * Vector3(float(q[1]), 0, -float(q[2])); stand.call(r, at.x, at.z); r.set_meta("turn", P[2] + 180.0 + float(q[3])); out.append(r)
-		if g.state == "live":
-			for r: Robot in g.robots:
-				var y: float = P[2] if r == pl else r.get_meta("turn", 0.0); r.aim_basis = Basis(Vector3.UP, deg_to_rad(y)); r.protect_t = 0.0; r.shield = r.shield_max if r.get("shield_max") else 100.0
-				if r == pl: r.protect_t = 5.0; r.hull = r.hull_max * float(a.get("hull", "1")); r.pilot.glitch = 0.0; r.pilot.hurts.clear(); r.pilot._shake = 0.0; r.pitch = deg_to_rad(P[3] if P.size() > 3 else 0.0); _trigger(a.has("shoot") and fmod(t, 0.5) < 0.3)
-				elif r.visible: r.pitch = 0.0; r.fire = a.has("shoot") and fmod(t + r.idx * 0.37, 1.4) < 0.5
-	if a.has("pop") and g and g.state == "live" and t > float(a.pop): # stage a head shot in front of the chase camera
-		var v: Robot = g.robots[int(a.get("chase", "2"))]; a.erase("pop")
-		if v.alive: v.protect_t = 0.0; v.hull = 1.0; cam_hold = 2.0; v.hurt(50.0, g.player, "sniper", a.get("zone", "head"), -v.aim_basis.z * -1.0)
-	if a.has("fly") and g and g.arena: # still photographs of the arena: from beside a spawn point, looking at the nearest landmark
-		if not cam: cam = Camera3D.new(); add_child(cam); cam.fov = 74; cam.far = 1600.0
-		cam.current = true; get_parent().hud.visible = false; get_parent().feed.visible = false
-		var A: Arena = g.arena; var s: Dictionary = A.spawns[(shot * 7 + int(a.fly)) % A.spawns.size()]; var look: Vector3 = s.pos + s.up.cross(Vector3(0.3, 0.2, 0.9)).normalized() * 9.0; var bd := 1e9
-		for q: Array in A._taken: var d: float = q[0].distance_to(s.pos); if q[1] > 3.0 and d > float(a.get("near", "9")) and d < bd and (q[0] - s.pos).normalized().dot(s.up) > -0.3: bd = d; look = q[0]
-		cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(look + s.up * float(a.get("tilt", "4")), s.up)
-		if a.has("say"): print("RESULT FLY %d at %s bearing %.0f" % [shot, s.pos.round(), rad_to_deg(atan2(-(look - s.pos).x, -(look - s.pos).z))])
-		if a.has("face"): var fd := A.sky_dir(float(a.face) + shot * float(a.get("turn", "0")), float(a.get("tilt", "8"))); cam.global_transform = Transform3D(Basis(), s.pos + s.up * float(a.get("up", "2.2"))).looking_at(s.pos + s.up * float(a.get("up", "2.2")) + fd * 50.0, s.up)
-	cam_hold -= dt
-	if a.has("chase") and cam_hold <= 0.0 and g and g.state in ["intro", "live"]:
-		var r: Robot = g.robots[int(a.chase)]
-		if not cam: cam = Camera3D.new(); add_child(cam); cam.fov = 55
-		cam.current = true; get_parent().hud.visible = false; get_parent().feed.visible = false
-		var b := r.aim_basis; cam.global_transform = Transform3D(Basis(), r.chest() + (-b.z * 2.6 + b.x * 1.6 + b.y * 0.5) if a.get("side", "0") == "0" else r.chest() + b.z * 3.4 + b.x * 0.9 + b.y * 0.8).looking_at(r.chest(), b.y)
-	if a.has("shots") and t >= next and not (a.has("shoot") and a.has("stage") and g and g.player.fired_t > 0.02 and t < next + 2.0): # a posed shot waits for the flash
-		next = t + float(a.get("every", "4")); await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/%s_%02d.png" % [a.shots, a.get("name", "s"), shot]); shot += 1
-	if t >= float(a.get("secs", "30")) or (g and g.state == "done"):
-		if samples.size() > 10:
-			var n := samples.size(); var sum := 0.0
-			for x in samples: sum += x
-			samples.sort(); var q := func(i: int, k: float) -> float: var l := cpus.map(func(x: Array) -> float: return x[i]); l.sort(); return l[int(n * k)]
-			print("RESULT FRAME p50=%.1f p90=%.1f p95=%.1f  gpu p50=%.1f p90=%.1f p99=%.1f  render cpu p50=%.1f p90=%.1f p99=%.1f" % [samples[n / 2] * 1000, samples[int(n * 0.9)] * 1000, samples[int(n * 0.95)] * 1000, q.call(2, 0.5), q.call(2, 0.9), q.call(2, 0.99), q.call(1, 0.5), q.call(1, 0.9), q.call(1, 0.99)]); print("RESULT SLOW ", " ".join(slow))
-			print("RESULT PERF avg=%.1ffps p99=%.1fms gpu=%.1fms process=%.1fms physics=%.1fms" % [n / sum, samples[int(n * 0.99)] * 1000, gpu / n, cpu / n, phys / n])
-		if g and g.arena:
-			print("RESULT LOAD %s %d ms" % [g.arena.cfg.id, g.load_ms]); print("RESULT map=%s state=%s round=%d wins=%s fps=%d worst=%.0fms objs=%d draws=%d tris=%d spawns=%d items=%d pads=%d heavies=%d" % [g.arena.cfg.id, g.state, g.round_no, g.team_wins, Engine.get_frames_per_second(), worst * 1000, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), g.arena.spawns.size(), g.arena.item_spots.size(), g.arena.pads.size(), g.arena.heavy_spots.size()])
-			var js := 0
-			for r in jit: js += jit[r]
-			print("RESULT SHAKE %s reversals=%d" % [g.arena.cfg.id, js])
-			for r: Robot in g.robots: print("  %-14s team=%d K=%d D=%d total=%d travel=%dm %s" % [r.callsign, r.team, r.kills, r.deaths, r.total, travel.get(r, 0.0), r.loadout.main])
-		get_tree().quit()
-
-## --split=S: S seconds into the match the picture is frozen and the layers on top of it are switched off in turn; prints what each one costs the GPU.
-func _split(g: Match) -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS; get_tree().paused = true; Engine.max_fps = 0; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	var m := get_parent(); var glass: CanvasGroup = m.glass; var feed: ColorRect = m.feed; var mat: ShaderMaterial = glass.material; var ways := {
-		"all on": func() -> void: pass,
-		"with the sun in the lens": func() -> void: (feed.material as ShaderMaterial).set_shader_parameter("flare", 1.0),
-		"badly damaged": func() -> void: for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.9),
-		"no glass, no read-outs": func() -> void: glass.visible = false,
-		"no feed": func() -> void: feed.visible = false,
-		"neither": func() -> void: glass.visible = false; feed.visible = false}
-	var sum := {}; m.set_process(false)
-	for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.0); q.set_shader_parameter("glitch", 0.0); q.set_shader_parameter("hit", 0.0)
-	if a.has("old"): # the shaders as they were, from a folder outside the game
-		for q: Array in [[mat, "visor"], [feed.material, "feed"]]: var sh := Shader.new(); sh.code = FileAccess.get_file_as_string("%s/%s_old.gdshader" % [a.old, q[1]]); q[0].shader = sh
-	if a.has("same"): await _same(String(a.same), mat, feed.material); return
-	for turn in 3:
-		for k: String in ways:
-			glass.visible = true; feed.visible = true; (feed.material as ShaderMaterial).set_shader_parameter("flare", 0.0)
-			for q: ShaderMaterial in [mat, feed.material]: q.set_shader_parameter("wear", 0.0)
-			(ways[k] as Callable).call()
-			sum[k] = sum.get(k, 0.0) + await _gpu() / 3.0
-	for k: String in sum: print("RESULT SPLIT %-26s %.2f ms (%+.2f)" % [k, sum[k], sum[k] - sum["all on"]])
-	get_tree().quit()
-func _gpu() -> float:
-	var vp := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true); var t := 0.0
-	for k in 14: await get_tree().process_frame
-	for k in 60: await get_tree().process_frame; t += RenderingServer.viewport_get_measured_render_time_gpu(vp) / 60.0
-	return t
-## --split=S --same=DIR: does the picture stay the same with the shaders in DIR (x_old.gdshader)? Time stands still; counts the pixels that differ.
-func _same(dir: String, gm: ShaderMaterial, fm: ShaderMaterial) -> void:
-	Engine.time_scale = 0.0; var fresh := [gm.shader, fm.shader]; var old := []
-	for n: String in ["visor", "feed"]: var sh := Shader.new(); sh.code = FileAccess.get_file_as_string("%s/%s_old.gdshader" % [dir, n]); old.append(sh)
-	for w: Vector3 in [Vector3.ZERO, Vector3(0.3, 0.0, 0.3), Vector3(0.6, 0.0, 0.6), Vector3(0.95, 0.0, 0.9), Vector3(0.95, 0.6, 0.9), Vector3(0.0, 0.8, 0.0)]:
-		for q: ShaderMaterial in [gm, fm]: q.set_shader_parameter("wear", w.x); q.set_shader_parameter("glitch", w.y); q.set_shader_parameter("hit", w.y); q.set_shader_parameter("hurt", w.z)
-		var pics := []
-		for set_: Array in [old, old, fresh]:
-			gm.shader = set_[0]; fm.shader = set_[1]
-			for k in 6: await get_tree().process_frame
-			await RenderingServer.frame_post_draw; pics.append(get_viewport().get_texture().get_image())
-		var out := []
-		for j in [1, 2]:
-			var x: PackedByteArray = pics[0].get_data(); var y: PackedByteArray = pics[j].get_data(); var n := 0; var most := 0
-			for i in x.size(): var d := absi(x[i] - y[i]); most = maxi(most, d); n += int(d > 2)
-			out.append("%d values differ (most %d)" % [n, most])
-		print("RESULT SAME wear %.2f hit %.1f: old/old %s, old/new %s" % [w.x, w.y, out[0], out[1]])
-	get_tree().quit()
-
-func _trigger(on: bool) -> void:
-	if on: Input.action_press("fire")
-	elif Input.is_action_pressed("fire"): Input.action_release("fire")
+# ================================================================ Xenobot
+static func horn(b, P: Array, R: Array, m: Array, segs := 9, flat := 1.0) -> void: b.sweep(P, R, m[0], m[1], I, segs, 4, flat)
+static func x_torso(b, q: Dictionary) -> void:
+	var y: float = q.aim; var Q := Man.soft([[-0.060, 0.044, -0.050, 0.044, 2.3], [0.070, 0.048, -0.066, 0.054, 2.3], [0.190, 0.066, -0.080, 0.066, 2.4], [0.265, 0.104, -0.112, 0.100, 2.5], [0.360, 0.130, -0.150, 0.146, 2.5], [0.450, 0.124, -0.120, 0.156, 2.5], [0.510, 0.092, -0.076, 0.116, 2.4], [0.530, 0.060, -0.044, 0.064, 2.3]])
+	b.body(Q, [-0.060, 0.0, 0.070, 0.130, 0.190, 0.228, 0.265, 0.310, 0.360, 0.405, 0.450, 0.485, 0.510, 0.530], 24, HIDE)
+	b.hull([v(-0.024, 0.488, -0.108), v(0.024, 0.488, -0.108), v(-0.027, 0.474, -0.124), v(0.027, 0.474, -0.124), v(-0.026, 0.380, -0.172), v(0.026, 0.380, -0.172), v(-0.018, 0.306, -0.158), v(0.018, 0.306, -0.158), v(-0.024, 0.480, -0.080), v(0.024, 0.480, -0.080), v(-0.018, 0.310, -0.110), v(0.018, 0.310, -0.110)], BONE2, 0.0070)
+	for g: float in GG:
+		horn(b, [v(g * 0.020, 0.486, -0.112), v(g * 0.070, 0.500, -0.100), v(g * 0.125, 0.520, -0.066), v(g * 0.182, 0.532, -0.010)], [0.0120, 0.0110, 0.0110, 0.0130], BONE2, 10) # collar bones
+		for i in 7: # ribs: the upper ones run round, the lowest ones sweep down from the breastbone
+			var y1 := 0.466 - i * 0.027; var dr: float = [-0.020, -0.016, -0.010, 0.0, 0.026, 0.052, 0.070][i]; var s: float = [0.86, 0.95, 1.0, 1.01, 0.99, 0.94, 0.84][i]; var zf: float = [-0.122, -0.137, -0.150, -0.158, -0.162, -0.160, -0.154][i]; var lo := 0.006 if dr < 0.0 else 0.0
+			horn(b, [v(g * 0.018, y1, zf), v(g * 0.066 * s, y1 - dr * 0.3 - lo, zf + 0.006), v(g * 0.116 * s, y1 - dr * 0.8 - lo * 0.5, zf + 0.044), v(g * 0.144 * s, y1 - dr, -0.046), v(g * 0.146 * s, y1 - dr * 0.8, 0.030), v(g * 0.118 * s, y1 - dr * 0.4, 0.108), v(g * 0.036, y1 + 0.006, 0.150)], [0.0084, 0.0092, 0.0094, 0.0090, 0.0084, 0.0080, 0.0070], BONE2 if i % 2 == 0 else BONE, 8)
+		var h := v(g * 0.146, y, 0.018); b.cyl(h - X * g * 0.054, h - X * g * 0.004, 0.080, HIDE, 28, 0.004); b.hoop(h - X * g * 0.004, X, 0.092, 0.011, 0.026, BONE, 36, 0.005); b.hoop(h, X, 0.078, 0.010, 0.024, SINEW, 32, 0.004); b.hoop(h - X * g * 0.002, X, 0.064, 0.010, 0.024, BONE, 28, 0.004); b.cyl(h - X * g * 0.020, h + X * g * 0.004, 0.050, HIDE, 24, 0.003)
+		b.hull([v(g * 0.052, 0.500, 0.130), v(g * 0.132, 0.528, 0.080), v(g * 0.136, 0.500, 0.094), v(g * 0.110, 0.420, 0.140), v(g * 0.080, 0.360, 0.160), v(g * 0.050, 0.380, 0.164), v(g * 0.052, 0.500, 0.100), v(g * 0.130, 0.520, 0.060), v(g * 0.080, 0.362, 0.130), v(g * 0.050, 0.380, 0.130)], BONE2, 0.0070) # shoulder blade
+		# the waist: two rods and the sinews round them
+		b.ram(v(g * 0.092, 0.238, -0.076), v(g * 0.072, 0.060, -0.066), 0.0100, 0.45); b.ram(v(g * 0.088, 0.238, 0.064), v(g * 0.070, 0.060, 0.054), 0.0100, 0.5)
+		for e: Array in [[0.106, 0.250, -0.050, 0.086, -0.046, 0.0125, SINEW], [0.112, 0.250, -0.016, 0.092, -0.014, 0.0120, BONE], [0.110, 0.250, 0.020, 0.090, 0.016, 0.0125, SINEW], [0.064, 0.244, -0.106, 0.056, -0.088, 0.0095, SINEW], [0.058, 0.244, 0.084, 0.052, 0.066, 0.0110, BONE]]: horn(b, [v(g * e[0], e[1], e[2]), v(g * lerpf(e[0], e[3], 0.62), 0.160, lerpf(e[2], e[4], 0.5)), v(g * e[3], 0.080, e[4]), v(g * (e[3] - 0.002), -0.004, e[4] * 0.96)], [e[5] * 0.7, e[5], e[5], e[5] * 0.8], e[6], 9)
+	for i in 6: var y1 := 0.268 - i * 0.045; var w: float = 0.040 - i * 0.0014; var z: float = [-0.142, -0.128, -0.118, -0.109, -0.102, -0.096][i]; b.hull([v(-w, y1, z + 0.016), v(w, y1, z + 0.016), v(-w * 0.55, y1 - 0.002, z), v(w * 0.55, y1 - 0.002, z), v(-w * 0.5, y1 - 0.034, z + 0.004), v(w * 0.5, y1 - 0.034, z + 0.004), v(-w, y1 - 0.028, z + 0.020), v(w, y1 - 0.028, z + 0.020), v(-w - 0.018, y1 + 0.004, z + 0.050), v(w + 0.018, y1 + 0.004, z + 0.050), v(-w - 0.018, y1 - 0.022, z + 0.054), v(w + 0.018, y1 - 0.022, z + 0.054)], BONE if i % 2 == 0 else SINEW, 0.0065)
+	# the spine: a bead and two spurs for every vertebra
+	for i in 13: var t := i / 12.0; var y1 := lerpf(0.004, 0.560, t); var z := lerpf(0.062, 0.090, smoothstep(0.0, 0.4, t)) + 0.086 * smoothstep(0.35, 0.72, t) - 0.060 * smoothstep(0.80, 1.0, t); b.hull([v(-0.026, y1 - 0.017, z - 0.030), v(0.026, y1 - 0.017, z - 0.030), v(-0.028, y1 + 0.015, z - 0.030), v(0.028, y1 + 0.015, z - 0.030), v(-0.020, y1 - 0.014, z + 0.004), v(0.020, y1 - 0.014, z + 0.004), v(-0.020, y1 + 0.012, z + 0.004), v(0.020, y1 + 0.012, z + 0.004), v(0.0, y1 - 0.014, z + 0.018), v(0.0, y1 + 0.004, z + 0.014)], BONE2, 0.0050); for g: float in GG: b.hull([v(g * 0.014, y1 - 0.013, z - 0.022), v(g * 0.014, y1 + 0.010, z - 0.022), v(g * 0.050, y1 + 0.018, z - 0.022), v(g * 0.052, y1 + 0.007, z - 0.018), v(g * 0.014, y1 + 0.006, z + 0.002), v(g * 0.014, y1 - 0.010, z + 0.002), v(g * 0.046, y1 + 0.016, z - 0.008)], BONE2, 0.0030)
+static func x_pelvis(b, q: Dictionary) -> void:
+	var w: float = q.hipw; b.octs([[-0.080, 0.026, -0.060, 0.056, 0.012, 0.012], [-0.040, 0.042, -0.096, 0.092, 0.018, 0.018], [0.030, 0.070, -0.104, 0.098, 0.022, 0.022], [0.096, 0.080, -0.088, 0.084, 0.024, 0.024]], HIDE, 0.005)
+	for g: float in GG:
+		Rcu.drum(b, v(g * 0.044, 0, 0), v(g * (w - 0.036), 0, 0), 0.060, 4); b.hoop(v(g * (w - 0.040), 0, 0), X, 0.0660, 0.012, 0.014, BONE, 34, 0.004)
+		for i in 4: var a := -0.55 + i * 0.36; horn(b, [v(g * 0.066, 0.086, a * 0.120), v(g * 0.098, 0.046, a * 0.132), v(g * 0.094, -0.020, a * 0.124), v(g * 0.050, -0.076, a * 0.070)], [0.0080, 0.0110, 0.0110, 0.0070], SINEW, 9)
+		horn(b, [v(g * 0.060, -0.030, -0.104), v(g * 0.096, 0.040, -0.108), v(g * 0.118, 0.100, -0.066), v(g * 0.124, 0.116, 0.002), v(g * 0.118, 0.100, 0.066), v(g * 0.096, 0.040, 0.096), v(g * 0.060, -0.030, 0.088)], [0.0110, 0.0140, 0.0150, 0.0140, 0.0150, 0.0140, 0.0110], BONE, 11) # an arch of bone over the joint
+		bar(b, v(g * 0.014, -0.008, -0.120), v(g * 0.114, 0.112, -0.074), Y, 0.044, 0.022, BONE2, 0.007); bar(b, v(g * 0.014, -0.008, 0.106), v(g * 0.112, 0.112, 0.070), Y, 0.044, 0.022, BONE2, 0.007) # the V of the hip bones
+	for g: float in GG: b.hull([v(-0.034, 0.040, g * 0.124), v(0.034, 0.040, g * 0.124), v(-0.036, -0.010, g * 0.128), v(0.036, -0.010, g * 0.128), v(-0.022, -0.072, g * 0.090), v(0.022, -0.072, g * 0.090), v(-0.034, 0.040, g * 0.080), v(0.034, 0.040, g * 0.080), v(-0.022, -0.072, g * 0.050), v(0.022, -0.072, g * 0.050)].map(func(p: Vector3) -> Vector3: return p if g < 0.0 else p * v(1, 1, 0.88)), BONE2, 0.0070); pane(b, b.face(v(0, 0.012, -0.1262), v(0, 0.08, -1)), 0.036, 0.034, 0.005, BONE)
+static func x_armu(b, q: Dictionary) -> void:
+	var l: float = q.armu; Rcu.drum(b, v(-0.074, 0, 0), v(-0.020, 0, 0), 0.052, 3); b.ball_(Vector3.ZERO, 0.056, HIDE, 1.0, 22, 11)
+	for g: float in GG: b.cyl(v(-0.010, 0, g * 0.030), v(-0.010, 0, g * 0.064), 0.044, SINEW, 26, 0.004); b.hoop(v(-0.010, 0, g * 0.060), Z, 0.0460, 0.011, 0.012, BONE, 30, 0.004); b.cyl(v(-0.010, 0, g * 0.060), v(-0.010, 0, g * 0.0660), 0.0310, BONE2, 24, 0.003)
+	horn(b, [v(0.016, 0.064, 0), v(0.048, 0.042, 0), v(0.059, 0.0, 0), v(0.050, -0.040, 0), v(0.030, -0.070, 0)], [0.0090, 0.0120, 0.0130, 0.0125, 0.0100], BONE2, 11, 1.7)
+	horn(b, [v(0.004, -0.04, 0), v(0.002, -0.14, 0), v(0, -l, 0)], [0.028, 0.017, 0.020], HIDE, 14); for i in 3: var a := i * TAU / 3.0 + 0.5; horn(b, [v(cos(a) * 0.014, -0.08, sin(a) * 0.014), v(cos(a) * 0.019, -0.15, sin(a) * 0.019), v(cos(a) * 0.012, -l + 0.04, sin(a) * 0.012)], [0.0085, 0.0085, 0.0085], SINEW, 8); b.octs([Kit.ob(-0.060, -0.026, 0.032, -0.032, 0.034, 0.010), Kit.ob(-0.092, -0.024, 0.029, -0.034, 0.036, 0.010), Kit.ob(-0.106, -0.018, 0.022, -0.030, 0.032, 0.008)], BONE2, 0.0060)
+	for g: float in GG: horn(b, [v(0.002, -0.080, g * 0.028), v(0.003, -0.150, g * 0.034), v(0.001, -l + 0.034, g * 0.024)], [0.0095, 0.0085, 0.0095], BONE, 10); horn(b, [v(g * 0.024, -0.084, 0), v(g * 0.032, -0.150, 0), v(g * 0.024, -l + 0.034, 0)], [0.0090, 0.0080, 0.0090], BONE2, 10)
+	b.octs([Kit.ob(-l + 0.070, -0.022, 0.024, -0.030, 0.030, 0.009), Kit.ob(-l + 0.050, -0.028, 0.030, -0.034, 0.034, 0.010), Kit.ob(-l + 0.030, -0.026, 0.028, -0.030, 0.030, 0.009)], BONE2, 0.0060); Xrcu.joint(b, v(0, -l, 0), 0.0350, 0.040, BONE2)
+static func x_fore(b, w: float) -> void:
+	horn(b, [v(0, -0.010, 0), v(0, -0.12, 0), v(0, -w - 0.006, 0)], [0.020, 0.014, 0.018], HIDE, 12); horn(b, [v(0.004, 0.036, 0.050), v(0.002, -0.020, 0.046), v(0.000, -0.110, 0.034), v(0.0, -w + 0.010, 0.012)], [0.0110, 0.0150, 0.0110, 0.0120], BONE2, 11); horn(b, [v(0.002, -0.030, -0.030), v(0.006, -0.120, -0.036), v(0.004, -w + 0.010, -0.014)], [0.0130, 0.0100, 0.0115], BONE2, 11)
+	horn(b, [v(0.026, -0.026, 0.004), v(0.036, -0.100, 0.0), v(0.018, -w + 0.022, 0)], [0.0110, 0.0095, 0.0100], BONE, 10); horn(b, [v(-0.022, -0.026, 0.004), v(-0.024, -0.100, 0.0), v(-0.014, -w + 0.022, 0)], [0.0110, 0.0090, 0.0100], BONE, 10); horn(b, [v(0.030, -0.052, -0.006), v(0.006, -0.082, -0.024), v(-0.020, -0.104, -0.006)], [0.0060, 0.0070, 0.0060], BONE2, 8)
+	b.octs([Kit.ob(-w + 0.034, -0.022, 0.026, -0.024, 0.024, 0.008), Kit.ob(-w + 0.014, -0.027, 0.031, -0.029, 0.029, 0.009)], BONE2, 0.0050); b.hoop(v(0.002, -w + 0.004, 0), Y, 0.0335, 0.012, 0.012, SINEW, 26, 0.004); b.hoop(v(0.002, -w - 0.010, 0), Y, 0.0300, 0.010, 0.010, HIDE, 26, 0.003)
+static func uu(P: Array) -> Array: return P.map(func(p: Array) -> Vector2: return u(p[0], p[1]))
+static func x_legu(b, q: Dictionary) -> void:
+	var l: float = q.thigh; Rcu.drum(b, v(-0.050, 0, 0), v(0.032, 0, 0), 0.060, 5); Rcu.cover(b, v(0.034, 0, 0), X, 0.0540, 0.016, BONE2, BONE)
+	var hole := uu([[-0.006, -0.082], [0.010, -0.110], [0.004, -0.200], [-0.012, -0.276], [-0.030, -0.290], [-0.050, -0.220], [-0.050, -0.130]])
+	b.cut(uu([[-0.052, 0.034], [0.0, 0.062], [0.052, 0.034], [0.062, -0.010], [0.052, -0.070], [0.036, -0.150], [0.026, -0.240], [0.036, -0.320], [0.034, -0.372], [-0.036, -0.372], [-0.052, -0.310], [-0.076, -0.220], [-0.080, -0.130], [-0.068, -0.030]]), 0.0110, BONE2, 0.0060, [hole], 0.030, Transform3D(Basis(), v(0.034, 0, 0))) # the outer strut, a loop round the joint
+	horn(b, [v(-0.056, -0.020, -0.034), v(-0.046, -0.130, -0.064), v(-0.034, -0.250, -0.060), v(-0.034, -0.372, -0.012)], [0.0120, 0.0150, 0.0140, 0.0150], BONE2, 12); horn(b, [v(-0.056, -0.020, 0.036), v(-0.046, -0.130, 0.040), v(-0.034, -0.250, 0.018), v(-0.034, -0.372, 0.012)], [0.0120, 0.0130, 0.0120, 0.0150], BONE, 12) # two inside, that meet at the knee
+	horn(b, [v(0.026, -0.150, -0.070), v(0.0, -0.215, -0.074), v(-0.032, -0.260, -0.060)], [0.0090, 0.0100, 0.0090], BONE, 9); b.hull([v(-0.040, -0.316, -0.050), v(0.040, -0.316, -0.050), v(-0.040, -0.316, 0.024), v(0.040, -0.316, 0.024), v(-0.036, -0.372, -0.030), v(0.036, -0.372, -0.030), v(-0.036, -0.372, 0.028), v(0.036, -0.372, 0.028)], BONE, 0.008)
+	horn(b, [v(0, -0.05, -0.02), v(0.0, -0.17, -0.034), v(0, -0.31, -0.020)], [0.018, 0.024, 0.014], SINEW, 12); horn(b, [v(-0.016, 0.0, 0.046), v(-0.018, -0.120, 0.044), v(-0.008, -0.300, 0.012)], [0.013, 0.017, 0.010], SINEW, 11); horn(b, [v(0.012, -0.010, -0.040), v(0.014, -0.130, -0.054), v(0.010, -0.290, -0.040)], [0.010, 0.013, 0.009], HIDE, 10)
+	for g: float in GG: b.hoop(v(g * 0.050, -l, 0.0), X, 0.0600, 0.014, 0.020, HIDE, 34, 0.004); Rcu.cover(b, v(g * 0.054, -l, 0.0), X * g, 0.0480, 0.012, BONE2, BONE)
+	b.cyl(v(-0.048, -l, 0), v(0.048, -l, 0), 0.0500, HIDE, 26, 0.003); for i in 6: var a := i * PI / 6.0; b.hoop(v(0, -l, 0), v(0, cos(a), sin(a)), 0.0550, 0.0090, 0.0120, BONE if i % 2 else K, 28, 0.003)
+static func x_legl(b, q: Dictionary) -> void:
+	var l: float = q.shin; b.hull([v(-0.026, 0.046, -0.050), v(0.026, 0.046, -0.050), v(-0.028, 0.030, -0.068), v(0.028, 0.030, -0.068), v(-0.028, -0.026, -0.072), v(0.028, -0.026, -0.072), v(-0.024, -0.050, -0.058), v(0.024, -0.050, -0.058), v(-0.030, 0.030, -0.036), v(0.030, 0.030, -0.036), v(-0.030, -0.046, -0.036), v(0.030, -0.046, -0.036)], BONE2, 0.0085)
+	for g: float in GG: b.cut(uu([[-0.042, -0.018], [0.036, -0.018], [0.052, -0.070], [0.050, -0.110], [0.030, -0.190], [0.030, -0.290], [0.030, -0.350], [-0.030, -0.350], [-0.034, -0.290], [-0.036, -0.210], [-0.050, -0.110], [-0.050, -0.050]]), 0.0070, BONE2 if g > 0.0 else BONE, 0.0040, [uu([[0.018, -0.096], [0.026, -0.120], [0.010, -0.200], [0.010, -0.276], [-0.014, -0.280], [-0.018, -0.200], [-0.026, -0.120], [-0.016, -0.096]])], 0.018, Transform3D(Basis(), v(g * 0.026, 0, 0)))
+	b.hull([v(-0.030, -0.030, -0.052), v(0.030, -0.030, -0.052), v(-0.028, -0.110, -0.054), v(0.028, -0.110, -0.054), v(-0.018, -0.170, -0.042), v(0.018, -0.170, -0.042), v(-0.030, -0.030, 0.020), v(0.030, -0.030, 0.020), v(-0.026, -0.110, 0.020), v(0.026, -0.110, 0.020)], BONE, 0.0070); b.octs([[-0.300, 0.030, -0.036, 0.030, 0.008, 0.008], [-0.318, 0.034, -0.040, 0.034, 0.009, 0.009], [-0.346, 0.032, -0.036, 0.032, 0.009, 0.009]], BONE2, 0.0050)
+	horn(b, [v(0, -0.06, 0), v(0, -0.18, -0.002), v(0, -l, 0)], [0.022, 0.017, 0.018], SINEW, 12); b.ram(v(0, -0.130, 0.040), v(0, -l + 0.016, 0.034), 0.0120, 0.5)
+	b.cyl(v(-0.044, -l, 0), v(0.044, -l, 0), 0.0400, SINEW, 26, 0.003); for i in 5: var a := i * PI / 5.0; b.hoop(v(0, -l, 0), v(0, cos(a), sin(a)), 0.0450, 0.008, 0.011, K, 26, 0.002)
+	for g: float in GG: Rcu.cover(b, v(g * 0.040, -l, 0), X * g, 0.0380, 0.010, BONE2, BONE)
+static func x_meta(b, q: Dictionary) -> void:
+	var l: float = q.meta; for g: float in GG: b.cut(uu([[-0.044, 0.020], [0.0, 0.046], [0.044, 0.022], [0.050, -0.020], [0.038, -0.090], [0.004, -0.180], [0.012, -0.250], [0.022, -l - 0.010], [-0.024, -l - 0.010], [-0.066, -0.252], [-0.054, -0.180], [-0.056, -0.090], [-0.054, -0.020]]), 0.0075, BONE, 0.0040, [uu([[0.010, -0.074], [0.016, -0.100], [-0.012, -0.180], [-0.030, -0.226], [-0.040, -0.212], [-0.036, -0.130], [-0.026, -0.076]])], 0.016, Transform3D(Basis(), v(g * 0.034, 0, 0)))
+	horn(b, [v(0, -0.050, -0.004), v(0, -0.160, -0.022), v(0, -l, 0)], [0.024, 0.020, 0.026], SINEW, 14); b.octs([[-l + 0.048, 0.030, -0.060, 0.012, 0.010, 0.010], [-l + 0.026, 0.036, -0.066, 0.018, 0.011, 0.011], [-l + 0.010, 0.032, -0.054, 0.020, 0.010, 0.010]], BONE2, 0.0060)
+	b.hull([v(-0.018, 0.112, 0.014), v(0.018, 0.112, 0.014), v(-0.018, 0.118, 0.032), v(0.018, 0.118, 0.032), v(-0.022, 0.020, 0.022), v(0.022, 0.020, 0.022), v(-0.022, 0.020, 0.052), v(0.022, 0.020, 0.052), v(-0.020, -0.080, 0.036), v(0.020, -0.080, 0.036), v(-0.020, -0.076, 0.058), v(0.020, -0.076, 0.058)], BONE2, 0.0060); b.ram(v(0, -0.100, 0.030), v(0, -l + 0.020, 0.022), 0.0110, 0.5)
+	b.cyl(v(-0.042, -l, 0), v(0.042, -l, 0), 0.0370, HIDE, 24, 0.003); for g: float in GG: Rcu.cover(b, v(g * 0.044, -l, 0), X * g, 0.0420, 0.013, BONE2, BONE); Rcu.cover(b, v(g * 0.042, 0, 0), X * g, 0.0360, 0.010, BONE2, BONE)

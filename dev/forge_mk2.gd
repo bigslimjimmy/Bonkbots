@@ -52,7 +52,7 @@ static func part(what: String, _left := false) -> Array:
 		"legl": legl(b, q)
 		"meta": meta(b, q)
 		"foot": foot(b, q)
-	xeno().fit(b, what); return [b, null]
+	return [b, null]
 
 # ---------------------------------------------------------------- the body
 
@@ -209,7 +209,7 @@ static func meta(b, q: Dictionary) -> void:
 
 ## Three jointed toes with claws and one behind, a plate over the instep.
 static func foot(b, q: Dictionary) -> void:
-	var y0: float = -q.sole; var Kt: GDScript = kit(); var Xo: GDScript = xeno(); b.ball_(Vector3.ZERO, 0.036, PIT, 1.0, 18, 10)
+	var y0: float = -q.sole; var Kt: GDScript = kit(); var Xo: GDScript = xeno(); b.ball_(Vector3.ZERO, 0.036, PIT, 1.0, 18, 10); b.pair([[0.026, 0.004, -0.026], [0.026, 0.004, 0.026], [0.034, y0 + 0.040, -0.052], [0.034, y0 + 0.040, 0.038]], IRON, 0.006)
 	b.pair([[0.040, y0 + 0.052, 0.040], [0.046, y0 + 0.046, -0.050], [0.044, y0 + 0.016, 0.050], [0.052, y0 + 0.016, -0.050], [0.036, y0 + 0.020, -0.078], [0.030, y0 + 0.044, -0.076]], IRON, 0.005)
 	var c := cage({a1 = [0.027, 0.016, -0.050], a2 = [0.059, 0.010, -0.032], a3 = [0.062, 0.006, 0.030], b1 = [0.039, -0.026, -0.093], b2 = [0.071, -0.034, -0.052], b3 = [0.068, -0.034, 0.039], c1 = [0.034, -0.046, -0.105], c2 = [0.068, -0.052, -0.057], c3 = [0.066, -0.052, 0.039]}); var mid := v(0, y0 + 0.02, 0)
 	b.slab(c.V, c.both("~a1 a1 b1 ~b1|a1 a2 b2 b1|a2 a3 b3 b2|~b1 b1 c1 ~c1|b1 b2 c2 c1|b2 b3 c3 c2"), A, 0.0, 0.012, 0.0050, 0.004, 0, 0.35, mid); var o: Transform3D = c.at("~b1 b1 a1 ~a1", 0, 0, 0.004, mid); Kt.hatch(b, o, b.rect(0, 0, 0.034, 0.028, 0.005), 0.0035, A2, [0, 4], 0.0034)
