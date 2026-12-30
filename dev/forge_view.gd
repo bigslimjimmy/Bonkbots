@@ -37,12 +37,25 @@ func arm(kind: String, set_: String, left: bool) -> void:
 ## bone -> builder, each in its bone's own frame, as a right arm.
 func parts(kind: String, set_: String, left: bool) -> Dictionary:
 	var S := Smith; var plate: Array = S.A; var plate2: Array = S.A2; var out := {}
-	if kind == "xeno" and set_ != "heavy": return bones(set_)
-	out[0] = forearm(kind, set_, left); out[1] = palm(plate, plate2, left)
+	if set_ == "base":
+		out[0] = sheet(kind)
+		if kind == "xeno": var Q: GDScript = load("res://dev/forge_xrcu.gd"); plate = Smith.mt("a29ea8", 0.0, 0.52, 1); plate2 = Smith.mt("8a8690", 0.0, 0.58, 1)
+	elif kind == "xeno" and set_ != "heavy": return bones(set_)
+	else: out[0] = forearm(kind, set_, left)
+	out[1] = palm(plate, plate2, left)
 	for f in 4:
 		for j in 3: var b = S.new(); phalanx(b, R.BONE[f][j], R.THICK[j] * (1.0 if f < 3 else 0.92), j, plate, left and f == 0 and j == 0); out[2 + f * 3 + j] = b
 	for j in 3: var b = S.new(); thumb(b, j, plate); out[14 + j] = b
 	return out
+
+## The forearms of the two base robots are the very ones they are seen with, slid up until the wrist is where the hand starts.
+func sheet(kind: String) -> RefCounted:
+	var b = Smith.new(); var q = Smith.new(); var X_ := kind == "xeno"; var w := 0.245 if X_ else 0.250; load("res://dev/forge_%s.gd" % ("xrcu" if X_ else "rcu")).fore(q, w); var up := v(-0.002, w + 0.036, 0.0)
+	for i in q.v.size(): q.v[i] += up
+	if X_: for i in q.c.size(): var c: Color = q.c[i]; q.c[i] = Color(c.r * 0.66, c.g * 0.64, c.b * 0.68, c.a) # this close to the eye the sun would burn the pale shell out
+	b.v.append_array(q.v); b.n.append_array(q.n); b.c.append_array(q.c); b.uv.append_array(q.uv); b.uv2.append_array(q.uv2); fork(b)
+	Bots.boot(b, v(0, 0.044, 0), v(0, 0.012, 0), 0.0235, 0.0195, 3); for i in 3: b.hoop(v(0, 0.0075 + i * 0.0090, 0), Y, 0.0262 + i * 0.0014, 0.0100, 0.0084, Smith.K if i % 2 == 0 else Smith.U, 30, 0.0032)
+	return b
 
 ## A Xenobot's: bone over gristle, sinew between, a claw on every finger.
 func bones(set_: String) -> Dictionary:
