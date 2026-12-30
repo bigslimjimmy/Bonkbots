@@ -89,11 +89,11 @@ func _top_key(r: Robot) -> Array:
 	return [game.state, ceili(maxf(0.0, game.clock)), game.team_kills.duplicate(), game.team_wins.duplicate(), game.robots.map(func(o: Robot) -> int: return o.kills * 1000 + o.deaths) if game.ffa else [], int(_near_d) if _near else -1, _near.get_meta("kind") if _near else "", foe, game.round_no, _big(game.watching), 0 if game.link == null else Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0)), fmod(_age, 1.2) < 0.8, _age < 14.0, game.mallet, game.ffa, r.pilot.third(), Game.pad]
 func _status_key(r: Robot) -> Array:
 	var W: float = {"grown": 160.0, "arcs": 352.0, "tube": 88.0}.get(look, 268.0) # how long the longest gauge is: less than a point's worth of change doesn't show
-	var k := r.hull / r.hull_max; var bad := k <= 0.3 or r.shield <= 0.0 or r.stun_t > 0.0 or r.lost >= 0
-	return [ceili(r.hull), roundi(k * W), roundi(r.shield), roundi(r.shield / maxf(1.0, r.shield_max) * W), r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max, roundi(r.band / r.band_max * 268.0), k > 0.6, k > 0.3, r.tactic_id(), r.stun_t > 0.0, r.lost >= 0, bad and fmod(_age, 0.5) < 0.28, r.sd_used, game.mallet, r.mun, r.duel.on(), int(r.light_t * 17.0), int(r.boost_t * 17.0), int(r.jump_t * 17.0), int(r.over_t * 33.0), _log.map(func(q: Array) -> Array: return [q[0], mini(int(q[2] * 60.0), String(q[0]).length()), int(minf(1.0, (4.5 - q[2]) * 1.5) * 30.0)])]
+	var k := r.hull / r.hull_max; var bad := k <= 0.3 or r.shield <= 0.0 or r.stun_t > 0.0 or r.maimed()
+	return [r.kits, r.leg_code() * 3 + r.arm_code(), int(r.kit_t * 40.0), r.dash_wait > 0.0, r.band >= float(Defs.DASH.cost), ceili(r.hull), roundi(k * W), roundi(r.shield), roundi(r.shield / maxf(1.0, r.shield_max) * W), r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max, roundi(r.band / r.band_max * 268.0), k > 0.6, k > 0.3, r.tactic_id(), r.stun_t > 0.0, r.lost >= 0, bad and fmod(_age, 0.5) < 0.28, r.sd_used, game.mallet, r.mun, r.duel.on(), int(r.light_t * 17.0), int(r.boost_t * 17.0), int(r.jump_t * 17.0), int(r.over_t * 33.0), _log.map(func(q: Array) -> Array: return [q[0], mini(int(q[2] * 60.0), String(q[0]).length()), int(minf(1.0, (4.5 - q[2]) * 1.5) * 30.0)])]
 func _ammo_key(r: Robot) -> Array:
 	var s: Dictionary = r.slots.get(r.cur, {}); var b: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); var few: bool = r.cur != "mallet" and s.get("mag", 0) <= maxi(1, int(r.weapon().get("mag", 1))) * 0.25; var k := r.hull / maxf(r.hull_max, 1.0)
-	return [r.cur, s.get("id", ""), s.get("make", ""), s.get("mag", 0), s.get("res", 0), int(r.reload_t * 200.0), b.get("id", ""), b.get("make", ""), r.mun, r.loadout.get("mun", ""), r.near.get("kind", ""), r.near.get("gun", {}).get("id", ""), r.near.get("gun", {}).get("make", ""), few and fmod(_age, 0.4) < 0.26, few and fmod(_age, 0.6) < 0.36, k > 0.6, k > 0.3]
+	return [r.leg_code() * 3 + r.arm_code(), r.kits if r.maimed() else 0, int(r.kit_t * 60.0), r.maimed() and fmod(_age, 0.6) < 0.40, r.cur, s.get("id", ""), s.get("make", ""), s.get("mag", 0), s.get("res", 0), int(r.reload_t * 200.0), b.get("id", ""), b.get("make", ""), r.mun, r.loadout.get("mun", ""), r.near.get("kind", ""), r.near.get("gun", {}).get("id", ""), r.near.get("gun", {}).get("make", ""), few and fmod(_age, 0.4) < 0.26, few and fmod(_age, 0.6) < 0.36, k > 0.6, k > 0.3]
 
 func _scoped(r: Robot) -> bool: return r.sight() == "scope" and r.pilot._ads > 0.75 and not r.pilot._out
 func _open(r: Robot, p: Pilot) -> float: var w := r.weapon(); return 6.0 + tan(deg_to_rad(lerpf(w.spread, w.ads, p._ads) + r.bloom * (0.5 if r.ads else 1.0))) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5 # how far the marks stand open, in points
@@ -119,14 +119,14 @@ func _arrive() -> void: # new world: its colour, and a survey of its ground
 func say(t: String, col := Color.TRANSPARENT) -> void: _log.append([t, col if col.a > 0.0 else P.line, 0.0]); if _log.size() > 5: _log.pop_front()
 func _watch(r: Robot, d: float) -> void:
 	if not r.alive or game.state != "live": _was = {}; _up = 0.0; return
-	_up += d; var now := {hull = r.hull, up = r.shield > 0.0, full = r.shield >= r.shield_max, jam = r.stun_t > 0.0, light = r.light_t > 0.0, boost = r.boost_t > 0.0, jump = r.jump_t > 0.0, over = r.over_t > 0.0, lost = r.lost >= 0}
+	_up += d; var now := {hull = r.hull, up = r.shield > 0.0, full = r.shield >= r.shield_max, jam = r.stun_t > 0.0, light = r.light_t > 0.0, boost = r.boost_t > 0.0, jump = r.jump_t > 0.0, over = r.over_t > 0.0, leg = r.leg_code() > 0, legs = r.leg_code() > 2, arm = r.armless, arms = r.handless, kits = r.kits}
 	if _was.is_empty(): _log.clear(); say("LINK UP // %s" % String(Defs.KINDS[r.build.kind].name).to_upper())
 	else:
 		if _was.up and not now.up: say("SHIELD DOWN", P.hot)
 		if now.full and not _was.full: say("SHIELD RESTORED", P.ok)
 		var tenth := int(now.hull / r.hull_max * 5.0); if tenth < int(_was.hull / r.hull_max * 5.0): say("HULL BREACH // %d%%" % ceili(now.hull / r.hull_max * 100.0), P.hot if tenth < 2 else P.pop)
-		if now.hull > _was.hull + 3.0: say("HULL PATCHED // %d%%" % ceili(now.hull / r.hull_max * 100.0), P.ok)
-		for e: Array in [["jam", "LINK JAMMED", P.hot], ["lost", "ACTUATOR LOST", P.hot], ["light", "LIGHT-SIGHT ON", P.ok], ["boost", "BOOSTER ON", P.ok], ["jump", "JUMP PACK ON", P.ok], ["over", "OVERCLOCKED", P.ok]]: if now[e[0]] and not _was[e[0]]: say(e[1], e[2])
+		if now.hull > _was.hull + 3.0: say("HULL MENDING // %d%%" % ceili(now.hull / r.hull_max * 100.0), P.ok)
+		for e: Array in [["jam", "LINK JAMMED", P.hot], ["leg", "ACTUATOR LOST // LEG", P.hot], ["legs", "ACTUATORS LOST // BOTH LEGS", P.hot], ["arm", "ACTUATOR LOST // LEFT ARM", P.hot], ["arms", "ACTUATORS LOST // BOTH ARMS", P.hot], ["light", "LIGHT-SIGHT ON", P.ok], ["boost", "BOOSTER ON", P.ok], ["jump", "JUMP PACK ON", P.ok], ["over", "OVERCLOCKED", P.ok]]: if now[e[0]] and not _was[e[0]]: say(e[1], e[2])
 	_was = now
 
 func _physics_process(_d: float) -> void: # rangefinder
@@ -408,14 +408,27 @@ func _status(H: float, r: Robot) -> void:
 		for q: Array in [[Vector2(22, 12), INK], [Vector2(22, 33), P.life]]: draw_rect(Rect2(q[0] - Vector2(7, 2.2), Vector2(14, 4.4)), q[1]); draw_rect(Rect2(q[0] - Vector2(2.2, 7), Vector2(4.4, 14)), q[1])
 		_shield(Vector2(22, 54), 8.0, blue.lightened(0.3) if up else P.hot); var w := text(Vector2(38, 19), "HP: %d" % ceili(r.hull), 19, INK if k > 0.3 else kc, 0, bold); w += text(Vector2(38 + w + 9, 19), "|", 19, DIM) + 18.0; text(Vector2(38 + w, 19), "SHIELD: %d" % roundi(r.shield), 19, INK if up else (P.hot if blink else DIM), 0, bold)
 		_slab(Vector2(38, 26), Vector2(268, 15), k, kc); _slab(Vector2(38, 47), Vector2(268, 12), sk, blue.lightened(0.35) if filling else blue); _slab(Vector2(38, 65), Vector2(268, 6), r.band / r.band_max, P.line)
-		var tw := text(Vector2(8, 100), "[%s]" % key("tactic"), 16, P.pop if ok else DIM, 0, bold); text(Vector2(8 + tw + 8, 100), String(t.name).to_upper(), 16, INK if ok else DIM, 0, bold); text(Vector2(312, 100), "%s NEXT" % key("next"), 14, DIM, 2); draw_set_transform(Vector2.ZERO)
-	if k <= 0.3 or r.stun_t > 0.0 or r.lost >= 0:
-		var warn := "LINK JAMMED" if r.stun_t > 0.0 else ("ACTUATOR LOST" if r.lost >= 0 else ("CARAPACE FAILING" if xeno else "HULL CRITICAL")); var ww := Style.wide(bold, warn, 19) + 22; draw_rect(Rect2(bx - 2, by - 18, ww, 25), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(bx + 9, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, P.dark if blink else INK); by -= 34.0
+		var tw := text(Vector2(8, 100), "[%s]" % key("tactic"), 16, P.pop if ok else DIM, 0, bold); text(Vector2(8 + tw + 8, 100), String(t.name).to_upper(), 16, INK if ok else DIM, 0, bold); text(Vector2(312, 100), "%s NEXT" % key("next"), 14, DIM, 2); _extras(r, Vector2(8, 121), 16); draw_set_transform(Vector2.ZERO)
+	if k <= 0.3 or r.stun_t > 0.0 or r.maimed():
+		var warn := "LINK JAMMED" if r.stun_t > 0.0 else (("BOTH LEGS LOST" if r.lost >= 0 else ("BOTH ARMS LOST" if r.handless else ("LEG LOST" if r.limp >= 0 else "ARM LOST"))) if r.maimed() else ("CARAPACE FAILING" if xeno else "HULL CRITICAL")); var ww := Style.wide(bold, warn, 19) + 22; draw_rect(Rect2(bx - 2, by - 18, ww, 25), Style.soft(P.hot, 1.0 if blink else 0.35)); draw_string(bold, Vector2(bx + 9, by + 1), warn, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, P.dark if blink else INK); by -= 34.0
 	elif not game.mallet: text(Vector2(bx, by), "[%s] SELF-DESTRUCT %s" % [key("sd").to_upper(), "USED" if r.sd_used else "READY"], 14, Style.soft(DIM, 0.55 if r.sd_used else 0.9)); by -= 26.0
 	for b: Array in [[r.light_t, "LIGHT-SIGHT", "light", 9.0 + r.gain("perception", "light")], [r.boost_t, "BOOSTER", "booster", 12.0], [r.jump_t, "JUMP PACK, HOLD %s" % key("jump").to_upper(), "jump", 12.0], [r.over_t, "OVERCLOCK", "ammo", 6.0]]:
 		if b[0] > 0.0: text(Vector2(bx, by), b[1], 17, Defs.PICKUPS[b[2]].col, 0, bold); Style.cells(self, Vector2(bx, by + 7), Vector2(200, 6), b[0] / b[3], Defs.PICKUPS[b[2]].col, 20); by -= 34.0
 	var y: float = {"arcs": 316.0, "tube": 150.0}.get(look, 272.0) # what it has to say
 	for q: Array in _log: var a := minf(1.0, (4.5 - q[2]) * 1.5); text(Vector2(88 if look == "arcs" else 66, y), "> " + typed(q[0], q[2], 60.0), 15, Style.soft(q[1], a)); y += 20.0
+
+## The two things that have a button to themselves: the Packet Dash and the Part Kits, one box each.
+func _extras(r: Robot, at: Vector2, z: int, apart := 16.0) -> void:
+	var can: bool = r.band >= float(Defs.DASH.cost) and r.dash_wait <= 0.0 and r.lost < 0; var x := text(at, "[%s]" % key("dash"), z, P.pop if can else DIM, 0, bold) + 6.0; x += text(at + Vector2(x, 0), "DASH", z, INK if can else DIM, 0, bold) + apart
+	var want := r.maimed() and r.kits > 0; var kc: Color = Defs.PICKUPS.kit.col; x += text(at + Vector2(x, 0), "[%s]" % key("kit"), z, (kc if fmod(_age, 0.5) < 0.28 else INK) if want else (P.pop if r.kits > 0 else DIM), 0, bold) + 6.0; x += text(at + Vector2(x, 0), "KIT", z, INK if r.kits > 0 else DIM, 0, bold) + 8.0
+	for i in int(Defs.KIT.most): draw_rect(Rect2(at + Vector2(x + i * 11, -z * 0.68), Vector2(8, z * 0.7)), kc if i < r.kits else Style.soft(P.line, 0.20))
+## In the middle, below the marks: what to press when something has come off, and how far that has got.
+func _mending(r: Robot, c: Vector2) -> void:
+	if not r.maimed(): return
+	var kc: Color = Defs.PICKUPS.kit.col; var at := c + Vector2(0, 190)
+	if r.kit_t > 0.0: text(at, "FITTING NEW PARTS", 18, kc, 1, bold); draw_rect(Rect2(at + Vector2(-90, 9), Vector2(180, 7)), Color(0, 0.01, 0.02, 0.55)); draw_rect(Rect2(at + Vector2(-88, 11), Vector2(176 * clampf(1.0 - r.kit_t / float(Defs.KIT.t), 0.0, 1.0), 3)), kc)
+	elif r.kits > 0: text(at, "[%s] FIT A PART KIT" % key("kit").to_upper(), 20, kc if fmod(_age, 0.6) < 0.40 else INK, 1, bold)
+	else: text(at, "NO PART KIT // FIND ONE", 16, Style.soft(INK, 0.8), 1, bold)
 
 ## A gauge cut on the slant, and the little shield that stands for one.
 func _slab(p: Vector2, sz: Vector2, k: float, col: Color, edge := Color.TRANSPARENT) -> void:
@@ -431,7 +444,7 @@ func _grown_status(H: float, r: Robot, k: float, kc: Color, sk: float, blink: bo
 	text(o + Vector2(32, 24), "BIO-SHIELD: %d%%" % roundi(sk * 100.0), 18, INK if up else (P.hot if blink else DIM), 0, bold); _slab(o + Vector2(32, 31), Vector2(148, 10), sk, P.line.lightened(0.28), Style.soft(P.alt, 0.6))
 	text(o + Vector2(40, 66), "CARAPACE: %d%%" % ceili(k * 100.0), 18, INK if k > 0.3 else kc, 0, bold); _slab(o + Vector2(40, 73), Vector2(156, 10), k, kc, Style.soft(P.alt, 0.6))
 	text(o + Vector2(48, 108), "ENERGY: %d%%" % roundi(r.band / r.band_max * 100.0), 18, INK, 0, bold); _slab(o + Vector2(48, 115), Vector2(160, 8), r.band / r.band_max, P.alt, Style.soft(P.alt, 0.6))
-	var tw := text(o + Vector2(2, 214), "[%s]" % key("tactic"), 15, P.pop if ok else DIM, 0, bold); text(o + Vector2(2 + tw + 7, 214), String(t.name).to_upper(), 15, INK if ok else DIM, 0, bold)
+	var tw := text(o + Vector2(2, 214), "[%s]" % key("tactic"), 15, P.pop if ok else DIM, 0, bold); text(o + Vector2(2 + tw + 7, 214), String(t.name).to_upper(), 15, INK if ok else DIM, 0, bold); _extras(r, o + Vector2(2, 270), 15)
 
 func _ammo(W: float, H: float, r: Robot) -> void:
 	var w := r.weapon(); var bonk := r.cur == "mallet"; var s: Dictionary = {} if bonk else r.slots[r.cur]; var mag: int = s.get("mag", 0); var res: int = s.get("res", 0); var full: int = maxi(1, int(w.get("mag", 1))); var low := not bonk and mag <= full * 0.25; var col: Color = (P.hot if fmod(_age, 0.4) < 0.26 or mag > 0 else Style.soft(P.hot, 0.35)) if low else INK
@@ -458,7 +471,7 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 		else: mun.call(Vector2(-292, 100), 16)
 		if not bonk: var b: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(Vector2(-6, 100), "[%s] %s" % [key("swap"), Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)], 14, DIM, 2)
 		draw_set_transform(Vector2.ZERO)
-	if bonk: return
+	_mending(r, size * 0.5); if bonk: return
 	var c := size * 0.5
 	if r.near: text(Vector2(c.x, c.y + 146), "[%s] SWAP %s FOR %s" % [key("interact"), Defs.gun_name(r.weapon_id(), r.slots[r.cur].get("make", "")).to_upper(), (Defs.gun_name(r.near.gun.id, r.near.gun.get("make", "")) if r.near.kind == "gun" else Defs.gun_name(r.near.kind)).to_upper()], 21, P.pop, 1, bold)
 	if low and s.res > 0 and r.reload_t <= 0.0: text(Vector2(c.x, c.y + 112), "[%s] RELOAD" % key("reload"), 20, P.hot if fmod(_age, 0.6) < 0.36 else INK, 1, bold)
@@ -530,5 +543,5 @@ func _board(c: Vector2, W: float, H: float) -> void:
 			var y := top + 96; var n := 0
 			for r: Robot in game.ranking(): if r.team == t: row.call(r, x, 470.0, y, n); y += 34; n += 1
 	if over:
-		text(Vector2(c.x, H - 104), "+%d XP   +%d TOKENS" % [game.xp_match, game.tokens_match], 28, P.pop, 1, bold)
+		text(Vector2(c.x, H - 104), "+%d XP   +%d TOKENS" % [game.xp_match, game.tokens_match] if game.pays() else "+%d XP   //   NO TOKENS AGAINST ROOKIES" % game.xp_match, 28, P.pop, 1, bold)
 		text(Vector2(c.x, H - 66), ("[%s] BACK TO THE GARAGE" % ("A" if Game.pad else "SPACE")) if game.state == "done" else "NEXT ARENA IN %d" % ceili(maxf(0, game.clock)), 21, INK, 1)

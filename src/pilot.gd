@@ -50,6 +50,9 @@ var _side := 0.62           # which shoulder it looks over
 var _lostt := 0.0           # how long the one it is locked on to has been out of sight
 var _flick := false
 var _wide := 0.0
+var _bias := Vector2.ZERO   # locked on: how far the mouse has pushed the picture off centre
+var _walk := false          # keyboard: slowly
+var _grabt := 0.0           # how long the reload button has been held over something to pick up
 
 func _init(robot: Robot) -> void: r = robot; held = Held.new(r); hand = held.hand; gun = held.gun
 
@@ -85,12 +88,16 @@ func muzzle() -> Vector3:
 func kick(a: float) -> void: _kick_v += a * 0.55; held.shot(a); r.look(randf_range(-0.0028, 0.0028) * a, 0.0052 * a)
 func punch() -> void: held.strike()
 func tumble() -> void: _zoom = false; _run = false; shake(0.9); glitch = 0.9; _roll = 0.34 if r.lost == 0 else -0.34; show_gun(); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.8, 0.9, 0.3)
+## An arm or a leg gone.
+func maimed() -> void: _zoom = false; _run = false; shake(0.8); glitch = 0.8; _roll = 0.16 if r.limp == 0 or r.armless else -0.16; show_gun(); _buzz(0.9, 0.9, 0.28)
 func thumped() -> void: _drop = 0.9; shake(0.75); Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.3, 1.0, 0.18)
 func shake(a: float) -> void: _shake = minf(1.6, _shake + a)
 ## A punch that connected, felt more the stronger the arm behind it.
 func landed_one(s: int) -> void:
 	shake(0.45 + s * 0.09)
 	if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.25 + s * 0.12, 0.5 + s * 0.1, 0.12 + s * 0.02)
+## The feet slide and the head goes on for a moment. way: which way, seen from the robot.
+func skid(way: Vector3) -> void: _drop = maxf(_drop, 0.10); held.jolt(Vector3(way.x * 0.10, -0.05, way.z * 0.16), Vector3(way.z * 0.35, 0.0, -way.x * 0.45))
 func landed(v: float) -> void: _drop = maxf(_drop, clampf(v * 0.028, 0.06, 0.55)); held.jolt(Vector3(0, -0.085 * v, 0.02 * v), Vector3(-0.14 * v, 0, randf_range(-0.04, 0.04) * v)); shake(clampf((v - 9.0) * 0.035, 0.0, 0.5)); if v > 9.0: Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.2, clampf(v * 0.03, 0.0, 0.8), 0.12)
 func hurt(amt: float, dir: Vector3) -> void:
 	hurts.append({dir = dir, t = 1.2}); glitch = minf(0.9, glitch + amt * 0.012); shake(amt * 0.012); Sfx.play("hurt", null, -9.0)
@@ -100,7 +107,7 @@ func confirm(zone: String, dead: bool, _amt: float) -> void:
 	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0 if dead or zone == "head" else -11.0)
 ## The camera stands behind the robot for as long as it holds something to hit people with, unless the pilot likes it better inside.
 func outside() -> bool:
-	if r.down(): return false
+	if r.lost >= 0 or (r.down() and not r.duel.on()): return false # knocked down in a duel, the camera stays where it is
 	return int(Game.data.set.get("melee_view", 0)) == 0 if r.duel.on() else int(Game.data.set.get("gun_view", 0)) == 1
 ## The other view, at the press of a button. It stays that way until it is pressed again.
 func flip_view() -> void:
@@ -131,14 +138,26 @@ func felt(what: int, power: float) -> void:
 		Duel.PARRIED: say("PARRIED", Color("ffe08a")); shake(0.35); _buzz(0.2, 1.0, 0.14)
 		Duel.BLOCKED: shake(0.18 + power * 0.4); _buzz(0.3 + power * 0.4, 0.2, 0.09)
 		Duel.BROKE: say("GUARD BROKEN", Color("ff6a4a")); shake(0.9); _buzz(1.0, 0.8, 0.30)
+		Duel.TRIPPED: say("SWEPT", Color("ff6a4a")); shake(0.6); _buzz(0.4, 1.0, 0.24); _jab_v += Vector2(0.0, -2.2)
+		Duel.HIT: shake(0.2)
+## A blow that landed on it: the picture goes the way the blow went, and further the harder it was.
+func struck(dir: Vector3, round_: Vector3, power: float, spine: bool) -> void:
+	var b := cam.global_basis; var w := round_ * 1.0 + dir * 0.5; _jab_v += Vector2(-w.dot(b.x) * (1.1 + power * 2.6), -(0.5 + power * 1.8) * (1.4 if spine else 1.0)); shake(0.15 + power * 0.5)
+	if spine: say("BACKSTABBED", Color("ff6a4a")); glitch = maxf(glitch, 0.7); shake(0.5); _buzz(1.0, 1.0, 0.30)
+var _jab := Vector2.ZERO    # the picture knocked sideways and up or down, springing back
+var _jab_v := Vector2.ZERO
+func _spring(dt: float) -> void: var d := minf(dt, 0.033); _jab_v += (-_jab * 260.0 - _jab_v * 24.0) * d; _jab = (_jab + _jab_v * d).limit_length(0.25)
 ## What became of a blow of one's own.
 func landed_blow(o: Robot, what: int, power: float) -> void:
 	match what:
-		Duel.HIT: shake(0.22 + power * 0.8); _buzz(0.25 + power * 0.5, 0.4 + power * 0.6, 0.09 + power * 0.10)
+		Duel.SPINE: say("BACKSTAB", Color("ffd166")); shake(0.7); _jab_v += Vector2(0.0, -2.4); _buzz(0.8, 1.0, 0.26)
+		Duel.TRIPPED: say("SWEPT", Color("ffd166")); shake(0.3); _buzz(0.3, 0.8, 0.14)
+		Duel.SEVERED: say("DISARMED", Color("ffd166")); shake(0.6); _buzz(0.7, 1.0, 0.22)
+		Duel.HIT: _jab_v += Vector2(Duel.swing(r.duel.act) * (0.5 + power), -0.4 - power * 1.8); shake(0.22 + power * 0.8); _buzz(0.25 + power * 0.5, 0.4 + power * 0.6, 0.09 + power * 0.10)
 		Duel.BLOCKED: Sfx.play("hit", null, -14.0, 0.7); _buzz(0.35, 0.1, 0.07)
 		Duel.BROKE: say("GUARD BROKEN", Color("ffd166")); shake(0.5); _buzz(0.5, 0.8, 0.16)
 		Duel.PARRIED: say("YOU WERE PARRIED", Color("ff6a4a")); glitch = maxf(glitch, 0.5); shake(0.7); _buzz(1.0, 0.4, 0.25)
-	if what in [Duel.HIT, Duel.BROKE] and r.duel.foe == null and _out and o.alive and int(Game.data.set.get("melee_lock", 0)) == 0: _lock(o)
+	if what in [Duel.HIT, Duel.BROKE, Duel.TRIPPED] and r.duel.foe == null and _out and o.alive and int(Game.data.set.get("melee_lock", 0)) == 0: _lock(o)
 ## A blow on its way here glints a moment before it lands. That is when to raise the guard to throw it back.
 func _tells() -> void:
 	for o: Robot in r.game.robots:
@@ -169,11 +188,12 @@ func _toggle_lock() -> void:
 	var l := _worth_it(0.75); if l.size(): _lock(l[0][2]); return
 	view = r.aim_basis; tilt = -0.16; Sfx.play("aim_out", null, -9.0) # nobody there: back behind the shoulder
 
-## The next one over, to the left or the right.
-func _switch(s: float) -> void:
+## The next one over, to the left or the right. False if there is nobody.
+func _switch(s: float) -> bool:
 	var here := cam.global_basis.inverse() * (r.duel.foe.chest() - cam.global_position); var x0 := atan2(here.x, -here.z); var best: Robot = null; var bs := 9.0
 	for e: Array in _worth_it(1.3): var gap := (float(e[1]) - x0) * s; if e[2] != r.duel.foe and gap > 0.02 and gap < bs: bs = gap; best = e[2]
 	if best: _lock(best)
+	return best != null
 
 func _mind_lock(dt: float) -> void:
 	var o := r.duel.foe; if o == null: return
@@ -198,7 +218,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and r.alive and r.brain == null:
 		var s: float = 0.0017 * Game.data.set.mouse / nearer()
 		if _out and r.duel.foe:
-			_wide += e.screen_relative.x; if absf(_wide) > 260.0: _switch(signf(_wide)); _wide = 0.0
+			# a little of it moves the picture, a flick takes the next one over, and with nobody there lets go
+			_wide += e.screen_relative.x; _bias = (_bias + Vector2(-e.screen_relative.x, -e.screen_relative.y * (-1.0 if Game.data.set.invert else 1.0)) * s * 0.5).clamp(Vector2(-0.30, -0.22), Vector2(0.30, 0.22))
+			if absf(_wide) > 300.0: if not _switch(signf(_wide)): _lock(null)
+			if absf(_wide) > 300.0: _wide = 0.0; _bias = Vector2.ZERO
 			return
 		look(-e.screen_relative.x * s, -e.screen_relative.y * s * (-1.0 if Game.data.set.invert else 1.0))
 
@@ -214,7 +237,7 @@ func _process(dt: float) -> void:
 	if r.alive and _out:
 		if view.y.angle_to(r.up) > 0.0002: view = (Basis(Quaternion(view.y, r.up)) * view).orthonormalized()
 		if r.brain and r.duel.foe == null: view = view.slerp(r.aim_basis, minf(1.0, dt * 6.0)).orthonormalized()
-		_mind_lock(dt); _wide = move_toward(_wide, 0.0, dt * 500.0)
+		_mind_lock(dt); _wide = move_toward(_wide, 0.0, dt * 700.0); _bias *= exp(-dt * 1.6)
 	if r.alive and r.duel.on(): _tells()
 	if r.alive and r.brain == null: _drive(dt)
 	_place(dt)
@@ -222,7 +245,8 @@ func _process(dt: float) -> void:
 func _drive(dt: float) -> void:
 	if Game.menu_open: r.mv = Vector2.ZERO; r.fire = false; r.ads = false; r.sprint = false; r.jump_held = false; r.self_destruct = false; r.duel.guard = false; _run = false; _turn = Vector2.ZERO; return # the pause menu is up in a match with friends
 	var ls := Game.stick(false); var keys := Input.get_vector("left", "right", "back", "fwd")
-	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys; var push := r.mv.length()
+	if Input.is_action_just_pressed("walk"): _walk = not _walk
+	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys * (0.42 if _walk and not _run else 1.0); var push := r.mv.length()
 	if _out and r.duel.on(): var w := view.x * r.mv.x - view.z * r.mv.y; _face(dt, w); var l := r.aim_basis.inverse() * w; r.mv = Vector2(l.x, -l.z)
 	if r.duel.on(): _spar(dt, push); return
 	if Input.is_action_just_pressed("jump"): r.jump = true
@@ -243,7 +267,11 @@ func _drive(dt: float) -> void:
 	if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
 	if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
 	if r.game.state != "live": return
+	if Input.is_action_just_pressed("dash"): r.dash()
+	if Input.is_action_just_pressed("kit"): _zoom = false; r.use_kit()
 	if Input.is_action_just_pressed("reload"): r.reload()
+	if not Input.is_action_pressed("reload"): _grabt = 0.0
+	elif Game.pad and r.near and _grabt >= 0.0: _grabt += dt; if _grabt > 0.28: _grabt = -1.0; _zoom = false; r.game.grab(r, r.near) # held over a weapon: that one, please
 	if Input.is_action_just_pressed("swap"): _zoom = false; r.swap()
 	if Input.is_action_just_pressed("interact") and r.near: _zoom = false; r.game.grab(r, r.near)
 	if Input.is_action_just_pressed("throw"): _zoom = false; r.throw_munition()
@@ -266,7 +294,10 @@ func _spar(dt: float, push: float) -> void:
 	if Input.is_action_just_pressed("lock"): _toggle_lock()
 	if live:
 		if Input.is_action_just_pressed("light"): d.light = true
+		if Input.is_action_just_pressed("sweep"): d.sweep = true
 		if Input.is_action_just_pressed("dodge"): d.dodge = true
+		if Input.is_action_just_pressed("dash"): r.dash()
+		if Input.is_action_just_pressed("kit"): r.use_kit()
 		if Input.is_action_just_pressed("tactic"): r.use_tactic()
 	var v := Game.stick(true)
 	if d.foe and _out: # the stick has nothing to look for: a push to the side takes the next one
@@ -336,8 +367,8 @@ func _place(dt: float) -> void:
 	_ads = move_toward(_ads, 1.0 if zoomed else 0.0, dt * 9.0 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
 	var speed := r.velocity.length(); var sh := _shake * _shake * 0.05
 	if r.on_floor: _bob += dt * speed * 1.37
-	var roll := r.wall_side * 0.16 - r.mv.x * 0.012 * (1.0 - _ads)
-	var b := r.aim_basis * Basis.from_euler(Vector3(r.pitch + _kick * 0.012, 0, 0)) * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), roll + randfn(0, sh)))
+	_roll = lerpf(_roll, 0.0, minf(1.0, dt * 2.6)); var roll := r.wall_side * 0.16 + _roll - r.mv.x * 0.012 * (1.0 - _ads)
+	_spring(dt); var b := r.aim_basis * Basis.from_euler(Vector3(r.pitch + _kick * 0.012, 0, 0)) * Basis.from_euler(Vector3(randfn(0, sh) + _jab.y, randfn(0, sh) + _jab.x, roll + randfn(0, sh) + _jab.x * 0.5))
 	cam.global_transform = Transform3D(b.orthonormalized(), t.origin + r.up * (_eyeh - _dip * 0.02 - _drop * 0.34 - absf(sin(_bob)) * 0.035 * clampf(speed / 7.0, 0.0, 1.2) * (1.0 - _ads * 0.7)))
 	var base: float = Game.data.set.fov + clampf((speed - 8.5) * 1.1, 0.0, 11.0) * (1.0 - _ads)
 	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.zoom(), _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
@@ -362,8 +393,8 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 15.0))
 	if foe and is_instance_valid(foe):
 		var ft := foe.get_global_transform_interpolated().origin + foe.up * 1.1; var to := ft - (t.origin + up * 1.1); var h := to.dot(up); var flat := to - up * h; var d := maxf(flat.length(), 0.6)
-		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, atan2(-b2.x, -b2.z) * k)).orthonormalized()
-		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.30, 0.13, smoothstep(1.5, 9.0, d)), -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
+		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, (atan2(-b2.x, -b2.z) + _bias.x) * k)).orthonormalized()
+		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.30, 0.13, smoothstep(1.5, 9.0, d)) + _bias.y, -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
 	if r.sprinting: want += 0.25
 	_side = lerpf(_side, 0.72 if foe else 0.52, minf(1.0, dt * 4.0))
 	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.40 if foe else 0.32)
@@ -371,7 +402,7 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
 	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
 	var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
-	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh)))).orthonormalized(), p)
+	_spring(dt); cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh) + _jab.y, randfn(0, sh) + _jab.x, randfn(0, sh) + _jab.x * 0.6))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
 	_clear(p, t.origin + up * 1.1)
 ## Squeezed against a wall, the camera would see nothing but its own robot's back: then it looks past it.

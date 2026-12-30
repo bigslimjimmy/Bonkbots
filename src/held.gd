@@ -125,7 +125,8 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 		if m2.size():
 			var a := float(m2.up); up = _s(0.0, a * 0.55, du.t) * (1.0 - _s(a * 0.62, a, du.t)); hit = _s(a * 0.62, a, du.t) * (1.0 - _s(a + 0.06, a + float(m2.down) * 0.85, du.t)); if du.act == Duel.HEAVY: up = 1.0 - _s(a * 0.4, a, du.t)
 		elif du.act == Duel.WIND: up = minf(1.0, r.wind * 1.2 + 0.1)
-		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
+		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE, Duel.TRIP] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
+		if du.act == Duel.SWEEP: g = 0.0
 		pos = Vector3(0.20, -0.215, -0.36) + Vector3(0.07 * across, 0.06, 0.05) * up + Vector3(-0.13 * across, 0.03, -0.20) * hit; rot = Vector3(0.62, 0.16, -0.35) + Vector3(0.75 - 0.55 * absf(across), -0.55 * across, -0.75 * across) * up + Vector3(-1.05 + 0.35 * absf(across), 0.85 * across, 0.75 * across) * hit
 		_apart = 1.0 - clampf(up + hit, 0.0, 1.0); var sway := Vector3(sin(bob) * 0.012, absf(cos(bob)) * 0.010, 0.0) * go # held across the body, hands wide apart; the blow draws them together
 		var lift := 0.07 if du.act == Duel.PARRY else 0.0; var give := 0.08 if du.act == Duel.BLOCK else 0.0; var A: Transform3D; var B: Transform3D
@@ -136,7 +137,7 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 		if r.wind >= 1.0 and du.act == Duel.WIND: pos += Vector3(randfn(0.0, 0.002), randfn(0.0, 0.002), 0)
 		pos.y -= dip * 0.2
 	hand.position = pos + _p; hand.rotation = rot + _q
-	hand.visible = not (r.sight() == "scope" and aim > 0.75); arms[0].visible = hand.visible; arms[1].visible = hand.visible
+	hand.visible = not (r.sight() == "scope" and aim > 0.75) and not r.handless; arms[0].visible = hand.visible and not r.armless; arms[1].visible = hand.visible
 	# the bolt runs back in a flash and home a little slower
 	_shot_t += dt; var tr: float = TRAVEL.get(id, 0.0); var pump: bool = key == "shotgun"; if pump: tr = 0.072 # the hand goes with it
 	if tr > 0.0:

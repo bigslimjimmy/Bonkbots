@@ -57,6 +57,13 @@ const STEADY := {"sniper": 1.2, "magnum": 0.7, "coil": 0.6} # slow guns make peo
 
 func _init(robot: Robot, s: int) -> void: r = robot; skill = clampi(s, 0, Defs.TIERS.size() - 1); T = Defs.TIERS[skill]; r.dmg_mul = 1.0
 func reset() -> void: _dry = Vector3.INF; _shore = {}; _seen = {}; _plan = ""; _hold = 0.0; _idle = randf_range(0.3, 1.2); _blows = 0; _heavy = 0.0; keen = false; target = null; visible_ = false; goal_t = 0.0; memo = {}; _way_up = {}; _brawl = randf_range(3.0, 9.0) if randf() < 0.2 else 0.0; _last = r.global_position; _stuck = 0.0; _wait = 0.0; _tell = 0.0; _lost = 9.0; _back = 0.0; _push = 0.0; _had_shield = true; firing = false; r.alert = 0
+## Puts back what it lost, given a moment: the better ones find that moment sooner.
+var _hurry := 0.0
+func _mend() -> void:
+	if not r.maimed(): _hurry = 0.0; return
+	_hurry += 0.15; if r.kits <= 0 or r.kit_t > 0.0 or r.fall_t > 0.0: return
+	if r.hurt_t > (0.5 if r.lost >= 0 or r.handless else 1.1) and _hurry > lerpf(1.6, 0.4, skill / 4.0): r.use_kit()
+
 ## Still down where everybody starts, with somewhere better to be.
 func _below() -> bool: return _under(r.global_position)
 func _under(p: Vector3) -> bool: return r.arena.rim > 0.0 and p.y < r.arena.rim - 1.0
@@ -69,7 +76,7 @@ func hit_by(who: Robot) -> void:
 func think(dt: float) -> void:
 	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
 	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _brawl -= dt; _lost += dt
-	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around()
+	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around(); _mend()
 	var fight := target != null and visible_ and _wait <= 0.0
 	seen_t = seen_t + dt if fight else 0.0
 	var want := {dir = Vector3.ZERO, face = Vector3.ZERO}
@@ -110,6 +117,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 	elif dist < near * 0.6 and T.grit > 0.3: out.dir -= flat
 	if held: out.dir *= 0.4 # standing up straight and pointing: the moment to shoot first
 	if _act <= 0.0 and not busy: _extras(dist)
+	if r.handless and r.kits <= 0 and dist < 7.0 and not r.sd_used: r.sd_hold = 0.8; r.self_destruct = true; return # there is one thing left it can do
 	if dist < T.fist and off < 0.5 and (r.shield < 60.0 or target.shield <= 0.0 or dist < 2.2): r.melee()
 	if r.shield > r.shield_max * 0.5: _had_shield = true
 	elif r.shield <= 0.0 and _had_shield: # one decision each time it goes
@@ -139,9 +147,10 @@ func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -
 							out.dir = up.cross(flat) * side - flat * 0.3
 							if _runway(out.dir, 4.0): _go_by(out.dir); D.dodge = true; return
 						_hold = 0.35 # no room: takes it on the guard
-	if _hold > 0.0: D.guard = true; r.fire = false
+	if _hold > 0.0: D.guard = not r.armless; r.fire = false
 	if _strafet <= 0.0: _strafet = randf_range(0.8, 2.2); _strafe = -_strafe if randf() < 0.6 else _strafe
 	# somebody is open
+	if target.trip_t > 0.0 and dist < 4.5 and D.loose() and D.servo > 20.0 and off < 0.7: out.dir = flat; r.fire = false; if dist < reach + 0.3: D.light = true; _idle = _pause(S) * 0.5; return
 	if him.open() and dist < 5.5:
 		if _seen.get("open") != him.serial: _seen["open"] = him.serial; _idle = float(S.wits) + randf() * 0.15 if randf() < float(S.punish) else 1.2
 		out.dir = flat; r.fire = false
@@ -158,6 +167,7 @@ func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -
 		if _blows <= 0: _blows = 1 + int(randf() < float(S.nerve)) + int(randf() < float(S.nerve) * 0.7); _heavy = 0.0; if randf() < (0.55 if him.guarding() else 0.24): _heavy = randf_range(0.45, 0.65 + skill * 0.09); _blows = 1
 		if dist > float(w.carry) * 0.92: out.dir = flat
 		elif _heavy > 0.0: r.fire = true
+		elif off < 0.7 and D.loose() and dist < 3.0 and _heavy == 0.0 and randf() < (0.45 if him.guarding() else 0.10) * float(S.nerve) and target.steady <= 0.0: D.sweep = true; _blows = 0; _idle = _pause(S) * 0.6 # under the guard
 		elif off < 0.7 and D.loose(): D.light = true; _blows -= 1; _idle = 0.0 if _blows > 0 else _pause(S)
 		return
 	# its turn will come: circles, guard half up
@@ -254,7 +264,7 @@ func _roam(out: Dictionary) -> void:
 		elif s.res <= 0 and s.mag <= 0: r.swap()
 	r.sprint = (pos.distance_to(goal) > 9.0 or _back > 0.0) and _turnt <= 0.0
 	if r.on_floor and randf() < 0.004: r.slide = true
-	if r.hull < r.hull_max * 0.7 and r.band >= 45.0 and _act <= 0.0: _act = 2.0; if randf() < T.tricks: r.tactic = 1; r.use_tactic()
+	if _act <= 0.0 and r.sprint and r.band >= 60.0: _act = randf_range(3.0, 9.0); if randf() < T.tricks * 0.6 and _runway(out.dir, 9.0): _go_by(out.dir); r.dash()
 
 ## Out of a hole: back to the wall, up, off it, and over the edge across the way.
 func _leap(dt: float, out: Dictionary) -> void:
@@ -328,7 +338,8 @@ func _new_goal() -> void:
 	if _below(): var top: Array = r.arena.places.filter(func(q: Dictionary) -> bool: return not _under(q.pos)); goal = top.pick_random().pos; return
 	for p: Dictionary in r.game.pickups: # something fell out of the sky: whoever is short of anything, and anybody curious
 		if p.kind == "drop" and not p.used.has(r.idx) and not _under(p.pos) and p.pos.distance_to(r.global_position) < 90.0 and randf() < (0.75 if r.mun == 0 or r.slots.main.res < Defs.WEAPONS[r.slots.main.id].reserve * 0.4 else 0.3): goal = p.pos; _hunt = false; return
-	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind not in ["scrap", "drop"] and not _under(p.pos))
+	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind not in ["scrap", "drop"] and (p.kind != "kit" or r.kits < int(Defs.KIT.most)) and not _under(p.pos))
+	if r.maimed() and r.kits <= 0: var l := spots.filter(func(p): return p.kind == "kit"); if l.size(): spots = l; _hunt = false
 	if not _hunt and spots.size():
 		spots.sort_custom(func(a, b): return a.pos.distance_squared_to(r.global_position) < b.pos.distance_squared_to(r.global_position))
 		goal = spots[randi() % mini(5, spots.size())].pos
@@ -339,19 +350,17 @@ func _extras(dist: float) -> void:
 	var roll := randf(); var sw := r.lvl("software")
 	if r.shield <= 0.0 and r.hull < r.hull_max * 0.75:
 		if not r.sd_used and dist < 8.0 and randf() < 0.10 + skill * 0.05: r.sd_hold = 0.8; r.self_destruct = true; return
-		if randf() < T.tricks: r.tactic = 2 if sw >= 1 and roll < 0.5 else 1; r.use_tactic()
+		if randf() < T.tricks: r.tactic = 0; r.use_tactic()
 		return
-	if r.mun > 0 and dist > 9.0 and dist < 34.0 and roll < T.nade:
+	if r.mun > 0 and not r.armless and dist > 9.0 and dist < 34.0 and roll < T.nade:
 		r.throw_munition()
 		for o: Robot in r.game.robots: if o != r and o.alive and o.brain and not r.enemy_of(o) and o.global_position.distance_to(r.global_position) < 35.0 and randf() < o.brain.T.push: o.brain._push = 2.6; o.brain._back = 0.0
 		return
 	if randf() > T.tricks: return
-	if roll < 0.75: r.tactic = 0
-	elif sw >= 3 and dist < 13.0: r.tactic = 4
-	elif sw >= 2: r.tactic = 3
-	else: r.tactic = 0
-	if r.tactic_id() == "dash" and not _runway(r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y if r.mv.length() > 0.2 else r.view_dir(), 9.0): return
-	r.use_tactic()
+	if roll < 0.75 or sw < 2:
+		if _runway(r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y if r.mv.length() > 0.2 else r.view_dir(), 9.0): r.dash()
+		return
+	r.tactic = 2 if sw >= 3 and dist < 13.0 else 1; r.use_tactic()
 
 ## Somebody who climbed out of a hole doesn't step back into it while busy with something else, and nobody walks into lava.
 func _mind_the_gap(d: Vector3) -> Vector3:

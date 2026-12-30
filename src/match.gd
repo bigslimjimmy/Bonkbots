@@ -139,11 +139,11 @@ func _spawn_for(r: Robot) -> Dictionary:
 	return best
 
 func _pickups() -> void:
-	var kinds := ["ammo", "munition", "light", "ammo", "booster", "jump"] # nothing that mends a robot: that happens by itself
+	var kinds := ["ammo", "munition", "light", "kit", "ammo", "booster", "jump"] # nothing that mends a robot: that happens by itself
 	var spots := arena.item_spots.duplicate(); spots.shuffle()
 	for i in mini(int(spots.size() * (0.5 if mallet else 0.8)), 20 if mallet else 32):
 		var k: String = kinds[i % kinds.size()]
-		if mallet and k in ["ammo", "munition"]: k = ["booster", "jump"].pick_random()
+		if mallet and k in ["ammo", "munition"]: k = ["booster", "jump", "kit"].pick_random()
 		_add_pickup(k, spots[i].pos, spots[i].up)
 	if mallet: return
 	var i := 0
@@ -218,7 +218,7 @@ func _physics_process(dt: float) -> void:
 	for r: Robot in robots: r.near = {}
 	if host and link: _patrol()
 	if not host: # only what you could pick up; the host hands things out
-		if player.alive and player.cur != "mallet" and player.lost < 0:
+		if player.alive and player.cur != "mallet" and not player.one_hand():
 			for p: Dictionary in pickups:
 				if p.on and (p.kind == "gun" or p.kind in Defs.HEAVIES) and player.global_position.distance_squared_to(p.pos) <= 5.5 and (player.near.is_empty() or player.global_position.distance_squared_to(p.pos) < player.global_position.distance_squared_to(player.near.pos)): player.near = p
 			if player.brain and player.near and _bot_wants(player, player.near): grab(player, player.near)
@@ -239,7 +239,7 @@ func _physics_process(dt: float) -> void:
 			continue
 		if (p.kind == "gun" or p.kind in Defs.HEAVIES): # weapons are picked up by hand
 			for r: Robot in robots:
-				if r.lost >= 0: continue # both hands are busy
+				if r.one_hand(): continue # that takes two
 				if not r.alive or r.cur == "mallet" or r.global_position.distance_squared_to(p.pos) > 5.5: continue
 				if r.brain:
 					if _bot_wants(r, p): grab(r, p); break
@@ -286,6 +286,7 @@ func _patrol() -> void:
 func _wants(r: Robot, kind: String) -> bool:
 	match kind:
 		"munition": return r.mun < Defs.MUN_MAX
+		"kit": return r.kits < int(Defs.KIT.most) or r.pid != 0 and not r.mine # its own Deck counts them
 	return true
 
 ## The pickup is theirs. The Deck that owns the robot applies what it does.
@@ -307,7 +308,8 @@ func _take(r: Robot, kind: String) -> void:
 			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
 		"drop": # everything there is to load
 			for s: String in ["main", "side"]: r.slots[s].res = maxi(int(r.slots[s].res), int(Defs.WEAPONS[r.slots[s].id].reserve))
-			r.mun = Defs.MUN_MAX
+			r.mun = Defs.MUN_MAX; r.kits = mini(r.kits + 1, Defs.KIT.most)
+		"kit": r.kits = mini(r.kits + 1, Defs.KIT.most)
 		"munition": r.mun = mini(Defs.MUN_MAX, r.mun + 1)
 		"light": r.light_t = 9.0 + r.gain("perception", "light")
 		"booster": r.boost_t = 12.0
@@ -385,13 +387,22 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
 	if who == player and not own and state == "live": _reward(v, with, zone)
 
-## Somebody lost a leg. No kill yet, but whoever did it gets the first line.
+## Somebody lost an arm.
+func disarmed(v: Robot, who: Robot, with: String) -> void:
+	var own := who == null or who == v; var both := v.handless
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = "dropped an arm" if own else ("disarmed" if not both else "disarmed (again)"), b = v.callsign, bt = v.team, t = 4.0, own = own, mine = who == player or v == player})
+	if feed.size() > 5: feed.pop_back()
+	if v == player: toast("BOTH ARMS LOST" if both else "ARM LOST", _kit_note("Nothing left to hold a weapon with" if both else ("No guard, weaker blows" if v.cur == "mallet" else "One hand: sidearm only, no grenades")), 3.4, Color("ff9a4a"))
+	elif who == player and state == "live": _xp(30); toast("+30 XP", "LOOK MA, NO HANDS" if both else ["DISARMING", "GIVE THEM A HAND", "'TIS BUT A SCRATCH"][v.idx % 3], 1.8, Color("ffd166"))
+func _kit_note(s: String) -> String: return s + (". [%s] Part Kit" % Game.label("kit") if player.kits > 0 else ". No Part Kit left")
+
+## Somebody lost a leg, or both. No kill yet, but whoever did it gets the first line.
 func swept(v: Robot, who: Robot, with: String) -> void:
 	var own := who == null or who == v
 	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = "stepped on something" if own else ("blew a leg off" if with in ["explosive", "missile", "self-destruct", "core blast"] else "swept"), b = v.callsign, bt = v.team, t = 5.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
-	if v == player: toast("LEG LOST", "Hot Patch puts it back. Until then: crawl", 3.4, Color("ff9a4a"))
-	elif who == player and state == "live": _xp(40); watching += 6000.0; toast("+40 XP", ["LEGLESS", "TIMBER", "THAT'S A FLOOR ROBOT NOW"][v.idx % 3], 1.8, Color("ffd166"))
+	if v == player: toast("BOTH LEGS LOST" if v.lost >= 0 else "LEG LOST", _kit_note("Crawl" if v.lost >= 0 else "Hop"), 3.4, Color("ff9a4a"))
+	elif who == player and state == "live": _xp(40); watching += 6000.0; toast("+40 XP", ["LEGLESS", "TIMBER", "THAT'S A FLOOR ROBOT NOW"][v.idx % 3] if v.lost >= 0 else ["HOP TO IT", "ONE SHOE LEFT", "PIRATE"][v.idx % 3], 1.8, Color("ffd166"))
 
 ## What a robot can't hold with one hand stays where it falls.
 func drop_main(r: Robot) -> void:
@@ -401,44 +412,51 @@ func drop_main(r: Robot) -> void:
 	if host: _add_pickup("gun", at, r.up, gun, r.idx)
 	elif link: Net.send("drop", [r.idx, at, r.up, gun], 1)
 
+## Practice doesn't pay: alone against rookies there are no tokens and no achievements.
+func pays() -> bool: return link != null or int(rules.diff) > 0
+func _bump(k: String) -> void: if pays(): Game.bump(k)
+
+## A kill of the player's: one token, whatever it was done with, and XP for the style of it.
 func _reward(v: Robot, with: String, zone: String) -> void:
+	if pays(): Game.line.tokens += 1; tokens_match += 1
 	var p := player; var xp := 100; var tags := []; var dist := p.global_position.distance_to(v.global_position)
-	Game.bump("kills")
+	_bump("kills")
 	var add := func(text: String, n: int): tags.append(text); xp += n
-	if zone == "head": add.call("No Head? :(", 50); Game.bump("headshots")
+	if zone == "head": add.call("No Head? :(", 50); _bump("headshots")
 	if zone == "core": add.call("CORE BREACH", 25)
 	if with == "core blast": add.call("CHAIN REACTION", 75)
-	if with == "riposte": add.call("FORE!", 60); Game.bump("ripostes")
-	if with in Defs.ARMS or with == "riposte": Game.bump("bonks"); if mallet: Game.line.stats.best_bonks = maxf(Game.stat("best_bonks"), p.streak)
+	if with == "riposte": add.call("FORE!", 60); _bump("ripostes")
+	if with in Defs.ARMS or with == "riposte": _bump("bonks"); if mallet and pays(): Game.line.stats.best_bonks = maxf(Game.stat("best_bonks"), p.streak)
 	if v.build.get("kind", "") != p.build.get("kind", ""): _learn(p.bat() if with == "riposte" else (v.swept_with if with == "bled dry" else with))
-	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
+	if with == "self-destruct": _bump("sd_kills"); add.call("WORTH IT", 50)
 	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
 	if with == "the river": add.call("WELL DONE", 40)
 	if with == "the void": add.call("MIND THE GAP", 40)
 	if with == "bled dry": add.call("PATIENCE", 25)
 	elif v.lost >= 0: add.call("Ableist >:(", 10)
 	if p.lost >= 0 and p.alive: add.call("NOT A LEG TO STAND ON", 75)
-	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); Game.bump("air_kills")
+	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); _bump("air_kills")
 	if p.pilot.walljump_t > 0.0: add.call("WALL JUMP", 40)
 	if dist > 80.0: add.call("%d METRES" % dist, 60)
-	if dist >= 100.0: Game.bump("far_kills")
+	if dist >= 100.0: _bump("far_kills")
 	if p.streak >= 3: add.call("%d IN A ROW" % p.streak, 20 * p.streak)
-	Game.line.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
+	if pays(): Game.line.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
 	watching += 9000.0 * (1 + tags.size()); xp = int(xp * (1.0 + clampf((watching - 48000.0) / 400000.0, 0.0, 1.0)))
 	_xp(xp); toast("+%d XP" % xp, "  ·  ".join(tags), 2.0, Color("ffd166")); _ach()
 
 ## The player threw a blow back.
-func parried(r: Robot) -> void: if r == player and state == "live": Game.bump("parries"); _ach()
+func parried(r: Robot) -> void: if r == player and state == "live": _bump("parries"); _ach()
 
 ## Scrapped one of the other kind with it: that much closer to being able to use their version of it.
 func _learn(id: String) -> void:
-	if not Defs.XENO_GUNS.has(id) or Game.learnt(id) >= Defs.LEARN: return
+	if not pays() or not Defs.XENO_GUNS.has(id) or Game.learnt(id) >= Defs.LEARN: return
 	Game.bump("vs_" + id); var n := Game.learnt(id); var them := Game.other(Game.data.kind); var theirs := Defs.gun_name(id, them).to_upper()
 	if n >= Defs.LEARN: toast(theirs, "Unlocked: %d %ss scrapped with yours. It is in your loadout" % [n, Defs.KINDS[them].name], 5.0, Color("a78bff")); Sfx.play("buy")
 	elif n % 10 == 0: toast("%s  %d/%d" % [theirs, n, Defs.LEARN], "%ss scrapped with your own version of it" % Defs.KINDS[them].name, 2.6, Color("a78bff"))
 
-func _xp(n: int) -> void: xp_match += n; tokens_match += Game.add_xp(n)
+func _xp(n: int) -> void: xp_match += n; Game.add_xp(n)
 func _ach() -> void:
+	if not pays(): return
 	for a: Dictionary in Game.check_achievements(): toast(a.name.to_upper(), "Achievement  ·  +%d tokens" % a.tokens, 4.0, Color("a78bff")); tokens_match += a.tokens; Sfx.play("buy")
 
 func toast(text: String, sub := "", t := 2.0, col := Color.WHITE) -> void:
@@ -468,7 +486,7 @@ func apply_round(head: String, winner: int, tw: Array, each: Array) -> void:
 	Game.note("round %d over: %s" % [round_no, head]); state = "over"; clock = 7.0; headline = head; if tw.size() == 2: team_wins = tw.duplicate()
 	for i in mini(each.size(), robots.size()): var e: Variant = each[i]; if e is Array and e.size() == 4: robots[i].kills = int(e[0]); robots[i].deaths = int(e[1]); robots[i].total = int(e[2]); robots[i].wins = int(e[3])
 	var won := winner >= 0 and winner == (player.idx if ffa else player.team)
-	if mallet and player.kills > 0 and ranking()[0] == player: Game.bump("bonk_rounds"); _ach()
+	if mallet and player.kills > 0 and ranking()[0] == player: _bump("bonk_rounds"); _ach()
 	_xp(250 if won else 100); Sfx.play("win" if won else "lose"); Game.save()
 
 func _match_over() -> bool:
@@ -494,6 +512,6 @@ func _end_match() -> void:
 
 func apply_match(head: String, winner: int) -> void:
 	state = "done"; headline = head; var won := winner >= 0 and winner == (player.idx if ffa else player.team)
-	_xp(600 if won else 250); Game.line.tokens += 3 if won else 1; tokens_match += 3 if won else 1
-	if won: Game.bump("wins")
-	Game.bump("matches"); _ach(); Game.save(); Sfx.play("win" if won else "lose"); finished.emit()
+	_xp(600 if won else 250)
+	if won: _bump("wins")
+	_bump("matches"); _ach(); Game.save(); Sfx.play("win" if won else "lose"); finished.emit()

@@ -183,10 +183,10 @@ func _dashes(g: Match) -> void:
 	var at := g.arena.global_position + Vector3(0, 260, 0); while at.y > 20.0 and g.arena.contain(at + Vector3.UP * 14.0, Vector3.ZERO)[0] != at + Vector3.UP * 14.0: at.y -= 2.0
 	var fl := StaticBody3D.new(); fl.collision_layer = 1; g.add_child(fl); fl.global_position = at
 	var box := func(size: Vector3, pos: Vector3, tip := 0.0) -> CollisionShape3D: var b := BoxShape3D.new(); b.size = size; var c := CollisionShape3D.new(); c.shape = b; fl.add_child(c); c.position = pos; c.rotation.x = tip; return c
-	box.call(Vector3(90, 1, 90), Vector3(0, -0.5, 0)); p.tactic = 0;
+	box.call(Vector3(90, 1, 90), Vector3(0, -0.5, 0))
 	var go := func(stick: Vector2, pitch_ := 0.0) -> Array: # how far in a third of a second, and what it cost
-		p.velocity = Vector3.ZERO; p.global_position = at + Vector3.UP * 0.05; p.aim_basis = Basis(); p.pitch = pitch_; p.dash_t = 0.0; p.tactic_wait = 0.0; p._climb = 0.0; p.protect_t = 99.0; p.stun_t = 0.0
-		p.mv = Vector2.ZERO; await ticks(8); p.band = 80.0; p.mv = stick; var from := p.global_position; p.velocity = Vector3.ZERO; p.use_tactic()
+		p.velocity = Vector3.ZERO; p.global_position = at + Vector3.UP * 0.05; p.aim_basis = Basis(); p.pitch = pitch_; p.dash_t = 0.0; p.dash_wait = 0.0; p._climb = 0.0; p.protect_t = 99.0; p.stun_t = 0.0
+		p.mv = Vector2.ZERO; await ticks(8); p.band = 80.0; p.mv = stick; var from := p.global_position; p.velocity = Vector3.ZERO; p.dash()
 		for i in 20: p.mv = stick; await ticks(1)
 		var v := p.global_position - from; return [Vector2(v.x, v.z).length(), 80.0 - p.band, v]
 	var a: Array = await go.call(Vector2.ZERO); ok("a dash straight on from standing", a[0] > 3.0 and a[1] > 15.0, a)
@@ -197,20 +197,19 @@ func _dashes(g: Match) -> void:
 	c = box.call(Vector3(30, 1, 30), Vector3(0, 2.6, -16.0), 0.35); a = await go.call(Vector2(0, 1)); ok("up a slope", a[0] > 2.5, a); c.free()
 	c = box.call(Vector3(30, 6, 1), Vector3(0, 3, -1.0)); a = await go.call(Vector2(0.5, 1)); ok("along a wall that is in the way", a[0] > 2.0, a)
 	a = await go.call(Vector2(0, 1)); ok("face to a wall it costs nothing", a[1] < 1.0, a); a = await go.call(Vector2(0, -1)); ok("and away from it, it goes", a[0] > 3.0, a); c.free()
-	# without legs the same button mends; with the next robot it is the dash again
-	for how: String in ["mended", "scrapped", "looked for it"]:
-		p.global_position = at + Vector3.UP * 0.05; p.velocity = Vector3.ZERO; p.tactic = 0; await ticks(4); p.lose_leg(g.robots[1], "rifle", Vector3.FORWARD); await ticks(2); var lying := p.tactic_id()
-		if how == "looked for it": p.traits.software = 0; p.next_tactic(1)
+	# without legs there is no dash; mended, or with the next robot, there is
+	for how: String in ["mended", "scrapped"]:
+		p.global_position = at + Vector3.UP * 0.05; p.velocity = Vector3.ZERO; await ticks(4); p.lose_leg(g.robots[1], "rifle", Vector3.FORWARD, -2); await ticks(2); p.band = 80.0; p.dash_wait = 0.0; p.dash(); var lying := p.band
 		if how == "mended": p.regrow()
 		else: p.spawn({pos = at + Vector3.UP * 0.05, up = Vector3.UP, yaw = 0.0})
-		await ticks(4); ok("a lost leg, then %s: the button is Packet Dash again" % how, lying == "patch" and p.tactic_id() == "dash" and p.lost < 0, [lying, p.tactic_id()])
+		await ticks(4); ok("no legs, then %s: no dash until then" % how, lying >= 79.9 and p.lost < 0, [lying, p.lost])
 	a = await go.call(Vector2(0, 1)); ok("and it dashes", a[0] > 3.0, a)
 	if _dir != "": # what it looks like: another one's from the side, then one's own
 		var o: Robot = g.robots[1]; L.set_process(true); var plate := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(90, 1, 90); plate.mesh = pm; plate.position.y = -0.5; var grey := StandardMaterial3D.new(); grey.albedo_color = Color("6d7278"); plate.material_override = grey; fl.add_child(plate)
 		for alien: bool in [false, true]:
 			p.spawn({pos = at + Vector3(0, 0.05, 0), up = Vector3.UP, yaw = 0.0}); o.spawn({pos = at + Vector3(2.6, 0.05, 6.0), up = Vector3.UP, yaw = -PI * 0.5}); L.view = Basis(); L.tilt = -0.05; await ticks(50); L.view = Basis(); L.tilt = -0.05; await ticks(6); var n_: String = ["anthro", "xeno"][int(alien)]
-			o.build.kind = n_; o.tactic = 0; o.band = 90.0; o.mv = Vector2(0, 1); o.use_tactic(); await ticks(5); await _pic("dash_%s_seen" % n_); await ticks(5); await _pic("dash_%s_seen2" % n_); await ticks(60)
-			p.build.kind = n_; p.tactic = 0; p.band = 90.0; p.tactic_wait = 0.0; p.use_tactic(); await ticks(4); await _pic("dash_%s_own" % n_); await ticks(40)
+			o.build.kind = n_; o.band = 90.0; o.mv = Vector2(0, 1); o.dash(); await ticks(5); await _pic("dash_%s_seen" % n_); await ticks(5); await _pic("dash_%s_seen2" % n_); await ticks(60)
+			p.build.kind = n_; p.band = 90.0; p.dash_wait = 0.0; p.dash(); await ticks(4); await _pic("dash_%s_own" % n_); await ticks(40)
 		plate.queue_free()
 		L.set_process(false)
 	await _nades(g, at, box)
@@ -239,6 +238,7 @@ func _nades(g: Match, at: Vector3, box: Callable) -> void:
 		foe.velocity = Vector3.ZERO; await ticks(1)
 	await ticks(3); ok("it knocks against a robot and goes off at its feet", hit > 0 and still == full and (not foe.alive or foe.hull + foe.shield < full - 40.0), [hit, still, full, foe.hull + foe.shield])
 
+func _play(m: Node) -> void: var q: RefCounted = load("res://dev/play.gd").new(); await q.run(self, m) # --test --play
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
 
@@ -288,7 +288,7 @@ func _mallets(m: Node) -> void:
 		if i % 3 == 1: stick_.call(-0.8); await ticks(2)
 		lt(0.0); key.call(false); stick_.call(0.0); await ticks(8); if up.call(): stuck.append(i)
 	ok("the guard never stays up behind the finger, whatever takes turns", stuck.is_empty(), stuck)
-	for b: bool in [true, false]: var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = JOY_BUTTON_LEFT_SHOULDER; e.pressed = b; Input.parse_input_event(e); await ticks(5); ok("the left bumper guards too%s" % ("" if b else ", and lets go"), up.call() == b or int(Game.data.set.layout) != 0, d.act); await ticks(5)
+	for b: bool in [true, false]: var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = JOY_BUTTON_LEFT_SHOULDER; e.pressed = b; Input.parse_input_event(e); await ticks(5); ok("the left bumper is for the dash: no guard%s" % ("" if b else ", nor when it is let go"), not up.call(), d.act); await ticks(20)
 	Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
 	# dodge
 	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.12); await tap("dodge"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); ok("a dodge goes through the blow", left.call(p) >= p.hull_max + p.shield_max - 0.1 and d.act == Duel.DODGE, [left.call(p), d.act])
@@ -394,9 +394,11 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 	m.menu.open(Menu.LOADOUT); await ticks(4); var tap := func(b: int) -> void: btn.call(b, true); await ticks(3); await frames(2); btn.call(b, false); await ticks(3); await frames(1)
 	(m.menu.page.booths.anthro as Control).grab_focus(); await ticks(2); for i in 5: await tap.call(JOY_BUTTON_DPAD_RIGHT)
 	ok("window, gun, the other make, iron, dot, holo", held_.call().cap == "HOLO" and held_.call().kind == "anthro", held_.call().get("cap"))
-	for i in 9: await tap.call(JOY_BUTTON_DPAD_DOWN)
-	var low: Control = held_.call(); for i in 9: await tap.call(JOY_BUTTON_DPAD_UP)
-	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
+	var top_: Control = held_.call(); var trail := []; var low: Control = top_
+	for i in 14: # to the first of the wide ones, and as many steps back
+		await tap.call(JOY_BUTTON_DPAD_DOWN); low = held_.call(); trail.append([low.cap, low.position.y]); if low.shape == Archive.Cell.WIDE_: break
+	for i in trail.size(): await tap.call(JOY_BUTTON_DPAD_UP)
+	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call() == top_, [low.cap, held_.call().cap, held_.call().position, trail])
 
 ## --feel: guns, legs and fists work together: an early pull still counts, a reload gives way, and a gun breaks the shield for the fist.
 func _feel(m: Node) -> void:
@@ -486,6 +488,7 @@ func _ready() -> void:
 	if "--dash" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	if "--play" in OS.get_cmdline_user_args(): await _play(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--planets" in OS.get_cmdline_user_args(): await _planets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--stairs" in OS.get_cmdline_user_args(): await _stairs(m); print("RESULT done"); get_tree().quit(); return
@@ -673,8 +676,8 @@ func _ready() -> void:
 	# pickups
 	for k: String in ["light", "booster", "jump"]: g._take(p, k)
 	ok("light-sight, booster and jump pack run", p.light_t > 0 and p.boost_t > 0 and p.jump_t > 0); w.alive = true; await ticks(20); ok("light-sight outlines enemies", w.rig.meshes[0].material_overlay != null)
-	p.set_physics_process(true); p.velocity = Vector3.ZERO; p.global_position = pad.pos + p.up * 0.5; await ticks(50); var mg: Dictionary = g._add_pickup("minigun", p.global_position, p.up); await ticks(8); ok("a heavy waits for a button press", p.near == mg and p.cur == "main" and p.slots.main.id == "rifle", [p.near, p.alive, p.global_position.distance_to(mg.pos), mg.on, g.state, p.cur, g.pickups.has(mg), p.brain]); btn.call(JOY_BUTTON_LEFT_SHOULDER, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_SHOULDER, false); await ticks(6); await frames(1)
-	ok("LB takes it and leaves your rifle", p.slots.main.id == "minigun" and p.slots.size() == 2 and p.near.get("kind") == "gun" and p.near.gun.id == "rifle", [p.slots, p.near]); await tap("swap"); ok("both weapons stay with you", p.cur == "side" and p.slots.main.id == "minigun"); await tap("swap"); await ticks(20); await tap("interact"); ok("and you can swap back", p.slots.main.id == "rifle", p.slots)
+	p.set_physics_process(true); p.velocity = Vector3.ZERO; p.global_position = pad.pos + p.up * 0.5; await ticks(50); var mg: Dictionary = g._add_pickup("minigun", p.global_position, p.up); await ticks(8); ok("a heavy waits for a button press", p.near == mg and p.cur == "main" and p.slots.main.id == "rifle", [p.near, p.alive, p.global_position.distance_to(mg.pos), mg.on, g.state, p.cur, g.pickups.has(mg), p.brain]); btn.call(JOY_BUTTON_RIGHT_SHOULDER, true); await ticks(26); await frames(2); btn.call(JOY_BUTTON_RIGHT_SHOULDER, false); await ticks(6); await frames(1)
+	ok("holding RB takes it and leaves your rifle", p.slots.main.id == "minigun" and p.slots.size() == 2 and p.near.get("kind") == "gun" and p.near.gun.id == "rifle", [p.slots, p.near]); await tap("swap"); ok("both weapons stay with you", p.cur == "side" and p.slots.main.id == "minigun"); await tap("swap"); await ticks(20); await tap("interact"); ok("and you can swap back", p.slots.main.id == "rifle", p.slots)
 	for i in 5: g._take(p, "munition")
 	ok("munitions cap at 4", p.mun == 4); await _crates(g)
 	await tap("pause"); ok("pause works", get_tree().paused); m._pause(); ok("resume works", not get_tree().paused)
@@ -716,5 +719,5 @@ func _ready() -> void:
 	for r: Robot in g.robots: if r != p: r.global_position = p.global_position + Vector3(20.0 + r.idx * 3.0, 40.0, 0) # nobody in reach, or it hits them instead
 	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); var leap := 0.0; for i in 40: await ticks(1); leap = maxf(leap, p.velocity.dot(p.up))
 	ok("bonking the ground launches you", leap > 6.0, leap)
-	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m); m.to_menu(); await ticks(3); await _planets(m); m.to_menu(); await ticks(3); await _feel(m)
+	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m); m.to_menu(); await ticks(3); await _planets(m); m.to_menu(); await ticks(3); await _feel(m); m.to_menu(); await ticks(3); await _play(m)
 	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()

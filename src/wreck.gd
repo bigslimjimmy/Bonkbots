@@ -53,6 +53,8 @@ class Body:
 	var limp := false
 	var low := false               # was crawling already
 	var short := -1                # leg without a shin
+	var both := false              # neither of them has one
+	func no(i: int) -> bool: return both or short == i
 	var still := false
 	var calm := 0.0
 	var split := false
@@ -88,7 +90,7 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	if not rig.global_transform.is_finite() or not vel.is_finite() or not dir.is_finite(): return
 	while bodies.size() >= MAX: _drop(bodies.pop_front())
 	var r := rig.get_parent() as Robot; rng.seed = hash([r.idx, r.life]) if r else hash([how, Vector3i(rig.global_position * 4.0)]) # the same fall on every Deck
-	var b := Body.new(); b.R = rig.R; b.how = how; b.life = LIFE; b.up = rig.global_basis.y.normalized(); b.low = rig.crawl > 0.5; b.short = rig.lost; b.holder = Node3D.new(); add_child(b.holder)
+	var b := Body.new(); b.R = rig.R; b.how = how; b.life = LIFE; b.up = rig.global_basis.y.normalized(); b.low = rig.crawl > 0.5; b.both = rig.lost >= 0; b.short = rig.lost if b.both else rig.limp; b.holder = Node3D.new(); add_child(b.holder)
 	b.p.resize(N); b.o.resize(N); b.g.resize(N); b.gn.resize(N); b.gt.resize(N)
 	var X := rig.torso.global_transform.orthonormalized()
 	for i in 2:
@@ -101,9 +103,10 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 	for i in 2:
 		var upper := _copy(rig.arms[i][0], b)
 		if rig.pads: b.pads.append(_copy(rig.pads[i], b))
-		var lower := _copy(rig.arms[i][1], b); if rig.both: lower.mesh = rig._fore[0][i] # with a fist of its own again
-		b.bones.append([upper, SL + i, EL + i]); b.bones.append([lower, EL + i, WL + i]); b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
-		if b.short != i:
+		b.bones.append([upper, SL + i, EL + i])
+		if i >= rig.armless: var lower := _copy(rig.arms[i][1], b); b.bones.append([lower, EL + i, WL + i]); if rig.both: lower.mesh = rig._fore[0][i] # with a fist of its own again
+		b.bones.append([_copy(rig.legs[i][0], b), HL + i, KL + i])
+		if not b.no(i):
 			var shin := _shank(rig, i, b); b.bones.append([shin, KL + i, AL + i])
 			if rig.hocks: var m := shin.get_node("hock") as MeshInstance3D; b.feet.append([m, shin, m.transform, i])
 	_join(b)
@@ -119,10 +122,10 @@ func add(rig: RobotRig, vel: Vector3, how: String, dir: Vector3) -> void:
 		"core": b.heat = 0.4; _wound(b.torso, _heart(b), 0.0, b)
 		"burst": b.t = FUSE
 		"leg":
-			if b.short < 0: b.short = _side(rig, dir); _knee(b, vel, dir)
+			if not b.both: b.both = b.short >= 0; b.short = 1 - b.short if b.both else _side(rig, dir); _knee(b, vel, dir)
 		"limb":
 			if not b.low and rng.randf() < 0.6: _arm(b, _side(rig, dir), vel, dir)
-	if rig.both: _let_go(rig, vel, dir, b.up)
+	if rig.both and rig.armless < 2: _let_go(rig, vel, dir, b.up)
 	bodies.append(b); _dress(b); _hang(b)
 
 ## Which side of the robot a blow travelling along dir comes from.
@@ -166,7 +169,7 @@ func _join(b: Body) -> void:
 	for i in 2:
 		j.call(SL + i, EL + i, R.armu); j.call(EL + i, WL + i, R.arml); j.call(SL + i, WL + i, -0.24); j.call(EL + i, UP, -(s * 0.92)); j.call(WL + i, LO, -0.24)
 		j.call(HL + i, KL + i, R.thigh)
-		if b.short != i: j.call(KL + i, AL + i, R.shin); j.call(HL + i, AL + i, -0.34)
+		if not b.no(i): j.call(KL + i, AL + i, R.shin); j.call(HL + i, AL + i, -0.34)
 	j.call(KL, KR, -0.17); j.call(KL, UP, -0.34); j.call(KR, UP, -0.34)
 	if b.short < 0: j.call(AL, AR, -0.16)
 
@@ -212,6 +215,14 @@ func leg(rig: RobotRig, side: int, vel: Vector3, dir: Vector3) -> void:
 	if not rig.global_transform.is_finite() or not vel.is_finite() or not dir.is_finite(): return
 	var r := rig.get_parent() as Robot; if r: rng.seed = hash([r.idx, r.life, side])
 	var m := _shank(rig, side, null); m.visible = true; _shin(m, vel, dir, rig.global_basis.y.normalized())
+
+## And one that loses a hand, with the forearm it was on.
+func arm(rig: RobotRig, i: int, vel: Vector3, dir: Vector3) -> void:
+	if not rig.global_transform.is_finite() or not vel.is_finite() or not dir.is_finite(): return
+	var r := rig.get_parent() as Robot; if r: rng.seed = hash([r.idx, r.life, "arm", i])
+	var m := _copy(rig.arms[i][1], null); m.visible = true; if rig.both: m.mesh = rig._fore[0][i]
+	var at := m.global_position; var up := rig.global_basis.y.normalized(); m.set_instance_shader_parameter("heat", 1.4); throw_part(m, vel * 0.5 + dir * 4.6 + up * 2.8 + _wild(0.8), 11.0, 0.06, Defs.LEG.lies, {trail = 0.6, heat = 1.4})
+	burst(at, (dir + up * 0.4).normalized(), HOT); burst(at, dir, Color("ffd9a0"), 30.0); fx.light(at, Color("ffa860"), 2.2, 4.5, 0.2); shards(at, dir * 2.4 + up * 1.5, 11, 0.7, 3.0); puff(at, up, Color(0.40, 0.37, 0.35, 0.8), 0.4, true)
 
 func _arm(b: Body, i: int, vel: Vector3, dir: Vector3) -> void:
 	for e: Array in b.bones.duplicate():
@@ -271,7 +282,7 @@ func _pose(b: Body, hip: Vector3, lean: Vector3, hands: Array, feet: Array, kt: 
 		if kh > 0.0: _pull(b, WL + i, X * (hands[i] as Vector3), kh); _pull(b, EL + i, X * _bend(S[i], hands[i], R.armu, R.arml, B * Vector3((i * 2 - 1) * 0.7, -0.4, 0.8)), kh)
 		if kf > 0.0:
 			var knee := _bend(H[i], feet[i], R.thigh, R.shin, Vector3((i * 2 - 1) * 0.12, 0.1, -1)); _pull(b, KL + i, X * knee, kf)
-			if b.short != i: _pull(b, AL + i, X * (feet[i] as Vector3), kf)
+			if not b.no(i): _pull(b, AL + i, X * (feet[i] as Vector3), kf)
 	_pull(b, LO, X * (hip + B * Vector3(0, WAIST + 0.04, 0)), kt); _pull(b, UP, X * (hip + B * Vector3(0, WAIST + 0.04, 0)), kt)
 
 static func _bend(a: Vector3, c: Vector3, U: float, L: float, pole: Vector3) -> Vector3:
@@ -312,7 +323,7 @@ func _stagger(b: Body, t: float, s: float) -> void: # nobody at the controls: th
 
 func _twitch(b: Body, t: float) -> void: # the last of the current
 	var k := maxf(0.0, 1.0 - t / 2.6); if k <= 0.0 or _tick % 5: return
-	var i: int = [WL, WR, AL, AR][rng.randi() % 4]; if b.short >= 0 and i == AL + b.short: return
+	var i: int = [WL, WR, AL, AR][rng.randi() % 4]; if i >= AL and i <= AR and b.no(i - AL): return
 	b.o[i] -= _wild(1.6 * k) * TICK
 
 func _sweep(b: Body, t: float, s: float) -> void: # one leg to stand on, briefly
@@ -358,12 +369,12 @@ func _step(b: Body) -> void:
 	# knees bend forward
 	var f := (p[LO] - (p[HL] + p[HR]) * 0.5).cross(p[HR] - p[HL]).normalized() # the front of the hips
 	for i in 2:
-		if b.short == i: p[AL + i] = p[KL + i]; continue
+		if b.no(i): p[AL + i] = p[KL + i]; continue
 		var bow := (p[KL + i] - (p[HL + i] + p[AL + i]) * 0.5).dot(f); if bow < 0.02: var fix := f * (0.02 - bow) * 0.25; p[KL + i] += fix; p[HL + i] -= fix * 0.3; p[AL + i] -= fix * 0.5
 	# ground and walls
 	var up := b.up; var back := (p[SR] - p[SL]).cross(p[NK] - p[UP]).normalized().dot(up) # lying on its back it lies on its battery pack
 	for i in N:
-		if i >= LO or (b.short >= 0 and i == AL + b.short) or (i == NK and b.head == null): continue
+		if i >= LO or (i >= AL and i <= AR and b.no(i - AL)) or (i == NK and b.head == null): continue
 		var x := p[i]; var v := x - o[i]
 		if (_tick + i) % 3 == 0 or b.gt[i] == 0:
 			var h := _ray(x + up * 0.34, x - up * (0.36 + v.length() * 3.0)); b.gt[i] = 2 if h.is_empty() else 1
@@ -399,7 +410,7 @@ func _hang(b: Body) -> void:
 		n.global_transform = Transform3D(B.orthonormalized(), p[e[1]])
 	for i in b.pads.size(): b.pads[i].global_transform = Transform3D(b.torso.global_basis.orthonormalized() * RobotRig.lie((b.torso.global_basis.inverse() * (p[EL + i] - p[SL + i])).normalized()), p[SL + i])
 	for e: Array in b.feet: # the long bone hangs as it did, but never through the floor
-		if b.short == e[3] or b.gt[AL + int(e[3])] != 1: continue
+		if b.no(e[3]) or b.gt[AL + int(e[3])] != 1: continue
 		var m: MeshInstance3D = e[0]; var X: Transform3D = (e[1] as Node3D).global_transform * (e[2] as Transform3D); var n := b.gn[AL + int(e[3])]; var d := -X.basis.y; var M: float = R.meta; var least := (0.055 - (X.origin - b.g[AL + int(e[3])]).dot(n)) / M
 		if d.dot(n) < least:
 			least = clampf(least, -1.0, 1.0); var flat := d - n * d.dot(n); if flat.length() < 0.05: flat = b.root.basis.z; flat -= n * flat.dot(n)
@@ -434,7 +445,15 @@ func _leaks(b: Body, dt: float) -> void:
 func _soft(k: float) -> Vector3: return Vector3(randfn(0, k), randfn(0, k), randfn(0, k))
 
 ## Called while a robot crawls: what trails behind it.
-func limp(r: Robot, dt: float) -> void:
+func limp(r: Robot, dt: float) -> void: # the stump that spits next: any of those there are
+	if r.lost < 0:
+		var t_: float = r.get_meta("spit", 0.0) - dt; r.set_meta("spit", t_ if t_ > 0.0 else randf_range(0.12, 0.9)); if t_ > 0.0 or not r.rig.visible: return
+		var l := []; if r.limp >= 0: l.append([r.rig.stump(r.limp), -r.up])
+		for i in r.arm_code(): l.append([r.rig.arms[i][1].global_position, -(r.rig.arms[i][0] as Node3D).global_basis.y])
+		if l.is_empty(): return
+		var e: Array = l.pick_random(); spit(e[0], ((e[1] as Vector3).normalized() + _soft(0.5)).normalized(), HOT); if randf() < 0.6: arc(e[0], ((e[1] as Vector3).normalized() + _soft(0.7)).normalized(), randf_range(0.10, 0.30), ARC); if randf() < 0.35: fx.light(e[0], ARC, 1.2, 2.6, 0.05)
+		if randf() < 0.5: puff(e[0], r.up, Color(0.36, 0.34, 0.33, 0.55), 0.16, false)
+		return
 	var up := r.up; var i := maxi(r.lost, 0); var knee := r.rig.stump(i) if r.rig.visible else r.global_position + r.aim_basis * Vector3(i * 0.36 - 0.18, 0.12, 0.85); var back := r.aim_basis.z; var t: float = r.get_meta("spit", 0.0) - dt
 	if t <= 0.0: t = randf_range(0.05, 0.28) if r.velocity.length() > 0.5 else randf_range(0.2, 0.8); spit(knee, (back + up * 0.5 + _soft(0.4)).normalized(), HOT); if randf() < 0.65: arc(knee, (back * 0.6 + up * 0.4 + _soft(0.7)).normalized(), randf_range(0.12, 0.34), ARC); if randf() < 0.3: fx.light(knee, ARC, 1.4, 3.0, 0.05)
 	r.set_meta("spit", t); plume(r, r.global_position + back * 0.42 + up * 0.36, up, 0.62, false)
@@ -495,6 +514,12 @@ func puff(p: Vector3, up: Vector3, c: Color, size: float, burning: bool) -> void
 func thud(p: Vector3, up: Vector3, k: float) -> void:
 	if not p.is_finite(): return
 	puff(p, up, Color(0.52, 0.47, 0.40, 0.40 * k) if arena.kind != "halls" else Color(0.45, 0.46, 0.46, 0.25 * k), 0.45 + 0.45 * k, false); Sfx.play("land", p, -15.0 + 6.0 * k, 0.8); Sfx.play("clang", p, -20.0 + 6.0 * k, 0.55)
+
+## What a foot that slides kicks up: a low fan of dust, thrown the way it was going.
+func scuff(p: Vector3, up: Vector3, v: Vector3, k: float) -> void:
+	if not p.is_finite() or not v.is_finite(): return
+	var c := Color(0.52, 0.47, 0.40, 0.34 * k) if arena.kind not in ["halls", "stack"] else Color(0.45, 0.46, 0.46, 0.20 * k)
+	for i in 4: fx.cloud.puff(p + _soft(0.10) + up * 0.05, v * randf_range(0.20, 0.45) + up * randf_range(0.2, 0.7) + _soft(0.5), 0.12, randf_range(0.5, 0.9) * k, randf_range(0.4, 0.8), c, Cloud.SMOKE, up * 0.1, 3.5)
 
 ## Smoke that keeps rising from `who` for as long as somebody asks for it.
 var _plumes := {}

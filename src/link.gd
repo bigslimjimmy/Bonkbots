@@ -18,11 +18,11 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "knock": "iivv", "burst": "isvi", "dash": "ivv", "snd": "svff", "ring": "vfcf", "wall": "t",
 	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
 	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
-	"leg": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
+	"leg": "iiisv", "arm": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
 const OWNER_ONLY := ["kit", "spawn", "shot", "launch", "knock", "burst", "dash", "die", "grab", "drop",
-	"leg", "zap", "doll"]
+	"leg", "arm", "zap", "doll"]
 
 func _ready() -> void:
 	process_physics_priority = 50
@@ -73,10 +73,8 @@ func _physics_process(dt: float) -> void:
 		_score -= dt
 		if _score <= 0.0: _score = 0.5; tell("score", [g.clock, g.team_kills, g.robots.map(func(r: Robot) -> Array: return [r.kills, r.deaths, r.total, r.wins])])
 
-const SIZE := 41
-const CRAWLS := 1 << 12      # bits of the flags field: on its belly, and which leg is missing
-const LOST_RIGHT := 1 << 13
-const SLOWED := 1 << 14      # caught in a time lag
+const SIZE := 42
+const SLOWED := 1 << 14      # bits of the flags field: caught in a time lag
 const RELOADS := 1 << 15
 func _pack(to: int) -> PackedByteArray:
 	var l: Array = g.robots.filter(func(r: Robot) -> bool: return r.alive and (r.pid != to if g.host else r.mine))
@@ -84,13 +82,13 @@ func _pack(to: int) -> PackedByteArray:
 	for r: Robot in l:
 		b[o] = r.idx; b[o + 1] = r.life; var f := 0; var k := 0
 		for on: bool in [r.on_floor, r.sliding > 0.0, r.sprinting, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
-		if r.lost >= 0: f |= CRAWLS | (LOST_RIGHT if r.lost == 1 else 0)
 		if r.slow_t > 0.0: f |= SLOWED
 		if r.reload_t > 0.0: f |= RELOADS
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
 		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
+		b[o + 41] = r.leg_code() | r.arm_code() << 3 | int(r.kit_t > 0.0) << 5 # what is missing, and whether that is being seen to
 		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255)
 		o += SIZE
 	return b
@@ -101,7 +99,7 @@ func _state(b: PackedByteArray, from: int) -> void:
 	c[0] = off if off < c[0] else lerpf(c[0], off, 0.004); c[1] = maxf(absf(off - c[0]), lerpf(c[1], absf(off - c[0]), 0.02)); c[1] = minf(c[1], 160.0)
 	for n in b[5]:
 		var o := 6 + n * SIZE; var r := bot(b[o]); if r == null or r.mine or (g.host and r.pid != from) or not r.alive or r.life != b[o + 1]: continue
-		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
+		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], limbs = b[o + 41], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
 		if not s.p.is_finite() or s.p.length_squared() > 4e6 or s.q.length_squared() < 1000.0: continue
 		s.q = s.q.normalized()
 		var l: Array = r.snaps; if l.size() and l[-1].t >= s.t: continue # arrived late
@@ -119,7 +117,7 @@ func follow(r: Robot, dt: float) -> void:
 	var old := r.global_position; r.aim_basis = Basis((a.q as Quaternion).slerp(b.q, k)).orthonormalized(); r.up = r.aim_basis.y; r.pitch = lerpf(a.pitch, b.pitch, k); r.velocity = a.v.lerp(b.v, k) if late < 0.4 else Vector3.ZERO
 	r.global_transform = Transform3D(r.aim_basis, pos); if old.distance_to(pos) > 6.0: r.reset_physics_interpolation()
 	var s: Dictionary = b if k > 0.5 else a; var f: int = s.f; r.on_floor = f & 1; r.sliding = 0.2 if f & 2 else 0.0; r.sprinting = f & 4; r.fire = f & 8; r.ads = f & 16
-	r._legs(dt); r.report_leg(-1 if f & CRAWLS == 0 else (1 if f & LOST_RIGHT else 0))
+	r._legs(dt); r.report_leg(mini(s.limbs & 7, 4)); r.report_arm(mini(s.limbs >> 3 & 3, 2)); r.kit_t = 0.1 if s.limbs & 32 else 0.0
 	if f & 32: r.light_t = 0.2
 	if f & 64: r.protect_t = 0.1
 	else: r.protect_t = 0.0
@@ -131,7 +129,7 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
-	r.duel.servo = s.servo; r.duel.seen(mini(s.act, Duel.CLASH), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
+	r.duel.servo = s.servo; r.duel.seen(mini(s.act, Duel.TRIP), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
 	if s.gun != _pack_gun(r):
 		var id: String = guns[mini(s.gun & 31, guns.size() - 1)]
 		if id == "mallet": r.cur = "mallet"
@@ -196,8 +194,11 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
 		"die": r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
 		"leg":
-			if a[1] < 0: r.regrow()
-			elif a[1] < 2: r.lose_leg(bot(a[2]), a[3], a[4].limit_length(1.0), a[1])
+			if a[1] <= 0: r.regrow()
+			elif a[1] < 5: r.lose_leg(bot(a[2]), a[3], a[4].limit_length(1.0), a[1])
+		"arm":
+			if a[1] <= 0: r.regrow_arm()
+			elif a[1] > r.arm_code(): r.lose_arm(bot(a[2]), a[3], a[4].limit_length(1.0))
 		"doll":
 			var D := g.arena.dolls; if D and a[1] >= 0 and a[1] < D.groups.size() and a[3] in ["head", "core", "burst", "leg", "limb"]: var o := D.groups[a[1]].find(a[2]); if o: D.fell(o, a[3], a[4].limit_length(1.0))
 		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break

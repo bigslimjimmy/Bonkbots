@@ -161,7 +161,8 @@ var calm := 0.0   # 1 = standing easy with the gun lowered, as on the garage tur
 # The robot that wears this rig sets these. The garage leaves them alone.
 var live := false         # stands in an arena: feet find the ground and stay where they were put
 var crawl := 0.0          # 0 upright, 1 flat on its belly
-var lost := -1            # the leg that ends at the knee, -1 for none
+var limp := -1            # the leg that ends at the knee while it hops on the other, -1 for none
+var lost := -1            # crawling because both of them do, -1 when not
 var beat := 0.0           # crawling: how far into the current pull, 0 to 1
 
 const NEAR := 35.0        # metres from the camera within which feet feel for the ground
@@ -281,9 +282,16 @@ func _carry(G: Dictionary, s: float, amp: float) -> Vector3:
 	return hand
 var _mag := Vector4.ZERO
 
-## A lost leg ends at the knee; -1 gives it back.
-func sever(side: int) -> void:
-	lost = side; for i in 2: legs[i][1].visible = i != side
+## A lost leg ends at the knee. side: the one that is missing while it still stands; all: not -1 if they both are.
+func sever(side: int, all := -1) -> void:
+	limp = side; lost = all; for i in 2: legs[i][1].visible = i != side and all < 0
+
+## How many arms end at the elbow: the left one first. Without either there is nothing to hold a weapon with.
+var armless := 0
+func unhand(gone: int) -> void:
+	armless = gone; if arms.size(): arms[0][1].visible = gone < 1; arms[1][1].visible = gone < 2; gun.visible = gone < 2
+## Where an arm hangs that has nothing to do any more.
+func _dangle(i: int, swing: float) -> Vector3: return aim.basis.orthonormalized().inverse() * (Vector3((i * 2 - 1) * (float(R.shoulder) + 0.13), -float(R.armu) - 0.12, 0.02 + swing * (0.16 if i else -0.16)) + Vector3(0, 0.02 * sin(_t * 2.3 + i), 0))
 
 ## Pushed by a hit: along `dir`, in the world. 1 is a hard one.
 func jolt(dir: Vector3, k: float) -> void:
@@ -403,7 +411,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if _slid > 0.0: a = a.lerp(Vector3(s * w, A + 0.02, (-0.34 if i == 0 else -0.82) * size), _slid); tip = lerpf(tip, 0.0 if i == 0 else 0.75, _slid); turn *= 1.0 - _slid
 		if ball > 0.0: a = a.lerp(H + Vector3(s * (w + 0.03), -0.24 * size, -0.30 * size), ball); tip = lerpf(tip, -0.5, ball); turn *= 1.0 - ball; pole = pole.lerp(Vector3(s * 0.1, 0.9, -1.0), ball); top = top.lerp(Vector3.UP, ball).normalized() # knees to the chest
 		if crawl > 0.0: # trailing behind; the good leg pushes
-			var push := sin(beat * TAU) * 0.5 + 0.5; var good := i != lost; var f := Vector3(s * (w + (0.13 if good else 0.05)), 0.10 + _gnd[1], H.z + (lerpf(0.80, 0.56, push * _drag) if good else 0.84) * size); a = a.lerp(f, crawl); pole = pole.lerp(Vector3(s, 0.15, -0.25) if good else Vector3(s * 0.3, -1, 0), crawl)
+			var push := sin(beat * TAU) * 0.5 + 0.5; var good := false; var f := Vector3(s * (w + (0.13 if good else 0.05)), 0.10 + _gnd[1], H.z + (lerpf(0.80, 0.56, push * _drag) if good else 0.84) * size); a = a.lerp(f, crawl); pole = pole.lerp(Vector3(s, 0.15, -0.25) if good else Vector3(s * 0.3, -1, 0), crawl)
 		var z := Vector3(sin(turn), 0, cos(turn)); var x := top.cross(z).normalized(); _leg(i, a, pole, Basis(x, top, x.cross(top)) * Basis(Vector3.RIGHT, tip))
 		if crawl > 0.0: legs[i][2].basis = legs[i][2].basis.orthonormalized().slerp(Basis(Vector3.RIGHT, -1.05), crawl)
 	# head and arms
@@ -446,8 +454,10 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
 	if both:
 		var on: Array[Vector3] = [Moves.along_handle(1, apart, gun_key), Moves.along_handle(0, apart, gun_key)]; var off := smoothstep(0.0, 1.0, mv.free) if duel else 0.0; _within(on, off)
-		_clasp(1, on[1], elbow, dt); _clasp(0, on[0], out, dt, off, Vector3(-0.44, -0.16 + 0.05 * sin(_t * 9.0), 0.02))
+		if armless < 2: _clasp(1, on[1], elbow, dt)
+		if armless < 1: _clasp(0, on[0], out, dt, off, Vector3(-0.44, -0.16 + 0.05 * sin(_t * 9.0), 0.02))
 	else: _reach(1, grip, elbow); _reach(0, fore, out)
+	for i in armless: _reach(i, _dangle(i, s_), Vector3(i * 2.0 - 1.0, -0.6, 0.8))
 	for i in pads.size(): pads[i].basis = lie((aim.basis * arms[i][0].basis * Vector3.DOWN).normalized(), lerpf(0.45, 0.10, calm)) # at ease the plates sit level
 	if stem: head.basis = stem.basis.orthonormalized().transposed() * head.basis.orthonormalized()
 	if ball > 0.0: _over(mv.roll, ball)

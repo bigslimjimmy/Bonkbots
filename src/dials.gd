@@ -30,7 +30,7 @@ static func arcs(h: Hud, r: Robot, k: float, kc: Color, sk: float, up: bool, bli
 	h.text(Vector2(88, H * 0.285 + 22), "HEALTH:", 16, DIM, 0, h.bold); h.text(Vector2(88, H * 0.285 + 43), "%d%%" % ceili(k * 100.0), 21, INK if k > 0.3 else kc, 0, h.bold)
 	h.text(Vector2(W - 82, H * 0.47), "SHIELDS:", 16, DIM, 2, h.bold); h.text(Vector2(W - 82, H * 0.47 + 21), "%d%%" % roundi(sk * 100.0) if up else "DOWN", 21, INK if up else (h.P.hot if blink else DIM), 2, h.bold)
 	var y := H * 0.725 - 34.0; var w := h.text(Vector2(84, y), "[%s]" % h.key("tactic"), 15, h.P.pop if ok else DIM, 0, h.bold); h.text(Vector2(91 + w, y), String(t.name).to_upper(), 15, INK if ok else DIM, 0, h.bold)
-	h.text(Vector2(84, y + 20), "%d%%" % roundi(r.band / r.band_max * 100.0), 19, INK if ok else DIM, 0, h.bold); Style.cells(h, Vector2(130, y + 9), Vector2(96, 8), r.band / r.band_max, h.P.line, 8)
+	h.text(Vector2(84, y + 20), "%d%%" % roundi(r.band / r.band_max * 100.0), 19, INK if ok else DIM, 0, h.bold); Style.cells(h, Vector2(130, y + 9), Vector2(96, 8), r.band / r.band_max, h.P.line, 8); h._extras(r, Vector2(84, y + 43), 15)
 
 ## Lower right: how it is doing in one word, the gun, and what is left in it.
 static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:
@@ -53,7 +53,7 @@ static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:
 static func tube(h: Hud, r: Robot, k: float, kc: Color, sk: float, up: bool, blink: bool, t: Dictionary, ok: bool) -> void:
 	var W := h.size.x; var H := h.size.y; var L: Color = h.P.line; var a := "HEALTH: "; var b := "%d" % ceili(r.hull); var c := " | ARMOR: "; var d := "%d" % roundi(r.shield); var z := 36; var f := h.bold; var x := W * 0.5 - Style.wide(f, a + b + c + d, z) * 0.5
 	x += h.text(Vector2(x, 70), a, z, L, 0, f); x += h.text(Vector2(x, 70), b, z, h.P.life if k > 0.6 else kc, 0, f); x += h.text(Vector2(x, 70), c, z, L, 0, f); h.text(Vector2(x, 70), d, z, h.P.life if up else (h.P.hot if blink else h.DIM), 0, f)
-	x = 218.0; var y := H - 92.0
+	x = 218.0; var y := H - 92.0; h._extras(r, Vector2(x, y - 26.0), 14, 12.0)
 	for e: Array in [["tactic", "%02d" % roundi(r.band / r.band_max * 100.0), r.band / r.band_max, 8, ok, String(t.name).to_upper()], ["throw", "%02d" % r.mun, r.mun / 4.0, 4, r.mun > 0, "STUN" if r.loadout.mun == "stun" else "FRAG"]]:
 		if e[0] == "throw" and r.duel.on(): continue
 		var col: Color = h.P.life if e[4] else h.DIM; h.text(Vector2(x, y), "%s :" % e[1], 19, col, 0, f); Style.cells(h, Vector2(x + 42, y - 13), Vector2(8 * 11, 14), e[2], col, e[3] if e[3] == 8 else 4, 3.0); h.text(Vector2(x + 138, y - 1), "[%s] %s" % [h.key(e[0]), e[5]], 14, h.INK if e[4] else h.DIM); y += 24.0

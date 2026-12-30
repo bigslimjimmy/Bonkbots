@@ -1,0 +1,135 @@
+extends RefCounted
+## Dev only, part of dev/test.gd: how it runs and jumps, the dash, kits and lost arms, sweeps and poise, tokens, Rocket Bonk.
+## godot --headless --path . -- --test --play [--only=moves,kits]
+var T: Node      # the checks count there
+var g: Match
+var p: Robot
+var v: Robot
+var at := Vector3.ZERO
+var fl: StaticBody3D
+
+func ticks(k: int) -> void: await T.ticks(k)
+func ok(what: String, yes: bool, extra: Variant = "") -> void: T.ok(what, yes, extra)
+func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what, x])
+
+func run(t: Node, m: Node) -> void:
+	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
+	for part: String in ["moves", "limbs", "blows", "pay"]:
+		if only != "" and not part in only.split(","): continue
+		await call("_" + part, m); m.to_menu(); await ticks(3)
+
+## A match without anybody's hands on the controls, on a floor of its own high over the arena.
+func floor_(m: Node, more := {}) -> void:
+	var rules := {mode = 1, bots = 3, minutes = 60, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 0}; rules.merge(more, true); m.start(rules); await T.ready_(m); g = m.game; p = g.player; v = g.robots[1]
+	for r: Robot in g.robots: if r != p: r.brain = null
+	g._sky = 1e9; if g.state != "live": g.begin_play()
+	at = g.arena.global_position + Vector3(0, 260, 0); while at.y > 20.0 and g.arena.contain(at + Vector3.UP * 14.0, Vector3.ZERO)[0] != at + Vector3.UP * 14.0: at.y -= 2.0
+	fl = StaticBody3D.new(); fl.collision_layer = 1; g.add_child(fl); fl.global_position = at; box(Vector3(90, 1, 90), Vector3(0, -0.5, 0)); await ticks(2)
+func box(size: Vector3, pos: Vector3) -> CollisionShape3D: var b := BoxShape3D.new(); b.size = size; var c := CollisionShape3D.new(); c.shape = b; fl.add_child(c); c.position = pos; return c
+func put(o: Robot, q: Vector3, face := 0.0) -> void:
+	o.duel.reset(); o.wind = 0.0; o.fire = false; o.stun_t = 0.0; o.global_position = at + q; o.velocity = Vector3.ZERO; o.aim_basis = Basis(Vector3.UP, face); o.up = Vector3.UP; o.pitch = 0.0; o.shield = o.shield_max; o.hull = o.hull_max; o.protect_t = 0.0; o.mv = Vector2.ZERO; o._flung = false; o.reset_physics_interpolation()
+
+func _moves(m: Node) -> void:
+	await floor_(m); var L := p.pilot; L.set_process(false); put(v, Vector3(40, 0, 40)); p.traits = {}; var dt := 1.0 / 60.0; var top := float(Defs.MOVE.run)
+	var go := func(stick: Vector2, k: int, f: Callable) -> void: for i in k: p.mv = stick; await ticks(1); if f.call(i): return
+	# from standing
+	put(p, Vector3(0, 0.02, 30)); await ticks(6); var full := {t = 0.0, at = []}
+	await go.call(Vector2(0, 1), 60, func(i: int) -> bool: full.at.append(snappedf(-p.velocity.z, 0.1)); full.t = (i + 1) * dt; return -p.velocity.z > top * 0.97)
+	note("a run-up takes", [snappedf(full.t, 0.01), full.at]); ok("getting to full speed takes a short moment", full.t > 0.18 and full.t < 0.40, full)
+	await go.call(Vector2(0, 1), 20, func(_i: int) -> bool: return false); var z := p.global_position.z; var stop := {t = 0.0}
+	await go.call(Vector2.ZERO, 60, func(i: int) -> bool: stop.t = (i + 1) * dt; return p.velocity.length() < 0.3); note("and stopping", [snappedf(stop.t, 0.01), snappedf(z - p.global_position.z, 0.01)]); ok("it stops within a metre", z - p.global_position.z < 1.0 and stop.t < 0.3, [stop.t, z - p.global_position.z])
+	# there and back
+	await go.call(Vector2(1, 0), 40, func(_i: int) -> bool: return false); var x0 := p.global_position.x; var back := {t = 0.0, far = 0.0, turn = 0.0}
+	await go.call(Vector2(-1, 0), 90, func(i: int) -> bool: back.t = (i + 1) * dt; back.far = maxf(back.far, p.global_position.x - x0); back.turn += dt * float(p.velocity.x > 0.0); return p.velocity.x < -top * 0.97)
+	note("turning round", [snappedf(back.turn, 0.01), snappedf(back.t, 0.01), snappedf(back.far, 0.01)]); ok("turning round at a run it slides on for a moment", back.far > 0.5 and back.far < 1.4 and back.t < 0.6, back)
+	# up
+	put(p, Vector3(0, 0.02, 0)); await ticks(10); var y0 := p.global_position.y; var j := {top = 0.0, t = 0.0, hang = 0.0, y = []}; p.jump = true
+	for i in 120: await ticks(1); var y := p.global_position.y - y0; j.y.append(y); j.top = maxf(j.top, y); if i > 4 and p.on_floor: j.t = (i + 1) * dt; break
+	j.hang = j.y.filter(func(y: float) -> bool: return y > j.top * 0.85).size() * dt; var plain := 2.0 * sqrt(2.0 * j.top / g.arena.grav)
+	note("a jump: height, seconds, of those near the top, and without the float", [snappedf(j.top, 0.01), snappedf(j.t, 0.01), snappedf(j.hang, 0.01), snappedf(plain, 0.01)]); ok("a jump gets as high as it says", absf(j.top - float(Defs.MOVE.jump)) < 0.12, j.top); ok("and hangs up there", j.t > plain * 1.08 and j.hang > 0.36, j)
+	for run_: bool in [false, true]:
+		put(p, Vector3(0, 0.02, 38)); p.sprint = run_; await go.call(Vector2(0, 1), 60, func(_i: int) -> bool: p.sprint = run_; return false); var from := p.global_position; p.jump = true; await go.call(Vector2(0, 1), 100, func(i: int) -> bool: p.sprint = run_; return i > 6 and p.on_floor); note("a jump at a %s goes" % ("sprint" if run_ else "run"), snappedf(from.distance_to(p.global_position), 0.1))
+	put(p, Vector3(0, 0.02, 0)); await ticks(10); p.jump = true; await go.call(Vector2(1, 0), 100, func(i: int) -> bool: return i > 6 and p.on_floor); var drift := p.global_position.x - at.x; note("steering in the air from standing", snappedf(drift, 0.01)); ok("the air can be steered in, a little", drift > 1.2 and drift < 3.8, drift)
+	# off an edge
+	put(p, Vector3(0, 0.02, 43.0), PI); p.sprint = false; await go.call(Vector2(0, 1), 120, func(_i: int) -> bool: return not p.on_floor); await go.call(Vector2(0, 1), 7, func(_i: int) -> bool: return false); p.jump = true; await ticks(2); ok("a jump a tenth of a second after the edge still counts", p.velocity.y > 4.0, p.velocity.y)
+	L.set_process(true)
+
+## Arms and legs that come off, one after the other, and the kit that puts them back.
+func _limbs(m: Node) -> void:
+	await floor_(m); var L := p.pilot; L.set_process(false); p.traits = {}; v.traits = {}
+	put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -8)); p.kits = 1; p.mun = 2; await ticks(6); var side := p.global_basis * Vector3.RIGHT
+	ok("a shot at the left arm is a shot at the arm", p.zone_at(p.global_position + Vector3(-0.42, 1.2, 0.0), Vector3(0, 0, 1)) == "arm" and p.zone_at(p.global_position + Vector3(0.42, 1.2, 0.0), Vector3(0, 0, 1)) == "limb", [p.zone_at(p.global_position + Vector3(-0.42, 1.2, 0.0), Vector3(0, 0, 1)), p.build.core])
+	p.shield = 0.0; p.hull = p.hull_max * 0.5 + 30.0; p.hurt(30.0, v, "rifle", "arm", Vector3.BACK); await ticks(2)
+	ok("enough of them take it off", p.armless and not p.handless and p.alive and p.cur == "side", [p.armless, p.hull, p.arm_dmg, p.cur]); ok("the big gun falls, the grenades stay in the belt", g.pickups.any(func(q: Dictionary) -> bool: return q.kind == "gun" and q.pos.distance_to(p.global_position) < 2.0))
+	var had := p.mun; p.throw_munition(); p.swap(); ok("one hand throws nothing and swaps nothing", p.mun == had and p.cur == "side"); ok("now the other arm counts as one", p.zone_at(p.global_position + Vector3(0.42, 1.2, 0.0), Vector3(0, 0, 1)) == "arm")
+	p.hull = p.hull_max * 0.4 + 26.0; p.hurt(26.0, v, "rifle", "arm", Vector3.BACK); await ticks(2); var mag: int = p.slots.side.mag; p.fire = true; await ticks(20); p.fire = false; ok("and off it comes: nothing to shoot with", p.handless and p.slots.side.mag == mag, [p.handless, p.slots.side.mag, mag])
+	p.hurt_t = 9.0; p.use_kit(); await ticks(10); ok("a kit takes a moment", p.kit_t > 0.0 and p.armless); p.hurt(5.0, v, "rifle", "limb", Vector3.BACK); ok("a hit breaks that off, the kit is still there", p.kit_t <= 0.0 and p.kits == 1)
+	var hull := p.hull; p.use_kit(); await ticks(54); ok("both arms are back, for one kit", not p.armless and not p.handless and p.kits == 0, [p.armless, p.kits]); ok("and it mended nothing else", p.hull <= hull + 0.5, [hull, p.hull]); p.use_kit(); ok("no kit, no nothing", p.kit_t <= 0.0)
+	# legs
+	put(p, Vector3(0, 0.02, 30)); p.kits = 2; await ticks(4); p.shield = 0.0; p.hull = p.hull_max * 0.55 + 24.0; p.leg_dmg = 0.0; p.hurt(24.0, v, "rifle", "leg", Vector3.BACK); await ticks(3); ok("a leg goes and it still stands", p.limp >= 0 and p.lost < 0 and p.alive and p.low_k <= 0.0, [p.limp, p.lost, p.hull])
+	for i in 60: p.mv = Vector2(0, 1); p.sprint = true; await ticks(1)
+	var sp := -p.velocity.z; note("hopping, metres a second", snappedf(sp, 0.1)); ok("it hops along, slowly", sp > 3.0 and sp < 5.0, sp); p.shield = 0.0; p.hull = 20.0; p.hurt(30.0, v, "rifle", "leg", Vector3.BACK); await ticks(40)
+	ok("what would have finished it takes the other one", p.lost >= 0 and p.alive and p.low_k >= 1.0, [p.lost, p.alive, p.low_k]); p.hurt_t = 9.0; p.use_kit(); await ticks(56); await ticks(50); ok("and a kit has it back on its feet", p.lost < 0 and p.limp < 0 and p.low_k <= 0.0 and p.kits == 1, [p.lost, p.limp, p.low_k, p.kits])
+	put(p, Vector3(0, 0.02, 0)); p.shield = 0.0; p.hull = 36.0; p.hurt(46.0, v, "rifle", "leg", Vector3.BACK); ok("so does one that is lethal straight away", p.lost >= 0 and p.alive); p.regrow(); await ticks(50)
+	put(p, Vector3(0, 0.02, 0)); p.shield = 0.0; p.hull = 30.0; p.hurt_t = 0.0; var t := 0.0
+	while p.hull <= 30.5 and t < 12.0: await ticks(1); t += 1.0 / 60.0
+	note("seconds until the hull starts to mend", snappedf(t, 0.1)); ok("the hull mends by itself after a while", t > 4.0 and t < 7.0, t); for i in 5: g._take(p, "kit")
+	ok("three kits is the limit", p.kits == int(Defs.KIT.most), p.kits); g._take(p, "ammo"); L.set_process(true)
+
+## Hand to hand: poise, sweeps, the spine, cleaving, severing, rolling.
+func _blows(m: Node) -> void:
+	await floor_(m, {mallet = 2}); var L := p.pilot; L.set_process(false); p.traits = {}; v.traits = {}; var w: Robot = g.robots[2]; w.traits = {}
+	var dress := func(o: Robot, arm: String) -> void: o.loadout.arm = arm; o.arm()
+	var strike := func(o: Robot, a: String) -> void:
+		match a:
+			"light": o.duel.light = true
+			"sweep": o.duel.sweep = true
+			"heavy":
+				o.fire = true
+				for i in 70: await ticks(1); if o.wind >= 0.98: break
+				o.fire = false
+	var face := func(gap: float, turned := 0.0) -> void: put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -gap), PI + turned); put(w, Vector3(30, 0.02, 30)); for o: Robot in [p, v, w]: o.regrow_arm(); o.kits = 1; o.steady = 0.0; o.trip_t = 0.0
+	for id: String in ["hammer", "sword"]:
+		dress.call(p, id); dress.call(v, id); await face.call(2.1); await ticks(12)
+		var hp := v.shield + v.hull; await strike.call(p, "sweep"); var fell := false
+		for i in 60: await ticks(1); if v.trip_t > 0.0: fell = true; break
+		ok("%s: a low sweep takes the feet away" % id, fell and v.duel.act == Duel.TRIP, [v.duel.act, v.trip_t]); note("%s: sweep damage" % id, snappedf(hp - v.shield - v.hull, 0.1)); await ticks(30); ok("and it lies there", v.low_k > 0.9, v.low_k); await ticks(60); ok("and gets up again", v.low_k <= 0.01 and v.duel.act == Duel.IDLE, [v.low_k, v.duel.act])
+		await face.call(2.1); v.duel.guard = true
+		for i in 40: v.duel.guard = true; await ticks(1)
+		p.duel.sweep = true
+		for i in 60: v.duel.guard = true; await ticks(1); if v.trip_t > 0.0: break
+		ok("%s: a guard that is held up doesn't stop it" % id, v.trip_t > 0.0, v.duel.act); v.duel.guard = false; await ticks(130)
+		await face.call(2.1); await ticks(10); p.duel.sweep = true; await ticks(16); v.jump = true; await ticks(2)
+		var trip := false
+		for i in 40: await ticks(1); trip = trip or v.trip_t > 0.0
+		ok("%s: jumping over it does" % id, not trip)
+		# from behind
+		await face.call(2.1); await ticks(10); hp = v.shield + v.hull; await strike.call(p, "light"); await ticks(60); var front := hp - v.shield - v.hull; await face.call(2.1, PI); await ticks(10); hp = v.shield + v.hull; await strike.call(p, "light"); await ticks(60); var rear := hp - v.shield - v.hull
+		await face.call(2.1, PI * 0.72); await ticks(10); hp = v.shield + v.hull; await strike.call(p, "light"); await ticks(60); var flank := hp - v.shield - v.hull
+		note("%s: a light blow from the front, straight from behind, half from behind" % id, [snappedf(front, 0.1), snappedf(rear, 0.1), snappedf(flank, 0.1)]); ok("%s: only the spine itself is worth more" % id, rear > front * 1.9 and flank < front * 1.2, [front, rear, flank])
+		# heavy, at two of them
+		await face.call(2.2); put(w, Vector3(0.9, 0.02, -2.0), PI); await ticks(10); var h1 := v.shield + v.hull; var h2 := w.shield + w.hull; await strike.call(p, "heavy"); await ticks(70); note("%s: a full heavy blow at two" % id, [snappedf(h1 - v.shield - v.hull, 0.1), snappedf(h2 - w.shield - w.hull, 0.1)])
+		ok("%s: heavy %s" % [id, "takes both along" if id == "hammer" else "meets one"], (h1 - v.shield - v.hull > 20.0 and h2 - w.shield - w.hull > 20.0) == (id == "hammer"), [h1 - v.shield - v.hull, h2 - w.shield - w.hull])
+	# poise: a light blow into the middle of a wind-up
+	for id: String in ["hammer", "sword"]:
+		dress.call(p, id); dress.call(v, "sword"); await face.call(2.1); await ticks(10); p.fire = true
+		for i in 60: await ticks(1); if p.wind > 0.5: break
+		p.duel.struck(v, Duel.SLASH, 0.0, 10.0, Vector3(0, 0, 1)); await ticks(2); var once := p.duel.act; p.duel.struck(v, Duel.SLASH, 0.0, 10.0, Vector3(0, 0, 1)); await ticks(2); var twice := p.duel.act; p.fire = false
+		note("%s wound up, after one light blow of a sword and after two" % id, [once, twice, Duel.WIND]); ok("%s: %s" % [id, "one doesn't stop it, two do" if id == "hammer" else "one stops it"], once == Duel.WIND and twice == Duel.FLINCH if id == "hammer" else once == Duel.FLINCH, [once, twice]); await ticks(60)
+	# arms
+	dress.call(p, "sword"); dress.call(v, "sword"); await face.call(2.1); await ticks(10); v.shield = 0.0; v.hull = v.hull_max * 0.6; var right := v.aim_basis.x
+	v.duel.struck(p, Duel.SLASH if (-p.aim_basis.x).dot(right) > 0.0 else Duel.BACKSLASH, 0.0, 12.0, (v.chest() - p.chest()).normalized()); await ticks(3); ok("a cut from the side of the free hand takes that arm", v.armless and v.alive and not v.handless, [v.armless, v.hull])
+	v.duel.guard = true; await ticks(20); ok("and there is no guard without it", not v.duel.guarding(), v.duel.act); v.duel.guard = false
+	# rolling
+	var far := {}
+	for id: String in ["hammer", "sword"]: dress.call(p, id); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far[id] = p.global_position.x - at.x; p.mv = Vector2.ZERO; await ticks(10)
+	p.traits = {agility = 5}; dress.call(p, "sword"); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far["light"] = p.global_position.x - at.x; p.mv = Vector2.ZERO; note("how far a dodge goes", far); ok("the heavier, the shorter", far.hammer < far.sword and far.sword < far.light, far); L.set_process(true)
+
+## Tokens: one a kill, none for the rest, and none at all alone against rookies.
+func _pay(m: Node) -> void:
+	for skill: int in [1, 0]:
+		await floor_(m, {diff = skill}); p.pilot.set_process(false); var t0: int = Game.line.tokens; Game.line.done = {}; Game.line.stats = {kills = 50.0, best_streak = 9.0}; for id: String in Defs.ACHIEVEMENTS: if skill > 0: Game.line.done[id] = true
+		for i in 3: put(v, Vector3(0, 0.02, -6)); await ticks(2); v.shield = 0.0; v.hull = 1.0; v.hurt(50.0, p, "rifle", "limb", Vector3.FORWARD); await ticks(2); v.spawn(g._spawn_for(v)); await ticks(2)
+		var paid: int = Game.line.tokens - t0; ok("three kills %s" % ("against regulars pay three tokens" if skill > 0 else "against rookies pay nothing, achievements included"), paid == (3 if skill > 0 else 0) and g.tokens_match == paid, [paid, g.tokens_match, p.kills])
+		v.die(null, "the void", "limb", Vector3.ZERO); await ticks(2); ok("one that falls by itself pays nobody", Game.line.tokens - t0 == paid); g.apply_match("", -1); ok("nor does the end of a match", Game.line.tokens - t0 == paid)
+		if skill > 0: m.to_menu(); await ticks(3)

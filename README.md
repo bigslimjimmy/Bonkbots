@@ -21,7 +21,8 @@ Sky and landscape keys for a map in `defs.gd`: `moon`, `giant`, `moonlet` = [bea
 
 ## Controls (Settings > Button layout has "Classic" too)
 RT fire, LT throw, click right stick = zoom on/off, click left stick = sprint (again = slide), B melee, Y swap weapon, X tactic,
-RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct. View switches between first and third person, held it shows the scores. F11: full screen or a window.
+LB Packet Dash, D-pad up = Part Kit (puts lost limbs back), RB reload, held over a weapon = pick it up, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct.
+With a hammer or sword: RB light blow, RT heavy, Y low sweep, LT guard (late = parry), B dodge, R3 lock on. Keyboard: E dash, H kit, F pick up or sweep, V dodge or melee, X tactic, Caps Lock walk. View switches between first and third person, held it shows the scores. F11: full screen or a window.
 
 ## Friends
 FRIENDS page: host, or join from the list (same Wi-Fi) or with the host's code of eight letters (internet). Up to 4 players.

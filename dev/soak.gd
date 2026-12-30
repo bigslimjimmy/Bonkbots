@@ -131,7 +131,7 @@ func _torture(r: Robot) -> void:
 		2: r.set_meta("jet", n + 700); r.set_meta("run", n + 700)
 		3: r.set_meta("run", n + 500)
 		4: r.set_meta("run", n + 300); for i in 4: g.explode(r.chest() - out * 1.0 - r.up, 12.0, 10.0, null, "soak", 1.0)
-		5: r.band = 100.0; r.mv = Vector2(0, 1); r.tactic = 0; r.use_tactic(); r.shove(out * 60.0 + r.up * 30.0)
+		5: r.band = 100.0; r.mv = Vector2(0, 1); r.dash(); r.shove(out * 60.0 + r.up * 30.0)
 		6: r.velocity = Vector3(signf(out.x), 0.6, signf(out.z)).normalized() * 70.0; r.on_floor = false; r.set_meta("run", n + 500)
 		7: r.global_position = out * l * 0.99 + Vector3.UP * 200.0; r.velocity = out * 70.0
 		8: r.global_position += Vector3.UP * [500.0, 5000.0, 1e6, 1e12].pick_random()

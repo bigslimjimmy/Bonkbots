@@ -103,12 +103,8 @@ func level() -> int: return 1 + int(line.xp / 1000)
 func stat(k: String) -> float: return float(line.stats.get(k, 0))
 func bump(k: String, n := 1.0) -> void: line.stats[k] = stat(k) + n
 
-## Adds XP; every 250 XP pays one token. Returns tokens earned.
-func add_xp(n: int) -> int:
-	var before := int(line.xp / 250); line.xp += n
-	var t := int(line.xp / 250) - before
-	line.tokens += t
-	return t
+## XP is only for show: tokens come from kills (Match._reward) and achievements.
+func add_xp(n: int) -> void: line.xp += n
 
 func check_achievements() -> Array:
 	var out := []
@@ -185,8 +181,7 @@ func guarding() -> bool:
 	if _pull:
 		_turned = maxf(_turned, v); if v < 0.18 or v < _turned * 0.72: _pull = false; _turned = v
 	else: _turned = minf(_turned, v); if v > 0.25 and v > _turned + 0.12: _pull = true; _turned = v
-	var on := _pull or (int(data.set.layout) == 0 and pad_dev >= 0 and Input.is_joy_button_pressed(pad_dev, JOY_BUTTON_LEFT_SHOULDER))
-	return on or (not echoes() and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_F)))
+	return _pull or (not echoes() and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 
 ## Stick position with a round dead zone, rescaled so movement starts from zero.
 func stick(right: bool) -> Vector2:
@@ -219,10 +214,11 @@ func _navigate(dt: float) -> void:
 
 const BINDS := {
 	"fwd": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D],
-	"jump": [KEY_SPACE, JOY_BUTTON_A], "slide": [KEY_CTRL, KEY_C], "sprint": [KEY_SHIFT, JOY_BUTTON_LEFT_STICK], "reload": [KEY_R, JOY_BUTTON_RIGHT_SHOULDER], "interact": [KEY_F, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_UP], "swap": [KEY_Q, JOY_BUTTON_Y],
-	"fire": ["m1", "+5"], "ads": ["m2"], "zoom": [JOY_BUTTON_RIGHT_STICK], "throw": [KEY_G, "+4"], "tactic": [KEY_E, JOY_BUTTON_X],
-	"next_tactic": [KEY_X, JOY_BUTTON_DPAD_RIGHT], "prev_tactic": [KEY_Z, JOY_BUTTON_DPAD_LEFT], "melee": [KEY_V, JOY_BUTTON_B],
-	"light": [KEY_R, JOY_BUTTON_RIGHT_SHOULDER], "guard": ["m2", KEY_F, "+4", JOY_BUTTON_LEFT_SHOULDER], "dodge": [KEY_V, KEY_ALT, JOY_BUTTON_B], "lock": [KEY_T, "m3", JOY_BUTTON_RIGHT_STICK], # with something to hit people with
+	"jump": [KEY_SPACE, JOY_BUTTON_A], "slide": [KEY_CTRL, KEY_C], "sprint": [KEY_SHIFT, JOY_BUTTON_LEFT_STICK], "walk": [KEY_CAPSLOCK], "reload": [KEY_R, JOY_BUTTON_RIGHT_SHOULDER], "interact": [KEY_F], "swap": [KEY_Q, JOY_BUTTON_Y],
+	"fire": ["m1", "+5"], "ads": ["m2"], "zoom": [JOY_BUTTON_RIGHT_STICK], "throw": [KEY_G, "+4"], "tactic": [KEY_X, JOY_BUTTON_X],
+	"dash": [KEY_E, "m8", "m9", JOY_BUTTON_LEFT_SHOULDER], "kit": [KEY_H, JOY_BUTTON_DPAD_UP], # each of them on a button of its own, whatever it is doing
+	"next_tactic": [KEY_Z, JOY_BUTTON_DPAD_RIGHT], "prev_tactic": [JOY_BUTTON_DPAD_LEFT], "melee": [KEY_V, JOY_BUTTON_B],
+	"light": [JOY_BUTTON_RIGHT_SHOULDER], "guard": ["m2", "+4"], "sweep": [KEY_F, KEY_ALT, JOY_BUTTON_Y], "dodge": [KEY_V, KEY_C, KEY_CTRL, JOY_BUTTON_B], "lock": [KEY_T, "m3", JOY_BUTTON_RIGHT_STICK], # with something to hit people with
 	"selfdestruct": [KEY_K, JOY_BUTTON_DPAD_DOWN], "board": [KEY_TAB, JOY_BUTTON_BACK], "view": [KEY_B], "pause": [KEY_ESCAPE, JOY_BUTTON_START],
 	"kind": [KEY_X, JOY_BUTTON_Y], "tab_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER], "tab_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
 	"ui_accept": [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, JOY_BUTTON_A], "ui_cancel": [KEY_ESCAPE, JOY_BUTTON_B], "ui_select": [KEY_SPACE],
@@ -231,14 +227,14 @@ const BINDS := {
 
 ## The layout from before the combat rework, for anyone who'd rather aim with the left trigger.
 const CLASSIC := {
-	"slide": [KEY_CTRL, KEY_C, JOY_BUTTON_B], "reload": [KEY_R, JOY_BUTTON_X], "interact": [KEY_F, JOY_BUTTON_DPAD_UP], "ads": ["m2", "+4"], "zoom": [],
-	"throw": [KEY_G, JOY_BUTTON_RIGHT_SHOULDER], "tactic": [KEY_E, JOY_BUTTON_LEFT_SHOULDER], "melee": [KEY_V, JOY_BUTTON_RIGHT_STICK], "guard": ["m2", KEY_F, "+4"],
+	"slide": [KEY_CTRL, KEY_C, JOY_BUTTON_B], "reload": [KEY_R, JOY_BUTTON_X], "ads": ["m2", "+4"], "zoom": [],
+	"throw": [KEY_G, JOY_BUTTON_RIGHT_SHOULDER], "tactic": [KEY_X, JOY_BUTTON_DPAD_RIGHT], "next_tactic": [KEY_Z, JOY_BUTTON_DPAD_LEFT], "prev_tactic": [], "melee": [KEY_V, JOY_BUTTON_RIGHT_STICK],
 }
 
 ## Name of the control for an action, for whatever device and layout is in use.
 func label(k: String, held := false) -> String:
-	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "E", "swap": "Q", "reload": "R", "next": "Z X", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T", "view": "B"}[k]
-	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
+	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "X", "swap": "Q", "reload": "R", "next": "Z", "dash": "E", "kit": "H", "sweep": "F", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "sprint": "Shift", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T", "view": "B"}[k]
+	return {"fire": "RT", "swap": "Y", "dash": "LB", "kit": "↑", "sweep": "Y", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "→"], "next": ["← →", "←"], "reload": ["RB", "X"], "interact": ["hold RB", "hold X"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
 	for a: String in BINDS: if InputMap.has_action(a) and Input.is_action_pressed(a): Input.action_release(a) # bound anew, nobody would hear it come up again: it would stay down for ever

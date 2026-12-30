@@ -28,21 +28,24 @@ const HEAVIES := ["missile", "minigun", "coil", "pulse", "thermal", "chrono", "g
 ## What a mallet round is fought with: hammers, or swords if the rules say so. say: what it sounds like going through the air, landing, and on a guard. verb: what it
 ## did to somebody. shout: the same in one word. bounce: how much of a blow into a wall or the ground throws one back.
 const BLOWS := {reach = 2.65, carry = 4.4, guard = 0.15, full = 0.85, # how far the head of it gets, from how far a blow still carries you in, what a guard lets through, seconds until a heavy blow is fully wound
+		mass = 2, poise = 24.0, cleave = 0.65, # which of the three ways it rolls in; how much weight one shrugs off in the middle of a wind-up or a blow; a heavy blow takes everybody along who stands there, with this much of it
 		# up: seconds until it lands. down: until you are yourself again. arc: how square to it one has to stand (1 dead ahead, 0 beside). A pair runs from hardly wound to fully wound
 		light = [{up = 0.37, down = 0.31, dmg = 38.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
 			{up = 0.34, down = 0.31, dmg = 38.0, cost = 13.0, push = 4.5, lift = 0.0, weight = 17.0, arc = 0.20, zone = "core"},
 			{up = 0.46, down = 0.50, dmg = 56.0, cost = 18.0, push = 10.0, lift = 2.6, weight = 26.0, arc = 0.55, zone = "head"}],
-		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.50, zone = "head"},
+		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.30, zone = "head"},
+		sweep = {up = 0.45, down = 0.52, dmg = 20.0, cost = 18.0, push = 5.0, lift = 1.0, weight = 24.0, arc = 0.0, reach = 2.7, zone = "leg"},
 		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}
 const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk", duel = BLOWS}
 const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Out of service", duel = BLOWS} # the first of them, put away
 const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 30.0, rpm = 140.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
 	say = {swing = "slash", hit = "cut", block = "clash"}, verb = "SLICED", shout = "SLICE", bounce = 0.0,
-	duel = {reach = 2.65, carry = 4.4, guard = 0.18, full = 0.72,
+	duel = {reach = 2.65, carry = 4.4, guard = 0.18, full = 0.72, mass = 1, poise = 0.0,
 		light = [{up = 0.35, down = 0.29, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
 			{up = 0.32, down = 0.29, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
 			{up = 0.43, down = 0.45, dmg = 44.0, cost = 16.0, push = 6.0, lift = 1.4, weight = 20.0, arc = 0.50, zone = "head"}],
 		heavy = {up = 0.28, down = 0.50, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
+		sweep = {up = 0.40, down = 0.46, dmg = 18.0, cost = 16.0, push = 3.5, lift = 0.6, weight = 18.0, arc = 0.0, reach = 2.7, zone = "leg"},
 		riposte = {up = 0.32, down = 0.52, dmg = 140.0, cost = 0.0, push = 12.0, lift = 6.5, weight = 0.0, arc = 0.40, reach = 3.2, zone = "head"}}}
 const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
 const ARMS := ["hammer", "sword"] # what one can bring to a mallet round
@@ -51,8 +54,9 @@ const DUEL := {
 	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
 	parry = 0.20, again = 0.28, gain = 25.0, # a guard this young throws the blow back. It has to have been down this long, or it is only a guard
 	reel = 1.60, broken = 1.30, flinch = 0.30, clash = 0.40, # how long one is open after being parried, after a broken guard, after a hit, after hitting a guard
-	dodge = {cost = 20.0, t = 0.52, safe = [0.02, 0.32], speed = 12.0, back = 0.7},
-	face = 0.10, back = 1.7, armour = 0.55, # how far round a guard reaches; what a blow from behind is worth; wound up this far, a light blow no longer stops you
+	dodge = {cost = 20.0, back = 0.7, tiers = [{t = 0.46, safe = [0.02, 0.33], speed = 14.6}, {t = 0.52, safe = [0.02, 0.32], speed = 12.0}, {t = 0.60, safe = [0.03, 0.30], speed = 9.0}]}, # seconds, those in which nothing touches it, metres a second: light, middling and heavy. Agility 4 makes everything one step lighter
+	face = 0.10, spine = 0.80, back = 2.2, armour = 0.30, # how far round a guard reaches; how squarely from behind a blow has to come to find the spine, and what it is worth then; from how far wound up on the weight of the weapon counts for its owner
+	trip = {t = 0.60, fall = 0.28, rise = 0.40, all = 1.02, steady = 1.5, hurt = 1.2}, # swept off its feet: seconds until it starts getting up, falling and rising, until it can do anything again, and after that in which it can't be done again. What blows are worth meanwhile
 	tell = 0.30, # this long before a blow lands on the player it glints: press now and it is a parry
 	buffer = 0.28, chain = 0.75, cancel = 0.45, tap = 0.17, turn = 9.0, see = 32.0, keep = 42.0}
 ## How robots move. Everything here is before upgrades.
@@ -60,23 +64,27 @@ const SHIELD := 100.0     # the same for everybody. Comes back by itself
 const SHIELD_WAIT := 4.0  # seconds without a scratch before it does
 const SHIELD_RATE := 60.0
 const HULL := 70.0        # of a new robot. Comes back slowly, long after the shield has
-const HULL_WAIT := 6.0    # seconds without a scratch before that starts, and how much a second
-const HULL_RATE := 8.0
+const HULL_WAIT := 5.5    # seconds without a scratch before that starts, and how much a second
+const HULL_RATE := 10.0
 const FIST := 90.0        # a punch finishes anyone whose shield is down, whatever the hull is made of
 const BRAWN := {fist = 0.06, mallet = 0.07, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
 	run = 7.7,          # metres a second
 	sprint = 1.36,      # times run speed
-	accel = 50.0,       # about a sixth of a second to full speed
-	brake = 58.0,       # stopping and turning around
-	air = 15.0,         # steering while airborne
-	jump = 1.6,         # jump height in metres, whatever the gravity
-	fall = 1.2,         # extra pull on the way down
+	accel = 39.0,       # at its best, halfway up to full speed. It takes a quarter of a second to get there
+	push = 0.55,        # how much of that the first step has, and the last bit before full speed
+	brake = 44.0,       # letting go of the stick
+	skid = 32.0,        # turning round at a run: the feet slide before they push
+	air = 7.5,          # steering while airborne: enough to reach a ledge, not to fly
+	jump = 1.75,        # jump height in metres, whatever the gravity
+	rise = 0.92, fall = 1.06, hang = 0.55, # how much of the pull counts in a jump: going up, coming down, and floating over the top of it
+	coyote = 0.16,      # seconds after running off an edge in which a jump still counts
 	climb = 2.3,        # highest ledge a robot can haul itself onto
 }
-## Legs come off below the knee. A robot that loses one drops to its belly and crawls until somebody finishes it, it runs dry,
-## or a Hot Patch puts the leg back.
+## Legs come off below the knee. With one of them gone a robot hops. With both gone, which is what a hit there does that would have finished it, it drops
+## to its belly and crawls until somebody does finish it, it runs dry, or a Part Kit puts new ones on.
 const LEG := {
+	first = 0.60, hop = 0.56, spring = 0.6, # hull left when the first one goes, as a share of a full one; how fast it hops, times run speed, and how high it jumps, times what it could
 	pool = 22.0,        # hull damage below the knees before one can give way
 	share = 0.5,        # and it has to be at least this much of all the hull damage taken
 	at = 0.40,          # hull left when it happens, as a share of a full one
@@ -91,6 +99,24 @@ const LEG := {
 	reload = 1.7,       # reloading with one hand takes this much longer
 	lies = 14.0,        # seconds the lost leg stays where it fell
 }
+## The arm that isn't on the trigger comes off at the elbow, and with it everything that takes two hands: the big gun, the grenades, the guard.
+const ARM := {
+	pool = 22.0,        # hull damage to the arm before it gives
+	at = 0.62,          # hull left when it happens, as a share of a full one. It has to survive the hit
+	blow = 100.0,       # a blow this hard takes it off whatever side it comes from
+	reload = 1.7,       # how much longer reloading takes
+	spread = 1.35,      # how much wider the sidearm shoots
+	weak = 0.75,        # what is left of a blow struck with one arm
+	second = 0.45,      # hull left when the other one goes as well. Then there is nothing left to hold anything with
+}
+## Part Kits. They don't mend the hull, that happens by itself out of trouble: all they do is put back whatever has come off.
+const KIT := {
+	start = 1, most = 3, # with a new robot, and as many as it can carry
+	t = 0.80,           # seconds it takes. Being hit breaks it off, and so does firing: the kit is still there then
+	pace = 0.55,        # run speed meanwhile
+}
+## A short push of its own, on a button of its own. Paid with bandwidth.
+const DASH := {name = "Packet Dash", cost = 25.0, wait = 0.35, t = 0.24, least = 15.0, more = 5.0, most = 25.0, note = "Burst in any direction, even in mid-air"} # metres a second at the least; that much on top of what it already does that way
 ## How heavy each gun feels in the hands: 1 is a rifle. Only moves the picture, never the shot.
 const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6, "sword": 1.2, "hammer": 1.8}
 const INKED := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"] # the order of every table of guns
@@ -119,17 +145,16 @@ static func levels(n: int) -> Dictionary:
 static func trait_cost(level: int) -> int: return 2 + level * 2
 
 const TACTICS := {
-	"dash": {name = "Packet Dash", cost = 25.0, need = 0, note = "Burst in any direction, even in mid-air"},
-	"patch": {name = "Hot Patch", cost = 45.0, need = 0, note = "Repairs the hull and restarts the shield"},
 	"firewall": {name = "Firewall", cost = 40.0, need = 1, note = "Drops a wall that stops all fire for 6 seconds"},
 	"overclock": {name = "Overclock", cost = 50.0, need = 2, note = "Fires and reloads faster for 6 seconds"},
 	"shock": {name = "System Shock", cost = 60.0, need = 3, note = "Pulse that stuns nearby enemies"},
 }
-const TACTIC_ORDER := ["dash", "patch", "firewall", "overclock", "shock"]
+const TACTIC_ORDER := ["firewall", "overclock", "shock"]
 
 const PICKUPS := {
 	"ammo": {name = "Ammo Crate", col = Color("ffd166"), wait = 14.0},
 	"munition": {name = "Munition", col = Color("ff9f43"), wait = 18.0},
+	"kit": {name = "Part Kit", col = Color("5dff9b"), wait = 24.0},
 	"light": {name = "Light-Sight", col = Color("63e6ff"), wait = 40.0},
 	"booster": {name = "Booster Pack", col = Color("ff5edb"), wait = 32.0},
 	"jump": {name = "Jump Pack", col = Color("a78bff"), wait = 32.0},

@@ -213,6 +213,13 @@ func step(on: String, p: Vector3, own: bool, speed: float) -> void:
 	if own: play(id, null, db - 15.0)
 	else: _at(id, hears(p), db - 12.0, 1.0)
 
+## Soles that slide before they grip.
+func skids(on: String, p: Vector3, own: bool, speed: float) -> void:
+	if not own and not _close(p, 40.0): return
+	var db := lerpf(-15.0, -7.0, clampf((speed - 5.0) / 6.0, 0.0, 1.0)); var pitch := {"metal": 1.25, "snow": 0.75, "earth": 0.85}.get(on, 1.0) as float
+	if own: play("skid", null, db - 4.0, pitch)
+	else: _at("skid", hears(p), db, pitch)
+
 # ---------------------------------------------------------------- the place
 
 var _bed: AudioStreamPlayer
