@@ -1,6 +1,6 @@
 extends Node
 ## Dev only: twelve robots, and a player who never stands still. Counts every frame from the first one on, and says where the slow ones were and what they
-## were busy with. godot --path . -- --sandbox --stress --map=N [--secs=60] [--bots=11] [--mode=1] [--mallet=1] [--free: no limit, to see how much is left] [--view=chase]
+## were busy with. godot --path . -- --sandbox --stress --map=N [--secs=60] [--bots=11] [--mode=1] [--mallet=1] [--free: no limit, to see how much is left] [--view=chase] [--who: whose _process it was, see who.gd]
 ## Every ten seconds the player is somewhere else on the map, looks all the way round once, runs as far as it can for a while, then fights.
 class Watch extends Node: # one before everybody else and one after
 	var boss: Node; var last := false
@@ -10,7 +10,7 @@ class Watch extends Node: # one before everybody else and one after
 	func _physics_process(_d: float) -> void:
 		if last: boss.p_phys += Time.get_ticks_usec() - boss.q0; boss.steps += 1
 		else: boss.q0 = Time.get_ticks_usec()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 
@@ -20,6 +20,7 @@ func _ready() -> void:
 	if opt.free: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
 	for s: int in [-1, 1]: var w := Watch.new(); w.boss = self; w.last = s > 0; w.process_priority = s * 100000; w.process_physics_priority = s * 100000; w.process_mode = PROCESS_MODE_ALWAYS; add_child(w)
 	process_physics_priority = 5000
+	if opt.who: add_child(load("res://dev/who.gd").new())
 	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet), arms = int(opt.arms)}, true)
 
 ## --cuts: switches one thing off at a time, three seconds each, four times round, and prints how long the main thread is at work per frame without it.
