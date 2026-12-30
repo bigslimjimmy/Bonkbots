@@ -229,7 +229,8 @@ func _process(dt: float) -> void:
 		if _later[i][0] <= 0.0: var e: Array = _later[i]; _later.remove_at(i); e[1].call()
 	for i in range(_flames.size() - 1, -1, -1):
 		var e: Array = _flames[i]; e[1] -= dt; var f: MeshInstance3D = e[0] if is_instance_valid(e[0]) else null
-		if f == null or e[1] <= 0.0: _flames.remove_at(i); if f and not _flames.any(func(q: Array) -> bool: return q[0] == f): f.visible = false
+		if f == null or e[1] <= 0.0:
+			_flames.remove_at(i); if f and not _flames.any(func(q: Array) -> bool: return q[0] == f): f.visible = false
 		else: var s: Vector4 = f.get_meta("shot"); s.y = 1.0 - e[1] / e[2]; f.set_instance_shader_parameter("shot", s)
 	for e: Dictionary in _discs:
 		if e.t > 0.0:

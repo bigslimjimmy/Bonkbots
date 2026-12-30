@@ -182,7 +182,8 @@ var _pull := false
 var _turned := 0.0           # how deep it was pulled, or how far it came back out, whichever counts now
 func guarding() -> bool:
 	var v := axis(JOY_AXIS_TRIGGER_LEFT)
-	if _pull: _turned = maxf(_turned, v); if v < 0.18 or v < _turned * 0.72: _pull = false; _turned = v
+	if _pull:
+		_turned = maxf(_turned, v); if v < 0.18 or v < _turned * 0.72: _pull = false; _turned = v
 	else: _turned = minf(_turned, v); if v > 0.25 and v > _turned + 0.12: _pull = true; _turned = v
 	var on := _pull or (int(data.set.layout) == 0 and pad_dev >= 0 and Input.is_joy_button_pressed(pad_dev, JOY_BUTTON_LEFT_SHOULDER))
 	return on or (not echoes() and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_F)))

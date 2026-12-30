@@ -93,7 +93,8 @@ func _fight(dt: float, out: Dictionary) -> void:
 	var off := _aim(dt, to, dist, out)
 	if r.duel.on(): _spar(dt, dist, flat, off, out); return
 	_tell -= dt; var busy := _crowded(); var held := _tell > 0.0 or busy
-	if _burst > 0.0: _burst -= dt; if _burst <= 0.0: _rest = _pick("rest") * (0.6 if dist < 7.0 else 1.0)
+	if _burst > 0.0: # an else after "if a: b; if c: d" on one line belongs to the second if
+		_burst -= dt; if _burst <= 0.0: _rest = _pick("rest") * (0.6 if dist < 7.0 else 1.0)
 	else: _rest -= dt; if _rest <= 0.0: _burst = _pick("burst")
 	if not held and _burst > 0.0 and off < maxf(deg_to_rad(T.slack) * float(STEADY.get(r.weapon_id(), 1.0)), (0.9 if not STEADY.has(r.weapon_id()) else 0.5) / dist):
 		firing = true; r.fire = r.weapon().auto or Engine.get_physics_frames() % 2 == 0

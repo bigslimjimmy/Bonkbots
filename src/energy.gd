@@ -353,7 +353,8 @@ static func hud(h: Hud, c: Vector2, o: Robot, p: Pilot) -> void:
 		"thermal":
 			var hot: bool = o.slots[o.cur].get("over", false); var q := Color("ffc24a").lerp(h.P.hot, clampf(k * 1.4 - 0.3, 0.0, 1.0)); gauge.call(50.0, 0.75, -0.75, k, q)
 			for i in 4: var a := lerpf(0.75, -0.75, i / 3.0); h.draw_line(c + Vector2.from_angle(a) * 55.0, c + Vector2.from_angle(a) * 60.0, Style.soft(ink, 0.6), 1.2, true)
-			if hot: if fmod(Time.get_ticks_msec() / 220.0, 1.0) < 0.6: h.text(c + Vector2(66, 6), "VENTING", 15, h.P.hot, 0, h.bold)
+			if hot:
+				if fmod(Time.get_ticks_msec() / 220.0, 1.0) < 0.6: h.text(c + Vector2(66, 6), "VENTING", 15, h.P.hot, 0, h.bold)
 			elif k > 0.02: h.text(c + Vector2(66, 5), "%d K" % (290 + int(k * 3900.0)), 13, q, 0, h.bold)
 			if e.foe and is_instance_valid(e.foe) and e.foe.alive and not p.cam.is_position_behind(e.foe.chest()): # the projection: brackets that close on whoever is burning
 				var s := p.cam.unproject_position(e.foe.chest()); var f := e.heat_ramp(); var R := clampf(820.0 / maxf(2.0, e.foe.chest().distance_to(o.eye())), 18.0, 110.0) * lerpf(1.35, 0.9, f); _lock(h, s, R, col.lerp(Color("fff0d0"), f), f); h.text(s + Vector2(R + 10, -R + 10), "x%.1f" % lerpf(1.0, Defs.WEAPONS.thermal.ramp, f), 15, col.lerp(Color("fff0d0"), f), 0, h.bold); h.text(s + Vector2(R + 10, -R + 25), "%d m" % int(e.foe.chest().distance_to(o.eye())), 12, Style.soft(ink, 0.8))

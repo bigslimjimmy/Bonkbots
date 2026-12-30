@@ -114,9 +114,9 @@ static func _dyed(gun_key: String, what: String, was: Dictionary, dye: String) -
 	if not Defs.BLADES.get(dye, {}).has("mid") or not GLARE.has(gun_key): return was
 	var c := blade(gun_key, dye); var out := was.duplicate(); var dark: bool = Defs.BLADES[dye].has("dark")
 	match what:
-		"plasma": out.hot = c.hot; out.mid = c.deep.lerp(c.mid, 0.35) if dark else c.mid; out.deep = c.deep
-		"blade": out.core = c.mid.lerp(c.hot, 0.35) if dark else c.hot; out.rim = c.mid
-		"bladeglow": out.tint = c.deep.lerp(c.mid, 0.16) if dark and was.get("near", false) else c.mid
+		"plasma": out.hot = c.hot; out.mid = c.deep.lerp(c.mid, 0.10) if dark else c.mid; out.deep = c.deep
+		"blade": out.core = c.hot; out.rim = c.mid
+		"bladeglow": out.tint = c.deep.lerp(c.mid, 0.05) if dark and was.get("near", false) else c.mid
 	return out
 static var _lit := {}
 static func _burning(gun_key: String, i: int, view: bool, dye := "works") -> ShaderMaterial:

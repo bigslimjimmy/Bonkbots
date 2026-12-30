@@ -1093,7 +1093,8 @@ func _make_cyl() -> void:
 	for k in 700:
 		var a := rng.randf() * TAU; var z := rng.randf_range(-0.47, 0.47) * L; var p := _cyl(a, z); var up := -Vector3(cos(a), sin(a), 0)
 		if not _free(p, 2.0): continue
-		if k < 60: spawns.append({pos = p + up * 0.4, up = up}); if k % 3 == 0: item_spots.append({pos = p + up * 0.3, up = up})
+		if k < 60:
+			spawns.append({pos = p + up * 0.4, up = up}); if k % 3 == 0: item_spots.append({pos = p + up * 0.3, up = up})
 		elif k > 160: sc.append({pos = p, up = up})
 	_scatter(sc)
 	_flora(func():

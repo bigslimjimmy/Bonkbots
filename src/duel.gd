@@ -84,7 +84,8 @@ func tick(dt: float) -> void:
 		IDLE, GUARD, PARRY, BLOCK:
 			if act in [PARRY, BLOCK] and (t >= last or (not guard and t >= (0.12 if act == PARRY else 0.08))): lowered = 0.0 if act == BLOCK and not guard else lowered; _go(GUARD if guard else IDLE) # let go of, it comes down at once
 			if _take(w): return
-			if act == IDLE and guard and servo > 0.0 and not r.down(): _go(GUARD); if lowered >= float(D.again): raised = 0.0; lowered = 0.0; r._say("draw", r.chest(), -12.0, 1.25)
+			if act == IDLE and guard and servo > 0.0 and not r.down():
+				_go(GUARD); if lowered >= float(D.again): raised = 0.0; lowered = 0.0; r._say("draw", r.chest(), -12.0, 1.25)
 			elif act == GUARD and not guard: _go(IDLE); lowered = 0.0
 		WIND:
 			if _want == DODGE and _take(w): r.wind = 0.0; return
@@ -254,7 +255,8 @@ func felt(o: Robot, what: int, power: float) -> void:
 
 ## Another Deck says what its robot is up to.
 func seen(a: int, at: float, dt: float) -> void:
-	if a != act: act = a; t = at; if a in STRIKES: serial += 1
+	if a != act:
+		act = a; t = at; if a in STRIKES: serial += 1
 	else: t = lerpf(t + dt, at, 0.12) if absf(at - t) < 0.15 else at
 	if act == WIND: way = Vector3.ZERO
 	elif act == DODGE and r.velocity.length() > 2.0: way = r.velocity.normalized()

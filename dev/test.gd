@@ -9,6 +9,9 @@ func ok(what: String, yes: bool, extra: Variant = "") -> void:
 func ticks(k: int) -> void: for i in k: await get_tree().physics_frame
 func tap(a: String, k := 3) -> void: Input.action_press(a); await get_tree().process_frame; await ticks(k); Input.action_release(a); await get_tree().process_frame; await ticks(1)
 
+## The left trigger of a real controller, pulled this far. The guard asks the devices, not the actions.
+func lt(v: float) -> void: var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = JOY_AXIS_TRIGGER_LEFT; e.axis_value = v; Input.parse_input_event(e)
+
 ## The arena is up and everybody stands in it, however slow the machine is.
 func ready_(m: Node) -> void:
 	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
@@ -208,11 +211,23 @@ func _mallets(m: Node) -> void:
 	await set_up.call(); v.duel.guard = true; await ticks(30); v.duel.servo = 5.0; await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("without servo power the guard breaks", v.duel.open(), v.duel.act); v.duel.guard = false
 	await set_up.call(); v.duel.guard = true; put.call(v, Vector3(0, 0, -2), 0.0); v.duel.guard = true; await ticks(20); await tap("light"); await until.call(func() -> bool: return d._hit); await ticks(2); ok("a guard covers the front only", full - left.call(v) > 30.0, full - left.call(v)); v.duel.guard = false
 	# parry
-	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.13); await tap("guard", 9); ok("a guard raised just before the blow parries it", v.duel.open() and left.call(p) >= p.hull_max + p.shield_max - 0.1 and L.word == "PARRIED", [v.duel.act, left.call(p), L.word])
+	var pads := [Game.pad_dev, Game.pad]; Game.pad_dev = 6; Game.pad = true; Game.bind(); await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.13); lt(1.0); await ticks(9); lt(0.0); await ticks(2); ok("a guard raised just before the blow parries it", v.duel.open() and left.call(p) >= p.hull_max + p.shield_max - 0.1 and L.word == "PARRIED", [v.duel.act, left.call(p), L.word])
 	await tap("light"); ok("who was parried can be finished", d.act == Duel.RIPOSTE, d.act); await until.call(func() -> bool: return d._hit); await ticks(2); ok("and flies", full - left.call(v) > 120.0 and v.velocity.length() > 10.0, [full - left.call(v), v.velocity.length()])
-	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); Input.action_press("guard"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); Input.action_release("guard"); ok("raised too early it is only a guard", not v.duel.open() and d.act in [Duel.BLOCK, Duel.GUARD], [v.duel.act, d.act])
-	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); for i in 60: Input.action_press("guard") if i % 6 < 3 else Input.action_release("guard"); await get_tree().process_frame; await get_tree().physics_frame; if v.duel._hit: break
-	Input.action_release("guard"); await ticks(3); ok("hammering the button does not parry", not v.duel.open(), v.duel.act)
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); lt(1.0); await until.call(func() -> bool: return v.duel._hit); await ticks(3); ok("raised too early it is only a guard", not v.duel.open() and d.act in [Duel.BLOCK, Duel.GUARD], [v.duel.act, d.act])
+	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); for i in 60: lt(1.0 if i % 6 < 3 else 0.0); await get_tree().process_frame; await get_tree().physics_frame; if v.duel._hit: break
+	lt(0.0); await ticks(3); ok("hammering the button does not parry", not v.duel.open(), v.duel.act)
+	var key := func(on: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = KEY_J; e.keycode = KEY_J; e.pressed = on; Input.parse_input_event(e)
+	var stick_ := func(x_: float) -> void: var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = JOY_AXIS_LEFT_Y; e.axis_value = x_; Input.parse_input_event(e)
+	var up := func() -> bool: return d.guard or d.act == Duel.GUARD
+	await set_up.call(); put.call(v, Vector3(20, 0, 20), 0.0); await ticks(20); lt(1.0); await ticks(8); ok("the trigger raises the guard", d.guard and d.act == Duel.GUARD, [d.guard, d.act]); lt(0.55); var n: int = await until.call(func() -> bool: return not up.call(), 30); ok("half let go is let go", n >= 0 and n <= 8, n); lt(0.95); await ticks(6); ok("and pulled again it is up again", up.call(), d.act); lt(0.0); await ticks(8); ok("and down", not up.call(), d.act)
+	var stuck := []
+	for i in 6: # the keyboard and the controller take turns while the trigger is held, and it comes up at another moment every time
+		Game._switched = -1000; lt(1.0); await ticks(5); if i % 2: key.call(true); await ticks(1 + i)
+		if i % 3 == 1: stick_.call(-0.8); await ticks(2)
+		lt(0.0); key.call(false); stick_.call(0.0); await ticks(8); if up.call(): stuck.append(i)
+	ok("the guard never stays up behind the finger, whatever takes turns", stuck.is_empty(), stuck)
+	for b: bool in [true, false]: var e := InputEventJoypadButton.new(); e.device = 6; e.button_index = JOY_BUTTON_LEFT_SHOULDER; e.pressed = b; Input.parse_input_event(e); await ticks(5); ok("the left bumper guards too%s" % ("" if b else ", and lets go"), up.call() == b or int(Game.data.set.layout) != 0, d.act); await ticks(5)
+	Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
 	# dodge
 	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.12); await tap("dodge"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); ok("a dodge goes through the blow", left.call(p) >= p.hull_max + p.shield_max - 0.1 and d.act == Duel.DODGE, [left.call(p), d.act])
 	await set_up.call(); Input.action_press("right"); await ticks(2); await tap("dodge"); await ticks(36); Input.action_release("right"); ok("and four metres to the side, on the ground", p.global_position.x - at.x > 2.5 and absf(p.global_position.y - at.y) < 0.4, p.global_position - at)
