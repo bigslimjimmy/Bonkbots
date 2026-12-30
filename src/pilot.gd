@@ -33,6 +33,7 @@ var _help: Robot            # enemy the aim help is working on
 var _help_k := 0.0
 var _snap := 0.0
 var _slideb := 0.0
+var _knee := false          # crouching for as long as the key is down
 var _runp := 0.0
 var _roll := 0.0            # head over shoulder while falling
 var on_target := false      # crosshair is over an enemy
@@ -253,6 +254,7 @@ func _drive(dt: float) -> void:
 	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire")
 	if Input.is_action_just_pressed("sprint"):
 		if _run and r.velocity.length() > 5.0: _slideb = 0.35 # press again at a run to slide
+		elif r.mv.length() < 0.2 and r.on_floor or r.crouch and r.mv.y < 0.45: r.crouch = not r.crouch; Sfx.play("land", null, -22.0, 1.5) # standing still: down on one knee, and up again
 		else: _run = true; _zoom = false
 	if r.mv.y < 0.45 or r.fire or r.stun_t > 0.0: _run = false
 	r.sprint = _run
@@ -262,7 +264,9 @@ func _drive(dt: float) -> void:
 	var was := r.ads; r.ads = (_zoom or Input.is_action_pressed("ads")) and r.reload_t <= 0.0 and r.swing_t <= 0.0
 	if r.ads != was: Sfx.play("aim_in" if r.ads else "aim_out", null, -10.0)
 	r.self_destruct = Input.is_action_pressed("selfdestruct")
-	if Input.is_action_just_pressed("slide"): _slideb = 0.35
+	if Input.is_action_just_pressed("slide"): _slideb = 0.35 if r.velocity.length() > 4.0 else 0.0; _knee = true
+	if _knee: if not Input.is_action_pressed("slide"): _knee = false; r.crouch = false
+	if _knee and r.sliding <= 0.0 and _slideb <= 0.0: r.crouch = true # that key held down
 	_slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0
 	if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
 	if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
@@ -360,7 +364,7 @@ func _place(dt: float) -> void:
 		cam.fov = 70.0; return
 	if over(): _place_over(dt, t); _find_aim(); return
 	if _out: _place_out(dt, t); return
-	_eyeh = lerpf(_eyeh, Robot.EYE - (0.75 if r.sliding > 0.0 else 0.0), minf(1.0, dt * 14.0))
+	_eyeh = lerpf(_eyeh, Robot.EYE - maxf(0.75 if r.sliding > 0.0 else 0.0, float(Defs.DUCK.eye) if r.duck_k > 0.0 and r.crouch else 0.0), minf(1.0, dt * 14.0))
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0))
 	_dip = lerpf(_dip, 0.0, minf(1.0, dt * 9.0)); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0))
 	var zoomed := r.ads and r.cur != "mallet"
@@ -378,7 +382,7 @@ func _place(dt: float) -> void:
 func _place_over(dt: float, t: Transform3D) -> void:
 	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 1.0 if r.ads and r.cur != "mallet" else 0.0, dt * 6.5 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); var in_ := smoothstep(0.0, 1.0, _ads); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0)); view = r.aim_basis; tilt = r.pitch
-	var at := t.origin + up * (1.52 - _drop * 0.25 - (0.45 if r.sliding > 0.0 else 0.0)); if (at - _boom).length() > 4.0: _boom = at
+	var at := t.origin + up * (1.52 - _drop * 0.25 - maxf(0.45 if r.sliding > 0.0 else 0.0, 0.36 * r.duck_k)); if (at - _boom).length() > 4.0: _boom = at
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := lerpf(2.05 + 0.45 * _runp, 1.10, in_)
 	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * lerpf(_side, 0.50, in_) + up * lerpf(0.30, 0.20, in_)
 	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0

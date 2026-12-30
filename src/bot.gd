@@ -27,6 +27,7 @@ var _turnt := 0.0
 var _last := Vector3.ZERO
 var _stuck := 0.0
 var _burst := 0.0
+var _knee := 0.0
 var _rest := 0.0
 var _act := 0.0
 var _hunt := false
@@ -74,7 +75,7 @@ func hit_by(who: Robot) -> void:
 	target = who; seen_t = 0.0; _seen_at = who.global_position; _lost = 0.0; _wait = maxf(_wait, _pick("notice") * 0.6)
 
 func think(dt: float) -> void:
-	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; firing = false
+	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; r.crouch = false; firing = false
 	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _brawl -= dt; _lost += dt
 	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around(); _mend()
 	var fight := target != null and visible_ and _wait <= 0.0
@@ -107,6 +108,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 		firing = not (r.game.rockets and r._ray(r.eye(), r.eye() + r.view_dir() * 3.2, 5)); r.fire = firing and (r.weapon().auto or Engine.get_physics_frames() % 2 == 0)
 	if Energy.is_one(r.weapon_id()): Energy.bot(self, dt, off, held)
 	r.ads = dist > (12.0 if STEADY.has(r.weapon_id()) else 26.0) and (firing or _tell > 0.0)
+	_knee -= dt; r.crouch = _knee > 0.0; if r.ads and firing and _knee < -4.0 and dist > 18.0 and randf() < dt * 0.5 * float(T.tricks): _knee = randf_range(0.8, 2.0) # a careful shot from far off
 	var near: float = WANT.get(r.weapon_id(), 20.0); var dodge: float = T.dodge
 	if _strafet <= 0.0:
 		_strafet = randf_range(0.5, 1.4) / maxf(0.4, dodge); _strafe = -_strafe if randf() < 0.75 else _strafe

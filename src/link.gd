@@ -88,7 +88,7 @@ func _pack(to: int) -> PackedByteArray:
 		var q := r.aim_basis.get_rotation_quaternion(); b.encode_s16(o + 16, int(q.x * 32000.0)); b.encode_s16(o + 18, int(q.y * 32000.0)); b.encode_s16(o + 20, int(q.z * 32000.0)); b.encode_s16(o + 22, int(q.w * 32000.0))
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
 		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
-		b[o + 41] = r.leg_code() | r.arm_code() << 3 | int(r.kit_t > 0.0) << 5 # what is missing, and whether that is being seen to
+		b[o + 41] = r.leg_code() | r.arm_code() << 3 | int(r.kit_t > 0.0) << 5 | int(r.duck_k > 0.5) << 6 # what is missing, and whether that is being seen to
 		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255)
 		o += SIZE
 	return b
@@ -118,6 +118,7 @@ func follow(r: Robot, dt: float) -> void:
 	r.global_transform = Transform3D(r.aim_basis, pos); if old.distance_to(pos) > 6.0: r.reset_physics_interpolation()
 	var s: Dictionary = b if k > 0.5 else a; var f: int = s.f; r.on_floor = f & 1; r.sliding = 0.2 if f & 2 else 0.0; r.sprinting = f & 4; r.fire = f & 8; r.ads = f & 16
 	r._legs(dt); r.report_leg(mini(s.limbs & 7, 4)); r.report_arm(mini(s.limbs >> 3 & 3, 2)); r.kit_t = 0.1 if s.limbs & 32 else 0.0
+	if s.limbs & 64 or r.duck_k > 0.0: r.duck_k = move_toward(r.duck_k, 1.0 if s.limbs & 64 else 0.0, dt / float(Defs.DUCK.time)); r._kneel()
 	if f & 32: r.light_t = 0.2
 	if f & 64: r.protect_t = 0.1
 	else: r.protect_t = 0.0

@@ -26,6 +26,7 @@ var ads := false            # looking through the optic
 var sprint := false
 var interact := false
 var self_destruct := false
+var crouch := false         # down on one knee: steadier, quieter, smaller, slower
 var alert := 0              # 0 calm, 1 has seen someone, 2 about to shoot
 
 # state
@@ -111,6 +112,7 @@ var limp := -1               # which lower leg is gone, 0 left, 1 right. It hops
 var lost := -1               # both are gone, and this one went last. Down on its belly until they are back
 var leg_dmg := 0.0           # hull damage taken below the knees
 var low_k := 0.0             # 0 standing, 1 flat out
+var duck_k := 0.0            # 0 standing, 1 on one knee
 var fall_t := 0.0            # falling over or getting up: no shooting
 var beat := 0.0              # how far into the current pull of the arms, 0 to 1
 var swept_by: Robot          # who gets the credit if it runs dry
@@ -138,7 +140,7 @@ func _ready() -> void:
 ## Things the others should hear or see as well.
 ## A foot comes down: what it sounds like depends on the ground.
 func trod(speed: float) -> void:
-	if on_floor and alive and sliding <= 0.0 and arena: Sfx.step(arena.surface(global_position, up)[0], global_position, pilot != null, speed)
+	if on_floor and alive and sliding <= 0.0 and duck_k < 0.5 and arena: Sfx.step(arena.surface(global_position, up)[0], global_position, pilot != null, speed)
 
 func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(id, at, db, pitch_); if game.link and mine: game.tell("snd", [id, at, db, pitch_], false)
 func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
@@ -148,7 +150,7 @@ func gain(t: String, k: String) -> float: return lvl(t) * float(Defs.GAIN[k])
 func tough() -> float: return Defs.HULL + maxi(0, lvl("strength") - Defs.TRAIT_MIN) * float(Defs.GAIN.hull)
 func brawn(k: String) -> float: return 1.0 + lvl("strength") * float(Defs.BRAWN[k])
 func eye() -> Vector3: return global_position + up * eye_h()
-func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
+func chest() -> Vector3: return global_position + up * lerpf(1.15 - 0.36 * duck_k, 0.34, flat())
 func aimed() -> Basis: return pilot.aimed() if pilot else aim_basis * Basis(Vector3.RIGHT, pitch)
 func view_dir() -> Vector3: return -aimed().z
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
@@ -182,7 +184,8 @@ func spawn(spot: Dictionary) -> void:
 		slots[s] = issue(s)
 	mun = 0 if game.mallet or game.rockets else Defs.MUN_START; kits = Defs.KIT.start if not game.rockets else 0
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
-	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
+	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t", "duck_k"]: set(k, 0.0)
+	crouch = false
 	_flung = false; home = -1; _from = arena.body_at(spot.pos) if arena.kind == "belt" else -1; _fall = {}; _air_t = 0.0; _over = 0.0; _whole()
 	slow_t = 0.0; energy = Energy.new(self); duel.reset(); rig.fight = duel
 	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
@@ -303,7 +306,7 @@ func _process(dt: float) -> void:
 	if not alive: return
 	if lost >= 0: _trail(dt)
 	if rig.visible:
-		rig.crawl = flat(); rig.haul = _pull_t > 0.0; rig.beat = beat; rig.rush = sprinting and on_floor and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
+		rig.crawl = flat(); rig.haul = _pull_t > 0.0; rig.duck = duck_k; rig.beat = beat; rig.rush = sprinting and on_floor and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
 		var full: float = maxf(0.1, float(weapon().get("reload", 1.0))) if cur != "mallet" else 1.0
 		if reload_t > 0.0:
 			if rig.loading < 0.0: rig.dry = cur != "mallet" and slots[cur].mag == 0
@@ -341,9 +344,12 @@ func _move(dt: float) -> void:
 	var melee_ := duel.on(); if melee_: speed *= duel.pace()
 	if boost_t > 0.0: speed *= 1.35
 	sprinting = sprint and mv.y > 0.45 and limp < 0 and kit_t <= 0.0 and (not melee_ or duel.act == Duel.IDLE) and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and sd_fuse <= 0.0
+	if sprinting and duck_k > 0.0 and not _headroom(): sprinting = false
 	if sprinting: speed *= float(M.sprint)
 	if fire and on_floor and weapon().has("brace") and (slots[cur].mag > 0 if cur != "mallet" else false): speed *= float(weapon().brace) # some guns want both feet on the ground
 	if limp >= 0: speed *= float(Defs.LEG.hop); slide = false; wallrun = 0.0
+	if jump and duck_k > 0.0 and not _headroom(): jump = false
+	_duck(dt); speed *= lerpf(1.0, float(Defs.DUCK.pace), duck_k)
 	if stun_t > 0.0: speed *= 0.35
 	if slow_t > 0.0: speed *= slow_k
 	if kit_t > 0.0: speed *= float(Defs.KIT.pace)
@@ -534,6 +540,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 		var spread: float = lerpf(w.spread, w.ads, 1.0 if ads else 0.0) * (1.0 - gain("perception", "spread")) + bloom * (0.5 if ads else 1.0)
 		if not on_floor and not ads: spread *= 1.1
 		if armless: spread *= float(Defs.ARM.spread)
+		if duck_k > 0.5: spread *= float(Defs.DUCK.spread)
 		var tally := {}; var ends := []; var line := aimed(); var toys := {}
 		for i in int(w.pellets):
 			var a := randf() * TAU; var q := deg_to_rad(spread) * sqrt(randf())
@@ -574,10 +581,10 @@ func zone_at(hit: Vector3, dir: Vector3) -> String:
 	if flat() > 0.6: return _zone_flat(hit, dir)
 	var inv := global_basis.inverse(); var p := inv * (hit - global_position); var d := inv * dir
 	var h := Vector2(d.x, d.z); var t := clampf(-Vector2(p.x, p.z).dot(h) / maxf(h.length_squared(), 0.001), 0.0, 0.6)
-	var q := p + d * t; var low := 0.55 if sliding > 0.0 else 0.0
+	var q := p + d * t; var low := 0.55 if sliding > 0.0 else float(Defs.DUCK.eye) * duck_k
 	if q.y > float(build.chin) - low: return "head"
 	if q.y > float(build.belt) - low and Vector2(q.x, q.z).length() < float(build.core): return "core"
-	if low == 0.0 and q.y < float(build.hips) - float(build.thigh) + 0.07: return "leg"
+	if sliding <= 0.0 and q.y < float(build.hips) - float(build.thigh) + 0.07 - low * 0.4: return "leg"
 	if q.y > float(build.hips) - low and not handless and (q.x if armless else -q.x) > float(build.core): return "arm"
 	return "limb"
 
@@ -825,7 +832,7 @@ func _how(zone: String, with: String, quiet: bool) -> String:
 func down() -> bool: return lost >= 0 or low_k > 0.25
 ## How far down it is, 0 to 1: falls faster and faster, gets up gently.
 func flat() -> float: return low_k * low_k if lost >= 0 else smoothstep(0.0, 1.0, low_k)
-func eye_h() -> float: return lerpf(EYE - (0.6 if sliding > 0.0 else 0.0), Defs.LEG.eye, flat())
+func eye_h() -> float: return lerpf(EYE - maxf(0.6 if sliding > 0.0 else 0.0, float(Defs.DUCK.eye) * duck_k), Defs.LEG.eye, flat())
 func zone_tall(y: float, chin: float) -> String: return "core" if flat() > 0.6 else ("head" if y > chin else ("core" if y > 0.95 else "limb"))
 
 ## The same question for one that lies down: it is long instead of tall.
@@ -893,6 +900,17 @@ func _legs(dt: float) -> void:
 	elif low_k < 0.75 or _headroom(): low_k = maxf(0.0, low_k - dt / float(Defs.LEG.rise if fall_t > 0.0 else Defs.DUEL.trip.rise))
 	if lost < 0 and not fell and low_k < 0.5 and (was >= 0.5 or (_col.shape as CapsuleShape3D).height < 1.4): _lie(false)
 	if not mine and velocity.length() > 0.4: beat = fposmod(beat + dt / float(Defs.LEG.beat), 1.0)
+
+## Down on one knee, or up again if there is room to.
+func _duck(dt: float) -> void:
+	var want := crouch and on_floor and not down() and sliding <= 0.0 and dash_t <= 0.0 and not duel.on() and limp < 0
+	if jump or sprinting: crouch = false; want = false
+	if not want and duck_k <= 0.0: return
+	if want or _headroom(): duck_k = move_toward(duck_k, 1.0 if want else 0.0, dt / float(Defs.DUCK.time))
+	_kneel()
+func _kneel() -> void: # what can be hit gets shorter with it
+	var c: CapsuleShape3D = _col.shape; if down(): return
+	var h := float(build.height) - float(Defs.DUCK.eye) * duck_k; if absf(c.height - h) > 0.02 or (duck_k <= 0.0 and c.height != h): c.height = h; _col.position.y = h * 0.5
 
 func _headroom() -> bool: return _ray(global_position + up * 0.3, global_position + up * (float(build.height) + 0.05)).is_empty()
 

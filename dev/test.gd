@@ -234,6 +234,10 @@ func _isles(m: Node) -> void:
 		for k in 120: await ticks(1); if not p.on_floor: break
 		await ticks(int(late * 60.0)); p.jump = true; await ticks(1); p.jump = false; var up_ := p.velocity.y > 1.0; p.mv = Vector2.ZERO; fl.queue_free(); return up_
 	ok("a jump a fifth of a second after the edge still counts", await foot.call(0.18)); ok("half a second after it does not", not await foot.call(0.5)); p.mv = Vector2.ZERO
+	# down on one knee: smaller, slower, and up again by itself to run or jump
+	var on: Dictionary = g.arena.spawns.filter(func(s: Dictionary) -> bool: return I.on(s.pos.x, s.pos.z) == 0)[0]; p.spawn(on); await ticks(30); var tall_: float = p.eye_h(); var body: float = (p._col.shape as CapsuleShape3D).height; p.crouch = true; await ticks(20); var h_: float = (p._col.shape as CapsuleShape3D).height
+	ok("crouching makes a robot smaller", p.duck_k == 1.0 and p.eye_h() < tall_ - 0.4 and h_ < body - 0.4, [p.duck_k, tall_, p.eye_h(), body, h_]); p.mv = Vector2(0, 0.7); await ticks(30); var slow_: float = p.velocity.slide(p.up).length(); ok("and slower", p.duck_k == 1.0 and slow_ > 0.8 and slow_ < 3.6, slow_)
+	p.mv = Vector2.ZERO; await ticks(10); p.jump = true; await ticks(1); p.jump = false; await ticks(14); ok("a jump gets it up again", not p.crouch and p.duck_k == 0.0 and absf((p._col.shape as CapsuleShape3D).height - body) < 0.01, [p.crouch, p.duck_k]); await ticks(40)
 	# rockets: straight, always as fast; pushed further in the air than on the ground; one's own takes little and lifts
 	var v: Robot = g.robots[1]; var there: Dictionary = g.arena.spawns.filter(func(s: Dictionary) -> bool: return I.on(s.pos.x, s.pos.z) == 0)[0]
 	p.spawn(there); await ticks(20); p.pitch = 1.2; p.fire = true; await ticks(2); p.fire = false; var s_: Array = g.find_children("*", "Node3D", true, false).filter(func(q: Node) -> bool: return q is Shell and not q.is_queued_for_deletion()); ok("the trigger sends a rocket", s_.size() == 1, s_.size())

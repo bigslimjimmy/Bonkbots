@@ -383,7 +383,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 	var shy := absf(dz) * (1.0 - 0.35 * absf(dx))
 	_drop = lerpf(_drop, clampf(minf(_gnd[0], _gnd[1]), -0.34, 0.20) * (1.0 - _air) * (1.0 - _slid) * (1.0 - crawl), minf(1.0, dt * 16.0))
 	var ease_ := calm * still; var rest: Dictionary = REST[way if way != "" else style]
-	var lowly := mv.sink if duel else 0.0; hips.position = Vector3(_knock.x * 0.22 - c * lerpf(0.085, 0.022, runs) * (1.5 if toes else 1.0) * shy, R.hips - lowly * size - (stance * (1.0 - go) * (0.055 if toes else 0.115) + ease_ * float(rest.low)) * size - lerpf(0.047 * go, 0.100, runs) * ground * size * (1.0 - 0.7 * _hop) + bob - 0.52 * size * _slid - (0.44 if not toes else 0.46) * size * kneel - 0.05 * size * side - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
+	var lowly := mv.sink if duel else 0.0; hips.position = Vector3(_knock.x * 0.22 - c * lerpf(0.085, 0.022, runs) * (1.5 if toes else 1.0) * shy, R.hips - lowly * size - (stance * (1.0 - go) * (0.055 if toes else 0.115) + ease_ * float(rest.low)) * size - lerpf(0.047 * go, 0.100, runs) * ground * size * (1.0 - 0.7 * _hop) + bob - 0.52 * size * _slid - (0.44 if not toes else 0.46) * size * kneel * (1.0 - 0.28 * go) - 0.05 * size * side - _sink * size + breath + _drop, _knock.z * 0.22 + float(R.get("back", 0.0)) * (1.0 - 0.5 * _slid))
 	var bank := clampf(_rate * sp * 0.0045, -0.16, 0.16) * (1.0 - _slid) * (1.0 - crawl) if live else 0.0 # into a turn, as anyone at speed
 	var drop := -c * lerpf(0.17, 0.065, runs) * shy; var turn_ := s_ * lerpf(lerpf(0.30, 0.13, runs), 0.16, rl) * shy # the hip over the free leg sinks; the hip of the leading leg goes ahead
 	hips.rotation = Vector3(-_lean.x * lerpf(0.60, 0.95, runs) * (1.0 - _slid) + 0.66 * _slid + _knock.z * 0.5 - 0.16 * _air * clampf(-vel.z / 7.0, 0.0, 1.0) + 0.10 * _hl, stance * -0.18 * (1.0 - kneel) + _yaw + turn_ - 0.30 * _slid, _lean.y * (1.0 - _slid) + up_side * 0.62 + leap_side * 0.50 * off_ - _knock.x * 0.5 + drop + bank + 0.10 * _slid)
@@ -431,8 +431,8 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 			if s * leap_side > 0.0: a = a.lerp(Vector3(leap_side * (0.45 + 0.9 * gone), 0.30 + 0.15 * gone, 0.20 + 0.25 * gone) + n * A, off_); top = top.lerp(n, off_ * 0.85).normalized(); tip = lerpf(tip, -0.35 * gone, off_); pole = pole.lerp(Vector3(0, 0.2, -1), off_)
 			else: a = a.lerp(H + Vector3(s * (w + 0.10), -0.52 * size, -0.24), off_); tip = lerpf(tip, -0.4, off_)
 		if _hl > 0.0: a = a.lerp(H + (Vector3(s * w, -0.40 * size, -0.34) if i == 1 else Vector3(s * w, -0.82 * size, 0.10)), _hl); tip = lerpf(tip, -0.15 if i == 1 else -0.9, _hl); turn *= 1.0 - _hl # one knee up on it already
-		if kneel > 0.0: # down on the right knee
-			a = a.lerp(Vector3(s * (w + 0.03), _gnd[i], -0.30 * size) + top * A if i == 0 else Vector3(s * (w + 0.05), 0.085 + _gnd[i], 0.44 * size), kneel); tip = lerpf(tip, 0.0 if i == 0 else -1.15, kneel); pole = pole.lerp(Vector3(-0.15, 0.9, -1) if i == 0 else Vector3(0.10, -0.55, -1), kneel)
+		if kneel * (1.0 - go) > 0.0: # down on the right knee, or up on bent legs to get along
+			a = a.lerp(Vector3(s * (w + 0.03), _gnd[i], -0.30 * size) + top * A if i == 0 else Vector3(s * (w + 0.05), 0.085 + _gnd[i], 0.44 * size), kneel * (1.0 - go)); tip = lerpf(tip, 0.0 if i == 0 else -1.15, kneel * (1.0 - go)); pole = pole.lerp(Vector3(-0.15, 0.9, -1) if i == 0 else Vector3(0.10, -0.55, -1), kneel * (1.0 - go))
 		if _hop > 0.0:
 			if i == limp: a = a.lerp(H + Vector3(s * (w + 0.03), -0.52 * size, (0.20 + 0.05 * sin(hop_ * TAU) * go + 0.02 * sin(_t * 2.6)) * size), _hop) # what is left of the other one is held up in front
 			elif _air < 0.5 and _slid < 0.5:

@@ -36,6 +36,8 @@ const BLOWS := {reach = 2.65, carry = 4.4, guard = 0.15, full = 0.85, # how far 
 		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.30, zone = "head"},
 		sweep = {up = 0.45, down = 0.52, dmg = 20.0, cost = 18.0, push = 5.0, lift = 1.0, weight = 24.0, arc = 0.0, reach = 2.7, zone = "leg"},
 		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}
+## On one knee: how far the eyes come down, how long that takes, how fast one still gets about and how much closer the shots lie.
+const DUCK := {eye = 0.44, time = 0.16, pace = 0.45, spread = 0.62}
 ## Rocket Bonk: the one weapon of that mode. The same launcher, but it never runs dry; its rockets fly straight and are slow enough to be seen coming,
 ## and what they do to where somebody is counts for more than what they do to the plating.
 const ROCKET := {name = "Comet Launcher", slot = "rocket", endless = true, shout = "BONK", dmg = 40.0, rpm = 72.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.6, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.4, move = 1.0, note = "Rocket Bonk",
