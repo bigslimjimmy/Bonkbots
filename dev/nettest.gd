@@ -47,7 +47,7 @@ func _physics_process(dt: float) -> void:
 	var g: Match = get_parent().game
 	if g and g.state != was: was = g.state; note("state %s round %d %s" % [was, g.round_no, g.headline if was in ["over", "done"] else ""])
 	if g and g.arena and g.state in ["live", "over", "done"] and t > log_t:
-		log_t = t + 0.1; var row := {at = Time.get_unix_time_from_system(), st = g.state, clock = g.clock, tk = g.team_kills, items = g.pickups.filter(func(p: Dictionary) -> bool: return p.on).size(), r = g.robots.map(func(r: Robot) -> Array: var p := r.global_position; return [int(r.mine), int(r.alive), p.x, p.y, p.z, r.kills, r.deaths, ceili(r.hull), r.weapon_id() if r.slots else "", r.life])}
+		log_t = t + 0.1; var row := {at = Time.get_unix_time_from_system(), st = g.state, clock = g.clock, tk = g.team_kills, items = g.pickups.filter(func(p: Dictionary) -> bool: return p.on).size(), r = g.robots.map(func(r: Robot) -> Array: var p := r.global_position; return [int(r.mine), int(r.alive), p.x, p.y, p.z, r.kills, r.deaths, ceili(r.hull), r.weapon_id() if r.slots else "", r.life, r.leg_code(), r.arm_code(), int(r.duck_k > 0.5)])}
 		out.store_line(JSON.stringify(row))
 	if g: for q: Dictionary in g.toasts: if ("match" in q.text or "left" in q.text) and not used.has(q.text): used[q.text] = 1; note("toast: " + q.text)
 	if a.has("fetch") and g and g.state == "live": # --fetch: supplies come down early, and every Deck puts its own robot next to them with nothing left to shoot
