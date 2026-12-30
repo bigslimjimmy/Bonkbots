@@ -175,7 +175,47 @@ func _dashes(g: Match) -> void:
 	c = box.call(Vector3(30, 1, 30), Vector3(0, 2.6, -16.0), 0.35); a = await go.call(Vector2(0, 1)); ok("up a slope", a[0] > 2.5, a); c.free()
 	c = box.call(Vector3(30, 6, 1), Vector3(0, 3, -1.0)); a = await go.call(Vector2(0.5, 1)); ok("along a wall that is in the way", a[0] > 2.0, a)
 	a = await go.call(Vector2(0, 1)); ok("face to a wall it costs nothing", a[1] < 1.0, a); a = await go.call(Vector2(0, -1)); ok("and away from it, it goes", a[0] > 3.0, a); c.free()
+	# without legs the same button mends; with the next robot it is the dash again
+	for how: String in ["mended", "scrapped", "looked for it"]:
+		p.global_position = at + Vector3.UP * 0.05; p.velocity = Vector3.ZERO; p.tactic = 0; await ticks(4); p.lose_leg(g.robots[1], "rifle", Vector3.FORWARD); await ticks(2); var lying := p.tactic_id()
+		if how == "looked for it": p.traits.software = 0; p.next_tactic(1)
+		if how == "mended": p.regrow()
+		else: p.spawn({pos = at + Vector3.UP * 0.05, up = Vector3.UP, yaw = 0.0})
+		await ticks(4); ok("a lost leg, then %s: the button is Packet Dash again" % how, lying == "patch" and p.tactic_id() == "dash" and p.lost < 0, [lying, p.tactic_id()])
+	a = await go.call(Vector2(0, 1)); ok("and it dashes", a[0] > 3.0, a)
+	if _dir != "": # what it looks like: another one's from the side, then one's own
+		var o: Robot = g.robots[1]; L.set_process(true); var plate := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(90, 1, 90); plate.mesh = pm; plate.position.y = -0.5; var grey := StandardMaterial3D.new(); grey.albedo_color = Color("6d7278"); plate.material_override = grey; fl.add_child(plate)
+		for alien: bool in [false, true]:
+			p.spawn({pos = at + Vector3(0, 0.05, 0), up = Vector3.UP, yaw = 0.0}); o.spawn({pos = at + Vector3(2.6, 0.05, 6.0), up = Vector3.UP, yaw = -PI * 0.5}); L.view = Basis(); L.tilt = -0.05; await ticks(50); L.view = Basis(); L.tilt = -0.05; await ticks(6); var n_: String = ["anthro", "xeno"][int(alien)]
+			o.build.kind = n_; o.tactic = 0; o.band = 90.0; o.mv = Vector2(0, 1); o.use_tactic(); await ticks(5); await _pic("dash_%s_seen" % n_); await ticks(5); await _pic("dash_%s_seen2" % n_); await ticks(60)
+			p.build.kind = n_; p.tactic = 0; p.band = 90.0; p.tactic_wait = 0.0; p.use_tactic(); await ticks(4); await _pic("dash_%s_own" % n_); await ticks(40)
+		plate.queue_free()
+		L.set_process(false)
+	await _nades(g, at, box)
 	L.set_process(true); p.mv = Vector2.ZERO; fl.queue_free()
+
+## Grenades skip, roll and go off a moment after the first touch. `at`: a floor of 90 x 90 m; box: puts something on it.
+func _nades(g: Match, at: Vector3, box: Callable) -> void:
+	var p := g.player; var foe: Robot = g.robots[1]; p.global_position = at + Vector3(0, 0.05, 30); foe.global_position = at + Vector3(40, 0.05, 40); g.state = "live"; await ticks(3)
+	var toss := func(from: Vector3, v: Vector3, who: Robot = p) -> Dictionary: # follows one until it goes off
+		var s := g.launch("explosive", at + from, v, who); var o := {hops = [], tops = [], first = -1.0, t = 0.0, low = 99.0, end = Vector3.ZERO, roll = 0.0, robot = false}; var was := 0; var top := 0.0
+		while is_instance_valid(s) and not s.is_queued_for_deletion() and o.t < 7.0:
+			await ticks(1); if not is_instance_valid(s) or s.is_queued_for_deletion(): break
+			o.t += 1.0 / 60.0; var q := s.global_position - at; o.low = minf(o.low, q.y); top = maxf(top, q.y); o.end = q
+			if s.hops != was: was = s.hops; o.hops.append(q); o.tops.append(top); top = 0.0; if o.first < 0.0: o.first = o.t
+			if was > 0 and q.y < 0.12: o.roll += Vector2(s.vel.x, s.vel.z).length() / 60.0
+		return o
+	var a: Dictionary = await toss.call(Vector3(0, 1.7, 30), Vector3(0, 3, -21)); var bits := [a.hops.size(), snappedf(a.first, 0.01), snappedf(a.t, 0.01), a.end, a.tops.map(func(x: float) -> float: return snappedf(x, 0.01)), snappedf(a.roll, 0.1)]; print("RESULT note  a flat throw ", bits)
+	ok("a grenade skips at least twice, lower every time", a.hops.size() >= 2 and a.tops[1] < a.tops[0] and a.tops[1] > 0.25, bits); ok("it keeps going after the first touch", a.end.z < a.hops[0].z - 6.0, bits)
+	ok("the fuse is short and starts with the first touch", absf(a.t - maxf(a.first + Shell.FUSE, Shell.SOONEST)) < 0.06, bits); ok("it never sinks into the floor", a.low > 0.05, a.low)
+	a = await toss.call(Vector3(0, 0.6, 0), Vector3(0, 0, -4)); ok("a short one doesn't go off in your face", a.t >= Shell.SOONEST - 0.03, a.t); ok("and rolls out", a.roll > 0.3, a.roll)
+	var c: CollisionShape3D = box.call(Vector3(30, 8, 1), Vector3(0, 4, -10.5)); a = await toss.call(Vector3(0, 1.7, 4), Vector3(8, 3, -18)); ok("off a wall it comes back, and goes on along it", a.end.z > -9.0 and a.end.x > a.hops[0].x + 3.0, [a.hops, a.end])
+	c.free(); foe.spawn({pos = at + Vector3(0, 0.05, -6), up = Vector3.UP, yaw = 0.0}); foe.protect_t = 0.0; await ticks(3); var full := foe.hull + foe.shield; var s := g.launch("explosive", at + Vector3(0, 1.3, 2), Vector3(0, 0, -16), p); var hit := -1; var still := 0.0
+	for i in 200:
+		if not is_instance_valid(s) or s.is_queued_for_deletion(): break
+		if hit < 0 and s.hops > 0: hit = i; still = foe.hull + foe.shield
+		foe.velocity = Vector3.ZERO; await ticks(1)
+	await ticks(3); ok("it knocks against a robot and goes off at its feet", hit > 0 and still == full and (not foe.alive or foe.hull + foe.shield < full - 40.0), [hit, still, full, foe.hull + foe.shield])
 
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
@@ -421,6 +461,7 @@ func _ready() -> void:
 	if "--mallets" in OS.get_cmdline_user_args(): await _only_mallets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
+	if "--dash" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return

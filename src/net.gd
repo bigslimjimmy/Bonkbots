@@ -402,7 +402,7 @@ func _message(p: ENetPacketPeer, from: int, m: Array) -> void:
 			for i in people.size(): if people[i].id == from: people[i] = safe(a[0]); people[i].id = from
 			_lobby(); return
 		if m[2] == 0: # pass it on
-			for id: int in peers: if id != from: _put(peers[id], m, not m[0] in ["shot", "snd", "ring", "zap"])
+			for id: int in peers: if id != from: _put(peers[id], m, not m[0] in ["shot", "snd", "ring", "zap", "dash"])
 		elif m[2] != 1:
 			if peers.has(m[2]): _put(peers[m[2]], m)
 			return

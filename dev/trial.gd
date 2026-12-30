@@ -14,10 +14,10 @@ func _run() -> void:
 	for m in str(opt.maps).split(","):
 		seed(int(m) * 7); get_parent().start({mode = 1, bots = int(opt.bots), diff = int(opt.skill), map = int(m), rounds = 1, minutes = 60.0, cap = 0, mallet = 2 if Defs.MELEE.has(kits[0]) else 1, arms = 0}, true)
 		var g: Match = get_parent().game; while g.state != "live": await get_tree().physics_frame
-		var was := {}; g.player.brain = Bot.new(g.player, int(opt.skill)); for r: Robot in g.robots: was[r] = -1
+		_where = Defs.MAPS[int(m) - 1].id; var was := {}; g.player.brain = Bot.new(g.player, int(opt.skill)); for r: Robot in g.robots: was[r] = -1
 		var t := 0.0
 		while t < float(opt.secs):
-			await get_tree().physics_frame; t += 1.0 / 60.0
+			await get_tree().physics_frame; t += 1.0 / 60.0; _follow()
 			for r: Robot in g.robots:
 				var k := kits[r.idx % kits.size()]
 				if r.alive and was[r] != r.life: was[r] = r.life; _dress(r, k); sum[k].lives += int(r.pilot == null)
@@ -26,7 +26,21 @@ func _run() -> void:
 		for r: Robot in g.robots.slice(1): var k := kits[r.idx % kits.size()]; sum[k].kills += r.kills; sum[k].deaths += r.deaths
 		print(line)
 	for k in kits: var s: Dictionary = sum[k]; print("TRIAL %-10s kills %4d  deaths %4d  ratio %.2f  kills a minute alive %.2f  seconds a life %.0f" % [k, s.kills, s.deaths, s.kills / maxf(1.0, s.deaths), s.kills / maxf(0.01, s.secs / 60.0), s.secs / maxf(1.0, s.lives)])
+	for m in _bombs: var b: Array = _bombs[m]; b.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]); print("TRIAL grenades %-12s %4d thrown  nearest foe at the bang, m: half %.1f  quarter %.1f  within 7 m %d%%  hops %.1f  never touched %d  seconds %.2f" % [m, b.size(), b[b.size() / 2][0], b[b.size() / 4][0], 100 * b.filter(func(x: Array) -> bool: return x[0] < 7.0).size() / b.size(), b.reduce(func(s: float, x: Array) -> float: return s + x[1], 0.0) / b.size(), b.filter(func(x: Array) -> bool: return not x[3]).size(), b.reduce(func(s: float, x: Array) -> float: return s + x[2], 0.0) / b.size()])
 	get_tree().quit()
+
+## Where the grenades go off: how far from the nearest foe.
+var _bombs := {}
+var _air := {}
+func _follow() -> void:
+	for s in _air.keys():
+		if is_instance_valid(s) and not s.is_queued_for_deletion(): continue
+		_bombs.get_or_add(_where, []).append(_air[s]); _air.erase(s)
+	for s: Node in get_tree().get_nodes_in_group("temp"):
+		if not s is Shell or s.is_queued_for_deletion() or not s.kind in ["explosive", "stun"] or not is_instance_valid(s.who): continue
+		var near := 999.0; for r: Robot in s.game.robots: if r.alive and s.who.enemy_of(r): near = minf(near, r.chest().distance_to(s.global_position))
+		_air[s] = [near, s.hops, s._age, s._lit]
+var _where := ""
 
 func _dress(r: Robot, k: String) -> void:
 	if Defs.MELEE.has(k): r.loadout.arm = k; r.loadout.melee = k; r.traits = Defs.levels(1); r.hull_max = r.tough(); r.hull = r.hull_max; r.arm(); return

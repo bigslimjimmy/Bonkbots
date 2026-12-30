@@ -15,13 +15,13 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 	var id := "mallet" if r.cur == "mallet" else r.weapon_id(); return maxi(0, guns.find(id)) | (32 if r.gear().get("make", "") == "xeno" else 0) | (maxi(0, Defs.sights(id).find(r.sight())) << 6)
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
-const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
+const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "knock": "iivv", "burst": "isvi", "dash": "ivv", "snd": "svff", "ring": "vfcf", "wall": "t",
 	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
 	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
 	"leg": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
-const OWNER_ONLY := ["kit", "spawn", "shot", "launch", "burst", "die", "grab", "drop",
+const OWNER_ONLY := ["kit", "spawn", "shot", "launch", "knock", "burst", "dash", "die", "grab", "drop",
 	"leg", "zap", "doll"]
 
 func _ready() -> void:
@@ -177,6 +177,8 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"spawn": r.life = a[4]; r.spawn({pos = a[1], up = a[2].normalized(), yaw = a[3]})
 		"shot": if r.alive and a[1] in guns: _shot(r, a[1], a[2])
 		"launch": if a[1] in ["missile", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true); if a[1] == r.loadout.get("mun", ""): r.throw_t = 0.3
+		"knock": var s: Variant = _ghosts.get([a[0], a[1]]); if is_instance_valid(s): s.global_position = a[2]; s.vel = a[3].limit_length(80.0) # it hit a robot over there
+		"dash": g.fx.dash(a[1], a[2].limit_length(1.0), r.up, r.build.kind == "xeno")
 		"burst":
 			var s: Variant = _ghosts.get([a[0], a[3]]); _ghosts.erase([a[0], a[3]]); if is_instance_valid(s): s.queue_free()
 			if Energy.SHELLS.has(a[1]): Energy.land(g, r, a[1], a[2])

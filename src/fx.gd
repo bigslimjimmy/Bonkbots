@@ -111,6 +111,18 @@ func beam(a: Vector3, b: Vector3, c: Color, w := 0.025, d := 0.07, who: Robot = 
 static func _span(e: Dictionary, a: Vector3, b: Vector3) -> void:
 	var len_ := maxf(a.distance_to(b), 0.01); var z := (a - b) / len_; var x := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized(); e.basis = Basis(x, z.cross(x), z); e.len = len_; e.n.position = (a + b) * 0.5
 
+## A Packet Dash: streaks along the way it goes and a ring where it pushed off. No sphere, that is what mending looks like.
+const DASH := [Color("63e6ff"), Color("b06bff")]
+## inside: seen out of the robot that does it. Then the streaks go by around the view and never through it.
+func dash(p: Vector3, way: Vector3, up: Vector3, alien: bool, inside := false) -> void:
+	if not p.is_finite() or way.length_squared() < 0.1: return
+	var c: Color = DASH[int(alien)]; var x := way.cross(up).normalized(); disc(p + up * 0.12, up, 1.7, c, 0.32); light(p + up, c, 2.5, 6.0, 0.16)
+	var wild := 0.3 if alien else 0.0
+	if inside:
+		for i in 11: var a := (i + randf()) * TAU / 11.0; var o := (x * cos(a) + up * sin(a) * 0.8) * randf_range(1.05, 1.7) + up * 1.6; var from := randf_range(1.6, 3.0); ribbon(p + o + way * from, p + o + way * (from + randf_range(1.6, 3.4)), Color(c, 0.9), 0.02, randf_range(0.14, 0.26), wild * 0.4)
+		return
+	for i in 8: var o := x * (0.30 if i % 2 else -0.30) * randf_range(0.5, 1.4) + up * (0.2 + i * 0.22); ribbon(p + o - way * randf_range(0.2, 0.9), p + o + way * randf_range(2.0, 4.0), c, 0.03, randf_range(0.20, 0.36), wild)
+
 func shell(p: Vector3, r: float, c: Color, d := 0.4) -> void:
 	if not p.is_finite(): return
 	_si = (_si + 1) % _shells.size(); var e: Dictionary = _shells[_si]

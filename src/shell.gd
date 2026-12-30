@@ -5,7 +5,7 @@ var game: Match
 var who: Robot
 var kind := "explosive"
 var vel := Vector3.ZERO
-var life := 2.0
+var life := 5.0             # for a grenade: the longest it flies without touching anything
 var _trail := 0.0
 var ghost := false          # someone else's: flies here, but only their Deck decides where it goes off
 var id := 0
@@ -28,27 +28,65 @@ func _physics_process(dt: float) -> void:
 	if ghost and life < -2.0: queue_free(); return
 	if ghost and _done: return
 	if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): life = -9.0; queue_free(); return
-	if kind != "missile": vel += game.arena.gravity_at(global_position) * dt
-	else:
-		if _trail <= 0.0: _trail = 0.03; game.fx.cloud.puff(global_position, vel * -0.04, 0.16, randf_range(0.7, 1.2), randf_range(0.9, 1.6), Color(0.62, 0.60, 0.58, 0.5), Cloud.EMBER, Vector3.ZERO, 2.0)
-		var best: Robot = null; var ba := 0.32 # gentle homing
-		for r: Robot in game.robots:
-			if r.alive and is_instance_valid(who) and who.enemy_of(r):
-				var a := vel.angle_to(r.chest() - global_position)
-				if a < ba: ba = a; best = r
-		if best: vel = vel.slerp((best.chest() - global_position).normalized() * vel.length(), minf(1.0, dt * 1.6))
-	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + vel * dt, 7)
-	if is_instance_valid(who): q.exclude = [who.get_rid()]
-	var h := get_world_3d().direct_space_state.intersect_ray(q); if game.arena.dolls: h = game.arena.dolls.ray(q.from, q.to, h)
+	if kind != "missile":
+		_toss(dt); if life <= 0.0 and not ghost: burst()
+		return
+	if _trail <= 0.0: _trail = 0.03; game.fx.cloud.puff(global_position, vel * -0.04, 0.16, randf_range(0.7, 1.2), randf_range(0.9, 1.6), Color(0.62, 0.60, 0.58, 0.5), Cloud.EMBER, Vector3.ZERO, 2.0)
+	var best: Robot = null; var ba := 0.32 # gentle homing
+	for r: Robot in game.robots:
+		if r.alive and is_instance_valid(who) and who.enemy_of(r):
+			var a := vel.angle_to(r.chest() - global_position)
+			if a < ba: ba = a; best = r
+	if best: vel = vel.slerp((best.chest() - global_position).normalized() * vel.length(), minf(1.0, dt * 1.6))
+	var h := _ray(global_position, global_position + vel * dt, 7)
 	if h:
-		if ghost and (kind == "missile" or h.collider is Robot): _done = true; visible = false; return
-		if kind == "missile" or h.collider is Robot: global_position = h.position; burst(); return
-		vel = vel.bounce(h.normal) * 0.48; global_position = h.position + h.normal * 0.06
-		if vel.length() > 2.0: Sfx.play("bounce", global_position, -8.0)
-	else: global_position += vel * dt
-	if kind == "missile": Sfx.hum(5000 + get_instance_id() % 1000, "thermal", global_position, -5.0, 1.35)
+		if ghost: _done = true; visible = false; return
+		global_position = h.position; burst(); return
+	global_position += vel * dt; Sfx.hum(5000 + get_instance_id() % 1000, "thermal", global_position, -5.0, 1.35)
 	if vel.length() > 0.5: look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.RIGHT)
 	if life <= 0.0 and not ghost: burst()
+
+func _ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b, mask)
+	if is_instance_valid(who): q.exclude = [who.get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q); return game.arena.dolls.ray(a, b, h) if game.arena.dolls else h
+
+# ---- grenades. They skip off everything, robots too, and roll out; the first touch starts a short fuse. So one can be put round a corner.
+const FUSE := 0.95         # s from the first touch to the bang
+const SOONEST := 1.35      # s after the throw it goes off at the earliest
+const HOP := 0.52          # what a wall or floor gives back of the speed into it
+const KEEP := 0.84         # and of the speed along it
+const SOFT := 0.30         # a robot swallows more
+const LIE := 0.09          # how high its middle is when it lies there
+const DRAG := 4.2          # m/s lost in a second of rolling
+var _age := 0.0
+var _lit := false
+var _spin := Vector3.ZERO  # rad/s, about this axis
+var _hush := 0.0
+var hops := 0
+
+func _toss(dt: float) -> void:
+	_age += dt; _hush -= dt; var g := game.arena.gravity_at(global_position); vel += g * dt; var mask := 5 if ghost else 7 # a ghost flies through robots until their owner's word comes
+	if _spin == Vector3.ZERO: _spin = vel.cross(g).normalized() * -11.0
+	var f := _ray(global_position, global_position + g.normalized() * (LIE + 0.05), mask) if g.length_squared() > 0.01 else {}
+	if f and absf(vel.dot(f.normal)) < 1.2: # lying or rolling
+		var n: Vector3 = f.normal; _touch(0.0); vel -= n * vel.dot(n); vel = vel.move_toward(Vector3.ZERO, DRAG * dt); global_position = f.position + n * LIE; _spin = n.cross(vel) / LIE
+	var left := dt
+	for i in 4:
+		var far := vel.length() * left; if far < 0.0005: break
+		var d := vel.normalized(); var h := _ray(global_position, global_position + d * (far + LIE * 5.0), mask); if h.is_empty(): global_position += d * far; break
+		var n: Vector3 = h.normal; if n.dot(d) > -0.02: n = -d
+		var go := maxf(0.0, global_position.distance_to(h.position) - LIE / maxf(-n.dot(d), 0.2)); if go >= far: global_position += d * far; break
+		global_position += d * go; left *= 1.0 - go / far; var into := -vel.dot(n); var along := vel + n * into; hops += 1; _touch(into)
+		if h.collider is Robot: vel = along * 0.55 + n * maxf(into * SOFT, 0.8); game.tell("knock", [who.idx if is_instance_valid(who) else 0, id, global_position, vel])
+		else: vel = along * KEEP + n * (into * HOP if into > 1.2 else 0.0)
+		_spin = (n.cross(along) / LIE).limit_length(26.0)
+	var w := minf(_spin.length(), 26.0); if w > 0.05: global_basis = (Basis(_spin.normalized(), w * dt) * global_basis).orthonormalized()
+
+func _touch(into: float) -> void:
+	if not _lit: _lit = true; life = maxf(FUSE, SOONEST - _age)
+	if into < 0.9 or _hush > 0.0: return
+	var k := clampf(into / 13.0, 0.0, 1.0); _hush = 0.06; Sfx.play("bounce", global_position, lerpf(-15.0, -3.0, sqrt(k)), lerpf(1.28, 0.94, k))
 var _done := false
 
 ## Flash and bang only.

@@ -570,7 +570,9 @@ func trade(gun: Dictionary) -> Dictionary:
 func throw_munition() -> void:
 	if mun <= 0 or stun_t > 0.0 or game.mallet or swing_t > 0.35 or fall_t > 0.0: return
 	mun -= 1; throw_t = 0.3; cool = maxf(cool, 0.3); ads = false; reload_t = 0.0; protect_t = 0.0
-	game.launch(loadout.mun, eye() + view_dir() * 0.6, view_dir() * (21.0 + lvl("strength") * 1.5) + up * 3.0 + velocity * 0.6, self)
+	var far := 21.0 + lvl("strength") * 1.5
+	if brain and is_instance_valid(brain.target): far = clampf(global_position.distance_to(brain.target.global_position) / 1.35, 7.0, far) # it skips on after it lands: that much further than it flies
+	game.launch(loadout.mun, eye() + view_dir() * 0.6, view_dir() * far + up * 3.0 + velocity * 0.6, self)
 	_say("swing", global_position)
 
 func use_tactic() -> void:
@@ -591,7 +593,8 @@ func use_tactic() -> void:
 			var flat_ := velocity - up * velocity.dot(up); var rise := way.dot(up); _dash = way - up * rise
 			_dash_v = maxf(15.0, minf(flat_.length() + 4.0, 24.0)); _dash_from = global_position; _dash_paid = t.cost; dash_t = 0.24; sliding = 0.0; _climb = 0.3
 			velocity = _dash * _dash_v + up * maxf(1.8, maxf(rise * _dash_v, velocity.dot(up) * 0.5)); on_floor = false; _coyote = 0.0
-			_say("dash", global_position, -7.0); _ring(chest(), 2.0, Color("63e6ff"), 0.25)
+			var alien: bool = build.kind == "xeno"; _say("dash", global_position, -5.0, 0.78 if alien else 1.06); if alien: _say("stun", global_position, -19.0, 2.1)
+			game.fx.dash(global_position, _dash, up, alien, pilot != null and not pilot.outside()); if game.link and mine: game.tell("dash", [idx, global_position, _dash], false)
 		"patch": regrow(); hull = hull_max; hurt_t = maxf(hurt_t, Defs.SHIELD_WAIT - 0.1); _say("pickup", global_position); _ring(chest(), 1.8, Color("5dff9b"), 0.5)
 		"firewall": game.firewall(Transform3D(aim_basis, global_position - aim_basis.z * 2.6)); _say("stun", global_position, -8.0, 1.6)
 		"overclock": over_t = 6.0; _say("pad", global_position, -2.0, 1.4)
@@ -616,10 +619,12 @@ func _dash_way() -> Vector3:
 	return (d * sqrt(1.0 - lift * lift) + up * lift)
 
 func next_tactic(d: int) -> void:
+	var was := tactic
 	for i in Defs.TACTIC_ORDER.size():
 		tactic = posmod(tactic + d, Defs.TACTIC_ORDER.size())
 		if Defs.TACTICS[tactic_id()].need <= lvl("software") and not (lost >= 0 and tactic_id() == "dash"): break
-	_tactic_was = -1; Sfx.play("ui")
+	if tactic != was: _tactic_was = -1
+	Sfx.play("ui")
 
 func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left afterwards
 	if protect_t > 0.0: return
@@ -735,7 +740,9 @@ func regrow() -> void:
 	if pilot: game.toast("BACK ON BOTH FEET", "", 1.6, Color("5dff9b")); pilot.show_gun()
 func _ringed() -> void: game.fx.shell(global_position + up * 0.4, 1.3, Color("5dff9b"), 0.4)
 
-func _whole() -> void: lost = -1; dash_t = 0.0; _dash_paid = 0.0; leg_dmg = 0.0; low_k = 0.0; fall_t = 0.0; swept_by = null; _legwait = 0.0; _tactic_was = -1; rig.sever(-1); rig.crawl = 0.0; rig.live = true; _lie(false)
+func _whole() -> void:
+	if _tactic_was >= 0: tactic = _tactic_was # it lay there with Hot Patch in place of the dash. The new one has legs again
+	lost = -1; dash_t = 0.0; _dash_paid = 0.0; leg_dmg = 0.0; low_k = 0.0; fall_t = 0.0; swept_by = null; _legwait = 0.0; _tactic_was = -1; rig.sever(-1); rig.crawl = 0.0; rig.live = true; _lie(false)
 
 ## Every tick, on every Deck: falling, getting up, and the shape shots are tested against.
 func _legs(dt: float) -> void:
