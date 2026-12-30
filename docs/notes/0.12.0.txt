@@ -1,0 +1,24 @@
+A list from the workshop: loadouts between lives, grenades that bounce, and gentler trips between planetoids.
+
+# New
+- Settings and loadout in the pause menu. Change either during a match; a new loadout is handed out with your next life.
+- Choose between Anthrobot and Xenobot on the first page: go over to the side you like and confirm.
+- Parts, colors and guns are tried on before you take them. Move over one to see it, press once to choose, once more to confirm. The other robot is left alone.
+- Blade colors for hammers and swords. They can't be bought, only earned with melee achievements.
+- Weapons of the other works. Scrap 50 Xenobots with a shotgun as an Anthrobot, and the Xeno shotgun is yours to carry. It works for every gun, for the hammer and the sword, and the other way round.
+- Grenades bounce. They skip off floors, walls and robots, roll out, and go off about a second after the first touch. So they can be put round a corner.
+
+# Better
+- Between planetoids the pull dies away and turns round softly. Launch pads throw slower, so there is time to look around, you come down on your feet, and the view keeps to what you were looking at.
+- The Spindle's launchers no longer spin your view.
+- In third person a zoom comes in over the shoulder instead of jumping into the sight.
+- Packet Dash has its own look and sound, with streaks for Anthrobots and violet lightning for Xenobots.
+- The hammer strikes sooner and is a match for the sword again.
+- No more health packs. The hull mends itself.
+- Two awards have new names.
+
+# Fixed
+- After a lost leg the X button could stay on Hot Patch for the rest of the match, with a green glow and no dash. It goes back to Packet Dash now.
+- The guard comes down as soon as you let go of the button.
+
+Friends who play together all need 0.12.0.

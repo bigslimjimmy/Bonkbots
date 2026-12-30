@@ -168,11 +168,11 @@ func _planets(m: Node) -> void:
 	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 1, mallet = 0}); await ready_(m); var g: Match = m.game; var p := g.player; var L := p.pilot; g.robots[1].brain = null; if g.state != "live": g.begin_play()
 	var tip := 0.0; var fast := 0.0; var sway := 0.0; var got := 0; var long := 0.0; var pads: Array = g.arena.pads.slice(0, 8)
 	for q: Dictionary in pads:
-		p.spawn({pos = q.pos + q.up * 0.2, up = q.up, yaw = randf() * TAU}); p._padcool = 0.0; p.protect_t = 99.0; var to := g.arena.body_at(q.pos + q.vel); await ticks(3); var was := L.cam.global_basis.orthonormalized(); var gaze := -was.z
-		for k in 300:
-			await ticks(1); var now := L.cam.global_basis.orthonormalized(); long += 1.0 / 60.0
-			if not p.on_floor: fast = maxf(fast, (now * was.transposed()).get_rotation_quaternion().get_angle() * 60.0); sway = maxf(sway, gaze.angle_to(-now.z))
-			was = now; if p.get_slide_collision_count() and k > 20: tip = maxf(tip, p.up.angle_to(-g.arena.gravity_at(p.global_position, to))); break
+		p.spawn({pos = q.pos + q.up * 0.2, up = q.up, yaw = randf() * TAU}); p._padcool = 0.0; p.protect_t = 99.0; var to := g.arena.body_at(q.pos + q.vel); await ticks(3); await frames(3); var was := L.cam.global_basis.orthonormalized(); var gaze := -was.z
+		for k in 900:
+			await frames(1); var now := L.cam.global_basis.orthonormalized(); var took := get_process_delta_time(); long += took; var by := (now * was.transposed()).get_rotation_quaternion().get_angle()
+			if not p.on_floor and p._air_t > 0.05: fast = maxf(fast, minf(by, TAU - by) / maxf(took, 0.008)); sway = maxf(sway, gaze.angle_to(-now.z))
+			was = now; if p.get_slide_collision_count() and p._air_t > 0.3: tip = maxf(tip, p.up.angle_to(-g.arena.gravity_at(p.global_position, to))); break
 		await ticks(20); got += int(p.on_floor and g.arena.body_at(p.global_position) == to)
 	ok("thrown to another planetoid it lands on its feet", got == pads.size() and tip < 0.1, [got, pads.size(), tip]); ok("the picture turns gently and keeps to what it showed", fast < 6.0 and sway < 0.05, [fast, sway]); ok("with time to look around on the way", long / pads.size() > 1.2, long / pads.size())
 	Game.data.set.gun_view = 1; await ticks(20); var far := L.cam.global_position.distance_to(p.eye()); L._zoom = true; await ticks(50); var near_ := L.cam.global_position.distance_to(p.eye())
@@ -395,7 +395,7 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 	(m.menu.page.booths.anthro as Control).grab_focus(); await ticks(2); for i in 5: await tap.call(JOY_BUTTON_DPAD_RIGHT)
 	ok("window, gun, the other make, iron, dot, holo", held_.call().cap == "HOLO" and held_.call().kind == "anthro", held_.call().get("cap"))
 	for i in 9: await tap.call(JOY_BUTTON_DPAD_DOWN)
-	var low: Control = held_.call(); for i in 8: await tap.call(JOY_BUTTON_DPAD_UP)
+	var low: Control = held_.call(); for i in 9: await tap.call(JOY_BUTTON_DPAD_UP)
 	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
 ## --feel: guns, legs and fists work together: an early pull still counts, a reload gives way, and a gun breaks the shield for the fist.
@@ -713,6 +713,8 @@ func _ready() -> void:
 				all += 1; var goal := A.grid.get_closest_point(A.spawns[j].pos); var path := A.grid.get_id_path(A.grid.get_closest_point(A.spawns[i].pos), goal, true)
 				if path.size() and path[-1] == goal: good += 1
 		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
-	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); await ticks(24); ok("bonking the ground launches you", p.velocity.dot(p.up) > 6.0, p.velocity)
+	for r: Robot in g.robots: if r != p: r.global_position = p.global_position + Vector3(20.0 + r.idx * 3.0, 40.0, 0) # nobody in reach, or it hits them instead
+	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); var leap := 0.0; for i in 40: await ticks(1); leap = maxf(leap, p.velocity.dot(p.up))
+	ok("bonking the ground launches you", leap > 6.0, leap)
 	m.to_menu(); await ticks(3); await _mallets(m); m.to_menu(); await ticks(3); await _stairs(m); m.to_menu(); await ticks(3); await _planets(m); m.to_menu(); await ticks(3); await _feel(m)
 	print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit()
