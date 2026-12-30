@@ -156,7 +156,7 @@ func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != tea
 func bat() -> String:
 	if loadout.has("melee"): return loadout.melee
 	var all := game.forced() if game else ""; return all if all != "" else String(loadout.get("arm", "hammer"))
-func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
+func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else (Defs.ROCKET if game and game.rockets else Defs.WEAPONS[slots[cur].id])
 func weapon_id() -> String: return bat() if cur == "mallet" else slots[cur].id
 func gear() -> Dictionary: return {make = loadout.get("make_" + bat(), look_def.get("kind", "anthro")), blade = loadout.get("blade", "works")} if cur == "mallet" else slots.get(cur, {})
 ## What the weapon in its hands is painted with.
@@ -166,7 +166,9 @@ func sight() -> String: return gear().get("sight", "")
 func zoom() -> float: return 1.0 if cur == "mallet" else Defs.zoom(weapon_id(), sight())
 func arm() -> void: rig.hold(weapon_id(), paint(), gear())
 ## A gun of its own, as it leaves the garage.
-func issue(s: String, mag := -1, res := -1) -> Dictionary: var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = loadout.get("make_" + s, look_def.kind), sight = Defs.sight(id, loadout.get("sight_" + s))}
+func issue(s: String, mag := -1, res := -1) -> Dictionary:
+	if game and game.rockets: return {id = "missile", mag = 1, res = 0, make = look_def.kind, sight = ""}
+	var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = loadout.get("make_" + s, look_def.kind), sight = Defs.sight(id, loadout.get("sight_" + s))}
 func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
 
 func spawn(spot: Dictionary) -> void:
@@ -178,7 +180,7 @@ func spawn(spot: Dictionary) -> void:
 	slots = {}
 	for s: String in ["main", "side"]:
 		slots[s] = issue(s)
-	mun = 0 if game.mallet else Defs.MUN_START; kits = Defs.KIT.start
+	mun = 0 if game.mallet or game.rockets else Defs.MUN_START; kits = Defs.KIT.start if not game.rockets else 0
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
 	_flung = false; home = -1; _from = arena.body_at(spot.pos) if arena.kind == "belt" else -1; _fall = {}; _air_t = 0.0; _over = 0.0; _whole()
@@ -263,7 +265,8 @@ func _hold_in(dt: float) -> void:
 	if c[2] and _fence <= 0.0: _fence = 0.35; _ring(global_position + up, 2.4, Color("63e6ff"), 0.35); _say("shield_hit", global_position, -4.0, 0.7)
 	if global_position != c[0]: global_position = c[0]
 	velocity = c[1]
-	if arena.outside(global_position): Game.note("%s left %s at %s" % [callsign, arena.cfg.id, global_position]); die(pusher(), "the void", "limb", Vector3.ZERO); return
+	if arena.outside(global_position): if arena.isles == null or global_position.y > arena.bottom: Game.note("%s left %s at %s" % [callsign, arena.cfg.id, global_position])
+	if arena.outside(global_position): die(pusher(), "the void", "limb", Vector3.ZERO); return
 	_good = Transform3D(aim_basis, global_position)
 
 ## The host saw this robot somewhere it can't be.
@@ -300,7 +303,7 @@ func _process(dt: float) -> void:
 	if not alive: return
 	if lost >= 0: _trail(dt)
 	if rig.visible:
-		rig.crawl = flat(); rig.beat = beat; rig.rush = sprinting and on_floor and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
+		rig.crawl = flat(); rig.haul = _pull_t > 0.0; rig.beat = beat; rig.rush = sprinting and on_floor and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
 		var full: float = maxf(0.1, float(weapon().get("reload", 1.0))) if cur != "mallet" else 1.0
 		if reload_t > 0.0:
 			if rig.loading < 0.0: rig.dry = cur != "mallet" and slots[cur].mag == 0
@@ -320,6 +323,7 @@ func _process(dt: float) -> void:
 
 # ---------------------------------------------------------------- movement
 
+var _pull_t := 0.0 # hauling itself up onto a ledge
 var _asks: PhysicsRayQueryParameters3D # the same question sixty times a tick: only the ends change
 func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	if not a.is_finite() or not b.is_finite(): return {}
@@ -332,7 +336,7 @@ func _move(dt: float) -> void:
 	global_basis = aim_basis; up_direction = up
 	var g := pull(); if not arena.flat(): _foresee(dt)
 	var M: Dictionary = Defs.MOVE
-	_heavy = maxf(0.0, _heavy - dt); _climb = maxf(0.0, _climb - dt)
+	_heavy = maxf(0.0, _heavy - dt); _climb = maxf(0.0, _climb - dt); _pull_t = maxf(0.0, _pull_t - dt)
 	var speed := (float(M.run) + gain("speed", "run")) * float(weapon().move)
 	var melee_ := duel.on(); if melee_: speed *= duel.pace()
 	if boost_t > 0.0: speed *= 1.35
@@ -399,14 +403,14 @@ func _move(dt: float) -> void:
 				if top and top.normal.dot(up) > 0.75 and not _ray(foot + up * 1.0, foot + up * (float(M.climb) + 0.4)):
 					var rise: float = (top.position - foot).dot(up)
 					if rise > 0.35:
-						vup = sqrt(2.0 * g.length() * (rise + 0.25)); hv = f * 2.6; _climb = 0.6; _jbuf = 0.0; _say("land", foot, -16.0, 1.3)
+						vup = sqrt(2.0 * g.length() * (rise + 0.25)); hv = f * 2.6; _climb = 0.6; _pull_t = 0.42; _jbuf = 0.0; _say("land", foot, -16.0, 1.3)
 						if pilot: pilot.shake(0.25)
 	if _jbuf > 0.0 and stun_t <= 0.0:
 		if _coyote > 0.0:
 			vup = _leap(); _coyote = 0.0; _jbuf = 0.0; on_floor = false; sliding = 0.0; _say("jump", global_position, -15.0, 0.9)
 		elif _wall_t > 0.0:
 			var into := hv.dot(_wall_n); hv += _wall_n * (5.5 - minf(into, 0.0)); vup = _leap()
-			_wall_t = 0.0; _jbuf = 0.0; _leapt = 1.3; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -13.0, 1.1)
+			rig.leap(-1.0 if _wall_n.dot(aim_basis.x) > 0.0 else 1.0); _wall_t = 0.0; _jbuf = 0.0; _leapt = 1.3; wallrun = maxf(wallrun, 0.25); _say("jump", global_position, -13.0, 1.1)
 			if pilot: pilot.walljump_t = 1.5
 	if jump_t > 0.0 and jump_held and not on_floor: vup = minf(vup - g.dot(up) * dt + 9.0 * dt, maxf(vup, 7.0))
 	if lunge_t > 0.0 and is_instance_valid(lunge_at) and lunge_at.alive: # carried into the punch
@@ -515,14 +519,16 @@ func _combat(dt: float) -> void:
 	_shoot(w, s)
 
 func _shoot(w: Dictionary, s: Dictionary) -> void:
-	s.mag -= 1; cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
+	if not w.has("endless"): s.mag -= 1
+	cool = 60.0 / float(w.rpm) / (1.35 if over_t > 0.0 else 1.0); fired_t = 0.0; protect_t = 0.0
 	var from := eye(); var dir := view_dir(); var id: String = s.id
 	var mine_ := pilot != null and not pilot._out; var held: Node3D = pilot.gun if mine_ else rig.gun; var gk: Dictionary = Models.GUNS[gun_key()]; var tip := Vector3(0, gk.bore, gk.muz); var muzzle: Vector3 = held.global_transform * tip
 	var alien := gun_key().begins_with("xeno_")
 	if pilot: Sfx.mine(id, float(s.mag) / maxf(1.0, float(w.mag)), alien)
 	else: Sfx.shot(id, muzzle, idx, alien)
 	game.fx.muzzle(held, tip, dir, id, mine_, alien); if not alien: game.fx.case_out(held, id, velocity)
-	if id == "missile":
+	if w.has("endless"): game.launch("rocket", from + dir * 0.7, dir * float(w.speed), self)
+	elif id == "missile":
 		game.launch("missile", from + dir * 0.7, dir * 46.0, self)
 	else:
 		var spread: float = lerpf(w.spread, w.ads, 1.0 if ads else 0.0) * (1.0 - gain("perception", "spread")) + bloom * (0.5 if ads else 1.0)
@@ -557,7 +563,7 @@ func _shoot(w: Dictionary, s: Dictionary) -> void:
 		for o: Dolls.Doll in toys: arena.dolls.hurt(o, toys[o].amt, toys[o].z, dir, self, toys[o].at)
 	bloom = minf(3.0, bloom + float(w.kick) * (0.5 - gain("strength", "bloom")))
 	if pilot: pilot.kick(float(w.kick) * (1.0 - gain("strength", "kick")) * (0.65 if ads else 1.0))
-	if id == "missile": shove(-dir * 4.0)
+	if id == "missile" and not w.has("endless"): shove(-dir * 4.0)
 
 func _tracer(id: String) -> Color:
 	if id == "sniper": return Color("9be8ff")
@@ -619,7 +625,7 @@ func reload() -> void:
 	elif game.link: game.tell("snd", ["reload", global_position, -12.0, 1.0], false) # its pilot hears every part of it by itself
 
 func swap(to := "") -> void:
-	if cur == "mallet" or one_hand(): return
+	if cur == "mallet" or one_hand() or game.rockets: return
 	if to == "": to = "side" if cur == "main" else "main"
 	last_slot = cur; cur = to; reload_t = 0.0; spin = 0.0; swap_t = float(weapon().get("draw", 0.32)) / (1.0 + gain("agility", "draw"))
 	arm(); if pilot: pilot.show_gun(); Sfx.play("draw", null, -9.0)
@@ -632,7 +638,7 @@ func trade(gun: Dictionary) -> Dictionary:
 	return old
 
 func throw_munition() -> void:
-	if mun <= 0 or stun_t > 0.0 or game.mallet or swing_t > 0.35 or fall_t > 0.0 or kit_t > 0.0: return
+	if mun <= 0 or stun_t > 0.0 or game.mallet or game.rockets or swing_t > 0.35 or fall_t > 0.0 or kit_t > 0.0: return
 	if armless: # that was the arm for it
 		if pilot: Sfx.play("deny")
 		return
@@ -781,7 +787,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 	var dead := hull <= 0.0
 	if who and who.pilot: who.pilot.confirm(zone, dead, amt)
 	if dead: die(who, with, zone, dir)
-	elif zone == "arm" and not handless and lost < 0 and shield <= 0.0 and arm_dmg >= float(Defs.ARM.pool) and hull <= hull_max * float(Defs.ARM.second if armless else Defs.ARM.at) and sd_fuse <= 0.0: lose_arm(who, with, dir)
+	elif zone == "arm" and not game.rockets and not handless and lost < 0 and shield <= 0.0 and arm_dmg >= float(Defs.ARM.pool) and hull <= hull_max * float(Defs.ARM.second if armless else Defs.ARM.at) and sd_fuse <= 0.0: lose_arm(who, with, dir)
 
 func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -> void:
 	if not alive: return
@@ -835,7 +841,7 @@ func at_feet(p: Vector3) -> bool: var d := p - global_position; var y := d.dot(u
 ## 1: this hit takes a leg off. 2: it takes off all there is, instead of scrapping the robot.
 func _gives(zone: String) -> int:
 	var L := Defs.LEG
-	if zone != "leg" or lost >= 0 or shield > 0.0 or game.mallet or sd_fuse > 0.0 or hull <= -L.over or leg_dmg < L.pool: return 0
+	if zone != "leg" or lost >= 0 or shield > 0.0 or game.mallet or game.rockets or sd_fuse > 0.0 or hull <= -L.over or leg_dmg < L.pool: return 0
 	if hull <= 0.0 or (limp >= 0 and hull <= hull_max * L.at): return 2 if leg_dmg >= (hull_max - maxf(hull, 0.0)) * L.share or limp >= 0 else 0
 	return 1 if limp < 0 and hull <= hull_max * L.first else 0
 

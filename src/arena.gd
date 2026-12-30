@@ -38,6 +38,10 @@ var _wet: Array = []        # the same for running water: [position, radius, tru
 var sights: Array = []      # moons and planets: [direction, angular radius, name]
 var land: Land              # terrain: the baked ground
 var city: City              # stack: storeys, rooms and streets
+var isles: Isles            # isles: what hangs in the air, and nothing under it
+var leaps: Dictionary = {}  # path steps that take a jump: (from, to) -> {foot, to, and n: off which wall, or gap: over nothing}
+var deadly := false         # a wrong step is the last one
+var bottom := -30.0         # flat worlds: whoever is below this is out
 
 ## How many of the screen's pixels the arena is drawn with. A chip that shares its memory with the processor, like the Deck's, was
 ## made for a small screen: on a monitor it draws about as many pixels as on its own and FSR fills in the rest. Graphics cards draw them all.
@@ -48,7 +52,7 @@ func fit() -> void:
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc
 
 func setup(c: Dictionary) -> void:
-	cfg = c; kind = c.kind; grav = c.grav
+	cfg = c; kind = c.kind; grav = c.grav; deadly = cfg.has("burn")
 	get_viewport().use_occlusion_culling = false; get_viewport().fsr_sharpness = 0.25; fit(); get_window().size_changed.connect(fit)
 	rng.seed = c.seed
 	noise.seed = c.seed; noise.frequency = 0.012; noise.fractal_octaves = 3
@@ -61,7 +65,8 @@ func setup(c: Dictionary) -> void:
 		"belt": _make_belt()
 		"cyl": _make_cyl()
 		"halls": _make_halls()
-		"stack": city = City.new(self); city.build()
+		"stack": city = City.new(self); city.build(); leaps = city.leaps
+		"isles": _make_isles()
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
 	if not kind in ["halls", "stack"]: _backdrop(); Footing.lay(self)
@@ -99,12 +104,14 @@ func gravity_at(p: Vector3, held := -1) -> Vector3:
 	return Vector3.DOWN * grav
 
 ## Worlds with one fixed down and a path grid.
-func flat() -> bool: return kind in ["terrain", "halls", "stack"]
+func flat() -> bool: return kind in ["terrain", "halls", "stack", "isles"]
+## Ground that is simply so high at any place.
+func _level() -> bool: return kind in ["terrain", "isles"]
 
 ## The play volume. Flat worlds are a box with a fence and a roof; the others are a ball of space.
 func outside(p: Vector3, slack := 0.0) -> bool:
 	if not p.is_finite(): return true
-	if flat(): return p.y < -30.0 or p.y > roof + 1.0 + slack or absf(p.x) > half.x + 1.0 + slack or absf(p.z) > half.y + 1.0 + slack
+	if flat(): return p.y < bottom or p.y > roof + 1.0 + slack or absf(p.x) > half.x + 1.0 + slack or absf(p.z) > half.y + 1.0 + slack
 	return p.length() > limit + slack
 
 ## Keeps something that moves inside the play volume. Returns [position, velocity, touched]. Climbing gets slower and
@@ -135,16 +142,16 @@ func nav_dir(a: Vector3, b: Vector3, up: Vector3, memo: Dictionary) -> Vector3:
 			var aa := atan2(a.y, a.x)
 			var da := wrapf(atan2(b.y, b.x) - aa, -PI, PI)
 			return (Vector3(-sin(aa), cos(aa), 0) * da * float(cfg.radius) + Vector3(0, 0, b.z - a.z)).normalized()
-		"terrain", "halls", "stack":
+		"terrain", "halls", "stack", "isles":
 			var now := Time.get_ticks_msec()
 			if not memo.has("path") or now > memo.until or b.distance_to(memo.goal) > 14.0:
 				var from := grid.get_closest_point(a.limit_length(2000.0)); var to := grid.get_closest_point(b.limit_length(2000.0)); memo.path = grid.get_point_path(from, to, true) if from >= 0 and to >= 0 else PackedVector3Array()
-				if city and city.leaps.size(): memo.ids = grid.get_id_path(from, to, true) if from >= 0 and to >= 0 else PackedInt64Array()
+				if leaps.size(): memo.ids = grid.get_id_path(from, to, true) if from >= 0 and to >= 0 else PackedInt64Array()
 				memo.goal = b; memo.step = 1; memo.until = now + 2500
 			var path: PackedVector3Array = memo.path
-			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < (2.6 if kind != "stack" else 1.3) and (kind != "stack" or absf(path[memo.step].y - a.y) < 2.4): memo.step += 1
+			while memo.step < path.size() and Vector2(path[memo.step].x - a.x, path[memo.step].z - a.z).length() < (1.3 if kind in ["stack", "isles"] else 2.6) and (not kind in ["stack", "isles"] or absf(path[memo.step].y - a.y) < 2.4): memo.step += 1
 			if memo.step < path.size(): goal = path[memo.step]
-			if memo.has("ids"): memo.leap = city.leaps.get(Vector2i(memo.ids[memo.step - 1], memo.ids[memo.step]), {}) if memo.step < path.size() else {}
+			if memo.has("ids"): memo.leap = leaps.get(Vector2i(memo.ids[memo.step - 1], memo.ids[memo.step]), {}) if memo.step < path.size() else {}
 	var d := goal - a
 	d -= up * d.dot(up)
 	return d.normalized() if d.length() > 0.05 else Vector3.ZERO
@@ -189,7 +196,7 @@ func _environment() -> void:
 	for k: Array in [["zenith", s[0]], ["horizon", s[1]], ["neb_a", s[2]], ["neb_b", s[3]], ["cloud_col", cfg.get("cloud_col", "ffffff")]]:
 		sky_m.set_shader_parameter(k[0], Color(k[1]))
 	for k: Array in [["stars", 1.0], ["clouds", 0.0], ["ring", 0.0], ["air", 0.0 if not flat() else 0.85], ["tilt", 0.45], ["body", 0.0], ["veil_amt", 0.55], ["rise", 0.45], ["deep", 0.0], ["paint", 0.0], ["glare", 1.0], ["lift", 1.0]]: sky_m.set_shader_parameter(k[0], float(cfg.get(k[0], k[1])))
-	sky_m.set_shader_parameter("flat_world", 1.0 if flat() else 0.0)
+	sky_m.set_shader_parameter("flat_world", 1.0 if flat() and kind != "isles" else 0.0)
 	for k: String in ["moon", "giant", "moonlet"]: # bearing from the sun, elevation, angular radius, colour
 		if not cfg.has(k): continue
 		var q: Array = cfg[k]; var d := sky_dir(q[0], q[1]); sky_m.set_shader_parameter(k, Vector4(d.x, d.y, d.z, q[2])); sky_m.set_shader_parameter(k + "_col", Color(q[3])); sights.append([d, q[2], q[4]])
@@ -295,7 +302,7 @@ func _decal_mat() -> ShaderMaterial:
 func path_at(p: Vector3) -> float:
 	if kind == "halls" or cfg.get("paths", 1.0) <= 0.0: return 0.0
 	if land and land.p.size(): return land.worn(p.x, p.z)
-	var q := p * 0.5 if kind != "terrain" else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if kind == "terrain" else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
+	var q := p * 0.5 if not _level() else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if _level() else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
 
 func _shade(p: Vector3, _n: Vector3) -> Color:
 	return Color(1.0 + 0.16 * noise.get_noise_3dv(p * 9.0), path_at(p), 1.0)
@@ -305,6 +312,7 @@ func surface(p: Vector3, n: Vector3) -> Array:
 	var ground := false; var dust := Color(cfg.get("path_col", cfg.get("fog_col", "a09a90")))
 	match kind:
 		"terrain": ground = p.y - height(p.x, p.z) < 0.16
+		"isles": ground = p.y - height(p.x, p.z) < 0.16 and n.y > 0.5; if n.y < 0.3 and absf(p.y) < 90.0 and isles.on(p.x, p.z, 0.6) >= 0: return ["stone", dust.lerp(Color("cfc4ae"), 0.5)]
 		"belt": if bodies.size(): var b: Dictionary = bodies[body_at(p)]; ground = p.distance_to(b.c) < float(b.r) + 0.6 and n.dot((p - (b.c as Vector3)).normalized()) > 0.6
 		"cyl": ground = Vector2(p.x, p.y).length() > float(cfg.get("radius", 56.0)) - 0.4
 	if ground: return ["snow", Color("e8eef4")] if cfg.id == "whiteout" else ["earth", Color(cfg.get("dirt", "6a5238")).lerp(dust, 0.10 + 0.55 * path_at(p))] # soil flies up from under turf, dust from a path
@@ -313,7 +321,7 @@ func surface(p: Vector3, n: Vector3) -> Array:
 	return ["metal" if hash(Vector3i((p * 0.4).round())) % 5 < 3 else "stone", Color("b4aea4")]
 
 ## A breath of wind, where there is air to blow.
-func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if kind == "terrain" else Vector3.ZERO
+func wind(_p: Vector3) -> Vector3: return Vector3(0.8, 0, 0.35) if _level() else Vector3.ZERO
 
 ## The way to the sun, its light, and the light of the shade, for whatever is drawn without the engine's own lamps.
 func daylight() -> Array:
@@ -365,7 +373,7 @@ func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
 		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
-		d.kit.loose = kind in ["terrain", "belt"]
+		d.kit.loose = kind in ["terrain", "belt", "isles"]
 		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
 		if not city: _blocks(what, Transform3D.IDENTITY)
 		_rec = null
@@ -397,7 +405,9 @@ func _settle(k: Kit, f: Transform3D, theme: String) -> void:
 		if kind == "belt":
 			var i := 0; for q in bodies.size(): if p.distance_to(bodies[q].c) - bodies[q].r < p.distance_to(bodies[i].c) - bodies[i].r: i = q
 			up = (p - bodies[i].c).normalized(); p = _surf(i, up)
-		else: p.y = height(p.x, p.z); up = Vector3(height(p.x - 0.5, p.z) - height(p.x + 0.5, p.z), 1.0, height(p.x, p.z - 0.5) - height(p.x, p.z + 0.5)).normalized()
+		else:
+			p.y = height(p.x, p.z); if p.y < -90.0: continue
+			up = Vector3(height(p.x - 0.5, p.z) - height(p.x + 0.5, p.z), 1.0, height(p.x, p.z - 0.5) - height(p.x, p.z + 0.5)).normalized()
 		if up.dot(f.basis.y.normalized()) < 0.8: continue # nothing lies on the face of a cliff
 		k.bx(b, Transform3D(Basis(Quaternion(Vector3.UP, inv.basis * up)), inv * p), Vector3(0, s.y * 0.2, 0), s, e[2], e[3], 0.06, e[4])
 	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.transform = f; mi.material_override = _build_mat(theme); mi.visibility_range_end = 110.0; mi.visibility_range_end_margin = 3.0; _solid.add_child(mi)
@@ -591,9 +601,9 @@ func _scatter(spots: Array) -> void:
 					rows.append(row)
 				var tall := 1.0 if cfg.scatter == "rock" else 1.9
 				b.skin(rows, tint, Kit.ROCK, Transform3D(Basis.from_euler(Vector3(k * 0.3, k * 2.0, k * 0.25)).scaled(Vector3(1, tall, 1) * (0.75 - k * 0.2))))
-				if kind == "terrain": # each stone finds its own footing
+				if _level(): # each stone finds its own footing
 					_multi(b.done(), _build_mat(""), spots.map(func(s): var x := _place_at(s, 0.45, 1.7); var q := x * (Vector3(cos(k * 2.0), 0, sin(k * 2.0)) * 0.6 * k); x.origin = Vector3(q.x, height(q.x, q.z), q.z); return x).filter(_lies), 130.0); b = Parts.Builder.new()
-			if kind == "terrain": return
+			if _level(): return
 	_multi(b.done(), _build_mat(""), spots.map(func(s): return _place_at(s, 0.45, 1.7)), 130.0)
 
 func _grass(spots: Array) -> void:
@@ -608,11 +618,11 @@ func _grass(spots: Array) -> void:
 func _meadow() -> void:
 	if not cfg.has("meadow"): return
 	var g: Dictionary = cfg.meadow; var n := 384; var size: float = half.x * 2.0 + 5.0; var d := PackedFloat32Array(); d.resize(n * n * 2); var st := size / n; var wet: float = cfg.get("water", -99.0); var y := PackedFloat32Array(); y.resize(n * n)
-	for z in n: for x in n: y[z * n + x] = height((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5)
+	for z in n: for x in n: y[z * n + x] = height((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5) if isles == null else isles.wide((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5)
 	for z in n:
 		for x in n:
 			var i := z * n + x; var px := (x + 0.5) * st - size * 0.5; var pz := (z + 0.5) * st - size * 0.5; var gx := (y[mini(i + 1, n * n - 1)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, n * n - 1)] - y[maxi(i - n, 0)]) / (2.0 * st)
-			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i])
+			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i]) * (1.0 if isles == null else isles.lush(px, pz))
 	for t: Array in _taken: # nothing grows through a floor
 		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
 		if r < 2.2 and t.size() < 3: continue
@@ -670,7 +680,7 @@ func _trees(spots: Array) -> void:
 				var y := 0.30 + k * 0.29; var a := k * 2.2; var out := Vector3(sin(a), 0, cos(a)); var f := clampf((y + 0.8) / (H + 0.8) * 6.0, 0.0, 5.99); var c := (P[int(f)] as Vector3).lerp(P[int(f) + 1], fmod(f, 1.0)); var rr := lerpf(R[int(f)], R[int(f) + 1], fmod(f, 1.0)); var n := (out + Vector3.UP * 0.4).normalized()
 				if k % 2: var s := r.randf_range(0.9, 1.4); _cards(l, Transform3D(Basis(Vector3.UP, a), c + out * (rr + 0.03) - Vector3.UP * s * 0.5), 0.40, s, 0.50, 0.0, 0.0, CARD.vine, n)
 				var s2 := r.randf_range(0.34, 0.60); _cards(l, Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.BACK, k * 1.7), c + out * (rr + 0.05)), s2, s2, 0.42 + 0.05 * (k % 4), 0.0, 0.0, CARD.spray, n)
-		_multi(w.done(), _build_mat(""), piles[v], 220.0, true); _multi(l.done(), _leaf_mat(true, t.low, t.high, 0.08, 400.0), piles[v], 260.0, true)
+		_multi(w.done(), _build_mat(""), piles[v], 220.0, true); _multi(l.done(), _leaf_mat(true, t.low, t.high, 0.08, 400.0, float(t.get("dye", -1.0))), piles[v], 260.0, true)
 		for x: Transform3D in piles[v]: var c := CapsuleShape3D.new(); c.radius = 0.4 * x.basis.x.length(); c.height = 5.0; _hit(c, Transform3D(x.basis.orthonormalized(), x * Vector3(0.05, 1.8, 0.1)))
 
 func _plant(e: Array, spots: Array) -> void:
@@ -733,7 +743,7 @@ func _backdrop() -> void:
 	_aurora(); _haze()
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
-		if e[0] == "islet" and kind == "belt": Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
+		if e[0] == "islet" and kind in ["belt", "isles"]: Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
 		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
 		if kind == "terrain" and e[0] == "spire":
 			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)
@@ -921,7 +931,7 @@ func _sphere(i: int, n: int) -> void:
 
 # ---------------------------------------------------------------- terrain
 
-func height(x: float, z: float) -> float: return land.at(x, z)
+func height(x: float, z: float) -> float: return land.at(x, z) if land else (isles.at(x, z) if isles else 0.0)
 
 func _make_terrain() -> void:
 	var size: float = cfg.size; var half := size * 0.5; var m: float = cfg.mesa
@@ -1047,6 +1057,23 @@ func _walkable(a: Vector3, b: Vector3) -> bool:
 		if h - last > run * 0.85: return false
 		last = h
 	return true
+
+# ---------------------------------------------------------------- isles
+
+func _make_isles() -> void:
+	limit = 150.0; half = Vector2.ONE * float(cfg.size) * 0.5; roof = 58.0; bottom = -26.0; deadly = true
+	isles = Isles.new(self); isles.build()
+	for t in 900:
+		if spawns.size() >= 56: break
+		var s := isles.any(rng, 2.8, true)
+		if s.size() and _free(s.pos, 1.9) and isles._even(s.pos, 1.3) and spawns.all(func(q: Dictionary) -> bool: return (q.pos as Vector3).distance_to(s.pos) > 2.6): spawns.append({pos = s.pos + Vector3.UP * 0.4, up = Vector3.UP})
+	for k in isles.L.size(): # something worth the trip on every one of them
+		var c: Vector3 = isles.L[k].c
+		for t in 40:
+			var w := isles.spot(k, rng.randf() * TAU, rng.randf_range(0.0, 0.55)); if not _free(w, 1.2): continue
+			item_spots.append({pos = w + Vector3.UP * 0.3, up = Vector3.UP}); _taken.append([w, 1.4]); break
+	var sc := []; for k in 260: var s := isles.any(rng, 0.7, true); if s.size() and _free(s.pos, 0.5): sc.append(s)
+	_scatter(sc); _flora(func() -> Dictionary: return isles.any(rng, 1.0)); _meadow(); isles.roads(); isles.dress()
 
 # ---------------------------------------------------------------- cylinder
 

@@ -38,7 +38,7 @@ static func stub(b, p: Vector3, d: Vector3, l: float, r: float, side: Vector3) -
 	var s := (side - d * side.dot(d)).normalized(); var w: Transform3D = b.face(p + d * l * 0.46 + s * r * 0.80, s + d * (r * 0.34 / l), d); b.ext(b.rect(0, 0, r * 0.52, l * 0.38, r * 0.24), -0.004, 0.0016, PIT, 0.0008, w)
 
 static func part(what: String, _left := false) -> Array:
-	var q: Dictionary = Models.frame(Models.whole("xeno", "heavy")); var b = Smith.new()
+	var q: Dictionary = xeno().WAS if what not in ["neck", "arml", "armb", "claw"] else Models.frame(Models.whole("xeno", "heavy")); var b = Smith.new()
 	match what:
 		"head": head(b)
 		"torso": torso(b, q)
@@ -52,7 +52,7 @@ static func part(what: String, _left := false) -> Array:
 		"legl": legl(b, q)
 		"meta": meta(b, q)
 		"foot": foot(b, q)
-	return [b, null]
+	xeno().fit(b, what); return [b, null]
 
 # ---------------------------------------------------------------- the body
 

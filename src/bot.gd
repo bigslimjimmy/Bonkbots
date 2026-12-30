@@ -86,7 +86,7 @@ func think(dt: float) -> void:
 		_fight(dt, want)
 		if out and not (r.duel.on() and visible_ and target.global_position.distance_to(r.global_position) < 5.0): want.dir = r.arena.nav_dir(r.global_position, goal, r.up, memo) * (0.75 if firing else 1.0) # shoots on the way
 	else: _roam(want)
-	if r.on_floor: _way_up = memo.get("leap", {}) if not fight or out or absf(target.global_position.y - r.global_position.y) > 3.0 else {}; _off_wall = false
+	if r.on_floor: _way_up = memo.get("leap", {}) if not fight or out or absf(target.global_position.y - r.global_position.y) > 3.0 or (r.arena.isles and _act_gap()) else {}; _off_wall = false
 	if _way_up.size() and r.on_floor and absf(_way_up.foot.y - r.global_position.y) > 2.0: _way_up = {}; memo = {} # fell off, start over
 	if _way_up.size(): _leap(dt, want)
 	r.alert = 2 if fight and (firing or _tell > 0.0) else (1 if visible_ or _lost < 3.0 else 0)
@@ -104,7 +104,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 		_burst -= dt; if _burst <= 0.0: _rest = _pick("rest") * (0.6 if dist < 7.0 else 1.0)
 	else: _rest -= dt; if _rest <= 0.0: _burst = _pick("burst")
 	if not held and _burst > 0.0 and off < maxf(deg_to_rad(T.slack) * float(STEADY.get(r.weapon_id(), 1.0)), (0.9 if not STEADY.has(r.weapon_id()) else 0.5) / dist):
-		firing = true; r.fire = r.weapon().auto or Engine.get_physics_frames() % 2 == 0
+		firing = not (r.game.rockets and r._ray(r.eye(), r.eye() + r.view_dir() * 3.2, 5)); r.fire = firing and (r.weapon().auto or Engine.get_physics_frames() % 2 == 0)
 	if Energy.is_one(r.weapon_id()): Energy.bot(self, dt, off, held)
 	r.ads = dist > (12.0 if STEADY.has(r.weapon_id()) else 26.0) and (firing or _tell > 0.0)
 	var near: float = WANT.get(r.weapon_id(), 20.0); var dodge: float = T.dodge
@@ -205,12 +205,14 @@ func _aim(dt: float, to: Vector3, dist: float, out: Dictionary) -> float:
 	if not (to.is_finite() and target.velocity.is_finite() and target.up.is_finite()): out.face = r.view_dir(); return PI # its robot is about to be put right; one bad number here would stay in the aim for good
 	var n := to / dist; _spin = lerpf(_spin, _bear.angle_to(n) / maxf(dt, 0.001), minf(1.0, dt * 6.0)) if _bear != Vector3.ZERO and seen_t > dt * 2.0 else 0.0; _bear = n
 	var wide: float = deg_to_rad(T.cone) * _own * (1.0 + (float(T.first) - 1.0) * exp(-seen_t / float(T.settle))) * (1.0 + float(T.track) * minf(_spin, 2.0)) * (1.35 if r.hurt_t < 0.4 else 1.0)
-	var id := r.weapon_id(); wide *= STEADY.get(id, 1.0); var at := target.chest(); var speed: float = {"missile": 46.0}.get(id, 0.0)
+	var id := r.weapon_id(); wide *= STEADY.get(id, 1.0); var at := target.chest(); var speed: float = {"missile": 46.0 if not r.game.rockets else float(Defs.ROCKET.speed)}.get(id, 0.0)
 	_off += -_off * minf(1.0, 3.0 * dt) + Vector2(randfn(0, 1), randfn(0, 1)) * wide * sqrt(6.0 * dt)
 	if skill >= 3 and id in ["sniper", "magnum", "rifle"] and seen_t > 0.5: at += target.up * 0.45 # the good ones go for the head
 	if speed > 0.0: at += (target.velocity * dist / speed - target.up * 0.8) * T.lead
 	else: at += (target.velocity - r.velocity) * 0.045 * T.lead
 	at += Energy.lead(r, target, dist, T.lead)
+	if r.game.rockets and r.arena.isles and skill > 0 and target.on_floor: # at its feet, on the side that sends it over the edge
+		var c: Vector3 = r.arena.isles.L[r.arena.isles.nearest(target.global_position)].c; var out_ := (target.global_position - c).slide(target.up); at -= target.up * 0.35 + (out_.normalized() * 0.8 * float(T.lead) if out_.length() > 4.0 else Vector3.ZERO)
 	var face := at - r.eye(); var side := face.cross(r.up); if side.length() < 0.01: side = r.aim_basis.x
 	out.face = face.rotated(r.up, _off.x).rotated(side.normalized(), clampf(_off.y, -0.5, 0.5))
 	return r.view_dir().angle_to(out.face)
@@ -269,6 +271,7 @@ func _roam(out: Dictionary) -> void:
 ## Out of a hole: back to the wall, up, off it, and over the edge across the way.
 func _leap(dt: float, out: Dictionary) -> void:
 	var l := _way_up; var pos := r.global_position; var gap: Vector3 = l.foot - pos; gap.y = 0.0; var over: Vector3 = l.to - pos; over.y = 0.0
+	if l.has("gap"): _hop_over(l, gap, over, out); return
 	memo.until = maxi(memo.until, Time.get_ticks_msec() + 600); _markt = maxf(0.0, _markt - dt * 0.7); r.sprint = false; r.fire = false; r.ads = false; r.slide = false; _turnt = 0.0
 	if r.on_floor:
 		if gap.length() > 0.55: out.dir = gap; out.face = gap if gap.length() > 1.6 else l.n
@@ -282,8 +285,27 @@ func _leap(dt: float, out: Dictionary) -> void:
 		if r._flung and l.has("hook"): over = l.land - pos; over.y = 0.0; _off_wall = true
 		out.dir = over.limit_length(1.0) if _off_wall else -l.n * 0.3; out.face = over if over.length() > 0.4 else l.n
 
+## The jump from one isle to the next: at a run, off the very edge.
+func _hop_over(l: Dictionary, gap: Vector3, over: Vector3, out: Dictionary) -> void:
+	memo.until = maxi(int(memo.get("until", 0)), Time.get_ticks_msec() + 600); r.fire = false; r.ads = false; r.slide = false; out.face = over if over.length() > 0.5 else out.face; out.dir = over.limit_length(1.0); r.sprint = true
+	if not r.on_floor: return
+	if over.length() < gap.length() or over.length() < 1.2: _way_up = {}; memo = {}; return # across
+	if gap.length() > 2.4 and gap.dot(over) > 0.0: out.dir = gap; return
+	if _drop(r.global_position + r.up * 0.6 + over.normalized() * 0.8): r.jump = true
+## In the middle of a fight it only jumps when it is already on its way to the edge.
+func _act_gap() -> bool: var l: Dictionary = memo.get("leap", {}); return l.has("gap") and _push <= 0.0 and (l.foot as Vector3).distance_to(r.global_position) < 2.6 and target.global_position.distance_to(r.global_position) > float(WANT.get(r.weapon_id(), 20.0)) * 1.35
+## Over the edge, with nothing below: back to whatever is nearest, with everything it has.
+func _save(pos: Vector3) -> void:
+	var I := r.arena.isles; var k := I.nearest(pos); var w := I.rim(k, I.bearing(k, pos), 1.3); var to := (w - pos).slide(r.up); if to.length() < 0.3: to = -r.aim_basis.z
+	r.fire = false; r.ads = false; r.slide = false; r.duel.guard = false; var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf((0.5 - r.pitch) * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.sprint = true
+	if r._wall_t > 0.0 and r.velocity.y < 1.5 and r._climb <= 0.0: r.jump = true
+	elif skill > 0 and r.velocity.y < -1.0 and to.length() < 9.0 and pos.y > w.y - 3.5 and -l.z > 0.8: r.dash()
+
 func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	var pos := r.global_position
+	if r.arena.isles:
+		if r.on_floor: _dry = pos
+		elif _way_up.is_empty() and _drop(pos + r.up * 0.5) and not r.arena.isles.lands(pos, r.velocity): _save(pos); return
 	if r.arena.cfg.has("burn"):
 		if r.arena.hot(pos) or (r.arena.city and not r.on_floor and pos.y < r.arena.city.T - 0.4 and _drop(pos + r.up * 0.5)): _wade(pos); return # out, out, out
 		if r.on_floor: _dry = pos
@@ -292,10 +314,11 @@ func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 		if _way_up.is_empty():
 			if _fresh and r.on_floor and dir.dot(_asked) > 0.996: _fresh = false; dir = _went # a moment ago the way was clear, and it is the same way
 			else:
-				_asked = dir; dir = _steer(dir); if r.arena.rim > 0.0 and not _below() or r.arena.cfg.has("burn"): dir = _mind_the_gap(dir)
+				_asked = dir; dir = _steer(dir); if r.arena.rim > 0.0 and not _below() or r.arena.deadly: dir = _mind_the_gap(dir)
 				_went = dir; _fresh = true
 		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
+	if r.jump and r.arena.isles and r.on_floor and _way_up.is_empty(): r.jump = r.arena.isles.lands(pos, (r.velocity + (r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y) * 5.0).slide(r.up) * 0.75 + r.up * 7.0) # not off the edge
 	if face.length() > 0.05:
 		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = T.turn * dt; var ease_ := minf(0.5, dt * (6.0 + float(T.turn) * 2.0))
 		if not r.duel.on() or r.duel.loose(): r.look(clampf(atan2(-l.x, -l.z) * ease_, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * ease_, -rate, rate))
@@ -365,11 +388,11 @@ func _extras(dist: float) -> void:
 ## Somebody who climbed out of a hole doesn't step back into it while busy with something else, and nobody walks into lava.
 func _mind_the_gap(d: Vector3) -> Vector3:
 	var p := r.global_position + r.up * 0.6; var ahead := 1.2 + r.velocity.length() * 0.28
-	for a: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]:
+	for a: float in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI] if r.arena.isles == null else [0.0, 0.2, -0.2, 0.45, -0.45, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]):
 		var q := d.rotated(r.up, a); if not _drop(p + q * ahead) and (absf(a) > 2.0 or not _drop(p + q * 1.0)):
-			if a != 0.0: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
+			if absf(a) > 0.5: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
 			return q
-	return (_dry - r.global_position).slide(r.up).normalized() if _dry.is_finite() and r.arena.cfg.has("burn") else d
+	return (_dry - r.global_position).slide(r.up).normalized() if _dry.is_finite() and r.arena.deadly else d
 var _asked := Vector3.ZERO; var _went := Vector3.ZERO; var _fresh := false # which way it wanted to go last, and which way it found
 var _dry := Vector3.INF # where it last stood safely
 ## In the lava: makes for the nearest edge it can haul itself onto, out from under any deck first.
@@ -391,11 +414,11 @@ func _wade(pos: Vector3) -> void:
 	if r.on_floor: r.jump = gap < 2.2 or gap > 6.5
 	elif r._wall_t > 0.0 and r.velocity.y < 0.5 and r._climb <= 0.0: r.jump = true # off the wall for another go
 func _drop(p: Vector3) -> bool:
-	if not r.arena.cfg.has("burn"): return r._ray(p, p - r.up * 5.5).is_empty()
+	if not r.arena.deadly: return r._ray(p, p - r.up * 5.5).is_empty()
 	var h := r._ray(p, p - r.up * 40.0); return h.is_empty() or r.arena.hot(h.position)
 ## Room to be thrown d metres that way without ending in the lava?
 func _runway(way: Vector3, d: float) -> bool:
-	if not r.arena.cfg.has("burn") or way.length() < 0.1: return true
+	if not r.arena.deadly or way.length() < 0.1: return true
 	var p := r.global_position + r.up * 0.8; var w := way.normalized(); var wall := r._ray(p, p + w * d, 9); if wall: d = maxf(0.6, p.distance_to(wall.position) - 0.5)
 	return not (_drop(p + w * d * 0.5) or _drop(p + w * d))
 

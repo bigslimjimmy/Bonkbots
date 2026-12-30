@@ -110,8 +110,9 @@ func retune() -> void: if game and game.arena: P = Style.palette(Style.tint(_see
 func _arrive() -> void: # new world: its colour, and a survey of its ground
 	var a := game.arena; _seen = a.cfg.id; _age = 0.0; P = Style.palette(Style.tint(_seen)); INK = P.ink; DIM = P.dim
 	var m: ShaderMaterial = chart.material; m.set_shader_parameter("line", P.line); m.set_shader_parameter("back", Color(P.panel, 0.72)); m.set_shader_parameter("flat_", 1.0 if a.kind == "terrain" else 0.0); m.set_shader_parameter("water", float(a.cfg.get("water", -99.0)))
-	if a.kind == "terrain":
-		var n := 128; var im := Image.create(n, n, false, Image.FORMAT_RF); var s: float = a.cfg.size
+	m.set_shader_parameter("wet", Color(0.3, 0.8, 0.8, 0.5) if a.isles == null else Color(P.panel.darkened(0.6), 0.0)); if a.isles: m.set_shader_parameter("flat_", 1.0); m.set_shader_parameter("water", -40.0)
+	if a.kind == "terrain" or a.isles:
+		var n := 128 if a.isles == null else 256; var im := Image.create(n, n, false, Image.FORMAT_RF); var s: float = a.cfg.size
 		for y in n: for x in n: im.set_pixel(x, y, Color(a.height((x / float(n - 1) - 0.5) * s, (y / float(n - 1) - 0.5) * s), 0, 0))
 		m.set_shader_parameter("land", ImageTexture.create_from_image(im))
 
@@ -236,7 +237,7 @@ func _top(W: float, r: Robot) -> void:
 	else: text(Vector2(X, Y), "ROUND %d/%d" % [game.round_no, game.rules.rounds], 14, DIM, al); text(Vector2(X, Y + 19), ("LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0))) + " // %s WATCHING" % _big(game.watching), 15, INK, al)
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
 	var other := "FIRST PERSON" if r.pilot.third() else "THIRD PERSON"
-	var goal := String(Defs.MELEE[r.bat()].shout) + " EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
+	var goal := String(Defs.MELEE[r.bat()].shout) + " EVERYONE" if game.mallet else ("BONK EVERYONE OFF THE EDGE" if game.rockets else "SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
 	if game.state == "live" and _age < 14.0: text(Vector2(x, size.y - 40.0), "[%s] %s" % [key("view").to_upper(), other], 15, Style.soft(INK, 0.85), 1, bold)
 	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "[%s] %s // [%s] SCORES" % [key("view").to_upper(), other, Game.label("board", true).to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
@@ -280,7 +281,7 @@ func _feed(W: float) -> void:
 func _intro(c: Vector2, _W: float) -> void:
 	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
 	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
-	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper(); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
 		var l := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
@@ -447,10 +448,11 @@ func _grown_status(H: float, r: Robot, k: float, kc: Color, sk: float, blink: bo
 	var tw := text(o + Vector2(2, 214), "[%s]" % key("tactic"), 15, P.pop if ok else DIM, 0, bold); text(o + Vector2(2 + tw + 7, 214), String(t.name).to_upper(), 15, INK if ok else DIM, 0, bold); _extras(r, o + Vector2(2, 270), 15)
 
 func _ammo(W: float, H: float, r: Robot) -> void:
-	var w := r.weapon(); var bonk := r.cur == "mallet"; var s: Dictionary = {} if bonk else r.slots[r.cur]; var mag: int = s.get("mag", 0); var res: int = s.get("res", 0); var full: int = maxi(1, int(w.get("mag", 1))); var low := not bonk and mag <= full * 0.25; var col: Color = (P.hot if fmod(_age, 0.4) < 0.26 or mag > 0 else Style.soft(P.hot, 0.35)) if low else INK
+	var w := r.weapon(); var bonk := r.cur == "mallet" or w.has("endless"); var s: Dictionary = {} if bonk else r.slots[r.cur]; var mag: int = s.get("mag", 0); var res: int = s.get("res", 0); var full: int = maxi(1, int(w.get("mag", 1))); var low := not bonk and mag <= full * 0.25; var col: Color = (P.hot if fmod(_age, 0.4) < 0.26 or mag > 0 else Style.soft(P.hot, 0.35)) if low else INK
 	var nm := Defs.gun_name(r.weapon_id(), r.gear().get("make", "")).to_upper(); var shout := String(w.get("shout", "")); var rest := "---" if w.get("slot", "") == "heavy" else str(res); var wait: bool = r.reload_t > 0.0; var how := "REGROWING" if xeno and wait else ("RELOADING" if wait else (shout if bonk else (String({"shotgun": "PUMP", "sniper": "BOLT"}[s.id]) if s.id in ["shotgun", "sniper"] and s.get("make", "") != "xeno" else ("AUTO" if w.get("auto", false) else "SEMI")))); var frac: float = float(mag) / full if not wait else 1.0 - r.reload_t / maxf(0.01, float(w.reload)); var n := mini(full, 40); var o: Vector2
 	var mun := func(at: Vector2, z: int) -> void: var tw := text(at, "[%s]" % key("throw"), z, P.pop if r.mun > 0 else DIM, 0, bold); tw += text(at + Vector2(tw + 7, 0), "STUN" if r.loadout.mun == "stun" else "FRAG", z, INK if r.mun > 0 else DIM, 0, bold) + 14; for i in 4: draw_rect(Rect2(at + Vector2(tw + 3 + i * 10, -z * 0.68), Vector2(7, z * 0.7)), P.pop if i < r.mun else Style.soft(P.line, 0.20))
 	var hands := func(at: Vector2, z: int) -> void: # with a mallet: what the two buttons one lives by are
+		if r.cur != "mallet": return
 		var x := 0.0; for e: Array in [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 5.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + 12.0
 	if xeno: # goes on where the gauges leave off
 		o = Vector2(76, H - 304); for q: Array in [[Vector2(14, 158), 10.0], [Vector2(25, 146), 6.5], [Vector2(6, 143), 4.5]]: draw_circle(o + q[0], q[1], Style.soft(P.line, 0.35), true, -1, true); draw_circle(o + q[0], q[1] * 0.62, P.line.lightened(0.5) if not low else P.hot, true, -1, true)
@@ -471,7 +473,7 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 		else: mun.call(Vector2(-292, 100), 16)
 		if not bonk: var b: Dictionary = r.slots["side" if r.cur == "main" else "main"]; text(Vector2(-6, 100), "[%s] %s" % [key("swap"), Defs.gun_name(b.id, b.get("make", "")).to_upper().get_slice(" ", 0)], 14, DIM, 2)
 		draw_set_transform(Vector2.ZERO)
-	_mending(r, size * 0.5); if bonk: return
+	_mending(r, size * 0.5); if r.cur == "mallet": return
 	var c := size * 0.5
 	if r.near: text(Vector2(c.x, c.y + 146), "[%s] SWAP %s FOR %s" % [key("interact"), Defs.gun_name(r.weapon_id(), r.slots[r.cur].get("make", "")).to_upper(), (Defs.gun_name(r.near.gun.id, r.near.gun.get("make", "")) if r.near.kind == "gun" else Defs.gun_name(r.near.kind)).to_upper()], 21, P.pop, 1, bold)
 	if low and s.res > 0 and r.reload_t <= 0.0: text(Vector2(c.x, c.y + 112), "[%s] RELOAD" % key("reload"), 20, P.hot if fmod(_age, 0.6) < 0.36 else INK, 1, bold)
@@ -505,7 +507,7 @@ func _radar(c: Vector2, r: Robot) -> void:
 
 func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
 	var R := chart.size.x * 0.5; var hears := 14.0 + r.gain("perception", "ear"); var reach := 46.0 + r.gain("perception", "radar"); var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
-	if game.arena.kind == "terrain": var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
+	if game.arena.kind == "terrain" or game.arena.isles: var s: float = game.arena.cfg.size; m.set_shader_parameter("at", Vector2(r.global_position.x, r.global_position.z) / s + Vector2(0.5, 0.5)); m.set_shader_parameter("turn", atan2(f3.x, -f3.z)); m.set_shader_parameter("span", reach / s)
 	for it: Node3D in _heavies: var l := inv * (it.global_position - r.global_position); var f := Vector2(l.x, l.z) / reach * R; _carry("pin", i, c + f.normalized() * minf(f.length(), R), [look, P.line]); i += 1 # beyond the edge they sit on the rim
 	for q: Dictionary in game.pickups: # supplies, until one has had some
 		if q.kind != "drop" or not is_instance_valid(q.node) or q.node.spent: continue
@@ -527,7 +529,7 @@ func _names(r: Robot, slot: int) -> void: # over one's mates
 
 func _board(c: Vector2, W: float, H: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Style.soft(P.dark.darkened(0.4), 0.86)); var over: bool = game.state in ["over", "done"]; var top := 178.0; Style.corners(self, Rect2(28, 28, W - 56, H - 56), Style.soft(P.line, 0.7), 26.0)
-	text(Vector2(c.x, 104), (game.headline if over else game.arena.cfg.name).to_upper(), 54, INK, 1, wide); text(Vector2(c.x, 136), "ROUND %d OF %d // %s" % [game.round_no, game.rules.rounds, "FREE FOR ALL" if game.ffa else "RED V BLUE"], 20, DIM, 1)
+	text(Vector2(c.x, 104), (game.headline if over else game.arena.cfg.name).to_upper(), 54, INK, 1, wide); text(Vector2(c.x, 136), "ROUND %d OF %d // %s" % [game.round_no, game.rules.rounds, String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper()], 20, DIM, 1)
 	var row := func(r: Robot, x: float, w: float, y: float, n: int):
 		var me := r == game.player; if me: draw_rect(Rect2(x, y - 24, w, 34), P.line)
 		elif n % 2 == 0: draw_rect(Rect2(x, y - 24, w, 34), Style.soft(P.line, 0.06))

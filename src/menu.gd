@@ -249,16 +249,22 @@ func _refresh() -> void:
 func _play() -> void:
 	var r: Dictionary = Game.data.rules
 	var go := _row("START MATCH", "", "You're the pilot. The robot is replaceable.", func(): Sfx.play("buy", null, -2.0); play.emit(r.duplicate())); _big_row(go, 32)
-	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
-	var maps := range(1, Defs.MAPS.size() + 1); maps.sort_custom(func(x, y): return posmod(Defs.JOURNEY.find(x - 1), 99) < posmod(Defs.JOURNEY.find(y - 1), 99))
-	_pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()), func(): _retune.call_deferred())
+	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _refresh.call_deferred())
+	_arenas(r)
 	_pick("Bots", "Bots fill both teams evenly with you.", r, "bots", [1, 3, 5, 7, 9, 11], ["1", "3", "5", "7", "9", "11"])
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS)
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
-	_pick("Mallet round", "Hammers and swords, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
+	if int(r.mode) != 2: _pick("Mallet round", "Hammers and swords, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
 	_row("Quit", "", "Back to Steam." if Game.from_steam else "Back to the desktop.", func(): Game.save(); get_tree().quit())
+
+## The arenas in the order of the story. Rocket Bonk needs an edge to be blown over, so there it is only those that have one.
+func _arenas(r: Dictionary) -> void:
+	var maps := range(1, Defs.MAPS.size() + 1); maps.sort_custom(func(x: int, y: int) -> bool: return posmod(Defs.JOURNEY.find(x - 1), 99) < posmod(Defs.JOURNEY.find(y - 1), 99)); var up := maps.filter(func(i: int) -> bool: return Defs.MAPS[i - 1].kind == "isles"); var named := func(i: int) -> String: return Defs.MAPS[i - 1].name.capitalize()
+	if int(r.mode) != 2: _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(named), func() -> void: _retune.call_deferred()); return
+	var o := {map = int(r.map) if int(r.map) in up else 0}
+	_pick("Arena", "Rocket Bonk is played high above the clouds. Mind the edge.", o, "map", [0] + up, ["One after the other" if up.size() > 1 else named.call(up[0])] + up.map(named) if up.size() > 1 else [named.call(up[0]), named.call(up[0])], func() -> void: r.map = o.map if o.map > 0 else 0; _retune.call_deferred())
 
 # ---------------------------------------------------------------- friends
 
@@ -318,11 +324,12 @@ func _friends_host() -> void:
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
 	_pick("Friends are", "In Red v Blue: all on your side against the bots, or spread over both teams.", n, "pals", [0, 1], ["Together", "Against each other"])
 	_pick("Upgrades", "The same for all: every pilot's robot gets three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
-	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem.", r, "mode", [0, 1], ["Red v Blue", "Free For All"])
+	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _refresh.call_deferred())
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
-	var maps := range(1, Defs.MAPS.size() + 1); _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
+	_arenas(r)
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
-	_pick("Mallet round", "Hammers and swords, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
+	if int(r.mode) != 2: _pick("Mallet round", "Hammers and swords, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
+	_name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
 
 func _friends_client() -> void:
 	if Net.conn == null: return
@@ -332,7 +339,7 @@ func _friends_client() -> void:
 		_row("Cancel", "", "Back to the list of games.", Net.close); return
 	_tell("A match is running. You'll be in the next one." if Net.playing else "Waiting for %s to start the match." % Net.name_of(1)); _players()
 	var r: Dictionary = Net.rules
-	if r.has("mode"): _head("MATCH"); _tell("%s, %s, %d bots, best of %d" % ["Free For All" if r.mode == 1 else "Red v Blue", "friends together" if r.get("pals", 0) == 0 else "friends split up", int(r.get("bots", 0)), int(r.get("rounds", 1))])
+	if r.has("mode"): _head("MATCH"); _tell("%s, %s, %d bots, best of %d" % [Defs.MODES[clampi(int(r.mode), 0, 2)], "friends together" if r.get("pals", 0) == 0 else "friends split up", int(r.get("bots", 0)), int(r.get("rounds", 1))])
 	_name_row(); _row("Leave", "", "Back to the list of games.", Net.close)
 
 # ---------------------------------------------------------------- the armory and the chassis archive

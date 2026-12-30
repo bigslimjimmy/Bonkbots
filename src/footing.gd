@@ -10,7 +10,7 @@ const CELL := 24.0
 static func under(a: Arena, p: Vector3) -> Array: # [the ground below p, which way is up there]
 	if a.kind == "belt": var i := a.body_at(p); var u: Vector3 = (p - a.bodies[i].c).normalized(); return [a._surf(i, u), u]
 	if a.kind == "cyl": var an := atan2(p.y, p.x); return [a._cyl(an, p.z), -Vector3(cos(an), sin(an), 0)]
-	return [Vector3(p.x, a.height(p.x, p.z), p.z), Vector3.UP]
+	return [Vector3(p.x, a.height(p.x, p.z) if a.isles == null else a.isles.wide(p.x, p.z), p.z), Vector3.UP]
 
 ## The line in which a solid shape meets the ground, as closed rings of points.
 static func rings(a: Arena, s: Shape3D, xf: Transform3D) -> Array:
@@ -60,7 +60,8 @@ static func lay(a: Arena) -> void:
 	var firm := PackedVector3Array(); var cells := {}; var nz := FastNoiseLite.new(); nz.seed = int(a.cfg.seed); nz.frequency = 0.22; var snow := 1.0 if float(a.cfg.get("snow", 0.0)) > 0.0 else 0.0; var n := OFF.size()
 	for e: Array in a._feet:
 		for ring: Array in rings(a, e[0], e[1]):
-			var R: PackedVector3Array = ring[0]; var c := Vector3.ZERO; var wide := 0.0; for p in R: c += p / R.size()
+			var R: PackedVector3Array = ring[0]; if a.isles and range(R.size() * 8).any(func(q: int) -> bool: var p := R[q / 8].lerp(R[(q / 8 + 1) % R.size()], q % 8 / 8.0); return a.isles.on(p.x, p.z, -1.0) < 0): continue # it reaches out over the edge
+			var c := Vector3.ZERO; var wide := 0.0; for p in R: c += p / R.size()
 			for p in R: wide = maxf(wide, p.distance_to(c))
 			if wide < 0.16: continue
 			var up: Vector3 = under(a, c)[1]; var turn := 0.0; for i in R.size(): turn += (R[i] - c).cross(R[(i + 1) % R.size()] - c).dot(up)

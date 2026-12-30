@@ -11,11 +11,11 @@ var ghost := false          # someone else's: flies here, but only their Deck de
 var id := 0
 
 func _ready() -> void:
-	var make: String = who.build.kind if is_instance_valid(who) else "anthro"; var gren := Models.grenade(make, kind) if kind != "missile" else null
+	var make: String = who.build.kind if is_instance_valid(who) else "anthro"; var gren := Models.grenade(make, kind) if not kind in ["missile", "rocket"] else null
 	if gren: # half as big again as in the hand, so that it is seen coming
 		var g := MeshInstance3D.new(); g.mesh = gren; g.scale = Vector3.ONE * 1.5; Models.dress(g, Color("4d5638") if make == "anthro" else Color("6d4a86"), Color("2b2e2c") if make == "anthro" else Color("d8ccb2"), Color("ff7a1a") if kind == "explosive" else Color("6fe0ff")); add_child(g); return
 	var b := Parts.Builder.new()
-	if kind == "missile":
+	if kind in ["missile", "rocket"]:
 		life = 7.0
 		b.tube(Vector3.ZERO, 0.08, 0.5, Parts.solid("d8dee6")); b.tube(Vector3(0, 0, -0.3), 0.02, 0.14, Parts.solid("e2382c"), Parts.METAL, 0.08); b.tube(Vector3(0, 0, 0.28), 0.07, 0.06, Parts.glow("ff7a1a"), Parts.GLOW)
 	else:
@@ -28,12 +28,13 @@ func _physics_process(dt: float) -> void:
 	if ghost and life < -2.0: queue_free(); return
 	if ghost and _done: return
 	if not global_position.is_finite() or not vel.is_finite() or game.arena.outside(global_position, 60.0): life = -9.0; queue_free(); return
-	if kind != "missile":
+	if not kind in ["missile", "rocket"]:
 		_toss(dt); if life <= 0.0 and not ghost: burst()
 		return
 	if _trail <= 0.0: _trail = 0.03; game.fx.cloud.puff(global_position, vel * -0.04, 0.16, randf_range(0.7, 1.2), randf_range(0.9, 1.6), Color(0.62, 0.60, 0.58, 0.5), Cloud.EMBER, Vector3.ZERO, 2.0)
 	var best: Robot = null; var ba := 0.32 # gentle homing
 	for r: Robot in game.robots:
+		if kind == "rocket": break # that one goes where it was sent
 		if r.alive and is_instance_valid(who) and who.enemy_of(r):
 			var a := vel.angle_to(r.chest() - global_position)
 			if a < ba: ba = a; best = r
@@ -41,7 +42,9 @@ func _physics_process(dt: float) -> void:
 	var h := _ray(global_position, global_position + vel * dt, 7)
 	if h:
 		if ghost: _done = true; visible = false; return
-		global_position = h.position; burst(); return
+		global_position = h.position
+		if kind == "rocket" and h.collider is Robot and is_instance_valid(who) and who.enemy_of(h.collider): (h.collider as Robot).hurt(float(Defs.ROCKET.direct) * who.dmg_mul, who, "missile", "limb", vel.normalized())
+		burst(); return
 	global_position += vel * dt; Sfx.hum(5000 + get_instance_id() % 1000, "thermal", global_position, -5.0, 1.35)
 	if vel.length() > 0.5: look_at(global_position + vel, Vector3.UP if absf(vel.normalized().y) < 0.95 else Vector3.RIGHT)
 	if life <= 0.0 and not ghost: burst()
@@ -91,7 +94,8 @@ var _done := false
 
 ## Flash and bang only.
 static func show_burst(g: Match, kind_: String, p: Vector3) -> void:
-	if kind_ == "stun": g.fx.blast(p, 9.0, Color("b46bff")); Sfx.play("stun", p, 4.0)
+	if kind_ == "rocket": g.fx.blast(p, 6.0, Color("ff8a3a")); Sfx.bang("boom", p, 2.0, 1.12)
+	elif kind_ == "stun": g.fx.blast(p, 9.0, Color("b46bff")); Sfx.play("stun", p, 4.0)
 	else: g.fx.blast(p, 8.0 if kind_ == "missile" else 7.0, Color("ff7a1a")); Sfx.bang("boom", p, 4.0)
 
 func burst() -> void:
@@ -100,6 +104,8 @@ func burst() -> void:
 		for r: Robot in game.robots:
 			if r.alive and (who == r or who.enemy_of(r)) and r.chest().distance_to(p) < 9.0 and not r._ray(r.chest(), p + (r.chest() - p) * 0.1, 1):
 				r.stun(2.4 if r != who else 1.2); if r != who: r.hurt(12.0, who, "stun", "limb", (r.chest() - p).normalized())
+	elif kind == "rocket":
+		var w := Defs.ROCKET; game.explode(p, w.wide, w.dmg, who, "missile", w.own, w.push, w.juggle)
 	else:
 		var big := kind == "missile"
 		game.explode(p, 8.0 if big else 7.0, 190.0 if big else 150.0, who, "missile" if big else "explosive", 0.45)

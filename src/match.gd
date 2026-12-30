@@ -4,6 +4,7 @@ class_name Match extends Node3D
 signal finished
 var rules: Dictionary
 var ffa := false
+var rockets := false # Rocket Bonk: nothing but launchers, up where one can fall off
 var arena: Arena
 var fx: Fx
 var robots: Array = []
@@ -37,7 +38,7 @@ var _pid := 0
 
 func setup(r: Dictionary, p := {}) -> void:
 	if p.is_empty(): p = pack(r, [Net.card()])
-	rules = p.rules; ffa = rules.mode == 1; order = p.order; mallet_round = p.mallet_round; roster = p.roster
+	rules = p.rules; ffa = rules.mode >= 1; rockets = rules.mode == 2; order = p.order; mallet_round = p.mallet_round; roster = p.roster
 	if Net.on(): host = Net.hosting(); link = Link.new(); link.g = self
 
 ## Everything that has to be the same on every Deck: arena order, which round is mallets, and who is in it.
@@ -46,8 +47,10 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 	if r.map > 0: out.order = [int(r.map) - 1]
 	elif r.map == 0: out.order = Defs.JOURNEY.duplicate()
 	else: out.order.shuffle()
+	if r.mode == 2: # only where there is an edge to be blown over
+		var up := range(Defs.MAPS.size()).filter(func(i: int) -> bool: return Defs.MAPS[i].kind == "isles"); out.order = [int(r.map) - 1] if int(r.map) - 1 in up else up; out.rules.mallet = 1; if r.map < 0: out.order.shuffle()
 	var needed := int(ceilf(r.rounds / 2.0)) # rounds that are always played
-	if r.mallet == 0 and r.rounds > 1: out.mallet_round = randi_range(2, maxi(2, needed)) if r.rounds > 2 else 2
+	if out.rules.mallet == 0 and r.rounds > 1: out.mallet_round = randi_range(2, maxi(2, needed)) if r.rounds > 2 else 2
 	var count := [0, 0]; var split: bool = r.get("pals", 0) == 1
 	for i in people.size():
 		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; if r.get("even", 0) == 1: e.traits = Defs.levels(3)
@@ -98,7 +101,7 @@ func begin_round(n := 0, m := false) -> void:
 	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
 	if arena.dolls: arena.dolls.game = self
 	if host: _pickups()
-	if not mallet: Crate.warm()
+	if not mallet and not rockets: Crate.warm()
 	team_kills = [0, 0]
 	for r: Robot in robots:
 		r.arena = arena; r.kills = 0; r.deaths = 0; r.streak = 0; r.sd_used = false; r.alive = false; r.nemesis = null; r.snaps.clear()
@@ -122,7 +125,7 @@ func refit() -> void:
 
 func begin_play() -> void:
 	if link: Dolls.start()
-	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else "FIGHT!", "", 1.4)
+	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else ("ROCKET BONK!" if rockets else "FIGHT!"), "", 1.4)
 	if host: tell("live", [])
 
 func _spawn_for(r: Robot) -> Dictionary:
@@ -144,8 +147,9 @@ func _pickups() -> void:
 	for i in mini(int(spots.size() * (0.5 if mallet else 0.8)), 20 if mallet else 32):
 		var k: String = kinds[i % kinds.size()]
 		if mallet and k in ["ammo", "munition"]: k = ["booster", "jump", "kit"].pick_random()
+		if rockets: k = ["booster", "jump", "light"][i % 3]
 		_add_pickup(k, spots[i].pos, spots[i].up)
-	if mallet: return
+	if mallet or rockets: return
 	var i := 0
 	var heavies := Defs.HEAVIES.duplicate(); heavies.shuffle()
 	for h: Dictionary in arena.heavy_spots: _add_pickup(heavies[i % heavies.size()], h.pos, h.up); i += 1
@@ -223,7 +227,7 @@ func _physics_process(dt: float) -> void:
 				if p.on and (p.kind == "gun" or p.kind in Defs.HEAVIES) and player.global_position.distance_squared_to(p.pos) <= 5.5 and (player.near.is_empty() or player.global_position.distance_squared_to(p.pos) < player.global_position.distance_squared_to(player.near.pos)): player.near = p
 			if player.brain and player.near and _bot_wants(player, player.near): grab(player, player.near)
 		return
-	if state == "live" and not mallet:
+	if state == "live" and not mallet and not rockets:
 		_sky -= 0.06; if _sky <= 0.0: _sky = randf_range(60.0, 85.0) if drop_in() else 10.0
 	for i in range(pickups.size() - 1, -1, -1):
 		var p: Dictionary = pickups[i]
@@ -346,7 +350,8 @@ func launch(kind: String, pos: Vector3, vel: Vector3, who: Robot, ghost := false
 	var s: Shell = Energy.Orb.new() if Energy.SHELLS.has(kind) else Shell.new(); s.ghost = ghost; s.id = _sid; s.kind = kind; s.game = self; s.who = who; s.vel = vel; s.add_to_group("temp"); add_child(s); s.global_position = pos; s.reset_physics_interpolation(); return s
 var _sid := 0
 
-func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, self_mul: float) -> void:
+## push: how hard it throws, and juggle: how much harder whoever is in the air already.
+func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, self_mul: float, push := 1.0, juggle := 1.0) -> void:
 	if state != "live" or not p.is_finite(): return
 	if arena.dolls: arena.dolls.blast(p, radius, dmg, who)
 	for r: Robot in robots:
@@ -354,9 +359,15 @@ func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, se
 		var to := r.chest() - p; var d := to.length()
 		if d > radius or (d > 1.0 and r._ray(r.chest(), p + to.normalized() * 0.4, 1)): continue
 		var k := 1.0 - (d / radius) * 0.75; var dir := to.normalized() if d > 0.05 else r.up
-		r.shove(dir * 8.5 * k + r.up * 4.0 * k)
+		var up_there := not r.on_floor; r.shove((dir * 8.5 * push + r.up * 4.0) * k * (juggle if up_there and r != who else 1.0)); if juggle > 1.0 and r != who: _keep_up(r, who, up_there)
 		var amt := dmg * k * (self_mul if r == who else 1.0) * (who.dmg_mul if who and r != who else 1.0)
 		if amt > 0.5: r.hurt(amt, who, with, "leg" if r.at_feet(p) else "limb", dir)
+
+## Rocket Bonk: how often in a row somebody was hit without touching the ground in between.
+var _aloft := {}
+func _keep_up(r: Robot, who: Robot, up_there: bool) -> void:
+	_aloft[r.idx] = int(_aloft.get(r.idx, 1)) + 1 if up_there else 1
+	if up_there and who == player: Sfx.play("bonk", r.chest(), -4.0, minf(2.0, 0.9 + 0.16 * _aloft[r.idx])); toast("AIR BONK" + (" x%d" % (_aloft[r.idx] - 1) if _aloft[r.idx] > 2 else ""), "", 0.9, Color("ffd166")); _xp(10 * (_aloft[r.idx] - 1))
 
 func firewall(xf: Transform3D, echo := false) -> void:
 	if not echo: tell("wall", [xf])
@@ -373,7 +384,8 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	if Defs.MELEE.has(with): verb = Defs.MELEE[with].verb
 	elif with == "riposte": verb = "LAUNCHED"
 	elif with == "the river": verb = "cooked"
-	elif with == "the void": verb = "saw off"
+	elif with == "the void": verb = "BONKED OFF:" if rockets else "saw off"
+	elif rockets and with == "missile": verb = "BONKED"
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
 	elif with == "core blast": verb = "caught in the blast of"
@@ -382,7 +394,7 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
 	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else ("got lost in space" if with == "the void" else "went for a swim" if with == "the river" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
-	if not mallet and host:
+	if not mallet and not rockets and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
 		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
 	if who == player and not own and state == "live": _reward(v, with, zone)

@@ -16,7 +16,7 @@ func go() -> void:
 	for s: String in str(a.get("cams", SHOTS.get(m, "0,2,0,0,0"))).split(";"):
 		var q := s.split_floats(","); var at := Vector3(q[0], q[1], q[2]); var up := Vector3.UP
 		if a.has("abs"): pass # y as it is
-		elif A.kind == "terrain": at.y += A.height(at.x, at.z)
+		elif A.kind in ["terrain", "isles"]: at.y += maxf(0.0, A.height(at.x, at.z))
 		elif A.kind == "cyl": at = A._cyl(q[0] / float(A.cfg.radius), q[2]); up = -Vector3(at.x, at.y, 0).normalized(); at += up * q[1]
 		elif A.kind == "stack": pass # y is the height above the street
 		elif A.spawns.size(): var sp: Dictionary = A.spawns[(i * 7) % A.spawns.size()]; up = sp.up; at = sp.pos + up * 2.0

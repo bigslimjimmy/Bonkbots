@@ -174,7 +174,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 			for i in mini(a[2].size(), g.robots.size()): var e: Variant = a[2][i]; if e is Array and e.size() == 4: var o: Robot = g.robots[i]; o.kills = int(e[0]); o.deaths = int(e[1]); o.total = int(e[2]); o.wins = int(e[3])
 		"spawn": r.life = a[4]; r.spawn({pos = a[1], up = a[2].normalized(), yaw = a[3]})
 		"shot": if r.alive and a[1] in guns: _shot(r, a[1], a[2])
-		"launch": if a[1] in ["missile", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true); if a[1] == r.loadout.get("mun", ""): r.throw_t = 0.3
+		"launch": if a[1] in ["missile", "rocket", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true); if a[1] == r.loadout.get("mun", ""): r.throw_t = 0.3
 		"knock": var s: Variant = _ghosts.get([a[0], a[1]]); if is_instance_valid(s): s.global_position = a[2]; s.vel = a[3].limit_length(80.0) # it hit a robot over there
 		"dash": g.fx.dash(a[1], a[2].limit_length(1.0), r.up, r.build.kind == "xeno")
 		"burst":
