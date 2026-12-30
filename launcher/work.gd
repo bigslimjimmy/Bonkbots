@@ -3,9 +3,9 @@ extends RefCounted
 ## Nothing here can stop the player from playing: a new version is built in a folder beside the others and only becomes the current
 ## one when it is complete, checked and safely on the disk.
 
-const Store := preload("res://store.gd")
-const Hub := preload("res://hub.gd")
-const Manifest := preload("res://manifest.gd")
+const Store := preload("store.gd")
+const Hub := preload("hub.gd")
+const Manifest := preload("manifest.gd")
 const API := "https://api.github.com/repos/"
 const FILE := ["Accept: application/octet-stream"]
 const FRESH := 600          # seconds an answer from GitHub counts as new
@@ -153,13 +153,13 @@ func _link(a: Dictionary) -> String:
 ## Is that release newer than what's here, and could we install it?
 func _judge(memo: Dictionary) -> String:
 	var rel: Dictionary = memo.release; var raw := Marshalls.base64_to_raw(memo.raw); var m := Manifest.read(raw); var cur := store.current(); var have := Store.number_of(cur)
-	if m.why == "newer": return _fail("The newest release needs a newer launcher than this one. Get the new BonkBots-Setup from github.com/%s." % store.source())
+	if m.why == "newer": return _fail("The newest release needs a newer launcher than this one. Get the new %s from github.com/%s." % [Store.SETUP, store.source()])
 	if m.why != "": return _fail("The newest release can't be used: %s. Whoever made it should build it again." % m.why)
 	if m.version != rel.get("version"): return _fail("Release %s says inside that it's %s. That's a mistake in the release, so it was left alone." % [rel.get("version"), m.version])
 	var o := {version = m.version, size = m.size, total = m.total, zip = rel.zip, m = m, raw = raw, sig = memo.get("sig", ""), stop = "", notes = rel.notes if String(rel.get("notes", "")) != "" else m.notes}
 	var way := Store.compare(m.version, have) if have != "" else 1; var mine: String = ProjectSettings.get_setting("application/config/version")
-	if Store.compare(m.min_launcher, mine) > 0: o.stop = "%s needs a newer launcher than this one. Get the new BonkBots-Setup from github.com/%s." % [m.version, store.source()]
-	elif engine(m.engine) == "": o.stop = "%s needs Godot %s, which isn't in this copy. Get the new BonkBots-Setup from github.com/%s." % [m.version, m.engine, store.source()]
+	if Store.compare(m.min_launcher, mine) > 0: o.stop = "%s needs a newer launcher than this one. Get the new %s from github.com/%s." % [m.version, Store.SETUP, store.source()]
+	elif engine(m.engine) == "": o.stop = "%s needs Godot %s, which isn't in this copy. Get the new %s from github.com/%s." % [m.version, m.engine, Store.SETUP, store.source()]
 	else: o.stop = _signed(o)
 	_put({offer = o, news = "new" if way > 0 else ("same" if way == 0 else "older")})
 	if way == 0: return "You have the newest version."
@@ -169,8 +169,9 @@ func _judge(memo: Dictionary) -> String:
 	return "%s is out. %s to download." % [m.version, mb(m.size)]
 
 ## The Godot for a version: ours, one that came in the package, or one in the home folder. launcher/run.sh looks in the same places.
+## On Windows there is one, the program itself.
 func engine(want: String) -> String:
-	for p in [store.root.path_join("engine/%s/godot" % want), OS.get_environment("HOME").path_join(".local/share/godot-%s/godot" % want)]: if FileAccess.file_exists(p): return p
+	if not Store.WINDOWS: for p in [store.root.path_join("engine/%s/godot" % want), OS.get_environment("HOME").path_join(".local/share/godot-%s/godot" % want)]: if FileAccess.file_exists(p): return p
 	var v := Engine.get_version_info(); return OS.get_executable_path() if want == "%d.%d" % [v.major, v.minor] else ""
 
 ## Optional signature. With a key (it came with this copy, or with the first signed update) only releases signed by it are accepted.
@@ -215,7 +216,7 @@ func _install() -> String:
 	var name: String = m.version; var k := 2
 	while DirAccess.dir_exists_absolute(store.dir(name)): name = "%s+r%d" % [m.version, k]; k += 1
 	store.sync(); _hold("rename")
-	if DirAccess.rename_absolute(fresh, store.dir(name)) != OK: store._rm(fresh); return _fail("The new version couldn't be put in its place. Nothing has changed.")
+	if not Store.move(fresh, store.dir(name)): store._rm(fresh); return _fail("The new version couldn't be put in its place. Nothing has changed.")
 	DirAccess.remove_absolute(zip); return _switch(name, o)
 
 func _download(o: Dictionary, part: String, zip: String) -> String:
@@ -223,7 +224,7 @@ func _download(o: Dictionary, part: String, zip: String) -> String:
 	for go in 5: # Wi-Fi hiccups: carry on where it stopped. The fifth turn is only there to pick up what the fourth finished
 		var have := FileAccess.get_size(part) if FileAccess.file_exists(part) else 0
 		if have > size: DirAccess.remove_absolute(part); have = 0
-		if have == size: return "" if DirAccess.rename_absolute(part, zip) == OK else "The download couldn't be saved."
+		if have == size: return "" if Store.move(part, zip) else "The download couldn't be saved."
 		if go == 4: break
 		var f := FileAccess.open(part, FileAccess.READ_WRITE if have > 0 else FileAccess.WRITE); if f == null: return "The download couldn't be saved. Is the disk full, or the folder locked?"
 		var sink := {file = f, have = have, size = size}; var t0 := Time.get_ticks_msec(); var from := have; _step(0, "Asking GitHub for it.", float(have) / size); _hold("download")
@@ -256,7 +257,7 @@ func _unpack(zip: String, to: String, m: Dictionary, text: String) -> String:
 		f.store_buffer(b); f.close()
 		if FileAccess.get_size(out) != int(m.files[p][0]): z.close(); return _full()
 		if FileAccess.get_sha256(out) != m.files[p][1]: z.close(); return "One of the files (%s) isn't what the release says it should be. Nothing has changed." % p
-		if p.ends_with(".sh"): FileAccess.set_unix_permissions(out, 493) # rwxr-xr-x
+		if p.ends_with(".sh") and not Store.WINDOWS: FileAccess.set_unix_permissions(out, 493) # rwxr-xr-x
 		i += 1; _step(2, "%d of %d files" % [i, n], float(i) / n); if i == n / 2: _hold("unpack")
 	z.close(); return "" if Store.write(to + "/manifest.json", text) else _full()
 func _full() -> String: return "The disk is full, so the new version was thrown away. Make some room and try again." if store.room() < 5000000 else "The new version couldn't be written to the disk. Nothing has changed."
@@ -265,16 +266,26 @@ func _full() -> String: return "The disk is full, so the new version was thrown 
 func _prepare(d: String, want: String) -> String:
 	_step(3, "Getting it ready for this device. This takes a few seconds."); var home := d + "/.godot/home"; DirAccess.make_dir_recursive_absolute(home); _hold("prepare")
 	var a := PackedStringArray(["XDG_DATA_HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_CACHE_HOME=" + home, "timeout", "-k", "5", "280", engine(want), "--headless", "--path", d, "--import"])
-	var pid := OS.create_process("env", a); var gone := false; if pid <= 0: return "Godot couldn't be started to get the new version ready. Nothing has changed."
+	var pid := OS.create_process("env", a) if not Store.WINDOWS else _alone(home, engine(want), PackedStringArray(["--headless", "--path", d, "--import"])); var gone := false; if pid <= 0: return "Godot couldn't be started to get the new version ready. Nothing has changed."
 	var t := Time.get_ticks_msec()
 	while OS.is_process_running(pid):
 		OS.delay_msec(100); _put({part = 1.0 - exp((t - Time.get_ticks_msec()) / 5000.0)})
-		if hub.stop and not gone: gone = true; OS.execute("kill", ["-TERM", str(pid)]) # `timeout` passes it on to Godot
-	if gone: return "Stopped."
+		var late := Store.WINDOWS and Time.get_ticks_msec() - t > 280000
+		if (hub.stop or late) and not gone:
+			gone = true
+			if Store.WINDOWS: OS.kill(pid)
+			else: OS.execute("kill", ["-TERM", str(pid)]) # `timeout` passes it on to Godot
+	if gone: return "Stopped." if hub.stop else "The new version couldn't be made ready in time. You keep the one you have."
 	var code := OS.get_process_exit_code(pid); store._rm(home)
 	if store.room() < 5000000: return _full()
 	if code != 0 or not _imported(d): return "The new version couldn't be made ready on this device (code %d). You keep the one you have." % code
 	return ""
+
+## The same on Windows, which has no `env`: a new process takes over what ours has at that moment.
+func _alone(home: String, exe: String, a: PackedStringArray) -> int:
+	var was := {}; for k: String in ["APPDATA", "LOCALAPPDATA", "TEMP"]: was[k] = OS.get_environment(k); OS.set_environment(k, home.replace("/", "\\"))
+	var pid := OS.create_process(exe, a); for k: String in was: OS.set_environment(k, was[k])
+	return pid
 
 func _switch(folder: String, o: Dictionary) -> String:
 	_step(4, "Switching over.", 1.0); var was := Store.number_of(store.current()); _hold("switch")

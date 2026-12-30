@@ -1,0 +1,26 @@
+; What "Bonk Bots.exe" opens on Windows. It lies beside the program and stays as it is; the versions of the game are in versions\, each with
+; its launcher, and start.gd shows the launcher of the current one. The settings are those of launcher/project.godot.
+config_version=5
+
+[application]
+config/name="Bonk Bots Launcher"
+config/version="1.2.0"
+run/main_scene="res://start.tscn"
+run/low_processor_mode=true
+config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0.055, 0.108, 0.11, 1)
+boot_splash/show_image=false
+
+[debug]
+file_logging/enable_file_logging.pc=false
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.055, 0.108, 0.11, 1)

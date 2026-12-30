@@ -244,7 +244,7 @@ t_broken() {
 	fresh; echo '139 31' > "$root/versions/0.1.0/behave"; rm -f "$box/played"; LIMIT=45 screen "wait:0.3 a wait:25"; has "The game closed by itself after 31 seconds. Sorry about that."
 }
 t_selfupdate() {
-	fresh; sed -i 's/^config\/version=.*/config\/version="1.7.0"/' "$box/src/0.4.0/launcher/project.godot" 2>/dev/null || true; stock 0.1.0 0.4.0; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/0.1.0/launcher/project.godot")" 1.1.0 "launcher 1.1.0 installs it"
+	fresh; sed -i 's/^config\/version=.*/config\/version="1.7.0"/' "$box/src/0.4.0/launcher/project.godot" 2>/dev/null || true; stock 0.1.0 0.4.0; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/0.1.0/launcher/project.godot")" 1.2.0 "launcher 1.2.0 installs it"
 	screen "until:is_out down a wait:25"; has "SCREEN Updated to 0.4.0"; has "THE NEW LAUNCHER SPEAKING"; is "$(sed -n 's/^config\/version="\(.*\)"/\1/p' "$root/versions/$(current)/launcher/project.godot")" 1.7.0 "and launcher 1.7.0 runs afterwards"
 }
 unplug() { pkill -KILL -s "$1" 2>/dev/null || true; pkill -KILL -f -- "$box/Bonk" 2>/dev/null || true; wait "$1" 2>/dev/null || true; } # by path as well: Godot importing for the launcher has a session of its own

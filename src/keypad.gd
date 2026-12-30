@@ -5,7 +5,7 @@ var title := ""
 var hint := ""
 var letters: String = Net.LETTERS
 var most := 12
-var code := true             # groups of four, only complete codes accepted
+var code := true             # groups of four; a code has two of them, or three when it holds an address
 var text := ""
 var on_done: Callable        # gets the text; returns "" or what is wrong with it
 var place := ""            # the arena whose colour the page has
@@ -34,11 +34,11 @@ func _key(t: String, w: float, f: Callable) -> Button:
 
 func _type(ch: String) -> void:
 	if text.length() >= most: Sfx.play("deny"); return
-	text += ch; Sfx.nav("ui_ok", -6.0); _update(); if code and text.length() == most: _go.grab_focus()
+	text += ch; Sfx.nav("ui_ok", -6.0); _update(); if code and text.length() in [Meet.LONG, most]: _go.grab_focus()
 func _delete() -> void: text = text.left(-1); Sfx.nav("ui_back", -6.0); _update()
 func _update() -> void:
 	if not code: _show.text = text + ("_" if text.length() < most else ""); return
-	var s := text.rpad(most, "·"); _show.text = "%s   %s   %s" % [s.substr(0, 4), s.substr(4, 4), s.substr(8, 4)]
+	var s := text.rpad(Meet.LONG if text.length() <= Meet.LONG else most, "·"); _show.text = "%s   %s   %s" % [s.substr(0, 4), s.substr(4, 4), s.substr(8, 4)] if s.length() > Meet.LONG else "%s   %s" % [s.substr(0, 4), s.substr(4, 4)]
 func _finish() -> void:
 	var bad: String = on_done.call(text)
 	if bad == "": Sfx.nav("ui_ok", -5.0); queue_free()

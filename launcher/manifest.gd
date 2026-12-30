@@ -2,7 +2,7 @@ extends RefCounted
 ## Reads the list that comes with a release and trusts none of it: names, sizes and hashes are checked before anything is downloaded,
 ## and the archive's own table of contents has to say exactly the same before anything is unpacked.
 
-const Store := preload("res://store.gd")
+const Store := preload("store.gd")
 const MOST_FILES := 20000
 const MOST_BYTES := 4294967296
 const MUST := ["project.godot", "bonk-bots.sh", "launcher/project.godot", "launcher/run.sh"]

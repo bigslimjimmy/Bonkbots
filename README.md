@@ -24,10 +24,11 @@ RT fire, LT throw, click right stick = zoom on/off, click left stick = sprint (a
 RB reload, LB pick up a weapon, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct. View switches between first and third person, held it shows the scores. F11: full screen or a window.
 
 ## Friends
-FRIENDS page: host, or join from the list (same Wi-Fi) or with codes (internet; both sides must type the other's code). Up to 4 players.
+FRIENDS page: host, or join from the list (same Wi-Fi) or with the host's code of eight letters (internet). Up to 4 players.
+`src/meet.gd`: both devices leave their addresses, encrypted with the code, on a public notice board (ntfy.sh) and then open the way to each other at the same time. `src/door.gd` asks the router for an open port (UPnP). If the board is down there are the old long codes, typed in on both sides.
 Each Deck runs its own player; the host runs bots, pickups, clock and score. Raise `VERSION` in `src/net.gd` whenever messages, weapons or arenas change.
 Two strict (symmetric) routers, or one strict and one port-filtering, can't be punched; there is no relay.
-`dev/nettest.sh DIR home|strict|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`), `dev/netdiff.py` compares their logs.
+`dev/nettest.sh DIR home|strict|strictj|strict2|lan N` plays N copies in a simulated network (`LAG=40 LOSS=1`, `GPU=1`, `BOARD=1` with short codes), `dev/netdiff.py` compares their logs.
 
 ## Launcher and updates
 `launcher/` is a small Godot project of its own (PLAY, UPDATES, OPTIONS). It asks GitHub for the newest release, checks it file by file, unpacks it beside the old version and switches over; the version before stays as the way back.
@@ -37,7 +38,7 @@ Private projects need an access key on each device (`state/access-key`, readable
 `dev/launchtest.sh` tests all of it against a pretend GitHub. `dev/harness.gd --menu --bay=DIR` takes the launcher's pictures from the game.
 
 ## Windows
-`dev/windows.sh OUTDIR GODOT.zip` turns a finished build into `BonkBots-Windows-VERSION.zip`: the same game with Godot's own Windows program, no launcher, no updates by itself. Tested under Proton; it plays with Decks of the same version.
+`dev/windows.sh OUTDIR GODOT.zip` turns a finished build into `BonkBots-Windows-VERSION.zip`: the same game and launcher with Godot's own Windows program. It updates itself from the same release files as the Deck. `dev/windows/` is the small project beside the program; an update never touches it, so change it only if you must: everybody would need the new zip. Tested under Proton; it plays with Decks of the same version.
 
 ## Music
 `mus/` (makers and licences in `mus/README.md`), `src/radio.gd` plays it: hangar tunes, a new track every round with its drop on GO.

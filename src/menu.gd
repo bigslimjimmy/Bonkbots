@@ -268,10 +268,10 @@ func _type(title: String, hint: String, code: bool, done: Callable, start := "")
 	scroll.visible = false; keypad.tree_exited.connect(func() -> void: if is_inside_tree(): scroll.visible = true; open.call_deferred(FRIENDS, 0)); ui.add_child(keypad)
 
 func _my_code() -> void:
-	if Net.code == "": _tell("No code: this Deck can't reach the internet. Friends on the same Wi-Fi can still join.", P.hot); return
-	var b := _row("YOUR CODE", Net.pretty(Net.code), "Send this to your friend, then type in theirs. Press A to copy it. It holds your internet address, so only share it with people you trust.", func() -> void: DisplayServer.clipboard_set(Net.pretty(Net.code)); note.text = "Copied."; Sfx.play("pickup"))
+	if Net.code == "": _tell("No code: this device can't reach the internet. Friends on the same Wi-Fi can still join.", P.hot); return
+	var b := _row("YOUR CODE", Net.pretty(Net.code), "Send this to your friends. They pick JOIN WITH A CODE and type it in, and that's all. It works until you close the game. Press A to copy it." if Net.code == Net.room else "Send this to your friend, then type in theirs. Press A to copy it. It holds your internet address, so only share it with people you trust.", func() -> void: DisplayServer.clipboard_set(Net.pretty(Net.code)); note.text = "Copied."; Sfx.play("pickup"))
 	b.custom_minimum_size.y = 62; (b.get_node("v") as Label).add_theme_font_size_override("font_size", 30)
-	if Net.strict: _tell("This internet connection gives every visitor a different door, which often blocks direct links. If it fails, try a phone hotspot or the same Wi-Fi.", P.hot)
+	if Net.code != Net.room: _tell("The page where devices find each other can't be reached, so it takes both of your codes this time." + (" This connection gives every visitor a different door, which often blocks direct links." if Net.strict else ""), P.hot)
 
 func _friends() -> void:
 	if Net.status != "": _tell(Net.status, P.pop)
@@ -281,15 +281,24 @@ func _friends() -> void:
 		_: _friends_client()
 
 func _friends_none() -> void:
-	_big_row(_row("HOST A GAME", "", "Up to three friends can join. On the same Wi-Fi they'll see your game on this page. Over the internet you swap codes.", func() -> void: Sfx.play("buy", null, -2.0); Net.host()))
+	_big_row(_row("HOST A GAME", "", "Up to three friends can join. On the same Wi-Fi they'll see your game on this page. Over the internet they type in your code.", func() -> void: Sfx.play("buy", null, -2.0); Net.host()))
 	_head("GAMES ON THIS WI-FI")
 	if Net.nearby.is_empty(): _tell("Looking… Your friend picks HOST A GAME and it shows up here.")
 	for g: Dictionary in Net.nearby.values():
 		_row("%s's game" % g.name, "Different version" if g.old else ("%d in, playing" % g.n if g.busy else "%d in" % g.n), "Press A to join. If a match is running you'll be in the next one.", func() -> void:
 			if g.old: Sfx.play("deny"); note.text = "You both need the same copy of Bonk Bots."
 			else: Net.join(g.ip, g.port))
-	_head("OVER THE INTERNET"); _row("Join with a code", "", "Your friend hosts. You send each other your codes, and the two Decks connect directly.", func() -> void: Net.prepare())
+	_head("OVER THE INTERNET"); _row("Join with a code", "", "Your friend hosts and sends you the code on their screen. Your devices then connect directly.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen after HOST A GAME.", true, _their_code))
 	_head("YOU"); _name_row()
+
+## A short code is all it takes. A long one holds the friend's address, and their router needs ours as well.
+func _their_code(t: String) -> String:
+	if Net.clean(t).length() == Meet.LONG: return Net.use_code(t)
+	var a := Net.from_code(t)
+	if a.is_empty(): return "That code doesn't look right. Check it letter by letter."
+	if a.has("old"): return "That code is from a different version of Bonk Bots. You both need the same copy."
+	Net.prepare(); _once = t; return ""
+var _once := ""              # a long code that waits for our own address
 
 func _name_row() -> void: _row("Your name", Game.data.callsign, "What the others see above your robot.", func() -> void: _type("YOUR NAME", "Up to 12 letters.", false, func(t: String) -> String:
 	if t == "": return "It needs at least one letter."
@@ -305,7 +314,7 @@ func _friends_host() -> void:
 		if Net.people.size() < 2: Sfx.play("deny"); note.text = "Wait for a friend to join first. To play alone, use the PLAY page."
 		else: Sfx.play("buy", null, -2.0); Net.begin()))
 	_head("OVER THE INTERNET"); _my_code()
-	if Net.code != "": _row("Enter your friend's code", "", "Your router only lets in people you've called. This calls your friend.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen under JOIN WITH A CODE.", true, Net.use_code))
+	if Net.code != "" and Net.code != Net.room: _row("Enter your friend's code", "", "Your router only lets in people you've called. This calls your friend.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen after they typed in yours.", true, Net.use_code))
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
 	_pick("Friends are", "In Red v Blue: all on your side against the bots, or spread over both teams.", n, "pals", [0, 1], ["Together", "Against each other"])
 	_pick("Upgrades", "The same for all: every pilot's robot gets three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
@@ -318,7 +327,8 @@ func _friends_host() -> void:
 func _friends_client() -> void:
 	if Net.conn == null: return
 	if not Net.joined:
-		if Net._want.is_empty() or Net.code != "": _my_code(); _row("Enter your friend's code", "", "It's on their screen, on this same page. They need yours too.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen under HOST A GAME.", true, Net.use_code))
+		if _once != "" and Net.code != "": var t := _once; _once = ""; Net.use_code(t)
+		if Net.code != "": _tell("Your friend has to type in your code too."); _my_code(); _row("Enter your friend's code", "", "It's on their screen, on this same page.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen after HOST A GAME.", true, Net.use_code))
 		_row("Cancel", "", "Back to the list of games.", Net.close); return
 	_tell("A match is running. You'll be in the next one." if Net.playing else "Waiting for %s to start the match." % Net.name_of(1)); _players()
 	var r: Dictionary = Net.rules

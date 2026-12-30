@@ -2,7 +2,7 @@ extends Control
 ## On-screen keys, for the update source and for the access key. Stick or D-pad moves, A types, B deletes, X removes everything, Y
 ## changes to capitals; a real keyboard and pasting work too.
 
-const Look := preload("res://look.gd")
+const Look := preload("look.gd")
 const ROWS := ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_./"]
 var title := ""; var lead := ""; var ask := ""; var good := ""; var bad := "" # what is asked for, what stands before it, and what the line below says
 var clean: Callable         # text -> the usable form of it, or ""

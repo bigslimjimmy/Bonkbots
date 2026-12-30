@@ -1,6 +1,6 @@
 extends Node
 ## Dev only: two or more copies of the game play each other without anyone at the controls. See dev/nettest.sh.
-## --nettest --as=host|join|lan --n=2 --share=DIR (codes are swapped through files there) --stun=ip:port,ip:port --secs=S --map= --mins= --rounds= --bots= --pals= --mode= --me=NAME [--quit=S]
+## --nettest --as=host|join|lan --n=2 --share=DIR (codes are swapped through files there) [--board=http://ip:port, else long codes both ways] --stun=ip:port,ip:port --secs=S --map= --mins= --rounds= --bots= --pals= --mode= --me=NAME [--quit=S] [--late=S: types the code in only then]
 var a := {}
 var t := 0.0
 var log_t := 0.0
@@ -20,8 +20,9 @@ func _snap(p: String) -> void: await RenderingServer.frame_post_draw; get_viewpo
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("="); a[p[0]] = p[1] if p.size() > 1 else "1"
+	if OS.get_name() == "Windows" and a.share.begins_with("/"): a.share = "Z:" + a.share # under Proton
 	if a.has("stun"): Net.stun = Array(a.stun.split(",")).map(func(q: String) -> Array: return [q.get_slice(":", 0), int(q.get_slice(":", 1))])
-	Game.data.callsign = a.me; get_parent().net_ai = not a.has("idle"); out = FileAccess.open("%s/%s.log" % [a.share, a.me], FileAccess.WRITE)
+	Net.meet.base = a.get("board", ""); Net.doors = a.has("doors"); Game.data.callsign = a.me; get_parent().net_ai = not a.has("idle"); out = FileAccess.open("%s/%s.log" % [a.share, a.me], FileAccess.WRITE)
 	for k: String in ["map", "mode", "minutes", "rounds", "mallet", "diff"]: if a.has(k): Game.data.rules[k] = float(a[k]) if k == "minutes" else int(a[k])
 	for k: String in ["bots", "pals"]: if a.has(k): Game.data.net[k] = int(a[k])
 	get_parent().to_menu(); get_parent().menu.open(Menu.FRIENDS)
@@ -29,18 +30,18 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	match a.as:
 		"host": Net.host()
-		"join": Net.prepare()
+		"join": if not a.has("board"): Net.prepare()
 
 func note(s: String) -> void: print("RESULT %s %.1f %s" % [a.me, t, s])
 
 func _physics_process(dt: float) -> void:
 	t += dt
 	if Net.status != said: said = Net.status; note("status: " + said)
-	if Net.code != "" and not used.has("me"): used.me = 1; note("code ok strict=%s" % Net.strict); var f := FileAccess.open("%s/%s.code" % [a.share, a.me], FileAccess.WRITE); f.store_string(Net.code)
+	if Net.code != "" and not used.has("me"): used.me = 1; note("code ok strict=%s%s" % [Net.strict, " short" if Net.code == Net.room else ""]); var f := FileAccess.open("%s/%s.code" % [a.share, a.me], FileAccess.WRITE); f.store_string(Net.code)
 	if a.as == "lan" and not asked and Net.nearby.size(): asked = true; var g: Dictionary = Net.nearby.values()[0]; note("found %s nearby" % g.name); Net.join(g.ip, g.port)
-	if a.as != "lan" and not a.has("mute") and Net.conn and Engine.get_physics_frames() % 30 == 0:
+	if a.as != "lan" and not a.has("mute") and t > float(a.get("late", "0")) and (Net.conn or (a.has("board") and a.as == "join" and Net.role == "" and not used.has("host.code"))) and Engine.get_physics_frames() % 30 == 0:
 		for f in DirAccess.get_files_at(a.share):
-			if not f.ends_with(".code") or f == a.me + ".code" or used.has(f) or (a.as == "join" and not f.begins_with("host")): continue
+			if not f.ends_with(".code") or f == a.me + ".code" or used.has(f) or (a.as == "join" and not f.begins_with("host")) or (a.has("board") and a.as == "host"): continue
 			used[f] = 1; note("typed %s: %s" % [f, Net.use_code(Net.pretty(FileAccess.get_file_as_string(a.share + "/" + f)).to_lower())])
 	if a.as == "host" and not went and Net.people.size() >= int(a.get("n", "2")): went = true; note("all in, ping %d" % Net.ping(Net.peers.keys()[0])); await get_tree().create_timer(1.0).timeout; Net.begin()
 	var g: Match = get_parent().game
