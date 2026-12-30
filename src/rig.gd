@@ -302,7 +302,7 @@ var armless := 0
 func unhand(gone: int) -> void:
 	armless = gone; if arms.size(): arms[0][1].visible = gone < 1; arms[1][1].visible = gone < 2; gun.visible = gone < 2
 ## Where an arm hangs that has nothing to do any more.
-func _dangle(i: int, swing: float) -> Vector3: return aim.basis.orthonormalized().inverse() * (Vector3((i * 2 - 1) * (float(R.shoulder) + 0.13), -float(R.armu) - 0.12, 0.02 + swing * (0.16 if i else -0.16)) + Vector3(0, 0.02 * sin(_t * 2.3 + i), 0))
+func _dangle(i: int, swing: float) -> Vector3: var l := (float(R.armu) + float(R.arml)) * 0.97; var a := 0.30 + 0.03 * sin(_t * 2.3 + i); return arms[i][0].position + aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * sin(a) * l, -cos(a) * l, 0.06 + swing * (0.34 if i else -0.34)) # no elbow left to bend: the stump just hangs and swings
 
 ## Pushed by a hit: along `dir`, in the world. 1 is a hard one.
 func jolt(dir: Vector3, k: float) -> void:

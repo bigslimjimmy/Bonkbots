@@ -30,7 +30,7 @@ Play together over the internet
   Meanwhile the game may ask your router to keep a door open for it (UPnP). It closes the door again afterwards.
 
 If it won't connect
-  - All of you need the same version, 0.12.0 or newer. The number is on the first page.
+  - All of you need the same version, 0.13.0 or newer. The number is on the first page.
   - It can take up to 40 seconds with some internet connections. Leave the page open that long.
   - Two connections that both turn visitors away can't reach each other. Many mobile networks and some campus Wi-Fi do that. The game says so
     when it happens. It's enough if one of you uses another connection.
