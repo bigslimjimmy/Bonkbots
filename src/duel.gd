@@ -98,7 +98,7 @@ func tick(dt: float) -> void:
 			if act == GUARD and r.armless: _go(IDLE); lowered = 0.0 # it takes two to hold that against anybody
 			if act == IDLE and guard and servo > 0.0 and not r.down() and not r.armless and r.kit_t <= 0.0:
 				_go(GUARD); if lowered >= float(D.again): raised = 0.0; lowered = 0.0; r._say("draw", r.chest(), -12.0, 1.25)
-			elif act == GUARD and not guard: _go(IDLE); lowered = 0.0
+			elif act == GUARD and not guard and (raised >= float(D.least) or _want != IDLE): _go(IDLE); lowered = 0.0 # a tap is enough for a parry
 		WIND:
 			if _want == DODGE and _take(w): r.wind = 0.0; return
 			if r.fire: r.wind = minf(1.0, r.wind + dt / float(w.full) * (1.0 + r.gain("strength", "wind")))

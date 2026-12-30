@@ -44,13 +44,13 @@ const ROCKET := {name = "Comet Launcher", slot = "rocket", endless = true, shout
 	speed = 36.0, wide = 5.5, direct = 34.0, own = 0.12, push = 2.0, juggle = 1.25}
 const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk", duel = BLOWS}
 const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Out of service", duel = BLOWS} # the first of them, put away
-const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 30.0, rpm = 140.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
+const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 33.0, rpm = 156.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
 	say = {swing = "slash", hit = "cut", block = "clash"}, verb = "SLICED", shout = "SLICE", bounce = 0.0,
-	duel = {reach = 2.65, carry = 4.4, guard = 0.18, full = 0.72, mass = 1, poise = 0.0,
-		light = [{up = 0.35, down = 0.29, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
-			{up = 0.32, down = 0.29, dmg = 30.0, cost = 11.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
-			{up = 0.43, down = 0.45, dmg = 44.0, cost = 16.0, push = 6.0, lift = 1.4, weight = 20.0, arc = 0.50, zone = "head"}],
-		heavy = {up = 0.28, down = 0.50, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
+	duel = {reach = 2.65, carry = 4.4, guard = 0.18, full = 0.66, mass = 1, poise = 0.0,
+		light = [{up = 0.30, down = 0.24, dmg = 33.0, cost = 9.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
+			{up = 0.27, down = 0.24, dmg = 33.0, cost = 9.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
+			{up = 0.38, down = 0.38, dmg = 50.0, cost = 13.0, push = 6.0, lift = 1.4, weight = 20.0, arc = 0.50, zone = "head"}],
+		heavy = {up = 0.26, down = 0.42, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
 		sweep = {up = 0.40, down = 0.46, dmg = 18.0, cost = 16.0, push = 3.5, lift = 0.6, weight = 18.0, arc = 0.0, reach = 2.7, zone = "leg"},
 		riposte = {up = 0.32, down = 0.52, dmg = 140.0, cost = 0.0, push = 12.0, lift = 6.5, weight = 0.0, arc = 0.40, reach = 3.2, zone = "head"}}}
 const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
@@ -58,7 +58,7 @@ const ARMS := ["hammer", "sword"] # what one can bring to a mallet round
 ## Fighting hand to hand, the same for every weapon that has a `duel` table of its own. Servo power is what blows, dodges and a held guard are paid with.
 const DUEL := {
 	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
-	parry = 0.20, again = 0.28, gain = 25.0, # a guard this young throws the blow back. It has to have been down this long, or it is only a guard
+	parry = 0.20, again = 0.28, gain = 25.0, least = 0.17, # a guard this young throws the blow back. It has to have been down this long, or it is only a guard. However short the tap, it stays up for `least`
 	reel = 1.60, broken = 1.30, flinch = 0.30, clash = 0.40, # how long one is open after being parried, after a broken guard, after a hit, after hitting a guard
 	dodge = {cost = 20.0, back = 0.7, tiers = [{t = 0.46, safe = [0.02, 0.33], speed = 14.6}, {t = 0.52, safe = [0.02, 0.32], speed = 12.0}, {t = 0.60, safe = [0.03, 0.30], speed = 9.0}]}, # seconds, those in which nothing touches it, metres a second: light, middling and heavy. Agility 4 makes everything one step lighter
 	face = 0.10, spine = 0.80, back = 2.2, armour = 0.30, # how far round a guard reaches; how squarely from behind a blow has to come to find the spine, and what it is worth then; from how far wound up on the weight of the weapon counts for its owner
