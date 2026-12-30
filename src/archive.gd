@@ -144,7 +144,7 @@ func _guns(kind: String, k: int) -> void:
 		var d: Dictionary = Defs.BLADES[id]; var g := Models.blade(Models.key("sword", kind), id); var c := _cell(k, Rect2(x + 92 + n * step_ + 1.0, y + 4.0, step_ - 3.0, 36), "", "%s blade: %s." % [d.name, d.note], func(c_: Cell) -> void:
 			if _own(c_, "blade", id, d): l.blade = id; _done(), func() -> void: _hold(kind, "sword", "", {}, "", id), func(c_: Cell) -> void: _stand(c_, "blade", id, d, l.blade == id))
 		c.shape = Cell.COAT; c.coats = [(g.mid as Color).to_html(false), (g.deep as Color).to_html(false), (g.hot as Color).to_html(false)]; n += 1
-	n = 0; var sx: float = SIDE[k] + 14.0
+	n = 0; var sx: float = SIDE[k] + 14.0; var gap_ := 152.4 / Defs.GLOWS.size()
 	for id: String in Defs.SKINS[kind]:
 		var d: Dictionary = Defs.SKINS[kind][id]; var c := _cell(k, Rect2(sx + n % 4 * 38.0, 614 + n / 4 * 38, 35, 35), "", "%s: %s." % [d.name, d.get("note", "On every gun")], func(c_: Cell) -> void:
 			if _own(c_, "skin", id, d): Game.data.lines[kind].skin = id; _done(), func() -> void: _hold(kind, "", "", Defs.finish(id, kind, l.main, Game.made(l.main, kind))), func(c_: Cell) -> void: _stand(c_, "skin", id, d, Game.data.lines[kind].skin == id))
@@ -173,9 +173,9 @@ func _parts(kind: String, k: int) -> void:
 		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * step_, 655, step_ - 2.0, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func(c_: Cell) -> void:
 			if _own(c_, "paint", id, d): o.paint = id; _done(), func() -> void: var look := o.duplicate(); look.paint = id; _wear(kind, look), func(c_: Cell) -> void: _stand(c_, "paint", id, d, o.paint == id); var base: Array = Defs.COATS[kind][o.torso]; c_.coats = [d.a if d.a != "" else base[0], d.b if d.b != "" else base[1]])
 		c.shape = Cell.COAT; n += 1
-	n = 0; var sx: float = SIDE[k] + 14.0
+	n = 0; var sx: float = SIDE[k] + 14.0; var gap_ := 152.4 / Defs.GLOWS.size()
 	for id: String in Defs.GLOWS:
-		var c := _cell(k, Rect2(sx + n * 25.4, 655, 22, 40), "", "%s lights. In Red v Blue they show your team color." % id.capitalize(), func(_c: Cell) -> void: o.glow = id; Sfx.play("pickup"); _done(), func() -> void: var look := o.duplicate(); look.glow = id; _wear(kind, look), func(c_: Cell) -> void: c_.on = o.glow == id)
+		var c := _cell(k, Rect2(sx + n * gap_, 655, gap_ - 3.4, 40), "", "%s lights. In Red v Blue they show your team color." % id.capitalize(), func(_c: Cell) -> void: o.glow = id; Sfx.play("pickup"); _done(), func() -> void: var look := o.duplicate(); look.glow = id; _wear(kind, look), func(c_: Cell) -> void: c_.on = o.glow == id)
 		c.shape = Cell.COAT; c.coats = [Defs.GLOWS[id]]; n += 1
 
 # ---------------------------------------------------------------- the d-pad
