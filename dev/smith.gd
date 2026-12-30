@@ -134,6 +134,7 @@ static func rect(cx: float, cy: float, w: float, h: float, cut := 0.0) -> Array:
 ## Turned part: corners of the profile [[y, r], ...] are rounded over.
 func turn(pr: Array, m: Array, xf := Transform3D.IDENTITY, segs := 20, bev := 0.0015) -> void:
 	if bare and gone(m, Vector2(absf(pr[-1][0] - pr[0][0]), 2.0 * pr.reduce(func(a: float, p: Array) -> float: return maxf(a, p[1]), 0.0)).length()) and not far(xf * Vector3(0, (pr[0][0] + pr[-1][0]) * 0.5, 0)): return
+	if calm: segs = clampi(int(segs * 0.70), 8, 22); bev = bev if bev > 0.0025 else 0.0 # below the armour nobody counts the sides of a ring
 	if bev <= 0.0: bev = 1e-9
 	var L := pr.size(); var E := [] # [y0, r0, y1, r1, normal0, normal1, edge]
 	var P := []; for p: Array in pr: P.append(Vector2(p[1], p[0]))
@@ -162,7 +163,7 @@ func wire(pts: Array, r: Variant, m: Array, segs := 7, sub := 5, flat := 1.0) ->
 func skin(rows: Array, col: Color, m: Vector2, xf := Transform3D.IDENTITY, caps := true, inward := false) -> void:
 	if bare: var P := []; for r: PackedVector3Array in rows: P.append_array(Array(r)); if r == rows[-1] and gone([col, m], span(P)): return
 	super(rows, col, m, xf, caps, inward)
-func sweep(pts: Array, radii: Variant, col: Color, m := Vector2(0.9, 0.4), xf := Transform3D.IDENTITY, segs := 8, sub := 4, flat := 1.0) -> void: if not (bare and gone([col, m], span(pts)) and not far(xf * pts[pts.size() / 2])): super(pts, radii, col, m, xf, segs, sub, flat)
+func sweep(pts: Array, radii: Variant, col: Color, m := Vector2(0.9, 0.4), xf := Transform3D.IDENTITY, segs := 8, sub := 4, flat := 1.0) -> void: if not (bare and gone([col, m], span(pts)) and not far(xf * pts[pts.size() / 2])): super(pts, radii, col, m, xf, maxi(6, int(segs * 0.8)) if calm else segs, mini(sub, 3) if calm else sub, flat)
 
 ## Marks what was made since `from` as a moving part: 1 comes out with the magazine, 2 slides with the bolt. shaders/mechview.gdshader moves it.
 func tag(from: int, k: int) -> void: for i in range(from, v.size()): uv[i].x += 32.0 * k

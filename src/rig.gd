@@ -34,10 +34,11 @@ var _lean := Vector2.ZERO
 
 var _look := {}
 var clean := false        # straight from the works: no dust on the boots
+var thin := 1.0           # below 1 its parts change to their lighter versions sooner as it gets farther away
 func _part(parent: Node3D, mesh: Mesh, at: Vector3, slot: int, mud := 0.0) -> MeshInstance3D: # slot: which of the four coats of paint
 	var m := MeshInstance3D.new(); m.mesh = mesh; m.position = at; Models.dress(m, _look.a[slot], _look.b[slot], _look.glow)
 	m.set_instance_shader_parameter("mud", mud if not clean else 0.0); m.set_instance_shader_parameter("finish", R.finish[slot]); m.set_instance_shader_parameter("state", _state)
-	parent.add_child(m); meshes.append(m); return m
+	m.lod_bias = thin; parent.add_child(m); meshes.append(m); return m
 
 func build(look: Dictionary) -> void:
 	for c in get_children(): c.free()

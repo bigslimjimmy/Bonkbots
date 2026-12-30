@@ -135,7 +135,7 @@ func _ready() -> void:
 	collision_layer = 2; collision_mask = 3 | Dolls.LAYER
 	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
 	build = Models.frame(look_def); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
-	add_child(_col); add_child(rig); rig.build(look_def); rig.tread = trod
+	add_child(_col); add_child(rig); rig.thin = 1.0 if pilot else 0.68; rig.build(look_def); rig.tread = trod
 
 ## Things the others should hear or see as well.
 ## A foot comes down: what it sounds like depends on the ground.

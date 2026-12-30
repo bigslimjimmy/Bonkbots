@@ -168,13 +168,15 @@ func _planets(m: Node) -> void:
 	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 1, mallet = 0}); await ready_(m); var g: Match = m.game; var p := g.player; var L := p.pilot; g.robots[1].brain = null; if g.state != "live": g.begin_play()
 	var tip := 0.0; var fast := 0.0; var sway := 0.0; var got := 0; var long := 0.0; var pads: Array = g.arena.pads.slice(0, 8)
 	for q: Dictionary in pads:
-		p.spawn({pos = q.pos + q.up * 0.2, up = q.up, yaw = randf() * TAU}); p._padcool = 0.0; p.protect_t = 99.0; var to := g.arena.body_at(q.pos + q.vel); await ticks(3); await frames(3); var was := L.cam.global_basis.orthonormalized(); var gaze := -was.z
+		p.spawn({pos = q.pos + q.up * 0.2, up = q.up, yaw = randf() * TAU}); p._padcool = 0.0; p.protect_t = 99.0; var to := g.arena.body_at(q.pos + q.vel); await ticks(3); await frames(3); var was := L.cam.global_basis.orthonormalized(); var gaze := -was.z; var turn := 0.0; var span := 0.0 # over 30 ms: a frame's turn does not always belong to that frame's time
 		for k in 900:
 			await frames(1); var now := L.cam.global_basis.orthonormalized(); var took := get_process_delta_time(); long += took; var by := (now * was.transposed()).get_rotation_quaternion().get_angle()
-			if not p.on_floor and p._air_t > 0.05: fast = maxf(fast, minf(by, TAU - by) / maxf(took, 0.008)); sway = maxf(sway, gaze.angle_to(-now.z))
+			if not p.on_floor and p._air_t > 0.05:
+				turn += minf(by, TAU - by); span += took; sway = maxf(sway, gaze.angle_to(-now.z))
+				if span >= 0.03: fast = maxf(fast, turn / span); turn = 0.0; span = 0.0
 			was = now; if p.get_slide_collision_count() and p._air_t > 0.3: tip = maxf(tip, p.up.angle_to(-g.arena.gravity_at(p.global_position, to))); break
 		await ticks(20); got += int(p.on_floor and g.arena.body_at(p.global_position) == to)
-	ok("thrown to another planetoid it lands on its feet", got == pads.size() and tip < 0.1, [got, pads.size(), tip]); ok("the picture turns gently and keeps to what it showed", fast < 6.0 and sway < 0.05, [fast, sway]); ok("with time to look around on the way", long / pads.size() > 1.2, long / pads.size())
+	ok("thrown to another planetoid it lands on its feet", got == pads.size() and tip < 0.1, [got, pads.size(), tip]); ok("the picture turns gently and keeps to what it showed", fast < 5.5 and sway < 0.05, [fast, sway]); ok("with time to look around on the way", long / pads.size() > 1.2, long / pads.size())
 	Game.data.set.gun_view = 1; await ticks(20); var far := L.cam.global_position.distance_to(p.eye()); L._zoom = true; await ticks(50); var near_ := L.cam.global_position.distance_to(p.eye())
 	ok("zooming in from behind the shoulder stays there and comes closer", L.outside() and L._out and p.ads and not L.held.visible and p.rig.visible and near_ < far * 0.75 and near_ > 0.7 and L.nearer() > 1.05, [far, near_, L.nearer()]); L._zoom = false; Game.data.set.gun_view = 0; await ticks(20)
 
@@ -386,7 +388,8 @@ func _energy(g: Match, set_up: Callable) -> void:
 func _two_kinds(m: Node) -> void:
 	var K := Defs.KINDS.keys(); var A: Dictionary = Game.data.lines.anthro; var X: Dictionary = Game.data.lines.xeno
 	for t: Dictionary in [Defs.PAINTS, Defs.SKINS]: ok("both kinds have the same goods at the same prices", t.anthro.keys() == t.xeno.keys() and t.anthro.keys().all(func(q: String) -> bool: return t.anthro[q].cost == t.xeno[q].cost and t.anthro[q].get("ach") == t.xeno[q].get("ach")))
-	ok("every part has its counterpart", Defs.COATS.anthro.keys() == Defs.SETS.keys() and Defs.COATS.xeno.keys() == Defs.SETS.keys() and K.all(func(k: String) -> bool: return Defs.SLOTS.keys().all(func(s: String) -> bool: return Models.FRAME[k][s].keys() == Defs.SETS.keys() and Defs.PART_NOTES[k][s].keys() == Defs.SETS.keys())))
+	ok("every part has its counterpart", Defs.COATS.anthro.keys() == Defs.SETS.keys() and Defs.COATS.xeno.keys() == Defs.SETS.keys() and K.all(func(k: String) -> bool: return Defs.SLOTS.keys().all(func(s: String) -> bool: return Models.FINISH[k].keys() == Defs.SETS.keys() and Defs.PART_NOTES[k][s].keys() == Defs.SETS.keys())))
+	ok("whatever a robot wears, its build is the same", K.all(func(k: String) -> bool: return Defs.SETS.keys().all(func(s: String) -> bool: var a := Models.frame(Models.whole(k)); var b := Models.frame(Models.whole(k, s)); return a.keys().all(func(e: String) -> bool: return e == "finish" or a[e] == b[e]))))
 	var bad_ := []; var tall := []
 	for k: String in K:
 		for s: String in Defs.SETS:
