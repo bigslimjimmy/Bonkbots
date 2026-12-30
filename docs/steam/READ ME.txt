@@ -1,0 +1,10 @@
+Steam artwork for Bonk Bots
+
+Add the game to Steam first (Games, Add a Non-Steam Game). Then, in Steam's normal window (on a Deck: Desktop Mode):
+
+- cover_vertical_600x900.png     in the library, right-click the game's cover: Manage, Set custom artwork
+- cover_horizontal_920x430.png   the same, on the wide cover the game has when it is first under Recent Games
+- background_3840x1240.png       open the game's page, right-click the banner at the top: Set Custom Background
+- logo.png                       the same menu: Set Custom Logo
+
+All of it is the game itself: made by dev/keyart.gd, dev/wordmark.gd and dev/keyart.sh.
