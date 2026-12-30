@@ -11,7 +11,7 @@ signal state_in(data: PackedByteArray, from: int)
 signal left(id: int)                 # host: this player is gone
 signal ended(why: String)            # client: thrown back to the garage
 
-const VERSION := 14                  # raise when the messages or arenas change: both Decks must match
+const VERSION := 15                  # raise when the messages or arenas change: both Decks must match
 const PORT := 27466
 const FIND := 27467
 const MAX := 4
@@ -317,16 +317,23 @@ static func safe(d: Dictionary) -> Dictionary:
 	for i in 4:
 		out.look[Models.SLOTS[i]] = pick.call(look.get(Models.SLOTS[i]), Defs.SETS, "base")
 		for k: String in ["a", "b"]: var c: Variant = look.get(k); out.look[k].append(tint.call(c[i] if c is Array and c.size() == 4 else null, "d8d2c2" if k == "a" else "34383a"))
-	out.loadout = {main = pick.call(lo.get("main"), Defs.MAINS, "rifle"), side = pick.call(lo.get("side"), Defs.SIDES, "pistol"), mun = pick.call(lo.get("mun"), Defs.MUNITIONS, "explosive")}
-	for k: String in ["main", "side"]: out.loadout["sight_" + k] = Defs.sight(out.loadout[k], lo.get("sight_" + k))
+	out.loadout = safe_kit(lo, kind)
 	for t: String in Defs.TRAITS: out.traits[t] = clampi(int(tr[t]) if tr.get(t) is int or tr.get(t) is float else 0, Defs.TRAIT_MIN, Defs.TRAIT_MAX)
+	return out
+
+## What a robot of this kind takes along. A robot may carry the other kind's weapons; whether it has learnt to is up to its own Deck.
+static func safe_kit(lo: Dictionary, kind: String) -> Dictionary:
+	var pick := func(v: Variant, from: Variant, other: Variant) -> Variant: return v if v is String and v in from else other
+	var out := {main = pick.call(lo.get("main"), Defs.MAINS, "rifle"), side = pick.call(lo.get("side"), Defs.SIDES, "pistol"), mun = pick.call(lo.get("mun"), Defs.MUNITIONS, "explosive"), arm = pick.call(lo.get("arm"), Defs.ARMS, "hammer"), blade = pick.call(lo.get("blade"), Defs.BLADES, "works")}
+	for k: String in ["main", "side"]: out["sight_" + k] = Defs.sight(out[k], lo.get("sight_" + k))
+	for k: String in ["main", "side", "hammer", "sword"]: out["make_" + k] = pick.call(lo.get("make_" + k), Defs.KINDS, kind)
 	return out
 
 static func safe_pack(p: Dictionary) -> Dictionary:
 	if not p.get("rules") is Dictionary or not p.get("order") is Array or not p.get("roster") is Array: return {}
 	var num := func(v: Variant, lo: float, hi: float, other: float) -> float: return clampf(float(v), lo, hi) if v is int or v is float else other
 	var r: Dictionary = p.rules; var out := {rules = {}, order = [], roster = [], mallet_round = int(num.call(p.get("mallet_round"), -1, 99, -1))}
-	for k: Array in [["mode", 0, 1, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, Defs.TIERS.size() - 1, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["arms", 0, 1, 0], ["pals", 0, 1, 0], ["even", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
+	for k: Array in [["mode", 0, 1, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, Defs.TIERS.size() - 1, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["arms", 0, 2, 0], ["pals", 0, 1, 0], ["even", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
 	out.rules.minutes = num.call(r.get("minutes"), 0.1, 60, 5)
 	for i: Variant in p.order: if i is int and i >= 0 and i < Defs.MAPS.size(): out.order.append(i)
 	for e: Variant in p.roster: if e is Dictionary: var s := safe(e); s.id = int(num.call(e.get("id"), 0, 9999, 0)); s.team = int(num.call(e.get("team"), 0, 1, 0)); out.roster.append(s)

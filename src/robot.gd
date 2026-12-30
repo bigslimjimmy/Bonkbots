@@ -11,6 +11,7 @@ var callsign := "BOT"
 var team := 0
 var look_def := {}
 var skin := {}
+var coat := "factory"         # its name
 var loadout := {}
 var traits := {}
 var dmg_mul := 1.0
@@ -111,6 +112,7 @@ var low_k := 0.0             # 0 standing, 1 flat out
 var fall_t := 0.0            # falling over or getting up: no shooting
 var beat := 0.0              # how far into the current pull of the arms, 0 to 1
 var swept_by: Robot          # who gets the credit if it runs dry
+var swept_with := ""         # and what it was done with
 var _legwait := 0.0          # online: how long the "leg" message outranks reports that are older
 var _tactic_was := -1
 var energy := Energy.new(self) # its use of the five energy weapons
@@ -141,17 +143,21 @@ func chest() -> Vector3: return global_position + up * lerpf(1.15, 0.34, flat())
 func aimed() -> Basis: return pilot.aimed() if pilot else aim_basis * Basis(Vector3.RIGHT, pitch)
 func view_dir() -> Vector3: return -aimed().z
 func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != team)
-## What it has in its hands in a mallet round: "hammer" or "sword", the same for everybody. `cur` says "mallet" either way.
-func bat() -> String: return loadout.melee if loadout.has("melee") else (game.arms() if game else "hammer")
+## What it has in its hands in a mallet round: "hammer" or "sword", its own choice unless the rules say otherwise. `cur` says "mallet" either way.
+func bat() -> String:
+	if loadout.has("melee"): return loadout.melee
+	var all := game.forced() if game else ""; return all if all != "" else String(loadout.get("arm", "hammer"))
 func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else Defs.WEAPONS[slots[cur].id]
 func weapon_id() -> String: return bat() if cur == "mallet" else slots[cur].id
-func gear() -> Dictionary: return {make = look_def.get("kind", "anthro")} if cur == "mallet" else slots.get(cur, {})
+func gear() -> Dictionary: return {make = loadout.get("make_" + bat(), look_def.get("kind", "anthro")), blade = loadout.get("blade", "works")} if cur == "mallet" else slots.get(cur, {})
+## What the weapon in its hands is painted with.
+func paint() -> Dictionary: return Defs.finish(coat, look_def.get("kind", "anthro"), weapon_id(), gear().get("make", ""))
 func gun_key() -> String: return Models.key(weapon_id(), gear().get("make", ""))
 func sight() -> String: return gear().get("sight", "")
 func zoom() -> float: return 1.0 if cur == "mallet" else Defs.zoom(weapon_id(), sight())
-func arm() -> void: rig.hold(weapon_id(), skin, gear())
+func arm() -> void: rig.hold(weapon_id(), paint(), gear())
 ## A gun of its own, as it leaves the garage.
-func issue(s: String, mag := -1, res := -1) -> Dictionary: var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = look_def.kind, sight = Defs.sight(id, loadout.get("sight_" + s))}
+func issue(s: String, mag := -1, res := -1) -> Dictionary: var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = loadout.get("make_" + s, look_def.kind), sight = Defs.sight(id, loadout.get("sight_" + s))}
 func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
 
 func spawn(spot: Dictionary) -> void:
@@ -244,7 +250,7 @@ func _physics_process(dt: float) -> void:
 	if hurt_t > Defs.SHIELD_WAIT and shield < shield_max:
 		if hurt_t - dt <= Defs.SHIELD_WAIT: Sfx.play("shield_up", null if pilot else chest(), -6.0)
 		shield = minf(shield_max, shield + Defs.SHIELD_RATE * dt)
-	if hurt_t > 8.0: hull = minf(hull_max, hull + 5.0 * dt)
+	if hurt_t > Defs.HULL_WAIT: hull = minf(hull_max, hull + Defs.HULL_RATE * dt)
 	jump = false; slide = false; interact = false
 
 func _process(dt: float) -> void:
@@ -712,7 +718,7 @@ func _gives(zone: String) -> bool:
 ## A knee gives. Runs on every Deck; only the one that owns the robot decides it.
 func lose_leg(who: Robot, with: String, dir: Vector3, side := -1) -> void:
 	if not alive or lost >= 0: return
-	lost = side if side in [0, 1] else Wreck._side(self, dir); swept_by = who if who != self else null; fall_t = Defs.LEG.fall; beat = 0.0; _legwait = 0.6; sliding = 0.0; _lie(true)
+	lost = side if side in [0, 1] else Wreck._side(self, dir); swept_by = who if who != self else null; swept_with = with; fall_t = Defs.LEG.fall; beat = 0.0; _legwait = 0.6; sliding = 0.0; _lie(true)
 	game.fx.wrecks.leg(rig, lost, velocity, dir); rig.sever(lost); Sfx.play("clang", global_position, -4.0, 0.8); Sfx.play("pop", global_position, -2.0, 0.7); Sfx.play("sparks", global_position, -8.0, 1.2)
 	if mine:
 		game.tell("leg", [idx, lost, who.idx if who else -1, with, dir]); shield = 0.0; hull = Defs.LEG.hull; hurt_t = 0.0; reload_t = 0.0; ads = false; swing_t = 0.0; lunge_t = 0.0; lunge_at = null

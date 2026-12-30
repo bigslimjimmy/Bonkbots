@@ -39,7 +39,7 @@ func go() -> void:
 	c = Camera3D.new(); c.cull_mask = 1; c.near = 0.02; w.add_child(c); var only_kind := OS.get_cmdline_user_args()
 	for kind: String in ["anthro", "xeno"]:
 		if only_kind.size() and not kind in only_kind: continue
-		at = Image.create(800, 1168, false, Image.FORMAT_RGBA8); var X := kind == "xeno"
+		at = Image.create(800, 1268, false, Image.FORMAT_RGBA8); var X := kind == "xeno"
 		for j in M.SETS.size():
 			var set_: String = M.SETS[j]; var r := rig(kind, set_); r.rotation.y = -0.62; r.position = Vector3.ZERO; var B: Basis = r.global_basis; var R: Dictionary = r.R
 			# the head, on its shoulders
@@ -60,6 +60,14 @@ func go() -> void:
 		for id: String in Mn.GUNS:
 			var r := MeshInstance3D.new(); w.add_child(r); var key: String = M.key(id, kind); r.mesh = M.gun(key); M.skin(r, D.SKINS[kind].factory); M.fit(r, key, "scope" if id == "sniper" else "iron", true); r.position = Vector3(0, 0, 0); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = 1.12; c.position = Vector3(2.0, 0.42, -0.10); c.look_at(Vector3(0, 0, -0.10))
 			var z: float = LONG[kind][i] / 190.0; put(await snap(), Rect2i(Vector2i(i % 2 * GUN.x, PART.y * 4 + i / 2 * GUN.y), GUN), Vector2i(int((GUN.x - 12) * z), GUN.y - 6)); r.free(); i += 1
+		i = 0
+		for id: String in D.ARMS: # hammer and sword, the head to the left as the muzzles are
+			var r := MeshInstance3D.new(); w.add_child(r); var key: String = M.key(id, kind); r.mesh = M.gun(key); M.skin(r, D.SKINS[kind].factory); M.fit(r, key, "", false); var b: AABB = r.mesh.get_aabb()
+			for q: Node in (r.get_node("lit").get_children() if r.has_node("lit") else []):
+				if q is MeshInstance3D and not q.mesh.resource_path.contains("_air"): b = b.merge(q.mesh.get_aabb())
+				elif q is MeshInstance3D: q.visible = false
+			var mid := b.position.z + b.size.z * 0.5
+			c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = b.size.z / 1.08; c.position = Vector3(2.0, 0.42, mid); c.look_at(Vector3(0, 0, mid)); put(await snap(), Rect2i(Vector2i(i * GUN.x, PART.y * 4 + GUN.y * 4 + 88), GUN), GUN - Vector2i(12, 6)); r.free(); i += 1
 		i = 0; var marks := {}
 		for id: String in Mn.SMALLS:
 			var m: MeshInstance3D; var cell := Rect2i(Vector2i(i * SMALL.x, PART.y * 4 + GUN.y * 4), SMALL)

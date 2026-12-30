@@ -61,15 +61,16 @@ func build(look: Dictionary) -> void:
 	_fore = [p.arml, ["l", "r"].map(func(s: String) -> ArrayMesh: return Models.part(R.kind, look.get("arms", "base"), "armb_" + s))]
 	hold(holding)
 
-## gear: {make, sight}, as in a robot's slots.
+## gear: {make, sight, blade}, as in a robot's slots.
 var gun_key := "rifle"
+var dye := "works"         # what its blade glows in
 var both := false          # something for hand to hand, held in both of them
 func hold(id: String, skin := {}, gear := {}) -> void:
 	if live and id != holding: _draw = 0.0; _back = Vector3.ZERO; _climb = Vector3.ZERO
 	holding = id; both = Defs.MELEE.has(id); if _mag != Vector4.ZERO: _mag = Vector4.ZERO; gun.set_instance_shader_parameter("mag", _mag)
 	for i in 2: arms[i][1].mesh = _fore[1 if both else 0][i]; hands[i].visible = both; _round[i] = NAN
 	gun_key = Models.key(id, gear.get("make", style)); if skin.is_empty(): skin = Defs.SKINS[Models.kind_of(gun_key)].factory
-	gun.mesh = Models.gun(gun_key); Models.skin(gun, skin); Models.fit(gun, gun_key, Defs.sight(id, gear.get("sight"))); Models.skin(sling, Defs.SKINS.anthro.factory); var sl: Array = Models.GUNS[gun_key].get("sling", []); sling.visible = sl.size() > 0
+	gun.mesh = Models.gun(gun_key); Models.skin(gun, skin); dye = gear.get("blade", "works"); Models.fit(gun, gun_key, Defs.sight(id, gear.get("sight")), false, dye); Models.skin(sling, Defs.SKINS.anthro.factory); var sl: Array = Models.GUNS[gun_key].get("sling", []); sling.visible = sl.size() > 0
 	if sling.visible: sling.position = Vector3(-0.012, 0.0, sl[0]); sling.scale = Vector3(1, 0.8, sl[0] - sl[1])
 	Energy.fit(gun, id, skin, false, get_parent() as Robot)
 	_hold = {"missile": Vector3(0.27, 0.16, -0.22), "minigun": Vector3(0.18, -0.26, -0.40), "pistol": Vector3(0.05, 0.02, -0.52), "magnum": Vector3(0.05, 0.02, -0.52), "machpistol": Vector3(0.05, 0.02, -0.50), "sniper": Vector3(0.12, 0.02, -0.36), "gravity": Vector3(0.07, 0.02, -0.44)}.get(id, Vector3(0.13, 0.01, -0.36) if not both else Vector3(0.05, -0.2, -0.45)); gun.position = _hold; _butt = Models.BUTT.get(gun_key, 0.0)
@@ -463,7 +464,7 @@ func _streak(dt: float, duel: bool) -> void:
 		if _wake: _wake.visible = false
 		return
 	if _wake == null: _wake = MeshInstance3D.new(); _wake.mesh = ImmediateMesh.new(); _wake.top_level = true; _wake.material_override = Fx.mat(4); _wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _wake.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; _wake.custom_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0); add_child(_wake)
-	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); var k_ := 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20; _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, k_) if holding != "sword" else (Color(0.62, 0.30, 1.0, k_ * 1.9) if gun_key == "xeno_sword" else Color(1.0, 0.32, 0.16, k_ * 1.9)))
+	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); var k_ := 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20; _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, k_) if holding != "sword" else Color(_glow_(), k_ * 1.9))
 	var m: ImmediateMesh = _wake.mesh; m.clear_surfaces(); m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in n - 1: # rounded off between one frame and the next
 		var a: Array = _been[maxi(0, i - 1)]; var b: Array = _been[i]; var c: Array = _been[i + 1]; var d: Array = _been[mini(n - 1, i + 2)]
@@ -471,6 +472,8 @@ func _streak(dt: float, duel: bool) -> void:
 			var u := k / 3.0; var age := 1.0 - lerpf(b[2], c[2], u) / 0.13
 			for j in 2: m.surface_set_uv(Vector2(age, 1.0 - j)); m.surface_add_vertex((b[j] as Vector3).cubic_interpolate(c[j], a[j], d[j], u) - at)
 	m.surface_end()
+
+func _glow_() -> Color: return Models.blade(gun_key, dye).mid if Defs.BLADES.get(dye, {}).has("mid") else (Color(0.62, 0.30, 1.0) if gun_key == "xeno_sword" else Color(1.0, 0.32, 0.16))
 
 ## Rolls over the ground: turns about its own middle, and whatever is lowest at the moment touches the floor.
 var _balled := false

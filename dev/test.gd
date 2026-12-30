@@ -61,14 +61,51 @@ func _only_menus(m: Node) -> void:
 		for t in range(1, Menu.TABS.size()):
 			m.menu.open(t); await ticks(3); await press.call(JOY_BUTTON_Y); await ticks(3); ok("%s: the other robot, same page" % Menu.TABS[t], m.menu.tab == t and Game.data.kind != kind and on.call() != null, [m.menu.tab, Game.data.kind]); await press.call(JOY_BUTTON_Y); await ticks(3)
 			await press.call(JOY_BUTTON_B); await ticks(3); ok("%s: B goes back" % Menu.TABS[t], m.menu.tab == 0 and Game.data.kind == kind and on.call() != null, m.menu.tab)
+	await _choosing(m, press, on)
 	Net.role = "host"; Net.me = 1; Net.people = [Net.card()]; Net._open(Net.MAX); m.menu.open(Menu.FRIENDS); await ticks(4); var up_: Array = m.menu.buttons().filter(func(b: Button) -> bool: return name_.call(b) == "Upgrades"); ok("the host can make upgrades the same for all", up_.size() == 1, [Net.role, m.menu.tab, m.menu.buttons().map(func(b: Button) -> String: return name_.call(b))])
 	if up_.size(): up_[0].grab_focus(); await ticks(2); await press.call(JOY_BUTTON_DPAD_RIGHT); ok("and it takes", int(Net._rules().get("even", 0)) == 1, Net._rules()); await ticks(40); await _pic("host")
 	Game.data.net.even = 0; Net.close(); m.menu.open(0); await ticks(3)
 	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 12, mallet = 0}); await ready_(m); await ticks(10)
 	await press.call(JOY_BUTTON_START); await ticks(4); ok("Start pauses", m.pause != null and get_tree().paused); await _pic("pause"); ok("Resume is selected", name_.call(on.call()) == "Resume", name_.call(on.call()))
-	await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); ok("down to Leave match", name_.call(on.call()) == "Leave match", name_.call(on.call())); await press.call(JOY_BUTTON_DPAD_UP); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(4); ok("A on Resume goes on", m.pause == null and not get_tree().paused)
+	await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); await press.call(JOY_BUTTON_DPAD_DOWN); await press.call(JOY_BUTTON_DPAD_DOWN); ok("down to Leave match", name_.call(on.call()) == "Leave match", name_.call(on.call())); for i in 3: await press.call(JOY_BUTTON_DPAD_UP)
+	await ticks(2); await press.call(JOY_BUTTON_A); await ticks(4); ok("A on Resume goes on", m.pause == null and not get_tree().paused)
 	await press.call(JOY_BUTTON_START); await ticks(4); await press.call(JOY_BUTTON_B); await ticks(4); ok("B leaves the pause too", m.pause == null and not get_tree().paused); if m.pause: await press.call(JOY_BUTTON_START); await ticks(3)
-	await press.call(JOY_BUTTON_START); await ticks(4); await press.call(JOY_BUTTON_DPAD_DOWN); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(8); ok("Leave match leads to the menu", m.game == null and m.menu != null and m.menu.tab == 0 and on.call() != null)
+	await _between(m, press, on)
+	await press.call(JOY_BUTTON_START); await ticks(4); for i in 3: await press.call(JOY_BUTTON_DPAD_DOWN)
+	await ticks(2); await press.call(JOY_BUTTON_A); await ticks(8); ok("Leave match leads to the menu", m.game == null and m.menu != null and m.menu.tab == 0 and on.call() != null)
+## The robots as buttons, and trying things on: looking changes nothing, least of all the other robot.
+func _choosing(m: Node, press: Callable, on: Callable) -> void:
+	m.menu.open(0); m.menu.become("anthro"); await ticks(4); await press.call(JOY_BUTTON_DPAD_RIGHT); await ticks(20); ok("from START MATCH it is over to the Xenobot", m.menu.hovered() == "xeno" and Game.data.kind == "anthro", m.menu.hovered()); await _pic("pod")
+	await press.call(JOY_BUTTON_DPAD_LEFT); await ticks(2); ok("and back to the row", on.call() == m.menu.buttons()[0]); await press.call(JOY_BUTTON_DPAD_RIGHT); await press.call(JOY_BUTTON_B); await ticks(2); ok("B leaves everything as it was", Game.data.kind == "anthro" and on.call() == m.menu.buttons()[0])
+	await press.call(JOY_BUTTON_DPAD_RIGHT); await press.call(JOY_BUTTON_A); await ticks(6); ok("A picks the robot, and it is back to START MATCH", Game.data.kind == "xeno" and on.call() == m.menu.buttons()[0], Game.data.kind); await _pic("picked")
+	await press.call(JOY_BUTTON_DPAD_LEFT); await press.call(JOY_BUTTON_A); await ticks(6); ok("the same on the other side", Game.data.kind == "anthro" and on.call() == m.menu.buttons()[0], Game.data.kind)
+	for t: int in [Menu.LOADOUT, Menu.CHASSIS]:
+		m.menu.open(t); await ticks(4); var A: Archive = m.menu.page; var plain := {}; var saved := JSON.stringify(Game.data); var odd := []; for k: String in A.booths: plain[k] = A.booths[k]._now + A.booths[k]._has
+		for c: Control in m.menu.buttons():
+			c.grab_focus(); await get_tree().process_frame; var o: String = Game.other(c.kind); if A.booths[o]._now + A.booths[o]._has != plain[o]: odd.append("%s changes the %s" % [c.get("cap"), o])
+		(A.booths.anthro as Control).grab_focus(); await ticks(2); ok("page %d: trying things on one robot never shows on the other" % t, odd.is_empty(), odd.slice(0, 4)); ok("page %d: and nothing stays on by itself" % t, saved == JSON.stringify(Game.data) and A.booths.keys().all(func(k: String) -> bool: return A.booths[k]._now + A.booths[k]._has == plain[k]))
+	var L: Dictionary = Game.data.lines.anthro; var cells := func(kind: String, cap: String) -> Array: return m.menu.buttons().filter(func(b: Button) -> bool: return b is Archive.Cell and b.kind == kind and b.cap == cap)
+	var room: Archive.Booth = m.menu.page.booths.xeno; var coat: Array = m.menu.buttons().filter(func(b: Button) -> bool: return b is Archive.Cell and b.kind == "anthro" and b.about.begins_with(Defs.PAINTS.anthro[Defs.PAINTS.anthro.keys()[1]].name)); L.owned["paint:" + Defs.PAINTS.anthro.keys()[1]] = true; m.menu.page.fresh(); coat[0].grab_focus(); await ticks(2); await press.call(JOY_BUTTON_A); await ticks(2)
+	ok("paint goes on without the page being laid out again", L.look.paint == Defs.PAINTS.anthro.keys()[1] and is_instance_valid(room) and room == m.menu.page.booths.xeno and on.call() == coat[0] and coat[0].on, L.look.paint); L.look.paint = "works"
+	m.menu.open(Menu.LOADOUT); await ticks(4); L.stats.vs_shotgun = Defs.LEARN - 1; m.menu.page.fresh(); var twin: Control = cells.call("anthro", "XENO")[1]; twin.grab_focus(); await ticks(30); await _pic("twin"); await press.call(JOY_BUTTON_A); await ticks(2); ok("49 of them are not enough", L.loadout.main == "rifle" and not twin.own)
+	L.stats.vs_shotgun = Defs.LEARN; m.menu.page.fresh(); await press.call(JOY_BUTTON_A); await ticks(2); ok("50 are: the Anthrobot carries a Xenobot's shotgun", L.loadout.main == "shotgun" and Game.my_loadout().make_main == "xeno" and twin.on, Game.my_loadout()); ok("and nothing else is unlocked with it", not Game.may("rifle", "xeno", "anthro") and not Game.may("shotgun", "anthro", "xeno")); await ticks(20); await _pic("learnt")
+	var sword: Array = cells.call("anthro", "SWORD"); sword[0].grab_focus(); await ticks(50); await _pic("sword"); await press.call(JOY_BUTTON_A); await ticks(2); ok("a sword for the mallet rounds", Game.my_loadout().arm == "sword")
+	L.done.erase("bonk"); m.menu.page.fresh(); var blue: Control = m.menu.buttons().filter(func(b: Button) -> bool: return b is Archive.Cell and b.kind == "anthro" and b.about.begins_with("Azure"))[0]; blue.grab_focus(); await ticks(50); await _pic("blade"); await press.call(JOY_BUTTON_A); await ticks(2); ok("a blade has to be won", Game.my_loadout().blade == "works")
+	L.stats.bonks = 10; Game.check_achievements(); m.menu.page.fresh(); await press.call(JOY_BUTTON_A); await ticks(2); ok("ten kills with it, and it is blue", Game.my_loadout().blade == "azure", Game.my_loadout()); L.loadout = Game.fresh("anthro").loadout; L.stats = {}; L.done = {}; L.tokens = 6; m.menu.open(0); await ticks(3)
+
+## The pause menu: something else for the next robot, the settings, and the loadout between two robots.
+func _between(m: Node, press: Callable, on: Callable) -> void:
+	var g: Match = m.game; var p := g.player; Game.line.loadout = Game.fresh(Game.data.kind).loadout; g.refit(); g.state = "live"; g.clock = 300.0; await ticks(3); await press.call(JOY_BUTTON_START); await ticks(4); await press.call(JOY_BUTTON_DPAD_DOWN); await press.call(JOY_BUTTON_A); await ticks(12); ok("the loadout is in the pause menu", m.pause.page == Pause.KIT and on.call() != null); await _pic("kit")
+	var had: String = p.weapon_id(); await press.call(JOY_BUTTON_DPAD_RIGHT); await ticks(2); ok("left and right go through the guns", Game.line.loadout.main == "shotgun", Game.line.loadout.main); for i in 4: await press.call(JOY_BUTTON_DPAD_DOWN)
+	await ticks(20); await _pic("kit_nade"); await press.call(JOY_BUTTON_DPAD_DOWN); await press.call(JOY_BUTTON_DPAD_RIGHT); await ticks(20); ok("and through what there is for a mallet round", Game.line.loadout.arm == "sword", Game.line.loadout); await _pic("kit_arm")
+	await press.call(JOY_BUTTON_B); await ticks(3); ok("B goes back to the first page", m.pause != null and m.pause.page == Pause.FRONT); await press.call(JOY_BUTTON_DPAD_DOWN); await press.call(JOY_BUTTON_A); await ticks(4); var pad0: float = Game.data.set.pad; ok("the settings are there too", m.pause.page == Pause.SETTINGS)
+	await press.call(JOY_BUTTON_DPAD_RIGHT); await ticks(12); ok("and take effect", Game.data.set.pad > pad0, Game.data.set.pad); await _pic("pause_set"); Game.data.set.pad = pad0; var all: Array = m.pause.list.find_children("*", "Button", true, false); var off := []
+	for b: Control in all: b.grab_focus(); await ticks(2); if not m.pause.scroll.get_global_rect().grow(1.0).encloses(b.get_global_rect()): off.append(b.get("text"))
+	ok("every setting can be got to", all.size() > 20 and off.is_empty(), [all.size(), off]); await press.call(JOY_BUTTON_B); await ticks(2); await press.call(JOY_BUTTON_B); await ticks(4); ok("this robot keeps what it has", m.pause == null and p.weapon_id() == had and p.loadout.main == "shotgun", [p.weapon_id(), p.loadout])
+	p.protect_t = 0.0; p.die(null, "fist", "limb", Vector3.ZERO); await ticks(10); await _pic("dead"); await press.call(JOY_BUTTON_Y); await ticks(6); ok("scrapped, Y opens the loadout and the arena goes on", m.pause != null and m.pause.page == Pause.KIT and not get_tree().paused, m.pause); await ticks(40); await _pic("kit_quick")
+	await ticks(220); ok("the next robot waits until that is done", not p.alive and p.respawn_t < -0.5 and m.pause != null, p.respawn_t); await press.call(JOY_BUTTON_B); await ticks(6); ok("and then comes with the new gun", p.alive and p.weapon_id() == "shotgun" and m.pause == null, [p.alive, p.weapon_id()]); await ticks(10)
+	Game.line.loadout = Game.fresh(Game.data.kind).loadout; g.refit()
+
 func _only_dolls(m: Node) -> void:
 	for map in [12, 13]:
 		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 1, map = map, mallet = 0}); await ready_(m); await _dolls(m.game, map)
@@ -248,12 +285,14 @@ func _two_kinds(m: Node) -> void:
 	ok("every weapon has a model and hand positions", Models.GUNS.keys().all(func(q: String) -> bool: return Models.gun(q) != null and Holds.R.has(q) and Holds.L.has(q)))
 	Game.data.kind = "anthro"; var x0 := JSON.stringify(X); A.tokens = 50; m.menu.open(Menu.CHASSIS); await ticks(2)
 	var cells := func(kind: String, cap: String) -> Array: return m.menu.buttons().filter(func(b: Button) -> bool: return b is Archive.Cell and b.kind == kind and b.cap == cap)
-	cells.call("anthro", "STEALTH")[0].pressed.emit(); await ticks(2); ok("a stealth head costs 4 tokens and goes on", A.tokens == 46 and A.look.head == "stealth" and A.owned.has("head:stealth"), A)
+	var buy := func(c: Archive.Cell) -> void: c.grab_focus(); await ticks(1); c.pressed.emit(); await ticks(1); c.pressed.emit(); await ticks(2)
+	cells.call("anthro", "STEALTH")[0].grab_focus(); await ticks(1); cells.call("anthro", "STEALTH")[0].pressed.emit(); await ticks(1); ok("one press asks first", A.tokens == 50 and A.look.head == "base", A.tokens)
+	await buy.call(cells.call("anthro", "STEALTH")[0]); ok("a stealth head costs 4 tokens and goes on", A.tokens == 46 and A.look.head == "stealth" and A.owned.has("head:stealth"), A)
 	Game.add_xp(500); Game.bump("kills"); Game.check_achievements(); ok("the Xenobot gets none of it", JSON.stringify(X) == x0 and A.xp >= 500 and A.done.has("first"), X)
 	m.menu.become("xeno"); await ticks(3); ok("switching over shows the other career", Game.line == X and m.menu.rig.R.kind == "xeno" and m.menu.shown.head == "base", m.menu.shown); m.menu.open(Menu.LOADOUT); await ticks(2)
-	X.tokens = 1; var dots: Array = cells.call("xeno", "DOT"); dots[0].pressed.emit(); await ticks(2); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
-	dots = cells.call("xeno", "HOLO"); dots[0].pressed.emit(); await ticks(2); ok("and not without tokens", Game.sight("rifle") == "dot")
-	var t1: int = A.tokens; cells.call("anthro", "HOLO")[1].pressed.emit(); await ticks(2); ok("the other side of the page shops with its own tokens, and nobody changes places", A.tokens == t1 - 2 and X.tokens == 0 and Game.sight("shotgun", "anthro") == "holo" and Game.sight("shotgun", "xeno") == "iron" and Game.data.kind == "xeno", [A.tokens, X.tokens])
+	X.tokens = 1; var dots: Array = cells.call("xeno", "DOT"); await buy.call(dots[0]); ok("a sight is bought for one gun and fitted", X.tokens == 0 and Game.sight("rifle") == "dot" and Game.sight("smg") == "iron", X.loadout)
+	dots = cells.call("xeno", "HOLO"); await buy.call(dots[0]); ok("and not without tokens", Game.sight("rifle") == "dot")
+	var t1: int = A.tokens; await buy.call(cells.call("anthro", "HOLO")[1]); ok("the other side of the page shops with its own tokens, and nobody changes places", A.tokens == t1 - 2 and X.tokens == 0 and Game.sight("shotgun", "anthro") == "holo" and Game.sight("shotgun", "xeno") == "iron" and Game.data.kind == "xeno", [A.tokens, X.tokens])
 	ok("sights change how far a gun looks in", Defs.zoom("rifle", "holo") > Defs.zoom("rifle", "dot") and Defs.zoom("rifle", "dot") > Defs.zoom("rifle", "iron") and Defs.zoom("sniper", "scope") > 3.0 and Defs.zoom("sniper", "holo") < 3.0)
 	ok("the sniper has its scope or the holo and nothing else", Defs.sights("sniper") == ["scope", "holo"] and Defs.sight("sniper", "dot") == "scope" and Defs.sight("sniper", null) == "scope")
 	m.menu.become("anthro"); for l: Dictionary in [A, X]: l.merge(Game.fresh("anthro" if l == A else "xeno"), true)
@@ -273,13 +312,13 @@ func _map_of_pages(m: Node, btn: Callable, held_: Callable) -> void:
 				var to := A.beyond(c, d); if not seen.has(to): seen[to] = true; todo.append(to)
 				if to == c: continue
 				var g := A._mid(to) - A._mid(c); if g.x * d.x + g.y * d.y <= 0.0: odd.append([name_.call(c), d, name_.call(to)])
-				if d.x and to is Archive.Cell and c is Archive.Cell and A._at(A._rows, c) >= 0 and A._at(A._rows, to) >= 0 and A.beyond(to, -d) != c: odd.append(["no way back", name_.call(c), d, name_.call(to)])
+				if d.x and to is Archive.Cell and c is Archive.Cell and A._at(A._rows, c) >= 0 and A._at(A._rows, to) >= 0 and (c.kind == to.kind or not c.shape in [Archive.Cell.PART, Archive.Cell.COAT]) and A.beyond(to, -d) != c: odd.append(["no way back", name_.call(c), d, name_.call(to)])
 		ok("page %d: every step goes where it is pushed" % tab, odd.is_empty(), odd.slice(0, 4)); ok("page %d: the d-pad gets everywhere" % tab, seen.size() == all.size(), [seen.size(), all.size()])
 	m.menu.open(Menu.LOADOUT); await ticks(4); var tap := func(b: int) -> void: btn.call(b, true); await ticks(3); btn.call(b, false); await ticks(3)
-	(m.menu.page.booths.anthro as Control).grab_focus(); await ticks(2); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT); await tap.call(JOY_BUTTON_DPAD_RIGHT)
-	ok("window, gun, iron, dot, holo", held_.call().cap == "HOLO" and held_.call().kind == "anthro", held_.call().get("cap"))
-	for i in 8: await tap.call(JOY_BUTTON_DPAD_DOWN)
-	var low: Control = held_.call(); for i in 7: await tap.call(JOY_BUTTON_DPAD_UP)
+	(m.menu.page.booths.anthro as Control).grab_focus(); await ticks(2); for i in 5: await tap.call(JOY_BUTTON_DPAD_RIGHT)
+	ok("window, gun, the other make, iron, dot, holo", held_.call().cap == "HOLO" and held_.call().kind == "anthro", held_.call().get("cap"))
+	for i in 9: await tap.call(JOY_BUTTON_DPAD_DOWN)
+	var low: Control = held_.call(); for i in 8: await tap.call(JOY_BUTTON_DPAD_UP)
 	ok("down to the grenades and back up in the same column", low.shape == Archive.Cell.WIDE_ and held_.call().cap == "HOLO" and held_.call().position.y > 200.0 and held_.call().position.y < 240.0, [low.cap, held_.call().cap, held_.call().position])
 
 ## --feel: guns, legs and fists work together: an early pull still counts, a reload gives way, and a gun breaks the shield for the fist.
@@ -410,8 +449,8 @@ func _ready() -> void:
 	ok("A equips the selected weapon", Game.line.loadout.main == "shotgun", Game.line.loadout.main)
 	var held_ := func() -> Control: return m.get_viewport().gui_get_focus_owner()
 	ok("selection stays put after equipping", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "anthro", held_.call()); Game.line.loadout.main = "rifle"
-	for i in 4: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(5)
-	ok("four steps to the right is the Xenobot's shotgun", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "xeno", [held_.call().get("cap"), held_.call().get("kind")])
+	for i in 5: btn.call(JOY_BUTTON_DPAD_RIGHT, true); await ticks(5); btn.call(JOY_BUTTON_DPAD_RIGHT, false); await ticks(5)
+	ok("five steps to the right is the Xenobot's shotgun", held_.call() is Archive.Cell and held_.call().cap == "SHOTGUN" and held_.call().kind == "xeno", [held_.call().get("cap"), held_.call().get("kind")])
 	await _map_of_pages(m, btn, held_)
 	btn.call(JOY_BUTTON_B, true); await ticks(2); btn.call(JOY_BUTTON_B, false); await ticks(3); ok("B goes back to the first page", m.menu.tab == 0)
 	# playing with friends
@@ -532,7 +571,6 @@ func _ready() -> void:
 		if e[0] == "head": await ticks(4); ok("head flies off", g.fx.wrecks.loose.any(func(x): return x.has("pop") and x.v.length() > 6.0))
 		ok("neighbour %s" % ("caught in core blast" if e[0] == "core" else "unhurt"), (w.hull + w.shield < wh) == (e[0] == "core"), [wh, w.hull, w.shield])
 	# shield
-	for x: Dictionary in g.pickups: if x.kind == "repair": x.on = false; x.t = 999.0
 	set_up.call(8.0); await ticks(2); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("shield soaks damage first", v.shield == 40.0 and v.hull == v.hull_max, [v.shield, v.hull]); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("then the hull", v.shield == 0.0 and v.hull == v.hull_max - 20.0, [v.shield, v.hull])
 	v.set_physics_process(true); v.global_position = pad.pos; await ticks(180); ok("no regeneration before 4 seconds", v.shield == 0.0, [v.shield, v.hull, v.alive, v.deaths, v.hurt_t, g.feed]); await ticks(190); ok("shield is back after six", v.alive and v.shield == 100.0, [v.alive, v.shield])
 	# melee: lunge closes the gap, a hit from behind is fatal

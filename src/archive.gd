@@ -25,7 +25,7 @@ func _ready() -> void:
 ## Dresses the page again. Which cell had the focus is the menu's business.
 func show_page(i: int) -> void:
 	page = i; visible = true; ox = (size.x - 1280.0) * 0.5; P = Style.palette(Color(Style.KIN.anthro) if Game.data.set.visor == "robot" else Style.tint(menu.place)); for c in get_children(): remove_child(c); c.queue_free()
-	booths = {}
+	booths = {}; asking = null
 	for k in 2:
 		var kind: String = Defs.KINDS.keys()[k]; _side(kind, k)
 		if page == Menu.LOADOUT: _guns(kind, k)
@@ -56,8 +56,9 @@ func _draw_guns(L: Color, _H: float) -> void:
 	Style.logo(self, Vector2(640, 26), 47.0, P); say(self, Vector2(640, 93), "ARMORY DATABASE // WEAPON ASSET BREAKDOWN - ANTHRO VS XENO ARSENAL", 17, HEAD, 0.5); draw_line(Vector2(640, 134), Vector2(640, 706), Style.soft(L, 0.5), 1.0)
 	for k in 2:
 		var x: float = LEFT[k]; var kind: String = Defs.KINDS.keys()[k]; draw_rect(Rect2(x, 134, WIDE, 572), Color("0f242e", 0.85)); draw_rect(Rect2(x, 134, WIDE, 22), Color("12303b")); draw_rect(Rect2(x, 156, WIDE, 16), Color("23454f"))
-		say(self, Vector2(x + 7, 151), "%s ARSENAL // %s" % [String(Defs.KINDS[kind].name).to_upper(), Defs.KINDS[kind].arms], 18, TEXT); say(self, Vector2(x + WIDE - 75, 169), "SIGHT VARIANTS", 14, TEXT, 0.5)
-		draw_rect(Rect2(x, 134, WIDE, 572), LINE, false, 2.0); draw_line(Vector2(x, 156), Vector2(x + WIDE, 156), LINE, 1.0); draw_line(Vector2(x, 172), Vector2(x + WIDE, 172), LINE, 1.0); draw_line(Vector2(x + WIDE - 150, 156), Vector2(x + WIDE - 150, 172), LINE, 1.0); say(self, Vector2(x + 7, 667), "GRENADES", 14, TEXT)
+		say(self, Vector2(x + 7, 151), "%s ARSENAL // %s" % [String(Defs.KINDS[kind].name).to_upper(), Defs.KINDS[kind].arms], 18, TEXT); say(self, Vector2(x + WIDE - 75, 169), "SIGHT VARIANTS", 14, TEXT, 0.5); say(self, Vector2(x + ROOM + TWIN_ * 0.5, 169), "%s MAKE" % Game.other(kind).to_upper(), 14, TEXT, 0.5, TWIN_ - 4.0)
+		draw_rect(Rect2(x, 134, WIDE, 572), LINE, false, 2.0); draw_line(Vector2(x, 156), Vector2(x + WIDE, 156), LINE, 1.0); draw_line(Vector2(x, 172), Vector2(x + WIDE, 172), LINE, 1.0); for q: float in [150.0, 150.0 + TWIN_]: draw_line(Vector2(x + WIDE - q, 156), Vector2(x + WIDE - q, 172), LINE, 1.0)
+		say(self, Vector2(x + 7, 645), "GRENADES", 14, TEXT); draw_line(Vector2(x, 662), Vector2(x + WIDE, 662), LINE, 1.0); say(self, Vector2(x + 7, 688), "SWORD BLADE", 14, TEXT)
 
 func _draw_parts(L: Color, _H: float) -> void:
 	# the title in its cut-cornered frame
@@ -85,56 +86,97 @@ func _small_print(H: float) -> void:
 # ---------------------------------------------------------------- what can be selected
 
 func _put(c: Control, r: Rect2) -> void: c.position = r.position + Vector2(ox, 0); c.size = r.size; add_child(c)
-func _cell(k: int, r: Rect2, cap: String, hint: String, press: Callable, look := Callable()) -> Cell:
-	var c := Cell.new(); c.page = self; c.kind = Defs.KINDS.keys()[k]; c.cap = cap.to_upper(); c.hint = hint
-	c.focus_entered.connect(func() -> void: _here(c); menu.say(c.hint); Sfx.nav(); if look.is_valid(): look.call())
-	c.pressed.connect(func() -> void: press.call(); Sfx.nav("ui_ok", -5.0)); _put(c, r); return c
+## press gets the cell. look: how its robot shows it off. how: sets down how matters stand with it, again after every change.
+func _cell(k: int, r: Rect2, cap: String, about: String, press: Callable, look := Callable(), how := Callable()) -> Cell:
+	var c := Cell.new(); c.page = self; c.kind = Defs.KINDS.keys()[k]; c.cap = cap.to_upper(); c.about = about; c.look = look; c.how = how; if how.is_valid(): how.call(c)
+	c.focus_entered.connect(func() -> void: _here(c); asking = null; menu.say(c.about + c.more); Sfx.nav(); _try(c))
+	c.pressed.connect(func() -> void: press.call(c)); _put(c, r); return c
 ## How an item stands: bought or not, worn or not.
 func _stand(c: Cell, group: String, id: String, d: Dictionary, on: bool) -> void:
-	c.own = Game.has_item(group, id, d, c.kind); c.on = on; if not c.own: c.cost = 0 if d.has("ach") else int(d.cost); c.hint += " Unlock: %s." % Defs.ach_note(d.ach, c.kind) if d.has("ach") else " Costs %d token%s." % [d.cost, "" if d.cost == 1 else "s"]
-## Pays for something if that's still to be done. False: it stays in the shop.
-func _own(kind: String, group: String, id: String, d: Dictionary) -> bool:
-	if Game.has_item(group, id, d, kind): return true
-	if Game.buy(group, id, d, kind): Sfx.play("buy"); return true
-	Sfx.play("deny"); menu.say("Unlock: %s." % Defs.ach_note(d.ach, kind) if d.has("ach") else "Not enough tokens: this costs %d and your %s has %d." % [d.cost, Defs.KINDS[kind].name, Game.data.lines[kind].tokens]); return false
+	c.own = Game.has_item(group, id, d, c.kind); c.on = on; c.cost = -1; c.more = ""
+	if not c.own: c.cost = 0 if d.has("ach") else int(d.cost); c.more = " Unlock: %s." % Defs.ach_note(d.ach, c.kind) if d.has("ach") else " Costs %d token%s." % [d.cost, "" if d.cost == 1 else "s"]
+## Pays for something if that's still to be done, at the second press. False: it stays in the shop.
+var asking: Cell
+func _own(c: Cell, group: String, id: String, d: Dictionary) -> bool:
+	if Game.has_item(group, id, d, c.kind): return true
+	if d.has("ach") or Game.data.lines[c.kind].tokens < d.cost: Sfx.play("deny"); menu.say("Unlock: %s." % Defs.ach_note(d.ach, c.kind) if d.has("ach") else "Not enough tokens: this costs %d and your %s has %d." % [d.cost, Defs.KINDS[c.kind].name, Game.data.lines[c.kind].tokens]); return false
+	if asking != c: asking = c; Sfx.nav("ui", -3.0); menu.say("Buy it for %d token%s? Press %s once more." % [d.cost, "" if d.cost == 1 else "s", "A" if Game.pad else "Enter"]); c.queue_redraw(); return false
+	Game.buy(group, id, d, c.kind); Sfx.play("buy"); return true
+## Something has been chosen. Nothing is laid out again: the cells look up how they stand now, and the other robot never blinks.
+func _done() -> void: Game.save(); Sfx.nav("ui_ok", -5.0); fresh()
+func fresh() -> void:
+	asking = null; for c: Control in get_children(): if c is Cell and c.how.is_valid(): c.how.call(c)
+	for c: Control in get_children(): c.queue_redraw()
+	var f := get_viewport().gui_get_focus_owner(); if f is Cell and f.page == self: _try(f); if menu.note.text != f.about + f.more: menu.say(f.about + f.more)
 
+## Shows off on its own robot whatever the selection is on. That is all it does: the robot is back to normal as soon as the selection
+## moves on, and the other one stays the way it is.
+func _try(c: Control) -> void:
+	for kind: String in booths: if kind != c.kind or not c is Cell or not c.look.is_valid(): _plain(kind)
+	if c is Cell and c.look.is_valid(): c.look.call()
+func _plain(kind: String) -> void: _wear(kind, Game.data.lines[kind].look)
+
+const TALL := 50.0     # a gun, then the same one from the other works, then what can be put on it
+const ROOM := 202.0
+const TWIN_ := 60.0
 func _guns(kind: String, k: int) -> void:
 	var l: Dictionary = Game.data.lines[kind].loadout; var T := Menu.pictures(kind); var x: float = LEFT[k]; var y := 172.0
 	for id: String in Menu.GUNS:
-		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var fitted := Game.sight(id, kind); var room := WIDE - 150.0
-		var c := _cell(k, Rect2(x, y, room, 60), {"rifle": "Assault rifle / carbine", "lmg": "Light machine gun (LMG)", "smg": "Submachine gun (SMG)"}.get(id, Defs.GUN_CLASS[id]), "%s: %s. %d damage%s, %d a minute, %d in the magazine." % [Defs.gun_name(id, kind), w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func() -> void: l[slot] = id; Game.save(); Sfx.play("pickup"); menu.again(), func() -> void: _hold(kind, id, fitted))
-		c.shape = Cell.GUN; c.on = l[slot] == id; c.tag = ("MAIN" if slot == "main" else "SIDEARM") if c.on else ""; c.pic = T; c.at = Menu.thumb("gun", Menu.GUNS.find(id))
+		var w: Dictionary = Defs.WEAPONS[id]; var slot := "side" if id in Defs.SIDES else "main"; var S := Defs.sights(id); var put := func(make: String) -> void: l[slot] = id; l.made[id] = make; Sfx.play("pickup"); _done()
+		var c := _cell(k, Rect2(x, y, ROOM, TALL), {"rifle": "Assault rifle / carbine", "lmg": "Light machine gun (LMG)", "smg": "Submachine gun (SMG)"}.get(id, Defs.GUN_CLASS[id]), "%s: %s. %d damage%s, %d a minute, %d in the magazine." % [Defs.gun_name(id, kind), w.note, w.dmg, " x %d" % w.pellets if w.pellets > 1 else "", w.rpm, w.mag], func(_c: Cell) -> void: put.call(kind),
+			func() -> void: _hold(kind, id, "", {}, kind), func(q: Cell) -> void: q.on = l[slot] == id and Game.made(id, kind) == kind; q.tag = ("MAIN" if slot == "main" else "SIDEARM") if q.on else "")
+		c.shape = Cell.GUN; c.pic = T; c.at = Menu.thumb("gun", Menu.GUNS.find(id)); _twin(kind, k, Rect2(x + ROOM, y, TWIN_, TALL), id, slot, put)
 		for s: String in S: # the base sight, then what there is to buy: the sniper's scope takes the room of two
-			var d: Dictionary = Defs.SIGHTS[s]; var n: int = {"dot": 1, "holo": 2}.get(s, 0); var q := _cell(k, Rect2(x + room + n * 50.0, y, 100 if s == "scope" else 50, 60), d.name, "%s, for the %s. %s." % [d.name, Defs.gun_name(id, kind), d.note], func() -> void:
-				if _own(kind, "sight", "%s:%s" % [id, s], d): l.sights[id] = s; Game.save(); menu.again(), func() -> void: _hold(kind, id, s))
-			_stand(q, "sight", "%s:%s" % [id, s], d, fitted == s); q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.lit = Models.SIGHT[kind][s].mark
-		y += 60.0
+			var d: Dictionary = Defs.SIGHTS[s]; var n: int = {"dot": 1, "holo": 2}.get(s, 0); var q := _cell(k, Rect2(x + ROOM + TWIN_ + n * 50.0, y, 100 if s == "scope" else 50, TALL), d.name, "%s, for the %s. %s." % [d.name, Defs.gun_name(id, kind), d.note], func(c_: Cell) -> void:
+				if _own(c_, "sight", "%s:%s" % [id, s], d): l.sights[id] = s; _done(), func() -> void: _hold(kind, id, s), func(c_: Cell) -> void: _stand(c_, "sight", "%s:%s" % [id, s], d, Game.sight(id, kind) == s))
+			q.shape = Cell.SMALL; q.pic = T; q.at = Menu.thumb("small", Menu.SMALLS.find("notch" if s == "iron" and id in Defs.SIDES else s)); if s in ["dot", "holo"]: q.mark = Models.INK[kind][s][Menu.GUNS.find(id)]; q.lit = Models.SIGHT[kind][s].mark
+		y += TALL
+	for i in 2: # what it brings to a round without guns
+		var id: String = Defs.ARMS[i]; var w: Dictionary = Defs.MELEE[id]; var put := func(make: String) -> void: l.arm = id; l.made[id] = make; Sfx.play("pickup"); _done()
+		var c := _cell(k, Rect2(x + i * WIDE * 0.5, y, WIDE * 0.5 - TWIN_, 48), Defs.GUN_CLASS[id].replace("Two-handed sword", "Sword"), "%s, for mallet rounds. %s" % [Defs.gun_name(id, kind), "Slow and heavy: it goes through a guard and sends people flying." if id == "hammer" else "Quicker and longer than a hammer, and lighter when it lands."], func(_c: Cell) -> void: put.call(kind),
+			func() -> void: _hold(kind, id, "", {}, kind), func(q: Cell) -> void: q.on = l.arm == id and Game.made(id, kind) == kind; q.tag = "MELEE" if q.on else "")
+		c.shape = Cell.GUN; c.pic = T; c.at = Menu.thumb("arm", i); _twin(kind, k, Rect2(x + (i + 1) * WIDE * 0.5 - TWIN_, y, TWIN_, 48), id, "arm", put)
+	y += 48.0
 	for i in 2:
-		var id: String = ["stun", "explosive"][i]; var c := _cell(k, Rect2(x + 92 + i * 160.0, y, 160, 54), Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func() -> void: l.mun = id; Game.save(); Sfx.play("pickup"); menu.again()); c.shape = Cell.WIDE_; c.on = l.mun == id; c.pic = T; c.at = Menu.thumb("small", Menu.SMALLS.find(id))
-	var n := 0; var sx: float = SIDE[k] + 14.0
+		var id: String = ["stun", "explosive"][i]; var c := _cell(k, Rect2(x + 92 + i * 160.0, y, 160, 42), Defs.MUNITIONS[id], ("Blows up." if id == "explosive" else "Jams nearby pilots' links for a couple of seconds.") + " You start with 2 and can carry 4.", func(_c: Cell) -> void: l.mun = id; Sfx.play("pickup"); _done(), Callable(), func(q: Cell) -> void: q.on = l.mun == id); c.shape = Cell.WIDE_; c.pic = T; c.at = Menu.thumb("small", Menu.SMALLS.find(id))
+	y += 42.0; var n := 0; var step_ := (WIDE - 92.0) / Defs.BLADES.size()
+	for id: String in Defs.BLADES:
+		var d: Dictionary = Defs.BLADES[id]; var g := Models.blade(Models.key("sword", kind), id); var c := _cell(k, Rect2(x + 92 + n * step_ + 1.0, y + 4.0, step_ - 3.0, 36), "", "%s blade: %s." % [d.name, d.note], func(c_: Cell) -> void:
+			if _own(c_, "blade", id, d): l.blade = id; _done(), func() -> void: _hold(kind, "sword", "", {}, "", id), func(c_: Cell) -> void: _stand(c_, "blade", id, d, l.blade == id))
+		c.shape = Cell.COAT; c.coats = [(g.mid as Color).to_html(false), (g.deep as Color).to_html(false), (g.hot as Color).to_html(false)]; n += 1
+	n = 0; var sx: float = SIDE[k] + 14.0
 	for id: String in Defs.SKINS[kind]:
-		var d: Dictionary = Defs.SKINS[kind][id]; var c := _cell(k, Rect2(sx + n % 4 * 38.0, 614 + n / 4 * 38, 35, 35), "", "%s: %s." % [d.name, d.get("note", "On every gun")], func() -> void:
-			if _own(kind, "skin", id, d): Game.data.lines[kind].skin = id; Game.save(); menu.again(), func() -> void: _hold(kind, "", "", d))
-		_stand(c, "skin", id, d, Game.data.lines[kind].skin == id); c.shape = Cell.COAT; c.coats = [d.a, d.b, d.g]; n += 1
+		var d: Dictionary = Defs.SKINS[kind][id]; var c := _cell(k, Rect2(sx + n % 4 * 38.0, 614 + n / 4 * 38, 35, 35), "", "%s: %s." % [d.name, d.get("note", "On every gun")], func(c_: Cell) -> void:
+			if _own(c_, "skin", id, d): Game.data.lines[kind].skin = id; _done(), func() -> void: _hold(kind, "", "", Defs.finish(id, kind, l.main, Game.made(l.main, kind))), func(c_: Cell) -> void: _stand(c_, "skin", id, d, Game.data.lines[kind].skin == id))
+		c.shape = Cell.COAT; c.coats = [d.a, d.b, d.g]; n += 1
+
+## The same weapon as the other kind makes it. It has to be learnt first.
+func _twin(kind: String, k: int, r: Rect2, id: String, slot: String, put: Callable) -> void:
+	var l: Dictionary = Game.data.lines[kind].loadout; var them := Game.other(kind); var those: String = Defs.KINDS[them].name + "s"
+	var c := _cell(k, r, "", "%s: the %s' version. Shoots the same, looks like theirs." % [Defs.gun_name(id, them), those] if slot != "arm" else "%s: the %s' version. Hits the same, looks like theirs." % [Defs.gun_name(id, them), those], func(c_: Cell) -> void:
+		if c_.own: put.call(them)
+		else: Sfx.play("deny"); menu.say("Scrap %d more %s with your %s to be able to use theirs." % [Defs.LEARN - Game.learnt(id, kind), those, Defs.gun_name(id, kind)]),
+		func() -> void: _hold(kind, id, "", {}, them), func(q: Cell) -> void: q.own = Game.may(id, them, kind); q.on = l[slot] == id and Game.made(id, kind) == them; q.cost = 0; q.tag = "%d/%d" % [Game.learnt(id, kind), Defs.LEARN]; q.more = "" if q.own else " Unlock: %d %s scrapped with your %s, %d so far." % [Defs.LEARN, those, Defs.gun_name(id, kind), Game.learnt(id, kind)])
+	c.shape = Cell.TWIN; c.cap = them.to_upper(); c.pic = Menu.pictures(them); c.at = Menu.thumb("gun", Menu.GUNS.find(id)) if id in Menu.GUNS else Menu.thumb("arm", Defs.ARMS.find(id))
 
 func _parts(kind: String, k: int) -> void:
 	var o: Dictionary = Game.data.lines[kind].look; var T := Menu.pictures(kind); var x: float = LEFT[k]; var row := 0; const A := 77.6; const B := 83.6
 	for s: String in Defs.SLOTS:
 		var col := 0
 		for q: String in Defs.SETS:
-			var d: Dictionary = Defs.SETS[q]; var c := _cell(k, Rect2(x + col * B, 175 + row * 120, A, 101), d.name, "%s." % Defs.PART_NOTES[kind][s][q], func() -> void:
-				if _own(kind, s, q, d): o[s] = q; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look[s] = q; _wear(kind, look))
-			_stand(c, s, q, d, o[s] == q); c.shape = Cell.PART; c.pic = T; c.at = Menu.thumb("part", row, col); col += 1
+			var d: Dictionary = Defs.SETS[q]; var c := _cell(k, Rect2(x + col * B, 175 + row * 120, A, 101), d.name, "%s." % Defs.PART_NOTES[kind][s][q], func(c_: Cell) -> void:
+				if _own(c_, s, q, d): o[s] = q; _done(), func() -> void: var look := o.duplicate(); look[s] = q; _wear(kind, look), func(c_: Cell) -> void: _stand(c_, s, q, d, o[s] == q))
+			c.shape = Cell.PART; c.pic = T; c.at = Menu.thumb("part", row, col); col += 1
 		row += 1
-	var n := 0; var base: Array = Defs.COATS[kind][o.torso]; var step_: float = 414.0 / Defs.PAINTS[kind].size()
+	var n := 0; var step_: float = 414.0 / Defs.PAINTS[kind].size()
 	for id: String in Defs.PAINTS[kind]:
-		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * step_, 655, step_ - 2.0, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func() -> void:
-			if _own(kind, "paint", id, d): o.paint = id; Game.save(); menu.again(), func() -> void: var look := o.duplicate(); look.paint = id; _wear(kind, look))
-		_stand(c, "paint", id, d, o.paint == id); c.shape = Cell.COAT; c.coats = [d.a if d.a != "" else base[0], d.b if d.b != "" else base[1]]; n += 1
+		var d: Dictionary = Defs.PAINTS[kind][id]; var c := _cell(k, Rect2(x + n * step_, 655, step_ - 2.0, 40), "", "%s: %s." % [d.name, d.get("note", "On every plate")], func(c_: Cell) -> void:
+			if _own(c_, "paint", id, d): o.paint = id; _done(), func() -> void: var look := o.duplicate(); look.paint = id; _wear(kind, look), func(c_: Cell) -> void: _stand(c_, "paint", id, d, o.paint == id); var base: Array = Defs.COATS[kind][o.torso]; c_.coats = [d.a if d.a != "" else base[0], d.b if d.b != "" else base[1]])
+		c.shape = Cell.COAT; n += 1
 	n = 0; var sx: float = SIDE[k] + 14.0
 	for id: String in Defs.GLOWS:
-		var c := _cell(k, Rect2(sx + n * 25.4, 655, 22, 40), "", "%s lights. In Red v Blue they show your team color." % id.capitalize(), func() -> void: o.glow = id; Game.save(); Sfx.play("pickup"); menu.again(), func() -> void: var look := o.duplicate(); look.glow = id; _wear(kind, look))
-		c.shape = Cell.COAT; c.on = o.glow == id; c.coats = [Defs.GLOWS[id]]; n += 1
+		var c := _cell(k, Rect2(sx + n * 25.4, 655, 22, 40), "", "%s lights. In Red v Blue they show your team color." % id.capitalize(), func(_c: Cell) -> void: o.glow = id; Sfx.play("pickup"); _done(), func() -> void: var look := o.duplicate(); look.glow = id; _wear(kind, look), func(c_: Cell) -> void: c_.on = o.glow == id)
+		c.shape = Cell.COAT; c.coats = [Defs.GLOWS[id]]; n += 1
 
 # ---------------------------------------------------------------- the d-pad
 
@@ -170,7 +212,10 @@ func beyond(from: Control, d: Vector2i) -> Control:
 	if i >= 0:
 		var r: Array = _rows[i]
 		if d.y: return _under(_rows[i + d.y], _col) if i + d.y >= 0 and i + d.y < _rows.size() else from
-		var j := r.find(from) + d.x; if j >= 0 and j < r.size(): return r[j]
+		var j := r.find(from) + d.x
+		if j >= 0 and j < r.size():
+			if r[j].kind != from.kind and r[j].shape in [Cell.PART, Cell.COAT]: for c: Cell in r: if c.kind != from.kind and c.on: return c # over to the other robot: to what it wears already
+			return r[j]
 		var k := 0 if d.x < 0 else 1; var y := _mid(from).y; var b: Control = booths[Defs.KINDS.keys()[k]]; _row[k] = i
 		var s: Array = _sides[k][_level(_sides[k], y)]; return b if y < b.position.y + b.size.y or y - b.position.y - b.size.y < absf(_mid(s[0]).y - y) else s[-1 if k == 0 else 0]
 	var side := 0 if _mid(from).x < size.x * 0.5 else 1; var S: Array = _sides[side]; var inward := 1 if side == 0 else -1; var edge := func(q: int) -> Control: return _rows[q][0 if side == 0 else -1]
@@ -189,16 +234,17 @@ func steer(from: Control, e: InputEvent) -> void:
 
 func _side(kind: String, k: int) -> void:
 	var tall := page == Menu.CHASSIS; var r := Rect2(SIDE[k], 118 if tall else 48, SLIM, 452 if tall else 290); var b := Booth.new(); b.page = self; b.kind = kind; b.k = k; b.tall = tall; booths[kind] = b
-	b.focus_entered.connect(func() -> void: _here(b); menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.nav(); _wear(kind, Game.data.lines[kind].look)); b.pressed.connect(func() -> void: menu.become(kind); Sfx.nav("ui_ok", -5.0)); _put(b, r)
+	b.focus_entered.connect(func() -> void: _here(b); menu.say("%s. Its levels, tokens and parts are its own.%s" % [Defs.KINDS[kind].note, "" if Game.data.kind == kind else " Press to pilot it."]); Sfx.nav(); asking = null; _try(b)); b.pressed.connect(func() -> void: menu.become(kind); Sfx.nav("ui_ok", -5.0)); _put(b, r)
 	var i := Info.new(); i.page = self; i.kind = kind; i.k = k; i.mouse_filter = MOUSE_FILTER_IGNORE; _put(i, Rect2(SIDE[k], r.end.y, SLIM, 700 - r.end.y))
-func _hold(kind: String, id := "", sight := "", skin := {}) -> void:
-	var l: Dictionary = Game.data.lines[kind]; var b: Booth = booths[kind]; var g: String = id if id != "" else l.loadout.main; b.id = g; b.sight = sight if sight != "" else Game.sight(g, kind); b.rig.hold(g, skin if skin.size() else Game.my_skin(kind), {make = kind, sight = b.sight}); b.queue_redraw()
+func _hold(kind: String, id := "", sight := "", skin := {}, make := "", dye := "") -> void:
+	var l: Dictionary = Game.data.lines[kind]; var b: Booth = booths[kind]; var g: String = id if id != "" else l.loadout.main; var m := make if make != "" else Game.made(g, kind); var coat: Dictionary = skin if skin.size() else Defs.finish(l.skin, kind, g, m)
+	b.take(g, coat, {make = m, sight = sight if sight != "" else Game.sight(g, kind), blade = dye if dye != "" else l.loadout.blade})
 ## Shows the robot in parts and paint that needn't have been paid for.
 func _wear(kind: String, o: Dictionary) -> void: booths[kind].wear(o)
 
 ## A robot standing in its own small room, seen through a window.
 class Booth extends Button:
-	var page: Archive; var kind := ""; var k := 0; var tall := false; var rig: RobotRig; var id := ""; var sight := ""; var _t := 0.0; var _cam: Camera3D; var _now := ""
+	var page: Archive; var kind := ""; var k := 0; var tall := false; var rig: RobotRig; var _t := 0.0; var _cam: Camera3D; var _now := ""; var _has := ""; var _stand_in: Robot # whose hands a hammer is in: the rig wants to know how the fight is going
 	func _ready() -> void:
 		gui_input.connect(func(e: InputEvent) -> void: page.steer(self, e)); for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
 		var v := SubViewport.new(); v.own_world_3d = true; v.transparent_bg = true; v.msaa_3d = Viewport.MSAA_4X; v.size = Vector2i((size - Vector2(4, 24)) * 1.5); add_child(v); var w := Node3D.new(); v.add_child(w)
@@ -207,8 +253,14 @@ class Booth extends Button:
 		_cam = Camera3D.new(); _cam.fov = 20.4 if not tall else 22.6; w.add_child(_cam); var off := 0.07 if k == 1 and not tall else 0.0; _cam.position = Vector3(off, 1.12, 5.35 if not tall else 6.4); _cam.look_at_from_position(_cam.position, Vector3(off, 0.96 if tall else 0.91, 0)); rig = RobotRig.new(); rig.calm = 1.0; rig.clean = true; rig.way = "stalk" if k == 1 and not tall else ""; w.add_child(rig)
 		var t := TextureRect.new(); t.texture = v.get_texture(); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.position = Vector2(2, 22); t.size = size - Vector2(4, 24); t.flip_h = rig.way != ""; t.mouse_filter = MOUSE_FILTER_IGNORE; add_child(t); wear(Game.data.lines[kind].look)
 	func wear(o: Dictionary) -> void:
-		var c := Defs.coat(kind, o.paint, o); var look := {kind = kind, head = o.head, torso = o.torso, arms = o.arms, legs = o.legs, a = c[0], b = c[1], glow = Defs.GLOWS[o.glow]}; var s := var_to_str(look); if s != _now: _now = s; rig.build(look)
+		var c := Defs.coat(kind, o.paint, o); var look := {kind = kind, head = o.head, torso = o.torso, arms = o.arms, legs = o.legs, a = c[0], b = c[1], glow = Defs.GLOWS[o.glow]}; var s := var_to_str(look); if s != _now: _now = s; rig.build(look); _has = ""
 		page._hold.call(kind)
+	func take(id: String, coat: Dictionary, gear: Dictionary) -> void:
+		var s := var_to_str([id, coat, gear]); if s == _has: return
+		_has = s; var arm := Defs.MELEE.has(id); if arm and _stand_in == null: _stand_in = Robot.new(); _stand_in.cur = "mallet"
+		if arm: _stand_in.loadout = {melee = id}
+		rig.fight = _stand_in.duel if arm else null; rig.easy = arm; rig.hold(id, coat, gear); queue_redraw()
+	func _exit_tree() -> void: if _stand_in: _stand_in.rig.free(); _stand_in.free(); _stand_in = null
 	func _process(dt: float) -> void:
 		_t += dt; rig.rotation.y = PI + (-0.28 if k == 0 else (-0.24 if tall else 0.22)) + sin(_t * 0.5 + k) * 0.10 + page.menu.spin * (-1.0 if rig.way != "" else 1.0) * (1.0 if kind == page.menu.near else 0.0); rig.animate(dt, Vector3.ZERO, true, sin(_t * 0.7) * 0.04, false, 0.0)
 	func _draw() -> void:
@@ -224,14 +276,14 @@ class Info extends Control:
 		Archive.say(self, Vector2(x, y), "LVL %02d" % (1 + int(l.xp / 1000)), 18, TEXT, 0.0, 99, "-Bold"); Archive.say(self, Vector2(x + w, y), "%d TOKENS" % l.tokens, 18, page.P.pop, 1.0, 110, "-Bold"); Style.cells(self, Vector2(x, y + 6), Vector2(w, 5), fmod(l.xp, 1000.0) / 1000.0, L, 20)
 		if page.page == Menu.CHASSIS: Archive.say(self, Vector2(x, 80), "LIGHTS", 14, HEAD); return
 		var o: Dictionary = l.loadout; var q := y + 34.0
-		for e: Array in [["MAIN", Defs.gun_name(o.main, kind), Defs.SIGHTS[Game.sight(o.main, kind)].name + " sight"], ["SIDEARM", Defs.gun_name(o.side, kind), Defs.SIGHTS[Game.sight(o.side, kind)].name + " sight"], ["GRENADES", "2 stun" if o.mun == "stun" else "2 explosive", ""]]:
-			Archive.say(self, Vector2(x, q), e[0], 13, HEAD); Archive.say(self, Vector2(x + w, q), String(e[2]).to_upper(), 13, HEAD, 1.0); Archive.say(self, Vector2(x, q + 19), String(e[1]).to_upper(), 18, TEXT, 0.0, w, "-Bold"); draw_line(Vector2(x, q + 27), Vector2(x + w, q + 27), Style.soft(L, 0.22), 1.0); q += 46.0
+		for e: Array in [["MAIN", Defs.gun_name(o.main, Game.made(o.main, kind)), Defs.SIGHTS[Game.sight(o.main, kind)].name + " sight"], ["SIDEARM", Defs.gun_name(o.side, Game.made(o.side, kind)), Defs.SIGHTS[Game.sight(o.side, kind)].name + " sight"], ["MELEE", Defs.gun_name(o.arm, Game.made(o.arm, kind)), Defs.BLADES[o.blade].name if o.arm == "sword" else ""], ["GRENADES", "2 stun" if o.mun == "stun" else "2 explosive", ""]]:
+			Archive.say(self, Vector2(x, q), e[0], 13, HEAD); Archive.say(self, Vector2(x + w, q), String(e[2]).to_upper(), 13, HEAD, 1.0); Archive.say(self, Vector2(x, q + 19), String(e[1]).to_upper(), 18, TEXT, 0.0, w, "-Bold"); draw_line(Vector2(x, q + 27), Vector2(x + w, q + 27), Style.soft(L, 0.22), 1.0); q += 45.0
 		Archive.say(self, Vector2(x, 270), "WEAPON FINISH", 14, HEAD)
 
 ## One square of a table: a picture of the thing, its name, and how matters stand with it.
 class Cell extends Button:
-	enum {GUN, SMALL, PART, WIDE_, COAT}
-	var page: Archive; var kind := ""; var pic: Texture2D; var at := Rect2(); var cap := ""; var hint := ""; var tag := ""; var on := false; var own := true; var cost := -1; var coats := []; var shape := GUN; var mark := ""; var lit := 0 # lit: which mark, as in Models.SIGHT
+	enum {GUN, SMALL, PART, WIDE_, COAT, TWIN}
+	var page: Archive; var kind := ""; var pic: Texture2D; var at := Rect2(); var cap := ""; var about := ""; var more := ""; var look: Callable; var how: Callable; var tag := ""; var on := false; var own := true; var cost := -1; var coats := []; var shape := GUN; var mark := ""; var lit := 0 # lit: which mark, as in Models.SIGHT
 	func _ready() -> void:
 		for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
 		gui_input.connect(func(e: InputEvent) -> void:
@@ -259,15 +311,16 @@ class Cell extends Button:
 			draw_colored_polygon(PackedVector2Array([i.position, i.position + Vector2(i.size.x * 0.7, 0), i.position + Vector2(0, h * 0.7)]), Color(1, 1, 1, 0.10)); if not own: draw_rect(i, Color(INK, 0.55)); price(r.end - Vector2(5, 6))
 			if on: draw_rect(r.grow(-1), L, false, 2.0); draw_rect(Rect2(r.position.x + 3, r.end.y - 6, r.size.x - 6, 3), L)
 			elif not f: draw_rect(r.grow(-2.5), LINE, false, 1.0)
+			if page.asking == self: draw_rect(i, Color(page.P.pop, 0.9)); Archive.say(self, r.get_center() + Vector2(0, 5), "?", 18, INK, 0.5, 40, "-Bold")
 			if f: draw_rect(r.grow(0.5), TEXT, false, 2.5)
 			return
 		if shape == PART: draw_rect(r, Color("1d3d4b", 0.9))
 		if on: draw_rect(r, Color(L, 0.17))
 		if f: draw_rect(r, Color(L, 0.20))
 		match shape:
-			GUN: show_pic(Rect2(4, 9, size.x - 8, 50)); draw_line(Vector2(0, size.y), size, LINE, 1.0); if on: draw_rect(Rect2(1, 1, 4, size.y - 2), L); var w := 58.0 if tag.length() > 4 else 40.0; draw_rect(Rect2(size.x - w, size.y - 17, w, 16), L); Archive.say(self, Vector2(size.x - w * 0.5, size.y - 4), tag, 13, INK, 0.5)
+			GUN: show_pic(Rect2(4, 12, size.x - 8, size.y - 13)); draw_line(Vector2(0, size.y), size, LINE, 1.0); if on: draw_rect(Rect2(1, 1, 4, size.y - 2), L); var w := 58.0 if tag.length() > 4 else 40.0; draw_rect(Rect2(size.x - w, size.y - 17, w, 16), L); Archive.say(self, Vector2(size.x - w * 0.5, size.y - 4), tag, 13, INK, 0.5)
 			SMALL:
-				var i := show_pic(Rect2(3, 3, size.x - 6, 41)); draw_line(Vector2(0, 0), Vector2(0, size.y), LINE, 1.0); draw_line(Vector2(0, size.y), size, LINE, 1.0)
+				var i := show_pic(Rect2(3, 2, size.x - 6, size.y - 18)); draw_line(Vector2(0, 0), Vector2(0, size.y), LINE, 1.0); draw_line(Vector2(0, size.y), size, LINE, 1.0)
 				if mark != "": # what lights up in the window
 					var c := Color(mark); var q: Vector2 = i.position + (pic.get_meta("marks") as Dictionary)["holo" if lit > 0 else "dot"] * i.size; if not own: c = c.darkened(0.3)
 					if lit == 1: for v: Vector2 in [Vector2(5, 0), Vector2(0, 5)]: draw_line(q - v, q + v, Color(c, 0.35), 3.0); draw_line(q - v, q + v, c, 1.2, true)
@@ -279,6 +332,11 @@ class Cell extends Button:
 				show_pic(Rect2(3, 3, size.x - 6, size.y - 22)); if on: draw_rect(Rect2(1, size.y - 18, size.x - 2, 17), L)
 				Archive.say(self, Vector2(size.x * 0.5, size.y - 5), cap, 15, ink, 0.5); price(Vector2(size.x - 5, 15)); draw_rect(r, LINE, false, 1.5)
 			WIDE_:
-				show_pic(Rect2(4, 4, 46, size.y - 8)); var t := cap.split(" "); Archive.say(self, Vector2(56, 23), t[0], 15, TEXT); Archive.say(self, Vector2(56, 40), t[1], 15, TEXT); draw_line(Vector2.ZERO, Vector2(0, size.y), Style.soft(LINE, 0.5), 1.0); if on: draw_rect(Rect2(1, 1, 4, size.y - 2), L); draw_rect(Rect2(size.x - 34, size.y - 18, 34, 17), L); Archive.say(self, Vector2(size.x - 17, size.y - 5), "2 x", 13, INK, 0.5)
+				show_pic(Rect2(4, 4, 46, size.y - 8)); var t := cap.split(" "); Archive.say(self, Vector2(56, size.y * 0.5 - 3), t[0], 15, TEXT); Archive.say(self, Vector2(56, size.y * 0.5 + 13), t[1], 15, TEXT); draw_line(Vector2.ZERO, Vector2(0, size.y), Style.soft(LINE, 0.5), 1.0); if on: draw_rect(Rect2(1, 1, 4, size.y - 2), L); draw_rect(Rect2(size.x - 34, size.y - 18, 34, 17), L); Archive.say(self, Vector2(size.x - 17, size.y - 5), "2 x", 13, INK, 0.5)
+			TWIN:
+				draw_rect(r, Color(INK, 0.35)); draw_line(Vector2.ZERO, Vector2(0, size.y), LINE, 1.0); draw_line(Vector2(0, size.y), size, LINE, 1.0); show_pic(Rect2(3, 4, size.x - 6, size.y - 25)); if on: draw_rect(Rect2(1, size.y - 15, size.x - 2, 14), L)
+				if own: Archive.say(self, Vector2(size.x * 0.5, size.y - 4), cap, 13, ink, 0.5)
+				else: Archive.say(self, Vector2(size.x * 0.5 - 6, size.y - 7), tag, 13, HEAD, 0.5); price(Vector2(size.x - 6, size.y - 7)); Style.cells(self, Vector2(5, size.y - 5), Vector2(size.x - 10, 3), clampf(float(tag.get_slice("/", 0)) / Defs.LEARN, 0.0, 1.0), L, 10)
+		if page.asking == self: var q := Rect2(size.x * 0.5 - 21, size.y * 0.5 - 9, 42, 18); draw_rect(q, page.P.pop); Archive.say(self, Vector2(size.x * 0.5, q.end.y - 4), "BUY?", 15, INK, 0.5, 40, "-Bold")
 		if shape == GUN or shape == WIDE_: Archive.say(self, Vector2(8, 14), cap if shape == GUN else "", 14, TEXT)
 		if f: draw_rect(r.grow(-1), TEXT, false, 2.5)

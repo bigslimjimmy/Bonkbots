@@ -45,7 +45,7 @@ const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 30.0, rpm = 140.0, m
 		heavy = {up = 0.28, down = 0.50, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
 		riposte = {up = 0.32, down = 0.52, dmg = 140.0, cost = 0.0, push = 12.0, lift = 6.5, weight = 0.0, arc = 0.40, reach = 3.2, zone = "head"}}}
 const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
-const ARMS := ["hammer", "sword"] # as in the rules
+const ARMS := ["hammer", "sword"] # what one can bring to a mallet round
 ## Fighting hand to hand, the same for every weapon that has a `duel` table of its own. Servo power is what blows, dodges and a held guard are paid with.
 const DUEL := {
 	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
@@ -59,7 +59,9 @@ const DUEL := {
 const SHIELD := 100.0     # the same for everybody. Comes back by itself
 const SHIELD_WAIT := 4.0  # seconds without a scratch before it does
 const SHIELD_RATE := 60.0
-const HULL := 70.0        # of a new robot. Mostly doesn't: find a Repair Cell
+const HULL := 70.0        # of a new robot. Comes back slowly, long after the shield has
+const HULL_WAIT := 6.0    # seconds without a scratch before that starts, and how much a second
+const HULL_RATE := 8.0
 const FIST := 90.0        # a punch finishes anyone whose shield is down, whatever the hull is made of
 const BRAWN := {fist = 0.06, mallet = 0.07, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
@@ -73,7 +75,7 @@ const MOVE := {
 	climb = 2.3,        # highest ledge a robot can haul itself onto
 }
 ## Legs come off below the knee. A robot that loses one drops to its belly and crawls until somebody finishes it, it runs dry,
-## or a Repair Cell or Hot Patch puts the leg back.
+## or a Hot Patch puts the leg back.
 const LEG := {
 	pool = 22.0,        # hull damage below the knees before one can give way
 	share = 0.5,        # and it has to be at least this much of all the hull damage taken
@@ -126,7 +128,6 @@ const TACTICS := {
 const TACTIC_ORDER := ["dash", "patch", "firewall", "overclock", "shock"]
 
 const PICKUPS := {
-	"repair": {name = "Repair Cell", col = Color("5dff9b"), wait = 18.0},
 	"ammo": {name = "Ammo Crate", col = Color("ffd166"), wait = 14.0},
 	"munition": {name = "Munition", col = Color("ff9f43"), wait = 18.0},
 	"light": {name = "Light-Sight", col = Color("63e6ff"), wait = 40.0},
@@ -247,22 +248,42 @@ static func zoom(id: String, with: String) -> float:
 ## What the Xenobots call the same guns.
 const XENO_GUNS := {"rifle": "XN-04 Marrow", "shotgun": "XC-14 Maw", "sniper": "XL-9 Longtooth", "lmg": "XH-24 Carapace", "smg": "XS-4 Stinger", "pistol": "XP-8 Talon", "magnum": "XM-12 Gorgon", "machpistol": "XT-8A Chitter", "sword": "XB-6 Shear", "hammer": "XK-3 Molar"}
 const GUN_CLASS := {"rifle": "Assault rifle", "shotgun": "Shotgun", "sniper": "Sniper rifle", "lmg": "Light machine gun", "smg": "Submachine gun", "pistol": "Standard pistol", "magnum": "Heavy pistol", "machpistol": "Auto pistol", "mallet": "Rubber mallet", "sword": "Two-handed sword", "hammer": "War hammer"}
+## A robot can learn to use what the other kind makes: so many of them scrapped with the same type of gun, and their version of it is its to carry.
+const LEARN := 50
+## A gun in a finish. What a robot has taken over from the other kind keeps its maker's colors until it is painted.
+static func finish(skin: String, kind: String, id := "", make := "") -> Dictionary: return SKINS[make if skin == "factory" and SKINS.has(make) and XENO_GUNS.has(id) else kind][skin]
+## What a sword glows in. The first is the way it left the works, and that depends on whose works. The others are won with melee weapons only.
+const BLADES := {
+	"works": {name = "As forged", cost = 0, note = "Embers in an Anthrobot's sword, plasma in a Xenobot's"},
+	"azure": {name = "Azure", cost = 0, ach = "bonk", note = "Cold as a pilot light", hot = "e0f6ff", mid = "2f9bff", deep = "0a2a8c"},
+	"jade": {name = "Jade", cost = 0, ach = "parry", note = "For those who send it back", hot = "e6ffdc", mid = "35e06a", deep = "0a5a34"},
+	"gold": {name = "Sunlight", cost = 0, ach = "riposte", note = "For those who finish what they start", hot = "fff6d0", mid = "ffb81e", deep = "8a4a06"},
+	"frost": {name = "Frost", cost = 0, ach = "clean", note = "Not a scratch on you", hot = "ffffff", mid = "c8dcf0", deep = "5a7090"},
+	"rose": {name = "Neon Rose", cost = 0, ach = "fifty", note = "Fifty robots have seen it up close", hot = "ffe6f4", mid = "ff4fa0", deep = "8a1450"},
+	"void": {name = "Eventide", cost = 0, ach = "reign", note = "A black blade with a violet rim", hot = "b890ff", mid = "7a3cff", deep = "0a0414", dark = true},
+}
 static func gun_name(id: String, make := "") -> String: return XENO_GUNS[id] if make == "xeno" and XENO_GUNS.has(id) else String((MELEE[id] if MELEE.has(id) else WEAPONS[id]).name)
 
 const ACHIEVEMENTS := {
 	"first": {name = "Hello, World", alien = "First Light", note = "Scrap your first robot", stat = "kills", goal = 1, tokens = 2},
 	"ace": {name = "Unhandled Exception", alien = "Unbroken Shell", note = "5 kills without being scrapped", stat = "best_streak", goal = 5, tokens = 3},
-	"sharp": {name = "Headless Mode", alien = "Skull Collector", note = "25 headshot kills (unlocks the %s finish)", gives = ["SKINS", "void"], stat = "headshots", goal = 25, tokens = 4},
+	"sharp": {name = "No Head? :(", alien = "No Head? :(", note = "25 headshot kills (unlocks the %s finish)", gives = ["SKINS", "void"], stat = "headshots", goal = 25, tokens = 4},
 	"hundred": {name = "Garbage Collector", alien = "Apex Predator", note = "100 kills (unlocks the %s finish)", gives = ["SKINS", "gilded"], stat = "kills", goal = 100, tokens = 6},
 	"champion": {name = "Root Access", alien = "Hive Mother", note = "Win 3 matches (unlocks %s paint)", gives = ["PAINTS", "gold"], stat = "wins", goal = 3, tokens = 6},
 	"airborne": {name = "Flight Mode", alien = "Pounce", note = "10 kills while airborne", stat = "air_kills", goal = 10, tokens = 4},
 	"boom": {name = "Core Dump", alien = "Burst Pod", note = "3 kills with self-destruct", stat = "sd_kills", goal = 3, tokens = 4},
 	"far": {name = "Long-Distance Call", alien = "Song Across The Void", note = "Scrap a robot from 100 metres", stat = "far_kills", goal = 1, tokens = 4},
+	"bonk": {name = "Percussive Maintenance", alien = "First Bite", note = "10 kills with a hammer or sword (unlocks the %s blade)", gives = ["BLADES", "azure"], stat = "bonks", goal = 10, tokens = 2},
+	"parry": {name = "Return To Sender", alien = "Mirror Shell", note = "Parry 10 blows (unlocks the %s blade)", gives = ["BLADES", "jade"], stat = "parries", goal = 10, tokens = 2},
+	"riposte": {name = "Exit Strategy", alien = "Cast Out", note = "Finish 10 staggering robots (unlocks the %s blade)", gives = ["BLADES", "gold"], stat = "ripostes", goal = 10, tokens = 3},
+	"clean": {name = "Frame Perfect", alien = "Untouched Moult", note = "5 kills in a row in a mallet round (unlocks the %s blade)", gives = ["BLADES", "frost"], stat = "best_bonks", goal = 5, tokens = 3},
+	"fifty": {name = "Full Metal Racket", alien = "Queen's Blade", note = "50 kills with a hammer or sword (unlocks the %s blade)", gives = ["BLADES", "rose"], stat = "bonks", goal = 50, tokens = 4},
+	"reign": {name = "Blackout", alien = "Eclipse", note = "Most kills in 3 mallet rounds (unlocks the %s blade)", gives = ["BLADES", "void"], stat = "bonk_rounds", goal = 3, tokens = 4},
 }
 static func ach_name(id: String, kind: String) -> String: return ACHIEVEMENTS[id].alien if kind == "xeno" else ACHIEVEMENTS[id].name
 static func ach_note(id: String, kind: String) -> String:
 	var a: Dictionary = ACHIEVEMENTS[id]; if not a.has("gives"): return a.note
-	return a.note % (SKINS if a.gives[0] == "SKINS" else PAINTS)[kind][a.gives[1]].name
+	return a.note % (BLADES if a.gives[0] == "BLADES" else (SKINS if a.gives[0] == "SKINS" else PAINTS)[kind])[a.gives[1]].name
 
 ## Two lists of four colours, head to legs, for a look of this kind in this paint.
 static func coat(kind: String, paint: String, look: Dictionary) -> Array:

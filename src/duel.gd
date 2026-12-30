@@ -82,7 +82,7 @@ func tick(dt: float) -> void:
 	if _rest <= 0.0: servo = minf(most(), servo + float(D.held if guarding() else D.regen) * dt)
 	match act:
 		IDLE, GUARD, PARRY, BLOCK:
-			if act in [PARRY, BLOCK] and t >= last: _go(GUARD if guard else IDLE)
+			if act in [PARRY, BLOCK] and (t >= last or (not guard and t >= (0.12 if act == PARRY else 0.08))): lowered = 0.0 if act == BLOCK and not guard else lowered; _go(GUARD if guard else IDLE) # let go of, it comes down at once
 			if _take(w): return
 			if act == IDLE and guard and servo > 0.0 and not r.down(): _go(GUARD); if lowered >= float(D.again): raised = 0.0; lowered = 0.0; r._say("draw", r.chest(), -12.0, 1.25)
 			elif act == GUARD and not guard: _go(IDLE); lowered = 0.0
@@ -218,7 +218,7 @@ func struck(by: Robot, kind: int, power: float, amt: float, dir: Vector3) -> voi
 	if guarding() and dir.dot(-r.aim_basis.z) < -float(D.face) and kind != RIPOSTE:
 		if raised <= float(D.parry) + (0.0 if by.mine else 0.05):
 			servo = minf(most(), servo + float(D.gain)); _go(PARRY, 0.30); _rest = 0.0; stop = 0.09; r._say("parry", at, 3.0); r._ring(at, 1.5, Color("fff0b8"), 0.22); r.game.fx.sparks(at, -dir, Color("ffe08a"), true); r.game.fx.light(at, Color("ffe08a"), 4.0, 6.0, 0.14)
-			if r.pilot: r.pilot.felt(PARRIED, power)
+			if r.pilot: r.pilot.felt(PARRIED, power); r.game.parried(r)
 			by.duel.felt(r, PARRIED, power); return
 		servo -= weight; _rest = D.rest; r.rig.jolt(dir, 0.5 + power * 0.5); r.shove(dir * push * 0.45); r._say(by.duel.says().block, at, 0.0 + power * 3.0, 1.12 - power * 0.25); r.game.fx.sparks(at, -dir, Color("ffc27a"), false)
 		if servo <= 0.0:

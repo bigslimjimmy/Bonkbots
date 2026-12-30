@@ -16,12 +16,12 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "burst": "isvi", "snd": "svff", "ring": "vfcf", "wall": "t",
-	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
+	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
 	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
 	"leg": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
-const OWNER_ONLY := ["spawn", "shot", "launch", "burst", "die", "grab", "drop",
+const OWNER_ONLY := ["kit", "spawn", "shot", "launch", "burst", "die", "grab", "drop",
 	"leg", "zap", "doll"]
 
 func _ready() -> void:
@@ -153,8 +153,9 @@ func _heard(kind: String, a: Array, from: int) -> void:
 	if kind in HOST_ONLY and (g.host or from != 1): return
 	var r: Robot = bot(a[0]) if FORM[kind].begins_with("i") and kind not in ["round", "ready", "add", "took", "on", "off"] else null
 	if kind in OWNER_ONLY and (r == null or r.mine or (g.host and r.pid != from)): return
-	if g.state == "loading" and kind not in ["round", "ready", "items", "go", "gone", "says"]: return
+	if g.state == "loading" and kind not in ["round", "ready", "items", "go", "gone", "says", "kit"]: return
 	match kind:
+		"kit": r.loadout = Net.safe_kit(a[1], r.look_def.kind); if r.alive and r.cur == "mallet": r.arm() # its next robot brings something else
 		"round": g.begin_round.call_deferred(a[0], a[1])
 		"ready":
 			if not g.host or a[0] != g.round_no: return

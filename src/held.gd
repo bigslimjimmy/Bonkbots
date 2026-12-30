@@ -55,7 +55,7 @@ static func _s(a: float, b: float, k: float) -> float: return smoothstep(a, b, k
 
 func show_gun() -> void:
 	var id := r.weapon_id(); if id != _id: _bolt = 0.0; _shot_t = 9.0; _said = 0; _full = 0.0
-	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); Models.skin(gun, grown(r.skin) if Models.kind_of(key) == "xeno" else oiled(r.skin), true); Models.fit(gun, key, r.sight(), true); _worn(); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
+	_id = id; key = r.gun_key(); gun.mesh = Models.gun(key); var coat := r.paint(); Models.skin(gun, grown(coat) if Models.kind_of(key) == "xeno" else oiled(coat), true); Models.fit(gun, key, r.sight(), true, r.gear().get("blade", "works")); _worn(); gun.set_instance_shader_parameter("mag", Vector4.ZERO); gun.set_instance_shader_parameter("bolt", 0.0)
 	arms[1].want = _pose(Holds.R[key]); arms[1].now = arms[1].want; arms[0].want = _pose(Holds.L[key])
 
 ## A gun that has been carried: satin, and rubbed bright along its edges.

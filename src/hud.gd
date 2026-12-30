@@ -95,14 +95,17 @@ func _ammo_key(r: Robot) -> Array:
 	var s: Dictionary = r.slots.get(r.cur, {}); var b: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); var few: bool = r.cur != "mallet" and s.get("mag", 0) <= maxi(1, int(r.weapon().get("mag", 1))) * 0.25; var k := r.hull / maxf(r.hull_max, 1.0)
 	return [r.cur, s.get("id", ""), s.get("make", ""), s.get("mag", 0), s.get("res", 0), int(r.reload_t * 200.0), b.get("id", ""), b.get("make", ""), r.mun, r.loadout.get("mun", ""), r.near.get("kind", ""), r.near.get("gun", {}).get("id", ""), r.near.get("gun", {}).get("make", ""), few and fmod(_age, 0.4) < 0.26, few and fmod(_age, 0.6) < 0.36, k > 0.6, k > 0.3]
 
-func _scoped(r: Robot) -> bool: return r.sight() == "scope" and r.pilot._ads > 0.75
+func _scoped(r: Robot) -> bool: return r.sight() == "scope" and r.pilot._ads > 0.75 and not r.pilot._out
 func _open(r: Robot, p: Pilot) -> float: var w := r.weapon(); return 6.0 + tan(deg_to_rad(lerpf(w.spread, w.ads, p._ads) + r.bloom * (0.5 if r.ads else 1.0))) / tan(deg_to_rad(p.cam.fov * 0.5)) * size.y * 0.5 # how far the marks stand open, in points
-func _see(id: String, p: Pilot) -> float: return 1.0 if id in ["missile", "minigun"] else 1.0 - smoothstep(0.15, 0.55, p._ads) # a gun with a sight is aimed by it: the marks go as it comes up. Two of the heavies have none
+func _see(id: String, p: Pilot) -> float: return 1.0 if id in ["missile", "minigun"] or p._out else 1.0 - smoothstep(0.15, 0.55, p._ads) # a gun with a sight is aimed by it: the marks go as it comes up. Two of the heavies have none
 func _cross_key(r: Robot, p: Pilot) -> Array:
 	var id := r.weapon_id(); var far := int(_range) if _range > 0.0 and game.state == "live" else -1
 	if _scoped(r): return ["scope", p.on_target, "%.1f" % r.zoom(), int(_range) if _range > 0.0 else -1]
 	var see := _see(id, p); var glassed := see <= 0.0 and p.through_glass(); if glassed: _below = p.below_glass()
 	return [id, p.on_target, p._ads < 0.5, roundi(see * 40.0), glassed, roundi(_below) if glassed else 0, roundi(_open(r, p) * 4.0) if see > 0.0 else 0, far, int(r.reload_t / r.weapon().reload * 240.0) if r.reload_t > 0.0 else -1]
+
+## The visor glows in another color from now on.
+func retune() -> void: if game and game.arena: P = Style.palette(Style.tint(_seen)); INK = P.ink; DIM = P.dim; (chart.material as ShaderMaterial).set_shader_parameter("line", P.line); (chart.material as ShaderMaterial).set_shader_parameter("back", Color(P.panel, 0.72))
 
 func _arrive() -> void: # new world: its colour, and a survey of its ground
 	var a := game.arena; _seen = a.cfg.id; _age = 0.0; P = Style.palette(Style.tint(_seen)); INK = P.ink; DIM = P.dim
@@ -195,7 +198,7 @@ func _draw() -> void:
 	elif game.state == "live":
 		var left := maxf(0.0, r.respawn_t); text(Vector2(c.x, 236), "SIGNAL LOST", 60, P.hot, 1, wide)
 		if r.nemesis and r.nemesis != r: text(Vector2(c.x, 272), "> SCRAPPED BY %s" % r.nemesis.callsign.to_upper(), 24, INK, 1, bold)
-		text(Vector2(c.x, H - 128), "> SHIPPING NEW ROBOT // %d" % ceili(left), 24, INK, 1, bold); Style.cells(self, Vector2(c.x - 170, H - 112), Vector2(340, 8), 1.0 - left / maxf(0.1, 3.0), P.line, 24)
+		text(Vector2(c.x, H - 128), "> SHIPPING NEW ROBOT // %d" % ceili(left) if not game.choosing else "> THE WORKS IS WAITING FOR YOU", 24, INK, 1, bold); text(Vector2(c.x, H - 82), "[%s] CHANGE LOADOUT" % key("swap").to_upper(), 19, P.pop, 1, bold); Style.cells(self, Vector2(c.x - 170, H - 112), Vector2(340, 8), 1.0 - left / maxf(0.1, 3.0), P.line, 24)
 
 func _toasts(c: Vector2, H: float) -> void:
 	var y := H * 0.31
@@ -233,7 +236,7 @@ func _top(W: float, r: Robot) -> void:
 	else: text(Vector2(X, Y), "ROUND %d/%d" % [game.round_no, game.rules.rounds], 14, DIM, al); text(Vector2(X, Y + 19), ("LIVE" if game.link == null else "PING %d" % Net.ping(1 if not game.host else (Net.peers.keys()[0] if Net.peers.size() else 0))) + " // %s WATCHING" % _big(game.watching), 15, INK, al)
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
 	var other := "FIRST PERSON" if r.pilot.third() else "THIRD PERSON"
-	var goal := String(Defs.MELEE[game.arms()].shout) + " EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
+	var goal := String(Defs.MELEE[r.bat()].shout) + " EVERYONE" if game.mallet else ("SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
 	if game.state == "live" and _age < 14.0: text(Vector2(x, size.y - 40.0), "[%s] %s" % [key("view").to_upper(), other], 15, Style.soft(INK, 0.85), 1, bold)
 	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "[%s] %s // [%s] SCORES" % [key("view").to_upper(), other, Game.label("board", true).to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
@@ -277,10 +280,10 @@ func _feed(W: float) -> void:
 func _intro(c: Vector2, _W: float) -> void:
 	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
 	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
-	var k := game.arms().to_upper() + "S ONLY" if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else ("FREE FOR ALL" if game.ffa else "RED V BLUE"); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
-		var l := [["lock", "lock on"], ["light", String(Defs.MELEE[game.arms()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
+		var l := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
 		var x := c.x - w * 0.5 + 8.0; for e: Array in l: x += text(Vector2(x, c.y + 184), key(e[0]).to_upper(), 19, P.pop, 0, bold) + 7.0; x += text(Vector2(x, c.y + 184), e[1], 19, INK) + 27.0
 
 ## Brackets round the moons while you wait.

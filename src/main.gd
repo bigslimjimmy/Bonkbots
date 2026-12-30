@@ -10,7 +10,7 @@ var glass: CanvasGroup          # what the read-outs are drawn on; it cracks up 
 var _wear := 0.0
 var rim: Rim                   # the lights in the visor
 var _rimmed := ""
-var pause: Control
+var pause: Pause
 var done_t := 0.0
 var net_ai := false
 
@@ -45,7 +45,8 @@ func to_menu(told := false) -> void:
 	elif game and Net.on() and not told: Net.send("gone", [], 1); Net.playing = false
 	elif told: Net.playing = false
 	for n: Node in [game, layer]: if n and is_instance_valid(n): n.queue_free()
-	Sfx.place(""); game = null; layer = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
+	Sfx.place(""); game = null; layer = null; pause = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
+	if Net.on() and not Net.playing: Net.refresh() # the loadout may have changed on the way
 	menu = Menu.new(); menu.play.connect(start); add_child(menu)
 	if friends: menu.open(Menu.FRIENDS)
 
@@ -59,7 +60,8 @@ func start(rules: Dictionary, ai := false, pack := {}) -> void:
 	feed = ColorRect.new(); feed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); feed.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/feed.gdshader"); feed.material = m; layer.add_child(feed)
 	rim = Rim.new(); layer.add_child(rim); _rimmed = ""
 	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; m = ShaderMaterial.new(); m.shader = load("res://shaders/visor.gdshader"); glass.material = m; layer.add_child(glass)
-	hud = Hud.new(); hud.game = game; glass.add_child(hud); pause = null; _wear = 0.0
+	hud = Hud.new(); hud.game = game; glass.add_child(hud); if pause: pause.queue_free()
+	pause = null; _wear = 0.0
 	add_child(game)
 	await get_tree().process_frame; await get_tree().process_frame
 	if game and game.host and game.round_no == 0: game.begin_round()
@@ -86,8 +88,10 @@ func _process(dt: float) -> void:
 	rim.visible = game.state != "loading"
 	if game.state == "done": done_t += dt
 	if done_t > 1.5 and Input.is_action_just_pressed("jump"): to_menu(); return
-	if pause and Input.is_action_just_pressed("ui_cancel"): _pause(); return
-	if Input.is_action_just_pressed("pause") and game.state != "loading": _pause()
+	if pause and pause.quick and (game.state != "live" or r.alive): _resume(); return # too late for this one
+	if pause and Input.is_action_just_pressed("ui_cancel"): pause.back(); return
+	if Input.is_action_just_pressed("pause") and game.state != "loading": _pause(); return
+	if pause == null and not r.alive and game.state == "live" and game.round_no > 0 and not Game.menu_open and Input.is_action_just_pressed("swap"): _pause(true) # between two robots: straight to the loadout
 
 ## Sun flare: where the sun is on screen, and how much of it gets past whatever is in the way.
 var _fl := 0.0
@@ -112,20 +116,11 @@ var _tones := ""
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.link == null and pause == null and game.state == "live" and not game.use_ai_player: _pause()
 
-func _pause() -> void:
-	if pause: pause.queue_free(); pause = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.menu_open = false; return
-	get_tree().paused = game.link == null; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true
-	var P := Style.palette(Style.tint(game.arena.cfg.id if game.arena else "")); pause = ColorRect.new(); pause.color = Style.soft(P.dark.darkened(0.4), 0.84); pause.theme = Style.theme(P); pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layer.add_child(pause)
-	pause.draw.connect(func():
-		var c := pause.size * 0.5; Style.frame(pause, Rect2(c.x - 420, c.y - 290, 840, 580), P, 1.0, 26.0); var f := Style.title(); var w := Style.wide(f, "PAUSED", 58); pause.draw_string(f, c + Vector2(-w * 0.5, -206), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 58, P.ink); var t := "YOUR FRIENDS ARE STILL PLAYING. WATCH YOUR BACK." if game and game.link else "THE ROBOT CAN WAIT"; pause.draw_string(Style.font(), c + Vector2(-400, -168), t, HORIZONTAL_ALIGNMENT_CENTER, 800, 19, P.line))
-	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_CENTER); v.grow_horizontal = Control.GROW_DIRECTION_BOTH; v.grow_vertical = Control.GROW_DIRECTION_BOTH; v.add_theme_constant_override("separation", 10); v.offset_top += 60.0; v.offset_bottom += 60.0; pause.add_child(v)
-	for e: Array in [["Resume", _pause], ["Leave match", func(): Game.save(); to_menu()]]:
-		var b := Button.new(); b.text = e[0]; b.custom_minimum_size = Vector2(380, 56); b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; b.add_theme_font_size_override("font_size", 26); b.focus_entered.connect(func(): Sfx.nav()); b.pressed.connect(func(): Sfx.nav("ui_ok", -5.0); (e[1] as Callable).call()); v.add_child(b)
-	v.get_child(0).grab_focus.call_deferred()
-	var h := Label.new(); h.add_theme_font_size_override("font_size", 20); h.add_theme_color_override("font_color", P.ink); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; var rows := []
-	var L := func(k: String) -> String: return Game.label(k).replace("hold ", "")
-	var keys := [["Left stick" if Game.pad else "WASD", "move"], [L.call("fire"), "fire"], [L.call("jump"), "jump, again off walls"], [L.call("zoom"), "zoom"], [L.call("sprint"), "sprint"], [L.call("reload"), "reload"], [L.call("sprint") + " again" if Game.pad else "Ctrl", "slide"], [L.call("swap"), "swap weapon"], [L.call("melee"), "melee lunge"], [L.call("interact"), "pick up a weapon"], [L.call("tactic"), "tactic"], [L.call("throw"), "munition"], [L.call("next"), "choose tactic"], [L.call("sd"), "self-destruct, hold"], ["View" if Game.pad else "B", "first / third person"], ["+ hold" if Game.pad else "Tab", "scores"]]
-	if game and game.player and game.player.duel.on(): keys = [["Left stick" if Game.pad else "WASD", "move"], [L.call("lock"), "lock on, let go"], [L.call("light"), "light blow, 3 in a row"], [L.call("heavy"), "hold: heavy blow"], [L.call("guard"), "guard"], [L.call("guard") + " late", "parry"], [L.call("dodge"), "dodge"], [L.call("jump"), "jump"], [L.call("light"), "finish one who staggers"], [L.call("tactic"), "tactic"], ["Right stick" if Game.pad else "Mouse", "next opponent"], [L.call("sprint"), "sprint"], ["View" if Game.pad else "B", "first / third person"], ["+ hold" if Game.pad else "Tab", "scores"]]
-	for i in range(0, keys.size(), 2): rows.append("%s  %s  %s  %s" % [String(keys[i][0]).lpad(10), String(keys[i][1]).rpad(21), String(keys[i + 1][0]).lpad(6), String(keys[i + 1][1]).rpad(19)])
-	h.text = "\n" + "\n".join(rows)
-	v.add_child(h)
+## quick: only the loadout, between two robots. The arena goes on without the player, whose next robot waits.
+func _pause(quick := false) -> void:
+	if pause: _resume(); return
+	get_tree().paused = game.link == null and not quick; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.menu_open = true; game.choosing = quick
+	pause = Pause.new(game, quick); pause.done.connect(_resume); pause.leave.connect(func() -> void: Game.save(); to_menu()); pause.tuned.connect(hud.retune); layer.add_child(pause)
+func _resume() -> void:
+	if pause: pause.queue_free()
+	pause = null; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.menu_open = false; game.choosing = false; Game.save(); game.refit()

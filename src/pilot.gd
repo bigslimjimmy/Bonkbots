@@ -72,7 +72,9 @@ func _window() -> void:
 	var g := Models.pane(r.gun_key(), r.sight()); glass.visible = g.size() > 0; if g.is_empty(): return
 	glass.position = Vector3(0, g[0], g[1]); (glass.mesh as QuadMesh).size = Vector2(g[2], g[3]) * 2.0
 	for k: Array in [["pane", g[4]], ["mark", g[5]], ["ink", Color(String(g[6]))], ["wide", g[2]]]: (glass.material_override as ShaderMaterial).set_shader_parameter(k[0], k[1])
-func through_glass() -> bool: return glass != null and glass.visible and _ads > 0.6
+func through_glass() -> bool: return glass != null and glass.visible and _ads > 0.6 and not _out
+## How much nearer everything looks right now. Over the shoulder there is no lens to look through, so it is a little less.
+func nearer() -> float: return lerpf(1.0, 1.0 + (r.zoom() - 1.0) * (0.75 if _out else 1.0), _ads)
 func below_glass() -> float: # how far under the middle of the screen there is room for the range
 	var h := (glass.mesh as QuadMesh).size.y * 0.5; _under = lerpf(_under, maxf(58.0, cam.unproject_position(glass.to_global(Vector3(0, -h, 0))).y - cam.get_viewport().get_visible_rect().size.y * 0.5 + 20.0), 0.2); return _under
 var _under := 58.0
@@ -99,7 +101,7 @@ func confirm(zone: String, dead: bool, _amt: float) -> void:
 ## The camera stands behind the robot for as long as it holds something to hit people with, unless the pilot likes it better inside.
 func outside() -> bool:
 	if r.down(): return false
-	return int(Game.data.set.get("melee_view", 0)) == 0 if r.duel.on() else int(Game.data.set.get("gun_view", 0)) == 1 and not (r.ads and r.cur != "mallet")
+	return int(Game.data.set.get("melee_view", 0)) == 0 if r.duel.on() else int(Game.data.set.get("gun_view", 0)) == 1
 ## The other view, at the press of a button. It stays that way until it is pressed again.
 func flip_view() -> void:
 	var k := "melee_view" if r.duel.on() else "gun_view"; Game.data.set[k] = 1 - int(Game.data.set.get(k, 0)); Game.save(); Sfx.play("aim_in", null, -8.0)
@@ -194,7 +196,7 @@ func on_death() -> void: _out = false; r.duel.foe = null; held.visible = false; 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and r.alive and r.brain == null:
-		var s: float = 0.0017 * Game.data.set.mouse / lerpf(1.0, r.zoom(), _ads)
+		var s: float = 0.0017 * Game.data.set.mouse / nearer()
 		if _out and r.duel.foe:
 			_wide += e.screen_relative.x; if absf(_wide) > 260.0: _switch(signf(_wide)); _wide = 0.0
 			return
@@ -218,7 +220,7 @@ func _process(dt: float) -> void:
 	_place(dt)
 
 func _drive(dt: float) -> void:
-	if Game.menu_open: r.mv = Vector2.ZERO; r.fire = false; r.ads = false; r.sprint = false; r.jump_held = false; r.self_destruct = false; _run = false; _turn = Vector2.ZERO; return # the pause menu is up in a match with friends
+	if Game.menu_open: r.mv = Vector2.ZERO; r.fire = false; r.ads = false; r.sprint = false; r.jump_held = false; r.self_destruct = false; r.duel.guard = false; _run = false; _turn = Vector2.ZERO; return # the pause menu is up in a match with friends
 	var ls := Game.stick(false); var keys := Input.get_vector("left", "right", "back", "fwd")
 	r.mv = Vector2(ls.x, -ls.y) if ls.length() > keys.length() else keys; var push := r.mv.length()
 	if _out and r.duel.on(): var w := view.x * r.mv.x - view.z * r.mv.y; _face(dt, w); var l := r.aim_basis.inverse() * w; r.mv = Vector2(l.x, -l.z)
@@ -253,7 +255,7 @@ func _drive(dt: float) -> void:
 func _spar(dt: float, push: float) -> void:
 	var d := r.duel; var live := r.game.state == "live"; _zoom = false; r.ads = false
 	if Input.is_action_just_pressed("jump"): r.jump = true
-	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire") and live; d.guard = Input.is_action_pressed("guard") and live
+	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire") and live; d.guard = Game.guarding() and live
 	if Input.is_action_just_pressed("sprint"):
 		if _run and r.velocity.length() > 5.0: _slideb = 0.35
 		else: _run = true
@@ -285,7 +287,7 @@ func _stick_look(dt: float) -> void:
 	if _slowt <= 0.0: _slowt = 0.06; finish = r.punchable(true); if not _out or over(): _find_help()
 	if _out and not over(): _help = null
 	var help := _aim_help(dt, m)
-	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom) / r.zoom(), _ads)
+	want *= float(Game.data.set.pad) * help * lerpf(1.0, float(Game.data.set.zoom), _ads) / nearer()
 	var rate: float = [1000.0, 34.0, 16.0][int(Game.data.set.smooth)]
 	_turn = _turn.lerp(want, 1.0 - exp(-dt * rate * (1.6 if want.length() < _turn.length() else 1.0)))
 	if _turn.length() > 0.0005: look(-_turn.x * dt, -_turn.y * dt * 0.62 * (-1.0 if Game.data.set.invert else 1.0))
@@ -341,17 +343,17 @@ func _place(dt: float) -> void:
 	cam.fov = lerpf(cam.fov, base / lerpf(1.0, r.zoom(), _ads), minf(1.0, dt * 16.0) if dt > 0.0 else 1.0)
 	held.place(dt, cam.global_basis, cam.fov, _ads, _runp, _dip, _bob)
 
-## Over the shoulder, with a gun. It looks exactly where the robot aims.
+## Over the shoulder, with a gun. It looks exactly where the robot aims. Zooming in, the camera comes up close behind that shoulder.
 func _place_over(dt: float, t: Transform3D) -> void:
-	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 0.0, dt * 9.0); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
+	var up := r.up; var speed := r.velocity.length(); _drop = lerpf(_drop, 0.0, minf(1.0, dt * 9.0)); _ads = move_toward(_ads, 1.0 if r.ads and r.cur != "mallet" else 0.0, dt * 6.5 * float(Defs.SIGHTS.get(r.sight(), {up = 1.0}).up)); var in_ := smoothstep(0.0, 1.0, _ads); _runp = move_toward(_runp, 1.0 if r.sprinting and r.on_floor and r.reload_t <= 0.0 else 0.0, dt * 6.0)
 	_kick_v = move_toward(lerpf(_kick_v, 0.0, minf(1.0, dt * 14.0)), 0.0, dt); _kick = lerpf(_kick, _kick_v, minf(1.0, dt * 30.0)); view = r.aim_basis; tilt = r.pitch
 	var at := t.origin + up * (1.52 - _drop * 0.25 - (0.45 if r.sliding > 0.0 else 0.0)); if (at - _boom).length() > 4.0: _boom = at
-	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := 2.05 + 0.45 * _runp
-	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * _side + up * 0.30
+	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := lerpf(2.05 + 0.45 * _runp, 1.10, in_)
+	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * lerpf(_side, 0.50, in_) + up * lerpf(0.30, 0.20, in_)
 	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
 	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh) + r.wall_side * 0.08))).orthonormalized(), p)
-	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 98.0), minf(1.0, dt * 12.0) if dt > 0.0 else 1.0); _clear(p, t.origin + up * 1.1)
+	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 8.5) * 0.9, 0.0, 9.0) * (1.0 - _ads), 50.0, 98.0) / nearer(), minf(1.0, dt * 14.0) if dt > 0.0 else 1.0); _clear(p, t.origin + up * 1.1, lerpf(1.12, 0.78, in_))
 
 ## Behind the shoulder. Locked on, it keeps both of them in the picture: the opponent near the middle, one's own robot in front and to the side.
 func _place_out(dt: float, t: Transform3D) -> void:
@@ -373,7 +375,7 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 8.5) * 0.9, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
 	_clear(p, t.origin + up * 1.1)
 ## Squeezed against a wall, the camera would see nothing but its own robot's back: then it looks past it.
-func _clear(p: Vector3, chest: Vector3) -> void: r.rig.visible = p.distance_to(chest) > (1.12 if r.rig.visible else 1.32)
+func _clear(p: Vector3, chest: Vector3, least := 1.12) -> void: r.rig.visible = p.distance_to(chest) > (least if r.rig.visible else least * 1.18)
 var _ball := SphereShape3D.new()
 
 func stepped(rise: float) -> void: _eyeh -= rise # the eye glides up a step instead of jumping

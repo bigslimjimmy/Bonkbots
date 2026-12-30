@@ -14,7 +14,9 @@ var clock := 0.0
 var round_no := 0
 var mallet := false
 var mallet_round := -1
-func arms() -> String: return Defs.ARMS[clampi(int(rules.get("arms", 0)), 0, Defs.ARMS.size() - 1)] # what a mallet round is fought with
+var choosing := false       # the player is at the loadout between two robots: the next one waits
+## What a mallet round is fought with, if the rules say so. Mostly they leave it to each: then it is nothing.
+func forced() -> String: return (["", "hammer", "sword"] as Array)[clampi(int(rules.get("arms", 0)), 0, 2)]
 var team_kills := [0, 0]
 var team_wins := [0, 0]
 var feed: Array = []        # {text parts, t}
@@ -57,7 +59,7 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 		var kind: String = Models.KINDS[(i + lot) % 2]; var e := {id = 0, name = names[i % names.size()], team = 1 if count[1] <= count[0] else 0, skin = "factory" if randf() < 0.5 else Defs.SKINS[kind].keys().pick_random(), traits = Defs.levels(Defs.TRAIT_MIN)}; count[e.team] += 1
 		e.look = Models.whole(kind, Models.SETS.pick_random()); if randf() < 0.4: for s: String in Models.SLOTS: e.look[s] = Models.SETS.pick_random() # most have saved up for a whole set
 		var c := Defs.coat(kind, "works" if randf() < 0.5 else Defs.PAINTS[kind].keys().pick_random(), e.look); e.look.merge({a = c[0], b = c[1], glow = Defs.GLOWS.values().pick_random()})
-		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random()}
+		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random(), arm = "hammer" if randf() < 0.6 else "sword", blade = "works" if randf() < 0.65 else Defs.BLADES.keys().pick_random()}
 		for s: String in ["main", "side"]: e.loadout["sight_" + s] = Defs.sights(e.loadout[s]).pick_random() if not (e.loadout[s] == "sniper") else "scope"
 		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
 		out.roster.append(e)
@@ -66,7 +68,7 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 func _ready() -> void:
 	if link: add_child(link)
 	for e: Dictionary in roster:
-		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
+		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.coat = e.skin; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
 		if e.id == Net.me:
 			player = r; r.pilot = Pilot.new(r)
 			if use_ai_player: r.brain = Bot.new(r, 2)
@@ -110,9 +112,17 @@ func go() -> void: # every Deck has the arena up
 	state = "intro"; clock = 4.0; _beep = 4; Sfx.radio.round_(clock)
 	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
 
+## What the player takes along was changed while the match was on: their next robot brings it. Before the start, this one still can.
+func refit() -> void:
+	var now := Game.my_loadout(); if player == null or player.loadout == now: return
+	player.loadout = now; tell("kit", [player.idx, now])
+	if state != "intro" or not player.alive: return
+	for s: String in ["main", "side"]: player.slots[s] = player.issue(s)
+	player.arm(); player.pilot.show_gun()
+
 func begin_play() -> void:
 	if link: Dolls.start()
-	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[arms()].shout) + "!" if mallet else "FIGHT!", "", 1.4)
+	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else "FIGHT!", "", 1.4)
 	if host: tell("live", [])
 
 func _spawn_for(r: Robot) -> Dictionary:
@@ -129,9 +139,9 @@ func _spawn_for(r: Robot) -> Dictionary:
 	return best
 
 func _pickups() -> void:
-	var kinds := ["repair", "ammo", "munition", "light", "booster", "jump", "ammo", "repair"]
+	var kinds := ["ammo", "munition", "light", "ammo", "booster", "jump"] # nothing that mends a robot: that happens by itself
 	var spots := arena.item_spots.duplicate(); spots.shuffle()
-	for i in mini(spots.size(), 40):
+	for i in mini(int(spots.size() * (0.5 if mallet else 0.8)), 20 if mallet else 32):
 		var k: String = kinds[i % kinds.size()]
 		if mallet and k in ["ammo", "munition"]: k = ["booster", "jump"].pick_random()
 		_add_pickup(k, spots[i].pos, spots[i].up)
@@ -154,9 +164,8 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 	var col: Color = Defs.PICKUPS[kind].col; var m := MeshInstance3D.new(); var b := Parts.Builder.new(); var G := Parts.glow(col); var D := Parts.solid("2a3038"); var W := Parts.solid("dfe5ea")
 	m.material_override = Parts.material("body"); m.position.y = 0.95; m.name = "item"
 	match kind:
-		"gun": var gk := Models.key(gun.id, gun.get("make", "")); m.mesh = Models.gun(gk); Models.skin(m, robots[clampi(by, 0, robots.size() - 1)].skin); Models.fit(m, gk, gun.get("sight", "")); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
+		"gun": var gk := Models.key(gun.id, gun.get("make", "")); m.mesh = Models.gun(gk); var by_: Robot = robots[clampi(by, 0, robots.size() - 1)]; Models.skin(m, Defs.finish(by_.coat, by_.look_def.get("kind", "anthro"), gun.id, gun.get("make", ""))); Models.fit(m, gk, gun.get("sight", "")); m.rotation = Vector3(0, 0, PI / 2); m.scale = Vector3.ONE * 1.15
 		"missile", "minigun", "coil", "pulse", "thermal", "chrono", "gravity": m.mesh = Models.gun(kind); Models.skin(m, Defs.NEUTRAL); m.scale = Vector3.ONE * 1.5
-		"repair": b.box(Vector3.ZERO, Vector3(0.5, 0.5, 0.2), W, Parts.ARMOR, 0.05); b.box(Vector3.ZERO, Vector3(0.36, 0.11, 0.24), G, Parts.GLOW, 0.0); b.box(Vector3.ZERO, Vector3(0.11, 0.36, 0.24), G, Parts.GLOW, 0.0)
 		"ammo": b.box(Vector3.ZERO, Vector3(0.56, 0.34, 0.34), D, Parts.ARMOR, 0.04); for s in 3: b.box(Vector3(-0.16 + s * 0.16, 0.2, 0), Vector3(0.08, 0.12, 0.2), G, Parts.GLOW, 0.02)
 		"munition": b.loft([[-0.22, 0.1, 0.1], [-0.1, 0.2, 0.2], [0.1, 0.2, 0.2], [0.22, 0.1, 0.1]], D); b.loft([[-0.05, 0.21, 0.21], [0.05, 0.21, 0.21]], G, Parts.GLOW)
 		"light": b.loft([[-0.12, 0.05, 0.2, 0.04], [0, 0.34, 0.24, 0.12], [0.12, 0.05, 0.2, 0.04]], W); b.tube(Vector3(0, 0, -0.2), 0.12, 0.12, G, Parts.GLOW)
@@ -202,7 +211,7 @@ func _physics_process(dt: float) -> void:
 	for r: Robot in robots:
 		if not r.alive:
 			r.respawn_t -= dt
-			if r.respawn_t <= 0.0 and state == "live" and r.mine: r.spawn(_spawn_for(r))
+			if r.respawn_t <= 0.0 and state == "live" and r.mine and not (r == player and choosing): r.spawn(_spawn_for(r))
 	_scan -= dt
 	if _scan > 0.0: return
 	_scan = 0.06
@@ -276,7 +285,6 @@ func _patrol() -> void:
 
 func _wants(r: Robot, kind: String) -> bool:
 	match kind:
-		"repair": return r.hull < ceilf(r.hull_max) or r.shield < r.shield_max or r.lost >= 0
 		"munition": return r.mun < Defs.MUN_MAX
 	return true
 
@@ -295,10 +303,8 @@ func give(r: Robot, p: Dictionary) -> void:
 
 func _take(r: Robot, kind: String) -> void:
 	match kind:
-		"repair": r.regrow(); r.hull = r.hull_max; r.hurt_t = maxf(r.hurt_t, Defs.SHIELD_WAIT - 0.1)
 		"ammo", "scrap":
 			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
-			if kind == "scrap": r.hull = minf(r.hull_max, r.hull + 20.0)
 		"drop": # everything there is to load
 			for s: String in ["main", "side"]: r.slots[s].res = maxi(int(r.slots[s].res), int(Defs.WEAPONS[r.slots[s].id].reserve))
 			r.mun = Defs.MUN_MAX
@@ -384,7 +390,7 @@ func swept(v: Robot, who: Robot, with: String) -> void:
 	var own := who == null or who == v
 	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = "stepped on something" if own else ("blew a leg off" if with in ["explosive", "missile", "self-destruct", "core blast"] else "swept"), b = v.callsign, bt = v.team, t = 5.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
-	if v == player: toast("LEG LOST", "Repair Cell or Hot Patch puts it back. Until then: crawl", 3.4, Color("ff9a4a"))
+	if v == player: toast("LEG LOST", "Hot Patch puts it back. Until then: crawl", 3.4, Color("ff9a4a"))
 	elif who == player and state == "live": _xp(40); watching += 6000.0; toast("+40 XP", ["LEGLESS", "TIMBER", "THAT'S A FLOOR ROBOT NOW"][v.idx % 3], 1.8, Color("ffd166"))
 
 ## What a robot can't hold with one hand stays where it falls.
@@ -399,16 +405,18 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	var p := player; var xp := 100; var tags := []; var dist := p.global_position.distance_to(v.global_position)
 	Game.bump("kills")
 	var add := func(text: String, n: int): tags.append(text); xp += n
-	if zone == "head": add.call("HEAD POPPED", 50); Game.bump("headshots")
+	if zone == "head": add.call("No Head? :(", 50); Game.bump("headshots")
 	if zone == "core": add.call("CORE BREACH", 25)
 	if with == "core blast": add.call("CHAIN REACTION", 75)
-	if with == "riposte": add.call("FORE!", 60)
+	if with == "riposte": add.call("FORE!", 60); Game.bump("ripostes")
+	if with in Defs.ARMS or with == "riposte": Game.bump("bonks"); if mallet: Game.line.stats.best_bonks = maxf(Game.stat("best_bonks"), p.streak)
+	if v.build.get("kind", "") != p.build.get("kind", ""): _learn(p.bat() if with == "riposte" else (v.swept_with if with == "bled dry" else with))
 	if with == "self-destruct": Game.bump("sd_kills"); add.call("WORTH IT", 50)
 	if with == "fist": add.call("FISTICUFFS" if p.lost < 0 else "ANKLE BITER", 60)
 	if with == "the river": add.call("WELL DONE", 40)
 	if with == "the void": add.call("MIND THE GAP", 40)
 	if with == "bled dry": add.call("PATIENCE", 25)
-	elif v.lost >= 0: add.call("KICKED WHILE DOWN", 10)
+	elif v.lost >= 0: add.call("Ableist >:(", 10)
 	if p.lost >= 0 and p.alive: add.call("NOT A LEG TO STAND ON", 75)
 	if not p.on_floor and p.alive: add.call("AIRBORNE", 40); Game.bump("air_kills")
 	if p.pilot.walljump_t > 0.0: add.call("WALL JUMP", 40)
@@ -418,6 +426,16 @@ func _reward(v: Robot, with: String, zone: String) -> void:
 	Game.line.stats.best_streak = maxf(Game.stat("best_streak"), p.streak)
 	watching += 9000.0 * (1 + tags.size()); xp = int(xp * (1.0 + clampf((watching - 48000.0) / 400000.0, 0.0, 1.0)))
 	_xp(xp); toast("+%d XP" % xp, "  ·  ".join(tags), 2.0, Color("ffd166")); _ach()
+
+## The player threw a blow back.
+func parried(r: Robot) -> void: if r == player and state == "live": Game.bump("parries"); _ach()
+
+## Scrapped one of the other kind with it: that much closer to being able to use their version of it.
+func _learn(id: String) -> void:
+	if not Defs.XENO_GUNS.has(id) or Game.learnt(id) >= Defs.LEARN: return
+	Game.bump("vs_" + id); var n := Game.learnt(id); var them := Game.other(Game.data.kind); var theirs := Defs.gun_name(id, them).to_upper()
+	if n >= Defs.LEARN: toast(theirs, "Unlocked: %d %ss scrapped with yours. It is in your loadout" % [n, Defs.KINDS[them].name], 5.0, Color("a78bff")); Sfx.play("buy")
+	elif n % 10 == 0: toast("%s  %d/%d" % [theirs, n, Defs.LEARN], "%ss scrapped with your own version of it" % Defs.KINDS[them].name, 2.6, Color("a78bff"))
 
 func _xp(n: int) -> void: xp_match += n; tokens_match += Game.add_xp(n)
 func _ach() -> void:
@@ -450,6 +468,7 @@ func apply_round(head: String, winner: int, tw: Array, each: Array) -> void:
 	Game.note("round %d over: %s" % [round_no, head]); state = "over"; clock = 7.0; headline = head; if tw.size() == 2: team_wins = tw.duplicate()
 	for i in mini(each.size(), robots.size()): var e: Variant = each[i]; if e is Array and e.size() == 4: robots[i].kills = int(e[0]); robots[i].deaths = int(e[1]); robots[i].total = int(e[2]); robots[i].wins = int(e[3])
 	var won := winner >= 0 and winner == (player.idx if ffa else player.team)
+	if mallet and player.kills > 0 and ranking()[0] == player: Game.bump("bonk_rounds"); _ach()
 	_xp(250 if won else 100); Sfx.play("win" if won else "lose"); Game.save()
 
 func _match_over() -> bool:

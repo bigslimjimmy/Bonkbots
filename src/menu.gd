@@ -1,4 +1,4 @@
-class_name Menu extends Control
+class_name Menu extends Rows
 ## The garage: a pilot's terminal in the middle, the two robots on either side of it in their launch bay, with a lamp on the one in
 ## use, and behind the open door the arena it is going to. The glass is the same one the pilot looks through in a match. The title,
 ## the tabs, the hint and the keys stand in the same places on every page (Archive draws two of them itself).
@@ -19,18 +19,15 @@ var spin: float: # how far the right stick has turned the robot
 var rig: RobotRig: # the one in use
 	get: return rigs[Game.data.kind]
 var near := "anthro"         # whose side of the page the selection is on
-var list: VBoxContainer
-var scroll: ScrollContainer
 var tabs: HBoxContainer
-var note: Label
 var keys: Label
 var stage: Node3D
 var rigs := {}               # both of them, by kind
 var shown := {}              # what the one in use is wearing
 var _worn := {}              # what they have on, so that nothing is built twice
 var _lamps := {}
-var bold := Style.font("-Bold")
-var P: Dictionary
+var pods := {}               # to press on: the robots themselves
+var _from: Button            # the row one came to them from
 var place := ""              # the arena outside the door
 var ui: Control
 var glass: CanvasGroup
@@ -46,7 +43,6 @@ var _cam: Camera3D
 var _spin := 0.0
 var _t := 0.0
 const AT := {"anthro": -1.72, "xeno": 1.72} # where they stand
-var _note_t := 0.0
 var _said := ""
 
 func _ready() -> void:
@@ -63,6 +59,7 @@ func _ready() -> void:
 	list = VBoxContainer.new(); list.size_flags_horizontal = SIZE_EXPAND_FILL; list.add_theme_constant_override("separation", 4); scroll.add_child(list)
 	note = Label.new(); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; note.add_theme_font_override("font", Style.font()); note.add_theme_constant_override("line_spacing", -6); keys = Label.new(); keys.add_theme_font_size_override("font_size", 15)
 	for e: Array in [[note, 338, -85, -43], [keys, 400, -39, -16]]: var l: Label = e[0]; l.anchor_left = 0.5; l.anchor_right = 0.5; l.anchor_top = 1.0; l.anchor_bottom = 1.0; l.offset_left = -e[1]; l.offset_right = e[1]; l.offset_top = e[2]; l.offset_bottom = e[3]; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; ui.add_child(l)
+	for k: String in AT: var b := Pod.new(); b.menu = self; b.kind = k; ui.add_child(b); pods[k] = b
 	Net.changed.connect(func() -> void: _stale = true); _dye(); open(0)
 var _stale := false
 var keypad: Keypad
@@ -103,6 +100,9 @@ class Deco extends Control:
 		for s: float in [-1.0, 1.0]: # rulers down its sides
 			var e := x + s * 318.0; for k in 41: draw_line(Vector2(e, r.position.y + r.size.y * k / 40.0), Vector2(e + s * (12 if k % 5 == 0 else 6), r.position.y + r.size.y * k / 40.0), Style.soft(L, 0.55 if k % 5 == 0 else 0.28), 1.0)
 		# the strip at the foot, where the hints come up
+		var who := menu.hovered(); var fo := get_viewport().gui_get_focus_owner(); if who != "" or (fo is Button and fo.get_parent() == menu.list and not fo.has_meta("steps")): # from here it is over to the robots
+			for s: float in [-1.0, 1.0]: for q in 3: var u := fposmod(t * 1.3 - q * 0.28, 1.0); var ax := x + s * (344.0 + q * 11.0); var ay := r.position.y + r.size.y * 0.5; draw_polyline(PackedVector2Array([Vector2(ax, ay - 13), Vector2(ax + s * 9.0, ay), Vector2(ax, ay + 13)]), Style.soft(L, 0.30 + 0.60 * (1.0 - u)), 2.5, true)
+		if who != "": var pr := Rect2(menu.pods[who].position, menu.pods[who].size); draw_rect(pr, Color(L, 0.07)); Style.corners(self, pr, P.ink, 26.0, 4.0); var tx: String = "IN USE" if who == Game.data.kind else "[%s] PILOT THIS ONE" % ("A" if Game.pad else "ENTER"); var tw := Style.wide(F, tx, 20) + 26.0; var tr := Rect2(pr.get_center().x - tw * 0.5, pr.end.y - 34, tw, 27); draw_rect(tr, P.pop if who != Game.data.kind else L); draw_string(F, tr.position + Vector2(13, 20), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, D)
 		var y := H - 86.0; var strip := PackedVector2Array([Vector2(x - 330, y), Vector2(x + 330, y), Vector2(x + 352, y + 22), Vector2(x + 352, y + 44), Vector2(x - 352, y + 44), Vector2(x - 352, y + 22)]); draw_colored_polygon(strip, Color(D, 0.9)); strip.append(strip[0]); draw_polyline(strip, Style.soft(L, 0.6), 1.5, true)
 		for kind: String in menu.rigs: # whose robot is whose, how far it has got and what it carries
 			var g: RobotRig = menu.rigs[kind]; if g.head == null: continue
@@ -111,7 +111,7 @@ class Deco extends Control:
 			else: draw_rect(Rect2(c - w * 0.5, 128, w, 27), Color(D, 0.7)); draw_rect(Rect2(c - w * 0.5, 128, w, 27), Style.soft(L, 0.45), false, 1.0); put(Vector2(c, 149), n, 22, P.dim, 0.5, F)
 			var ink: Color = P.ink if on else P.dim; put(Vector2(c - 100, 175), "LVL %02d" % (1 + int(l.xp / 1000)), 18, ink, 0.0, F); put(Vector2(c + 100, 175), "%d TOKENS" % l.tokens, 18, P.pop if on else P.dim, 1.0, F); Style.cells(self, Vector2(c - 100, 182), Vector2(202, 6), fmod(l.xp, 1000.0) / 1000.0, L if on else P.dim, 20)
 			for e: Array in [["MAIN", l.loadout.main, 62.0], ["SIDEARM", l.loadout.side, 38.0]]:
-				var s := String(Defs.gun_name(e[1], kind)).to_upper(); var full := Style.wide(Style.font("-Semibold"), e[0], 15) + 10.0 + Style.wide(F, s, 19); put(Vector2(c - full * 0.5, H - e[2]), e[0], 15, L if on else P.dim); put(Vector2(c + full * 0.5, H - e[2]), s, 19, ink, 1.0, F)
+				var s := String(Defs.gun_name(e[1], Game.made(e[1], kind))).to_upper(); var full := Style.wide(Style.font("-Semibold"), e[0], 15) + 10.0 + Style.wide(F, s, 19); put(Vector2(c - full * 0.5, H - e[2]), e[0], 15, L if on else P.dim); put(Vector2(c + full * 0.5, H - e[2]), s, 19, ink, 1.0, F)
 
 func _stage() -> void: # a launch bay: the door is up
 	stage = Node3D.new(); add_child(stage); var v: Array = VIEWS[place]; var K := Kit.new({style = "human", build = ["4a5056", "2c3136", "ffd9a0"], third = "8a5a34", seed = 4}, 9)
@@ -160,12 +160,35 @@ var _fade := 0.0
 func redress() -> void:
 	shown = Game.my_look(); if page and page.visible: return
 	for k: String in rigs:
-		var look := Game.my_look(k); var id: String = Game.data.lines[k].loadout.main; var s := Game.sight(id, k); var a := var_to_str([look, id, s, Game.my_skin(k)]); if a == _worn.get(k, ""): continue
-		_worn[k] = a; var g: RobotRig = rigs[k]; g.build(look); g.hold(id, Game.my_skin(k), {make = k, sight = s})
+		var look := Game.my_look(k); var id: String = Game.data.lines[k].loadout.main; var s := Game.sight(id, k); var m := Game.made(id, k); var coat := Defs.finish(Game.of(k).skin, k, id, m); var a := var_to_str([look, id, s, coat, m]); if a == _worn.get(k, ""): continue
+		_worn[k] = a; var g: RobotRig = rigs[k]; g.build(look); g.hold(id, coat, {make = m, sight = s})
 ## Steps over to the other kind of robot, with everything that belongs to it.
 func become(kind: String) -> void:
 	if kind == Game.data.kind: return
-	Game.data.kind = kind; Game.save(); Sfx.nav("ui_ok", -3.0); _hit = 1.0; redress(); _refresh()
+	Game.data.kind = kind; Game.save(); Sfx.nav("ui_ok", -3.0); _hit = 1.0; P = Style.palette(Style.tint(place)); _dye(); if page.visible: page.fresh(); return
+	redress(); _refresh()
+## Whose robot the selection is on, if it is on one.
+func hovered() -> String:
+	for k: String in pods: if pods[k].has_focus(): return k
+	return ""
+## A row that has nothing to change to its left and right: from there it is over to the robots.
+func _aside(e: InputEvent, b: Button) -> void:
+	for k: String in pods: if e.is_action_pressed("ui_left" if AT[k] < 0.0 else "ui_right"): b.accept_event(); _from = b; pods[k].grab_focus()
+func back_from_pods() -> void: _focus(_from if is_instance_valid(_from) and _from.is_inside_tree() else (buttons()[0] if buttons().size() else null))
+
+## One of the two robots, to choose it: a press, and it is the one that goes into the arena.
+class Pod extends Button:
+	var menu: Menu; var kind := ""
+	func _ready() -> void:
+		for s: String in ["normal", "hover", "pressed", "focus", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
+		focus_mode = FOCUS_CLICK # up and down pass it by
+		focus_entered.connect(func() -> void: var d: Dictionary = Defs.KINDS[kind]; menu.say(("%s. This is the one you pilot." if Game.data.kind == kind else "%s. Press " + ("A" if Game.pad else "Enter") + " to pilot it.") % d.note); Sfx.nav())
+		mouse_entered.connect(func() -> void: if not has_focus() and Input.get_last_mouse_velocity().length() > 1.0: menu._from = null; grab_focus())
+		pressed.connect(func() -> void:
+			if Game.data.kind == kind: Sfx.nav("ui_ok", -5.0); menu.back_from_pods()
+			else: menu.become(kind))
+		gui_input.connect(func(e: InputEvent) -> void:
+			for a: String in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_cancel"]: if e.is_action_pressed(a): accept_event(); if a != ("ui_left" if menu.AT[kind] < 0.0 else "ui_right"): menu.back_from_pods(); return)
 
 func _process(dt: float) -> void:
 	if _stale and tab == FRIENDS and not is_instance_valid(keypad): _stale = false; _refresh()
@@ -180,8 +203,8 @@ func _process(dt: float) -> void:
 		if _fade >= 1.0: _far.set_shader_parameter("photo", _far.get_shader_parameter("photo2")); _far.set_shader_parameter("shift", _far.get_shader_parameter("shift2")); _far.set_shader_parameter("turn", 0.0); _fade = 0.0
 	_hit = move_toward(_hit, 0.0, dt * 2.0); (glass.material as ShaderMaterial).set_shader_parameter("hit", _hit if Game.data.set.feed else 0.0)
 	for k: String in rigs:
-		var on: bool = k == Game.data.kind; var g: RobotRig = rigs[k]; var s := -signf(AT[k]); (_lamps[k] as SpotLight3D).light_energy = move_toward((_lamps[k] as SpotLight3D).light_energy, 4.2 if on else 0.35, dt * 9.0)
-		g.rotation.y = PI + s * 0.16 + sin(_t * 0.4 + s) * 0.10 + (_spin if on else 0.0); if stage.visible: g.animate(dt, Vector3.ZERO, true, sin(_t * 0.7 + s) * 0.05, false, 0.0)
+		var on: bool = k == Game.data.kind; var g: RobotRig = rigs[k]; var s := -signf(AT[k]); var lit: bool = hovered() == k; (_lamps[k] as SpotLight3D).light_energy = move_toward((_lamps[k] as SpotLight3D).light_energy, (4.2 if on else 0.35) + (2.6 if lit else 0.0), dt * 12.0); if stage.visible and _cam: var c_ := _cam.unproject_position(g.global_position + Vector3(0, 1.0, 0)).x; pods[k].position = Vector2(c_ - 118, 200); pods[k].size = Vector2(236, ui.size.y - 288)
+		g.rotation.y = PI + s * 0.16 + sin(_t * 0.4 + s) * 0.10 + (_spin if (k == hovered() or (on and hovered() == "")) else 0.0); if stage.visible: g.animate(dt, Vector3.ZERO, true, sin(_t * 0.7 + s) * 0.05, false, 0.0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if is_instance_valid(keypad): return
@@ -197,19 +220,22 @@ func open(i: int, keep := -1, boop := "ui_ok") -> void:
 	tab = i; Net.listen(i == FRIENDS); Sfx.radio.slim = i == LOADOUT; note.text = ""; _centre()
 	for k in tabs.get_child_count(): tabs.get_child(k).set_pressed_no_signal(k == i)
 	for c in list.get_children(): list.remove_child(c); c.queue_free()
-	var board := i in [LOADOUT, CHASSIS]; stage.visible = not board; deco.visible = not board; scroll.visible = not board
+	var board := i in [LOADOUT, CHASSIS]; stage.visible = not board; deco.visible = not board; scroll.visible = not board; for k: String in pods: pods[k].visible = not board
 	if board: page.show_page(i)
 	else: page.visible = false; redress(); [_play, _play, _play, _traits, _records, _settings, _friends][i].call()
 	if keep < 0: scroll.set_deferred("scroll_vertical", 0)
 	keys.text = "[A] SELECT  [B] BACK  [LB/RB] PAGE  [Y] ANTHRO/XENO  [R] TURN" if Game.pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE  [X] ANTHRO/XENO"
-	var all := buttons(); if all.size(): _focus.call_deferred(_first(all) if board and keep < 0 else all[clampi(keep, 0, all.size() - 1)])
+	var all := buttons(); if not board: for b: Button in all: if not b.has_meta("steps"): b.gui_input.connect(_aside.bind(b))
+	if all.size(): _focus.call_deferred(_first(all) if board and keep < 0 else all[clampi(keep, 0, all.size() - 1)])
 ## On the full pages: the gun or the head the robot in use has now.
 func _first(all: Array) -> Button:
 	for b: Button in all: if b is Archive.Cell and b.kind == Game.data.kind and b.on: return b
 	return all[0]
 func _centre() -> void: tabs.position = Vector2((ui.size.x - tabs.get_combined_minimum_size().x * 0.84) * 0.5, 103)
-func say(s: String) -> void: note.text = s; _note_t = 0.0
 func again() -> void: redress(); _refresh()
+var _lens: ColorRect
+## The old screen, on or off, here as in a match.
+func _tube() -> void: for c: CanvasItem in [_lens, glass]: (c.material as ShaderMaterial).set_shader_parameter("crt", 1.0 if Game.data.set.get("crt", true) else 0.0)
 
 ## Everything on the page that can be selected, from the top.
 func buttons() -> Array: return (page if page.visible else list).find_children("*", "Button", true, false)
@@ -219,37 +245,6 @@ func _focus(c: Control) -> void:
 
 func _refresh() -> void:
 	open(tab, maxi(0, buttons().find(get_viewport().gui_get_focus_owner())))
-
-func _head(t: String) -> void:
-	var l := Label.new(); l.text = "── %s " % t.to_upper(); l.text += "─".repeat(maxi(0, 58 - l.text.length())); l.clip_text = true; l.add_theme_font_override("font", bold); l.add_theme_font_size_override("font_size", 19); l.add_theme_color_override("font_color", P.line); list.add_child(l)
-
-func _row(left: String, right: String, hint: String, on_press: Callable, on_step := Callable()) -> Button:
-	var b := Button.new(); b.text = left; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 42; b.clip_text = true
-	var v := Label.new(); v.text = ("‹  %s  ›" % right) if on_step.is_valid() else right; v.name = "v"; v.set_anchors_and_offsets_preset(PRESET_FULL_RECT); v.offset_right = -22; v.add_theme_color_override("font_color", P.line); v.add_theme_font_override("font", bold); v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; b.add_child(v)
-	b.focus_entered.connect(func(): note.text = hint; _note_t = 0.0; v.add_theme_color_override("font_color", P.dark); Sfx.nav()); b.focus_exited.connect(func(): v.add_theme_color_override("font_color", P.line)); b.gui_input.connect(func(e: InputEvent): # only a real mouse movement moves the selection, not rows scrolling under a still cursor
-		if e is InputEventMouseMotion and e.relative.length() > 0.5 and not b.has_focus(): b.grab_focus())
-	b.pressed.connect(func():
-		if on_step.is_valid(): on_step.call(1)
-		else: on_press.call(); Sfx.nav("ui_ok", -5.0))
-	if on_step.is_valid():
-		b.gui_input.connect(func(e: InputEvent):
-			if e.is_action_pressed("ui_left", true):
-				on_step.call(-1); b.accept_event()
-			elif e.is_action_pressed("ui_right", true):
-				on_step.call(1); b.accept_event())
-	list.add_child(b); return b
-
-## A row that cycles through named values stored in dict[key].
-var _lens: ColorRect
-## The old screen, on or off, here as in a match.
-func _tube() -> void: for c: CanvasItem in [_lens, glass]: (c.material as ShaderMaterial).set_shader_parameter("crt", 1.0 if Game.data.set.get("crt", true) else 0.0)
-func _pick(label: String, hint: String, d: Dictionary, k: String, values: Array, names: Array, after := Callable()) -> void:
-	var b := [null]
-	var at := func() -> int:
-		for i in values.size(): if is_equal_approx(float(values[i]), float(d[k])) if not values[i] is String else values[i] == str(d[k]): return i
-		return 0
-	b[0] = _row(label, names[at.call()], hint, Callable(), func(s: int):
-		var i := posmod(at.call() + s, values.size()); d[k] = values[i]; b[0].get_node("v").text = "‹  %s  ›" % names[i]; Sfx.nav("ui", -5.0); Game.save(); if after.is_valid(): after.call())
 
 func _play() -> void:
 	var r: Dictionary = Game.data.rules
@@ -262,14 +257,10 @@ func _play() -> void:
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
-	_pick("Mallet round", "Big two-handed hammers, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "What everyone swings in it. Swords are the two-handed kind.", r, "arms", [0, 1], ["Hammers", "Swords"])
+	_pick("Mallet round", "Hammers and swords, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
 	_row("Quit", "", "Back to Steam." if Game.from_steam else "Back to the desktop.", func(): Game.save(); get_tree().quit())
 
 # ---------------------------------------------------------------- friends
-
-func _tell(t: String, col := Color.TRANSPARENT) -> void:
-	var l := Label.new(); l.text = t; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 570; l.add_theme_font_override("font", Style.font()); l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", col if col.a > 0.0 else P.dim); list.add_child(l)
-func _big_row(b: Button, k := 30) -> void: b.custom_minimum_size.y = 62; b.add_theme_font_size_override("font_size", k); b.add_theme_font_override("font", Style.title())
 
 func _type(title: String, hint: String, code: bool, done: Callable, start := "") -> void:
 	keypad = Keypad.new(); keypad.place = place; keypad.title = title; keypad.hint = hint; keypad.code = code; keypad.on_done = done; keypad.text = start
@@ -322,7 +313,7 @@ func _friends_host() -> void:
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	var maps := range(1, Defs.MAPS.size() + 1); _pick("Arena", "Journey runs from the green sanctuary to the burning ruins. Shuffle picks at random.", r, "map", [0, -1] + maps, ["Journey", "Shuffle"] + maps.map(func(i): return Defs.MAPS[i - 1].name.capitalize()))
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
-	_pick("Mallet round", "Big two-handed hammers, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "What everyone swings in it. Swords are the two-handed kind.", r, "arms", [0, 1], ["Hammers", "Swords"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
+	_pick("Mallet round", "Hammers and swords, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"]); _name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
 
 func _friends_client() -> void:
 	if Net.conn == null: return
@@ -336,11 +327,12 @@ func _friends_client() -> void:
 
 # ---------------------------------------------------------------- the armory and the chassis archive
 
-## Where a picture lies in tex/thumb_<kind>.res (dev/thumbs.gd): parts by row and column, guns, then sights and grenades.
+## Where a picture lies in tex/thumb_<kind>.res (dev/thumbs.gd): parts by row and column, guns, sights and grenades, then hammer and sword.
 static func thumb(what: String, i: int, j := 0) -> Rect2:
 	match what:
 		"part": return Rect2(j * 160, i * 170, 160, 170)
 		"gun": return Rect2(i % 2 * 400, 680 + i / 2 * 100, 400, 100)
+		"arm": return Rect2(i * 400, 1168, 400, 100)
 	return Rect2(i * 100, 1080, 100, 88)
 const GUNS := Defs.INKED
 const SMALLS := ["iron", "dot", "holo", "scope", "notch", "explosive", "stun"]
@@ -361,31 +353,3 @@ func _records() -> void:
 	var k: String = Game.data.kind; _head("%s: %d kills   %d pops   %d matches won" % [Defs.KINDS[k].name, Game.stat("kills"), Game.stat("headshots"), Game.stat("wins")])
 	for id: String in Defs.ACHIEVEMENTS:
 		var a: Dictionary = Defs.ACHIEVEMENTS[id]; _row(Defs.ach_name(id, k), "Done" if Game.line.done.has(id) else "%d / %d" % [mini(int(Game.stat(a.stat)), a.goal), a.goal], "%s.  Pays %d tokens." % [Defs.ach_note(id, k), a.tokens], func(): pass)
-
-func _settings() -> void:
-	var s: Dictionary = Game.data.set; var pct := func(a: Array): return a.map(func(v): return "%d%%" % roundi(v * 100))
-	var sens := [0.4, 0.55, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0, 2.5]; var vol := [0.0, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0]
-	_pick("Stick sensitivity", "How fast the right stick turns you.", s, "pad", sens, pct.call(sens)); _pick("Zoomed sensitivity", "Stick speed while looking through the optic.", s, "zoom", sens, pct.call(sens))
-	_pick("Button layout", "Combat: LT throws, R3 zooms, B melees, X tactic. Classic: LT aims, RB throws, R3 punches, LB tactic.", s, "layout", [0, 1], ["Combat", "Classic"], Game.bind)
-	_pick("Aim smoothing", "Off is instant. More smoothing feels heavier.", s, "smooth", [0, 1, 2], ["Off", "Light", "Heavy"]); _pick("Look dead zone", "Raise this if your view drifts on its own.", s, "dead", [0.05, 0.1, 0.15, 0.2, 0.25], ["5%", "10%", "15%", "20%", "25%"]); _pick("Move dead zone", "Raise this if your robot walks on its own.", s, "dead_move", [0.06, 0.12, 0.18, 0.24, 0.3], ["6%", "12%", "18%", "24%", "30%"])
-	_pick("Mouse and gyro sensitivity", "For gyro aiming, set Gyro to Mouse in this game's Steam controller settings.", s, "mouse", sens, pct.call(sens))
-	_pick("Invert look", "", s, "invert", [0, 1], ["Off", "On"], func(): s.invert = bool(s.invert)); _pick("Aim help", "The stick drags over enemies, follows them a little, and leans in as you zoom.", s, "assist", [0, 1], ["Off", "On"], func(): s.assist = bool(s.assist))
-	_pick("Gun view", "Look out of the robot's eyes, or over its shoulder. In a match, %s switches at any time. Zooming in always looks through the sight." % ("the View button" if Game.pad else "B"), s, "gun_view", [0, 1], ["Through its eyes", "Over the shoulder"])
-	_pick("Mallet view", "The same for hammers and swords. Only from behind can you lock on to somebody.", s, "melee_view", [0, 1], ["Behind the robot", "Through its eyes"]); _pick("Mallet lock-on", "Locks on to whoever you hit first. Off leaves it to the lock button.", s, "melee_lock", [0, 1], ["Helps you", "By hand"])
-	_pick("Field of view", "", s, "fov", [62.0, 68.0, 74.0, 80.0, 86.0], ["Narrow", "Snug", "Normal", "Wide", "Widest"])
-	_pick("Graphics", "High draws at full resolution with contact shadows. Fast saves battery. Changes apply in the next arena.", s, "detail", [0, 1], ["Fast", "High"])
-	_pick("Big screens", "On a monitor or TV a Deck or laptop draws the arena a little smaller and sharpens it, to stay at 60. A graphics card always draws every pixel.", s, "full", [0, 1], ["Keep it at 60", "Every pixel"])
-	_pick("Visor color", "What your HUD and this terminal glow in: teal for an Anthrobot, violet for a Xenobot, or something else.", s, "visor", ["robot", "arena"] + Defs.GLOWS.keys(), ["Follows the robot", "Follows the arena"] + Defs.GLOWS.keys().map(func(k): return k.capitalize()), func(): _retune.call_deferred())
-	_pick("Anthrobot display", "What is drawn on the inside of the visor: small panels, long gauges down the sides, or the big figures of an old monitor. A Xenobot grows its own.", s, "hud", ["rig", "arcs", "tube"], ["Rig", "Visor", "Monitor"])
-	_pick("CRT screen", "The robot's view on an old tube: soft edges, a glow, scan lines.", s, "crt", [0, 1], ["Off", "On"], func(): s.crt = bool(s.crt); _tube()); _pick("Video link effects", "The picture tears, splits and flickers as your robot takes damage. Off keeps everything steady.", s, "feed", [0, 1], ["Off", "On"], func(): s.feed = bool(s.feed))
-	_pick("Effects volume", "", s, "sfx", vol, pct.call(vol), Sfx.volumes); _pick("Music volume", "", s, "music", vol, pct.call(vol), Sfx.volumes)
-	_head("Soundtrack"); _tell("Press one to hear it now. Left or right takes it out of the shuffle, or puts it back.")
-	for id: String in Radio.LIST: _song(id, s.skip)
-func _song(id: String, skip: Array) -> void:
-	var e: Array = Radio.LIST[id]; var name_: String = e[0].trim_suffix(" (instrumental)"); var how := func() -> String: return "‹  %s  ›" % ("Out" if id in skip else "In")
-	var b := _row(name_ if name_.length() < 36 else name_.left(34) + "…", how.call(), "By %s, %s. Plays %s." % [e[1], e[2], ["", "in the hangar", "in matches", "in matches and in the hangar"][e[4]]], func() -> void: Sfx.radio.tune(id))
-	b.gui_input.connect(func(ev: InputEvent) -> void:
-		if not (ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_right")): return
-		if id in skip: skip.erase(id)
-		else: skip.append(id)
-		b.get_node("v").text = how.call(); Sfx.nav("ui", -5.0); Game.save(); b.accept_event())

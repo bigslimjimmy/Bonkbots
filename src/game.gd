@@ -13,7 +13,7 @@ var data := {
 static func fresh(kind: String) -> Dictionary:
 	return {xp = 0, tokens = 6, traits = Defs.levels(Defs.TRAIT_MIN), owned = {}, done = {}, stats = {}, skin = "factory",
 		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "cyan"},
-		loadout = {main = "rifle", side = "pistol", mun = "explosive", sights = {}}}
+		loadout = {main = "rifle", side = "pistol", mun = "explosive", arm = "hammer", blade = "works", sights = {}, made = {}}} # made: whose version of a weapon it carries, if not its own kind's
 ## The career of the robot in use.
 var line: Dictionary:
 	get: return data.lines[data.kind]
@@ -53,6 +53,7 @@ const WAS_HEAD := {"recon": "scout", "sensor": "scout", "mask": "stealth", "mirr
 func _modernise() -> void:
 	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
 	if int(data.v) < 7 and data.set.get("visor", "") == "arena": data.set.visor = "robot" # that was the way it came; now the light goes with the robot
+	if int(data.v) < 8: data.rules.arms = 2 if int(data.rules.get("arms", 0)) == 1 else 0 # nought used to mean hammers for everybody, now it is up to each
 	if data.has("look") and data.look is Dictionary:
 		if FileAccess.file_exists(SAVE) and not "--sandbox" in OS.get_cmdline_user_args() and not FileAccess.file_exists(SAVE + ".v6"): DirAccess.copy_absolute(SAVE, SAVE + ".v6") # the save as it was
 		var a: Dictionary = data.lines.anthro; var l: Dictionary = data.look
@@ -70,7 +71,7 @@ func _modernise() -> void:
 		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
 		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
 	if not data.set.skip is Array: data.set.skip = []
-	data.v = 7; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
+	data.v = 8; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
 		for t: String in Defs.TRAITS: q.traits[t] = clampi(int(q.traits.get(t, 0)), Defs.TRAIT_MIN, Defs.TRAIT_MAX)
@@ -80,6 +81,9 @@ func _modernise() -> void:
 		for g: Variant in q.loadout.sights.keys(): if not q.loadout.sights[g] in Defs.sights(str(g)): q.loadout.sights.erase(g)
 		if not q.loadout.main in Defs.MAINS: q.loadout.main = "rifle"
 		if not q.loadout.side in Defs.SIDES: q.loadout.side = "pistol"
+		if not q.loadout.arm in Defs.ARMS: q.loadout.arm = "hammer"
+		if not q.loadout.blade is String or not Defs.BLADES.has(q.loadout.blade) or not has_item("blade", q.loadout.blade, Defs.BLADES[q.loadout.blade], kind): q.loadout.blade = "works"
+		for g: Variant in q.loadout.made.keys(): if not may(str(g), str(q.loadout.made[g]), kind): q.loadout.made.erase(g)
 
 func _merge(into: Dictionary, from: Dictionary) -> void:
 	for k: String in from:
@@ -118,6 +122,13 @@ func has_item(group: String, id: String, d: Dictionary, kind := "") -> bool:
 	if d.has("ach"): return of(kind).done.has(d.ach)
 	return d.cost == 0 or of(kind).owned.has(group + ":" + id)
 
+## What the other kind makes. One learns to use it by scrapping them with one's own version: every gun and every melee weapon by itself.
+static func other(kind: String) -> String: return "xeno" if kind == "anthro" else "anthro"
+func learnt(id: String, kind := "") -> int: return mini(Defs.LEARN, int(of(kind).stats.get("vs_" + id, 0)))
+func may(id: String, make: String, kind := "") -> bool: var k: String = kind if kind != "" else data.kind; return make == k or (make == other(k) and Defs.XENO_GUNS.has(id) and learnt(id, k) >= Defs.LEARN)
+## Whose version of a weapon it carries.
+func made(id: String, kind := "") -> String: var k: String = kind if kind != "" else data.kind; var m := str(of(k).loadout.made.get(id, k)); return m if may(id, m, k) else k
+
 func buy(group: String, id: String, d: Dictionary, kind := "") -> bool:
 	var l := of(kind); if d.has("ach") or l.tokens < d.cost: return false
 	l.tokens -= d.cost; l.owned[group + ":" + id] = true; save()
@@ -129,7 +140,9 @@ func my_look(kind := "") -> Dictionary:
 	return {kind = kind, head = l.head, torso = l.torso, arms = l.arms, legs = l.legs, a = c[0], b = c[1], glow = Defs.GLOWS[l.glow]}
 func my_skin(kind := "") -> Dictionary: return Defs.SKINS[kind if kind != "" else data.kind][of(kind).skin]
 ## What a match needs to know of the loadout: the two guns with their sights, and the grenades.
-func my_loadout() -> Dictionary: var l: Dictionary = line.loadout; return {main = l.main, side = l.side, mun = l.mun, sight_main = sight(l.main), sight_side = sight(l.side)}
+## A round with hammers has its own: which of them, whose, and what the sword glows in.
+func my_loadout() -> Dictionary:
+	var l: Dictionary = line.loadout; return {main = l.main, side = l.side, mun = l.mun, sight_main = sight(l.main), sight_side = sight(l.side), make_main = made(l.main), make_side = made(l.side), arm = l.arm, make_hammer = made("hammer"), make_sword = made("sword"), blade = l.blade}
 func sight(id: String, kind := "") -> String: return Defs.sight(id, of(kind).loadout.sights.get(id))
 
 func _find_pad() -> void:
@@ -138,7 +151,8 @@ func _find_pad() -> void:
 	pad = pad_dev >= 0; bind()
 
 func use_pad(on: bool) -> void:
-	if pad != on: pad = on; bind()
+	if pad == on: return
+	pad = on; if not from_steam: bind() # started from Steam everything is bound all the time
 
 func echoes() -> bool: return pad and not from_steam
 
@@ -160,6 +174,18 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and (not menu_open or maxf(axis(JOY_AXIS_TRIGGER_LEFT), axis(JOY_AXIS_TRIGGER_RIGHT)) > 0.05): get_viewport().set_input_as_handled()
 
 func axis(a: int) -> float: return Input.get_joy_axis(pad_dev, a) if pad_dev >= 0 else 0.0
+
+## Is the guard up? Asked of the devices themselves. As an ordinary action it had several buttons at once, bound anew whenever the controller and
+## the keyboard took turns: a button that came up in between left it pressed. And a trigger counts as let go as soon as it comes back a good
+## part of the way, not only once it is nearly out, or the guard stays up behind the finger.
+var _pull := false
+var _turned := 0.0           # how deep it was pulled, or how far it came back out, whichever counts now
+func guarding() -> bool:
+	var v := axis(JOY_AXIS_TRIGGER_LEFT)
+	if _pull: _turned = maxf(_turned, v); if v < 0.18 or v < _turned * 0.72: _pull = false; _turned = v
+	else: _turned = minf(_turned, v); if v > 0.25 and v > _turned + 0.12: _pull = true; _turned = v
+	var on := _pull or (int(data.set.layout) == 0 and pad_dev >= 0 and Input.is_joy_button_pressed(pad_dev, JOY_BUTTON_LEFT_SHOULDER))
+	return on or (not echoes() and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_F)))
 
 ## Stick position with a round dead zone, rescaled so movement starts from zero.
 func stick(right: bool) -> Vector2:
@@ -214,6 +240,7 @@ func label(k: String, held := false) -> String:
 	return {"fire": "RT", "swap": "Y", "next": "← →", "sd": "hold ↓", "jump": "A", "sprint": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3"}.get(k, {"throw": ["LT", "RB"], "tactic": ["X", "LB"], "reload": ["RB", "X"], "interact": ["LB", "↑"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
+	for a: String in BINDS: if InputMap.has_action(a) and Input.is_action_pressed(a): Input.action_release(a) # bound anew, nobody would hear it come up again: it would stay down for ever
 	for a: String in BINDS:
 		if not InputMap.has_action(a): InputMap.add_action(a, 0.35)
 		InputMap.action_erase_events(a)
@@ -226,3 +253,13 @@ func bind() -> void:
 			else: e = InputEventKey.new(); e.physical_keycode = b; e.device = -1
 			if echoes() and (e is InputEventKey or e is InputEventMouseButton): continue
 			InputMap.action_add_event(a, e)
+	_still_down()
+## What was held down while the bindings changed is pressed once more, as far as it is something that one holds.
+func _still_down() -> void:
+	if menu_open: return
+	var l: Array[InputEvent] = []
+	if not echoes():
+		for k: Key in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE]: if Input.is_physical_key_pressed(k): var e := InputEventKey.new(); e.physical_keycode = k; e.pressed = true; l.append(e)
+		for i: MouseButton in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]: if Input.is_mouse_button_pressed(i): var e := InputEventMouseButton.new(); e.button_index = i; e.pressed = true; l.append(e)
+	for i: JoyAxis in [JOY_AXIS_TRIGGER_RIGHT] + ([JOY_AXIS_TRIGGER_LEFT] if int(data.set.layout) == 1 else []): if axis(i) > 0.35: var e := InputEventJoypadMotion.new(); e.axis = i; e.axis_value = axis(i); e.device = pad_dev; l.append(e)
+	for e: InputEvent in l: e.set_meta("again", true); Input.parse_input_event(e)

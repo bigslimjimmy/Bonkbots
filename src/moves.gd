@@ -87,9 +87,11 @@ static func mix(a: Array, b: Array, u: float) -> Array:
 	return [(a[0] as Vector3).lerp(b[0], u), qa.slerp(qb, u), lerpf(a[3], b[3], u), lerpf(a[4], b[4], u), lerpf(a[5], b[5], u), lerpf(a[6], b[6], u), lerpf(_apart(a), _apart(b), u)]
 static func _apart(a: Array) -> float: return a[7] if a.size() > 7 else 0.0
 
+var _up := 9.0             # seconds since the guard was up
 ## d: the robot's duel. easy: nobody about. fwd: which way ahead is, in the world, for the roll.
 func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> void:
 	var a := d.act; var t := d.t; var W := way(d.r.bat()); var got: Array; var fast := 30.0; var want_free := 0.0; var want_tuck := 0.0
+	_up = 0.0 if a in [Duel.GUARD, Duel.BLOCK, Duel.PARRY] else _up + dt
 	heat = move_toward(heat, 1.0 if a != Duel.IDLE or d.foe != null or not easy else 0.0, dt * (9.0 if a != Duel.IDLE else 2.2))
 	match a:
 		Duel.WIND: var k := clampf(d.r.wind * 1.25 + 0.12, 0.0, 1.0); got = mix(W.ready, W.cock, 1.0 - (1.0 - k) * (1.0 - k)); if d.r.wind >= 1.0: got[0] += Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)
@@ -104,7 +106,7 @@ func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> voi
 			var v := to_local * d.way; v.y = 0.0; v = v.normalized() if v.length() > 0.1 else Vector3.FORWARD
 			var ax := Vector3.UP.cross(v).normalized(); roll = Basis(ax, TAU * smoothstep(0.04, 0.86, t / len_)); var lie := ax if ax.x > 0.0 or (absf(ax.x) < 0.3 and ax.z < 0.0) else -ax
 			got[1] = turned(Basis(Vector3.RIGHT, bend + 0.3) * lie, Vector3.UP); got[0] = Vector3(0.0, -0.34, -0.20) - lie * 0.16
-		Duel.IDLE: got = mix(W.carry, W.ready, smoothstep(0.0, 1.0, heat)); fast = 14.0
+		Duel.IDLE: got = mix(W.carry, W.ready, smoothstep(0.0, 1.0, heat)); fast = 14.0 if _up > 0.35 else 32.0 # a guard comes down as fast as it went up
 		_: var m := Duel.row(d.table(), a); var up := float(m.up); got = along(W.blows[a], t / up if t < up else 1.0 + (t - up) / float(m.down)); fast = 70.0
 	if a != Duel.DODGE: roll = Basis()
 	var u := 1.0 - exp(-dt * fast); _p = _p.lerp(got[0], u); var q: Quaternion = got[1]; if q.dot(_q) < 0.0: q = -q

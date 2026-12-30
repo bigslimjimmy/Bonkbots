@@ -105,19 +105,32 @@ const LIT := {
 	"xeno_hammer": [["Xeno_Hammer_cloth", "cloth", {}]],
 }
 const GLARE := {"sword": Color("ff5a30"), "xeno_sword": Color("8a40ff")} # and what light it throws on whoever stands near
+## The colors of a blade: its hottest, its own, and its darkest. dye: one of Defs.BLADES.
+static func blade(gun_key: String, dye := "works") -> Dictionary:
+	var d: Dictionary = Defs.BLADES.get(dye, Defs.BLADES.works); if d.has("mid"): return {hot = Color(d.hot), mid = Color(d.mid), deep = Color(d.deep)}
+	return {hot = Color("ffd8f8"), mid = GLARE.xeno_sword, deep = Color("3d1776")} if gun_key == "xeno_sword" else {hot = Color("ffd89a"), mid = GLARE.sword, deep = Color("c41e10")}
+## The same settings in another color.
+static func _dyed(gun_key: String, what: String, was: Dictionary, dye: String) -> Dictionary:
+	if not Defs.BLADES.get(dye, {}).has("mid") or not GLARE.has(gun_key): return was
+	var c := blade(gun_key, dye); var out := was.duplicate(); var dark: bool = Defs.BLADES[dye].has("dark")
+	match what:
+		"plasma": out.hot = c.hot; out.mid = c.deep.lerp(c.mid, 0.35) if dark else c.mid; out.deep = c.deep
+		"blade": out.core = c.mid.lerp(c.hot, 0.35) if dark else c.hot; out.rim = c.mid
+		"bladeglow": out.tint = c.deep.lerp(c.mid, 0.16) if dark and was.get("near", false) else c.mid
+	return out
 static var _lit := {}
-static func _burning(gun_key: String, i: int, view: bool) -> ShaderMaterial:
-	var id := "%s%d%s" % [gun_key, i, view]; if _lit.has(id): return _lit[id]
-	var e: Array = LIT[gun_key][i]; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % e[1]); Arena.textured(m); m.set_shader_parameter("view", view); for k: String in e[2]: m.set_shader_parameter(k, e[2][k])
+static func _burning(gun_key: String, i: int, view: bool, dye := "works") -> ShaderMaterial:
+	var id := "%s%d%s%s" % [gun_key, i, view, dye]; if _lit.has(id): return _lit[id]
+	var e: Array = LIT[gun_key][i]; var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % e[1]); Arena.textured(m); m.set_shader_parameter("view", view); var with := _dyed(gun_key, e[1], e[2], dye); for k: String in with: m.set_shader_parameter(k, with[k])
 	_lit[id] = m; return m
-static func _kindle(gun_: MeshInstance3D, gun_key: String, view: bool) -> void:
+static func _kindle(gun_: MeshInstance3D, gun_key: String, view: bool, dye := "works") -> void:
 	if gun_key in ["xeno_sword", "xeno_hammer"]: gun_.material_override = Parts.material("bone_view" if view else "bone")
-	if gun_.get_meta("lit", "") == gun_key: return
-	gun_.set_meta("lit", gun_key); var was := gun_.get_node_or_null("lit"); if was: gun_.remove_child(was); was.queue_free()
+	if gun_.get_meta("lit", "") == gun_key + dye: return
+	gun_.set_meta("lit", gun_key + dye); var was := gun_.get_node_or_null("lit"); if was: gun_.remove_child(was); was.queue_free()
 	if not LIT.has(gun_key): return
 	var n := Node3D.new(); n.name = "lit"; gun_.add_child(n); var l: Array = LIT[gun_key]
-	for i in l.size(): var m := MeshInstance3D.new(); m.mesh = mesh("SM_Weapon_" + l[i][0]); m.material_override = _burning(gun_key, i, view); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.lod_bias = gun_.lod_bias; m.layers = gun_.layers; n.add_child(m)
-	if GLARE.has(gun_key): var o := OmniLight3D.new(); o.light_color = GLARE[gun_key]; o.light_energy = 0.42; o.omni_range = 2.8; o.omni_attenuation = 1.5; o.position = Vector3(0, 0, -0.80); o.distance_fade_enabled = true; o.distance_fade_begin = 16.0; o.distance_fade_length = 6.0; n.add_child(o)
+	for i in l.size(): var m := MeshInstance3D.new(); m.mesh = mesh("SM_Weapon_" + l[i][0]); m.material_override = _burning(gun_key, i, view, dye); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.lod_bias = gun_.lod_bias; m.layers = gun_.layers; n.add_child(m)
+	if GLARE.has(gun_key): var o := OmniLight3D.new(); o.light_color = blade(gun_key, dye).mid; o.light_energy = 0.42; o.omni_range = 2.8; o.omni_attenuation = 1.5; o.position = Vector3(0, 0, -0.80); o.distance_fade_enabled = true; o.distance_fade_begin = 16.0; o.distance_fade_length = 6.0; n.add_child(o)
 
 ## The sights themselves, one of each for either kind. up: from the rail to the line of sight. glass: [height over the rail, z, half width,
 ## half height]. pane: 0 round, 1 square, 2 a triangle on its point. mark: 0 a dot, 1 a cross in a ring, 2 a dot and three ticks. On a slide everything is smaller.
@@ -146,8 +159,8 @@ static func pane(gun_key: String, with: String) -> Array:
 	var e: Dictionary = SIGHT[kind_of(gun_key)].get(with, {}); if not e.has("glass"): return []
 	var k: float = SMALL if g.mount[4] else 1.0; return [g.mount[0] + e.glass[0] * k, g.mount[3] + e.glass[1] * k, e.glass[2] * k, e.glass[3] * k, e.pane, e.mark, INK[kind_of(gun_key)][with][Defs.INKED.find(gun_key.trim_prefix("xeno_"))]]
 ## Bolts a sight on: up to two meshes under the gun, called sight0 and sight1. A slide carries them along, see slide().
-static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := false) -> void:
-	_kindle(gun_, gun_key, view)
+static func fit(gun_: MeshInstance3D, gun_key: String, with: String, view := false, dye := "works") -> void:
+	_kindle(gun_, gun_key, view, dye)
 	var g: Dictionary = GUNS.get(gun_key, {}); var P := []; gun_.set_instance_shader_parameter("finish", 1.6 if kind_of(gun_key) == "xeno" else 0.6) # hide is polished, paint is flat
 	if g.has("mount") and with != "" and kind_of(gun_key) == "xeno": P = [["SM_Sight_Xeno_%s_%s" % [gun_key.trim_prefix("xeno_").capitalize(), with.capitalize()], Vector3.ZERO, 1.0]] # cast in one piece with the gun
 	elif g.has("mount") and with != "":
