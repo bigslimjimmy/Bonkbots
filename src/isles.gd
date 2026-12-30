@@ -23,7 +23,8 @@ func _init(arena: Arena) -> void:
 	for q: Array in p.isles:
 		var k := L.size(); var o := Vector3(k * 61.0 + 13.0, k * 23.0, k * 47.0); var R := float(q[3]); var E := PackedFloat32Array(); var most := 0.0
 		for i in N: var d := Vector3(cos(i * TAU / N), 0, sin(i * TAU / N)); E.append(R * clampf(0.95 + 0.70 * nz.get_noise_3dv(d * 30.0 + o) + 0.22 * nz.get_noise_3dv(d * 105.0 + o), 0.74, 1.10)); most = maxf(most, E[i])
-		L.append({c = Vector3(q[0], q[1], q[2]), R = R, hill = float(q[4]), green = float(q[5]), o = o, E = E, most = most})
+		L.append({c = Vector3(q[0], q[1], q[2]), R = R, hill = float(q[4]), green = float(q[5]), o = o, E = E, most = most, C = clampi(int(R * 7.5), 40, 132), T = clampi(int(R * 1.3), 8, 22), H = PackedFloat32Array()})
+		for i in int(L[k].T) + 1: for u in int(L[k].C): var an: float = u * TAU / int(L[k].C); var t := ring(k, i); var e := edge(k, an) * t; L[k].H.append(_top(k, cos(an) * e, sin(an) * e, t))
 
 # ---------------------------------------------------------------- the shape of the land
 
@@ -33,6 +34,13 @@ func edge(k: int, an: float) -> float:
 func _top(k: int, x: float, z: float, t: float) -> float:
 	var I := L[k]; var q := Vector3(x, 0, z); var o: Vector3 = I.o; var hill: float = I.hill
 	return float(I.c.y) + hill * (1.9 * nz.get_noise_3dv(q * 3.4 + o) + 0.35 * nz.get_noise_3dv(q * 15.0 - o)) * (1.0 - 0.55 * t * t) + 0.10 * nz.get_noise_3dv(q * 40.0) - 0.22 * smoothstep(0.93, 1.0, t)
+## How far out ring i of the surface lies, counted from the rim inwards.
+func ring(k: int, i: int) -> float: return 1.0 - pow(i / float(L[k].T), 1.25)
+## The same height on the flat faces that are really there to be stood on: between two rings and two spokes, in two triangles.
+func _lay(k: int, x: float, z: float, t: float) -> float:
+	var I := L[k]; var C: int = I.C; var H: PackedFloat32Array = I.H; var f := fposmod(atan2(z, x) / TAU, 1.0) * C; var q := int(f) % C; var w := (q + 1) % C; var u := f - floorf(f)
+	var i := clampi(int(int(I.T) * pow(maxf(0.0, 1.0 - t), 0.8)), 0, int(I.T) - 1); var v := clampf((ring(k, i) - t) / (ring(k, i) - ring(k, i + 1)), 0.0, 1.0); var m := i * C; var n := m + C
+	return H[m + q] + u * (H[m + w] - H[m + q]) + v * (H[n + q] - H[m + q]) if u + v < 1.0 else H[n + w] + (1.0 - u) * (H[n + q] - H[n + w]) + (1.0 - v) * (H[m + w] - H[n + w])
 ## The isle that is under (or over) a place, or -1.
 func on(x: float, z: float, slack := 0.0) -> int:
 	for k in L.size():
@@ -41,18 +49,21 @@ func on(x: float, z: float, slack := 0.0) -> int:
 	return -1
 func at(x: float, z: float) -> float:
 	var k := on(x, z); if k < 0: return -99.0
-	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return _top(k, dx, dz, sqrt(dx * dx + dz * dz) / edge(k, atan2(dz, dx)))
+	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return _lay(k, dx, dz, sqrt(dx * dx + dz * dz) / edge(k, atan2(dz, dx)))
 ## The same with the rim carried on outwards a little, for whatever samples it coarsely.
 func wide(x: float, z: float) -> float:
-	var k := on(x, z); if k < 0: k = on(x, z, 5.0)
+	var k := on(x, z)
+	if k < 0: # the one whose rim is nearest, or a tuft at one edge would reach for another isle's
+		var best := 5.0
+		for i in L.size(): var u: float = x - L[i].c.x; var w: float = z - L[i].c.z; var d := sqrt(u * u + w * w); if d - float(L[i].most) < best: var gap := d - edge(i, atan2(w, u)); if gap < best: best = gap; k = i
 	if k < 0: return -99.0
-	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return _top(k, dx, dz, minf(1.0, sqrt(dx * dx + dz * dz) / edge(k, atan2(dz, dx))))
+	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return _lay(k, dx, dz, minf(1.0, sqrt(dx * dx + dz * dz) / edge(k, atan2(dz, dx))))
 ## How well things grow there: not on the bare ones, and not on the last half metre.
 func lush(x: float, z: float) -> float:
 	var k := on(x, z); if k < 0 or L[k].green < 0.5: return 0.0
 	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return smoothstep(0.35, 1.1, edge(k, atan2(dz, dx)) - sqrt(dx * dx + dz * dz))
 ## A place on isle k: bearing, and how far out of the way to the rim.
-func spot(k: int, an: float, t: float) -> Vector3: var r := edge(k, an) * t; var x := cos(an) * r; var z := sin(an) * r; return Vector3(L[k].c.x + x, _top(k, x, z, t), L[k].c.z + z)
+func spot(k: int, an: float, t: float) -> Vector3: var r := edge(k, an) * t; var x := cos(an) * r; var z := sin(an) * r; return Vector3(L[k].c.x + x, _lay(k, x, z, t), L[k].c.z + z)
 ## The same, so many metres in from the rim.
 func rim(k: int, an: float, inside: float) -> Vector3: return spot(k, an, 1.0 - inside / edge(k, an))
 func bearing(k: int, to: Vector3) -> float: return atan2(to.z - L[k].c.z, to.x - L[k].c.x)
@@ -80,25 +91,25 @@ func _low(w: Vector3, r: float) -> float: # the lowest ground round about, so no
 	return y
 
 func _isle(k: int) -> void:
-	var I := L[k]; var R: float = I.R; var o: Vector3 = I.o; var C := clampi(int(R * 7.5), 40, 132); var U := 22; var T := clampi(int(R * 1.3), 8, 22); var deep := R * (0.95 + 0.6 * nz.get_noise_3dv(o * 1.7)) + 2.0; var lean := Vector3(nz.get_noise_1d(k * 80.0 + 9.0), 0, nz.get_noise_1d(k * 130.0 + 5.0)) * R * 0.7
+	var I := L[k]; var R: float = I.R; var o: Vector3 = I.o; var C: int = I.C; var U := 22; var T: int = I.T; var deep := R * (0.95 + 0.6 * nz.get_noise_3dv(o * 1.7)) + 2.0; var lean := Vector3(nz.get_noise_1d(k * 80.0 + 9.0), 0, nz.get_noise_1d(k * 130.0 + 5.0)) * R * 0.7
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0); var F := PackedVector3Array(); var P := PackedVector3Array(); var c: Vector3 = I.c
 	for i in U + T + 1: # from the tip up to the rim, then over it to the middle
 		for q in C:
 			var an := q * TAU / C; var e := edge(k, an); var d := Vector3(cos(an), 0, sin(an)); var w: Vector3
 			if i >= U:
-				var t := 1.0 - pow((i - U) / float(T), 1.25) if i > U else 1.0; w = d * e * t; w.y = _top(k, w.x, w.z, t) - c.y
+				var t := ring(k, i - U); w = d * e * t; w.y = _top(k, w.x, w.z, t) - c.y
 				var bare := smoothstep(0.93, 0.985, t + 0.05 * nz.get_noise_3dv(d * 160.0 + o)) if I.green > 0.5 else 1.0
 				st.set_color(Color(1.0 + 0.16 * nz.get_noise_3dv((w + c) * 9.0), a.path_at(w + c) if I.green > 0.5 else 0.0, 0.96, 1.0 - bare))
 			else:
 				var t := 1.0 - i / float(U); var y := -deep * pow(t, 0.92); var rough := nz.get_noise_3dv(Vector3(d.x * 70.0, y * 5.0, d.z * 70.0) + o); var ridge := absf(nz.get_noise_3dv(Vector3(d.x * 130.0, y * 1.3, d.z * 130.0) - o)); var step_ := nz.get_noise_1d(y * 26.0 + k * 40.0)
 				var in_ := (1.0 - pow(t, 1.25)) * (1.0 + 0.07 * smoothstep(0.0, 0.06, t) * smoothstep(0.30, 0.1, t) + rough * 0.72 * smoothstep(0.02, 0.22, t) - ridge * 0.85 * smoothstep(0.06, 0.4, t) + step_ * 0.16 * smoothstep(0.02, 0.10, t))
-				w = d * e * maxf(in_, 0.012) + lean * t * t; w.y = y * (1.0 + 0.45 * rough) + (_top(k, d.x * e, d.z * e, 1.0) - c.y) * (1.0 - t); st.set_color(Color(1.0 + 0.5 * rough, 0.0, clampf(0.88 - ridge * 1.2 - 0.25 * t, 0.2, 1.0), 0.0))
+				w = d * e * maxf(in_, 0.012) + lean * t * t; w.y = y * (1.0 + 0.45 * lerpf(rough, nz.get_noise_3dv(Vector3(0, y * 5.0, 0) + o), smoothstep(0.45, 0.9, t))) + (_top(k, d.x * e, d.z * e, 1.0) - c.y) * (1.0 - t); st.set_color(Color(1.0 + 0.5 * rough, 0.0, clampf(0.88 - ridge * 1.2 - 0.25 * t, 0.2, 1.0), 0.0))
 			P.append(w); st.add_vertex(w)
 	for i in U + T:
 		for q in C:
 			var w := i * C + q; var x := i * C + (q + 1) % C
 			for v: int in [w, x, w + C, x, x + C, w + C]: st.add_index(v); F.append(P[v])
-	st.generate_normals(); var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = a._ground_mat(); mi.position = c; a._solid.add_child(mi)
+	I.P = P; st.generate_normals(); var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = a._ground_mat(); mi.position = c; a._solid.add_child(mi)
 	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(F); var cs := CollisionShape3D.new(); cs.shape = sh; cs.position = c; a._solid.add_child(cs)
 
 func _bridge(q: Array) -> void:
@@ -173,9 +184,36 @@ func cut_off() -> Array:
 func dress() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = int(a.cfg.seed) + 5; var V := []
 	for k in L.size(): # creepers over the edge
-		for i in int(float(L[k].R) * (1.5 if L[k].green > 0.5 else 0.5)): var an := r.randf() * TAU; var w := rim(k, an, -0.05); V.append([w + Vector3.DOWN * 0.1, r.randf_range(1.2, 4.2), Vector3(cos(an), 0, sin(an))])
-	Rock.hang(a, V); _crumbs(r)
+		for i in int(float(L[k].R) * (1.5 if L[k].green > 0.5 else 0.5)): var an := r.randf() * TAU; _creeper(V, k, an, r.randf_range(1.2, 4.2))
+	_drape(V); _crumbs(r)
 	for q: Array in p.falls: _fall(q)
+
+## One creeper, as two strips: rooted in the turf, over the lip, down along the rock as far as that bulges and then straight on.
+func _creeper(V: Array, k: int, an: float, long: float) -> void:
+	var w := 0.7 + long * 0.26; var e := edge(k, an)
+	for i in 2:
+		var mid := an + i * 0.35 * w / e; var l := long * (1.0 if i == 0 else 0.8); var off := 0.05 + 0.11 * i
+		V.append([_trail(k, mid - w * 0.5 / e, l, off), _trail(k, mid + w * 0.5 / e, l, off), l, 0.62 + 0.2 * i, Vector3(cos(mid), 0.4, sin(mid)).normalized()])
+## Where one edge of it runs: [place, how far along] each.
+func _trail(k: int, an: float, long: float, off: float) -> Array:
+	var I := L[k]; var c: Vector3 = I.c; var out := Vector3(cos(an), 0, sin(an)); var C: int = I.C; var f := fposmod(an / TAU, 1.0) * C; var q := int(f) % C; var P: PackedVector3Array = I.P; var far := edge(k, an) + off
+	var T := [[rim(k, an, 0.70) + Vector3.DOWN * 0.12, 0.0], [rim(k, an, 0.35) + Vector3.UP * off * 0.8, 0.0], [rim(k, an, 0.0) + out * off + Vector3.UP * off * 0.5, 0.0]]
+	for row in range(21, 0, -1):
+		var w := P[row * C + q].lerp(P[row * C + (q + 1) % C], f - floorf(f)); far = maxf(far, Vector2(w.x, w.z).length() + off); T.append([Vector3(c.x + out.x * far, c.y + w.y, c.z + out.z * far), 0.0])
+		if T[-1][0].y < T[2][0].y - long: break
+	for i in range(1, T.size()): T[i][1] = T[i - 1][1] + (T[i][0] as Vector3).distance_to(T[i - 1][0])
+	return T
+func _drape(V: Array) -> void:
+	var b := Parts.Builder.new(); var o := Vector2(Arena.CARD.vine % 4, Arena.CARD.vine / 4) * 0.25
+	for s: Array in V:
+		var A: Array = s[0]; var B: Array = s[1]; var long: float = s[2]
+		for i in mini(A.size(), B.size()) - 1:
+			if A[i][1] >= long or B[i][1] >= long: break
+			for e: Array in [[A, i, 0.0], [B, i, 1.0], [B, i + 1, 1.0], [A, i, 0.0], [B, i + 1, 1.0], [A, i + 1, 0.0]]:
+				var q: Array = e[0][e[1]]; var w: Vector3 = q[0]; var y: float = q[1]
+				if y > long: var z: Array = e[0][e[1] - 1]; w = (z[0] as Vector3).lerp(w, (long - float(z[1])) / (y - float(z[1]))); y = long
+				b.v.append(w); b.n.append(s[4]); b.uv.append(o + Vector2(e[2], y / long) * 0.246 + Vector2(0.002, 0.002)); b.uv2.append(Vector2.ZERO); b.c.append(Color(float(s[3]) * lerpf(1.0, 0.72, y / long), 0.0, 0.0))
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.material_override = a._leaf_mat(true, "20300f", a.cfg.get("ivy", "e8f0d8"), 0.03, 400.0); mi.visibility_range_end = 170.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
 
 ## Splinters that never came down, around and below the big pieces.
 func _crumbs(r: RandomNumberGenerator) -> void:

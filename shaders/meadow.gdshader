@@ -16,7 +16,7 @@ void vertex() {
 	vec3 cam = CAMERA_POSITION_WORLD, look = -INV_VIEW_MATRIX[2].xyz; if (round_r > 0.0) { float a = atan(cam.y, cam.x); look = vec3(dot(look, vec3(-sin(a), cos(a), 0.0)), 0.0, look.z); cam = vec3(a * round_r, 0.0, cam.z); } vec2 fwd = normalize(look.xz + vec2(1e-4)); float reach = float(side) * cell * 0.72;
 	vec2 c = floor((cam.xz + fwd * float(side) * cell * 0.30) / cell) + vec2(float(INSTANCE_ID % side), float(INSTANCE_ID / side)) - float(side / 2);
 	vec2 id = round_r > 0.0 ? vec2(mod(c.x, round(6.2831853 * round_r / cell)), c.y) : c; vec2 h1 = rnd(id), h2 = rnd(id + 71.7), at = (c + h1) * cell; vec2 g = land_at(at); float d = distance(at, cam.xz);
-	float n = tnoise(vec3(at.x, 0.0, at.y) * 0.13), m = tnoise(vec3(at.x, 7.0, at.y) * 0.45); float grow = smoothstep(0.05, 0.6, g.g * (0.35 + 1.1 * m) + (h2.x - 0.5) * 0.35) * smoothstep(reach, reach * 0.72, d + h2.y * reach * 0.12);
+	float n = tnoise(vec3(at.x, 0.0, at.y) * 0.13), m = tnoise(vec3(at.x, 7.0, at.y) * 0.45); float grow = smoothstep(0.05, 0.6, g.g * (0.35 + 1.1 * m) + (h2.x - 0.5) * 0.35) * smoothstep(reach, reach * 0.72, d + h2.y * reach * 0.12) * step(0.02, g.g); // nothing at all where nothing grows
 	if (much < 1.0) grow *= step(fract(h1.y * 7.13 + h2.x), much * (0.25 + 2.2 * smoothstep(0.48, 0.72, n))); // thin on the ground, here and there a patch
 	bool away = dot(at - cam.xz, fwd) < -1.0; // behind the viewer
 	if (grow < 0.12 || away) { VERTEX = vec3(0.0); up_ = 0.0; tone = 0.0; tint = vec3(1.0); }
@@ -35,7 +35,7 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(tex, UV); ALPHA = clamp(t.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.34), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42;
-	float blade = fract(sin(floor(UV.x * 190.0) * 12.9898) * 43758.5453); ALPHA *= step(blade * 0.30, up_ + 0.015); // no straight hem where a tuft stands on bare ground
+	float col = UV.x * 260.0, blade = fract(sin(floor(col) * 12.9898) * 43758.5453); ALPHA *= step(blade * 0.16 + abs(fract(col) - 0.5) * (0.16 + 0.34 * fract(blade * 7.3)), up_ + 0.02); // no straight hem where a tuft stands on bare ground: every blade runs to a point
 	t.rgb = mix(t.rgb, vec3(0.170, 0.185, 0.085), 0.30); // photographed blades differ too much from one another in full sun
 	if (desert > 0.5) t.rgb = mix(vec3(dot(t.rgb, vec3(0.4, 0.45, 0.15))) * vec3(1.12, 1.0, 0.80), t.rgb, 0.30);
 	// (the tips dry first)
