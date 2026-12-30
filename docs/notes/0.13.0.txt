@@ -14,6 +14,7 @@ The big one from the play test: weight in every step, limbs that come off, two r
 # Better
 - Running takes a moment to build up, and turning straight round makes you skid. Jumps hang at the top, and you can steer a little in the air, but only a little.
 - Hammers sweep through everyone in reach and shrug off light hits. Swords are quicker and easier to interrupt.
+- A short tap on the guard is enough for a parry.
 - Heavier parts mean shorter, slower dodges. Light ones roll far.
 - Blasts and hammers push along the direction of the hit, and wrecks keep the speed they had.
 - LB is Packet Dash and only that. Tactics are on X, Part Kits on D-pad up.
