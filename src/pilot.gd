@@ -318,7 +318,7 @@ func _aim_help(dt: float, m: float) -> float:
 
 func _place(dt: float) -> void:
 	var t := r.get_global_transform_interpolated() if r.is_inside_tree() else Transform3D()
-	_shake = move_toward(_shake, 0.0, dt * 2.6)
+	_shake = move_toward(_shake, 0.0, dt * 2.6); t.origin += (t.basis.y.normalized() - r.up) * 0.95 # turning over, it is the middle of the robot that flies straight
 	if not r.alive: # wreck view, turning toward whoever did it
 		orbit += dt
 		var c := r.global_position + r.up * 1.6; var back := r.aim_basis.z

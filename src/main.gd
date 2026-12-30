@@ -24,6 +24,7 @@ func _ready() -> void:
 	if "--nettest" in OS.get_cmdline_user_args(): return
 	if "--duel" in OS.get_cmdline_user_args(): add_child(load("res://dev/duel.gd").new()); return
 	if "--soak" in OS.get_cmdline_user_args(): add_child(load("res://dev/soak.gd").new()); return
+	if "--flights" in OS.get_cmdline_user_args(): add_child(load("res://dev/flights.gd").new()); return
 	if "--trial" in OS.get_cmdline_user_args(): add_child(load("res://dev/trial.gd").new()); return
 	if "--crates" in OS.get_cmdline_user_args(): add_child(load("res://dev/crates.gd").new()); return
 	if "--stress" in OS.get_cmdline_user_args(): add_child(load("res://dev/stress.gd").new()); return

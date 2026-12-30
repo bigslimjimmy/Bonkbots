@@ -86,8 +86,12 @@ func hold_body(p: Vector3, now: int) -> int:
 func gravity_at(p: Vector3, held := -1) -> Vector3:
 	match kind:
 		"belt":
-			var c: Vector3 = bodies[held if held >= 0 else body_at(p)].c
-			return (c - p).normalized() * grav
+			if held >= 0: return ((bodies[held].c as Vector3) - p).normalized() * grav
+			# Every body pulls, the nearer by far the harder. Close to one it is that one alone. Halfway to the next they
+			# cancel out, so the pull dies away and turns round instead of flipping over from one moment to the next.
+			var sum := 0.0; var g := Vector3.ZERO; var n: Dictionary = bodies[body_at(p)]; var least := maxf(p.distance_to(n.c) - n.r, 0.5)
+			for b: Dictionary in bodies: var to: Vector3 = b.c - p; var l := to.length(); var w := pow(least / maxf(l - b.r, 0.5), 4.0); sum += w; g += to / maxf(l, 0.1) * w
+			return g / sum * grav
 		"cyl":
 			var o := Vector3(p.x, p.y, 0); var r := o.length()
 			if r < 0.1: return Vector3.ZERO
@@ -761,6 +765,22 @@ func _surf(i: int, dir: Vector3) -> Vector3:
 	for q: Vector3 in b.flats: flat = minf(flat, smoothstep(3.0, 9.0, dir.angle_to(q) * r))
 	return b.c + dir * (r + noise.get_noise_3dv(dir * r * 2.6 + b.c) * r * cfg.amp * 2.4 * flat)
 
+## The throw from a pad to `land` on body j: just enough to get over the middle at a good pace, so there is time to turn round.
+const OVER := 7.5 # m/s in the middle
+func _lob(from: Vector3, land: Vector3, j: int) -> Vector3:
+	var way := (land - from).normalized(); var p := from; var up_hill := 0.0; var aim := land
+	for i in 400:
+		var a := -gravity_at(p).dot(way); if a <= 0.0: break
+		up_hill += a * 0.1; p += way * 0.1
+	var v := sqrt(2.0 * up_hill + OVER * OVER)
+	for i in 8: # where it comes down is not quite where it was aimed at
+		p = from; var u := (aim - from).normalized() * v
+		for k in 400:
+			u += gravity_at(p) / 60.0; p += u / 60.0; if p.distance_to(bodies[j].c) < float(bodies[j].r) + 0.95: break
+		if p.distance_to(land) < 0.6: break
+		aim += (land - p) * 0.7
+	return (aim - from).normalized() * v
+
 func _make_belt() -> void:
 	var sizes: Array = cfg.sizes
 	bodies.append({c = Vector3.ZERO, r = float(sizes[0]), flats = []})
@@ -785,11 +805,10 @@ func _make_belt() -> void:
 			# Pads sit to one side of the line between the bodies, and throw you to the other side of
 			# the neighbour's own pad, so landing never fires you straight back.
 			var ax := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
-			var v := sqrt(grav * gap) * 1.3 + 5.5
 			for e: Array in [[i, j, dir, a, b], [j, i, -dir, b, a]]:
 				var up_: Vector3 = e[2].rotated(ax, 5.0 / e[3].r); var p: Vector3 = e[3].c + up_ * (e[3].r + 0.1)
 				var land: Vector3 = e[4].c + (-e[2]).rotated(ax, -5.0 / e[4].r) * e[4].r
-				e[3].flats.append(up_); links[e[0]][e[1]] = p; _pad(p, up_, (land - p).normalized() * v)
+				e[3].flats.append(up_); links[e[0]][e[1]] = p; _pad(p, up_, _lob(p + up_ * 1.25, land, e[1]))
 	for i in n: # hop table by breadth-first search
 		var from := []; from.resize(n); from.fill(-1); from[i] = i
 		var q := [i]

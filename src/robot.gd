@@ -172,7 +172,7 @@ func spawn(spot: Dictionary) -> void:
 	mun = 0 if game.mallet else Defs.MUN_START
 	cur = "mallet" if game.mallet else "main"; last_slot = "side"
 	for k in ["cool", "reload_t", "swap_t", "spin", "bloom", "wind", "swing_t", "stun_t", "light_t", "boost_t", "jump_t", "over_t", "sd_hold", "sliding", "_heavy", "_climb", "lunge_t"]: set(k, 0.0)
-	_flung = false; home = -1; _whole()
+	_flung = false; home = -1; _from = arena.body_at(spot.pos) if arena.kind == "belt" else -1; _fall = {}; _air_t = 0.0; _over = 0.0; _whole()
 	slow_t = 0.0; energy = Energy.new(self); duel.reset(); rig.fight = duel
 	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
 	rig.visible = pilot == null or pilot.outside(); arm(); rig.flash(0.0); _flash = 0.0
@@ -186,22 +186,56 @@ func look(yaw: float, p: float) -> void:
 
 ## Gravity at the middle of the robot. Turning never moves the middle, so the answer can't chase its own tail.
 func pull() -> Vector3:
-	var mid := global_position + up * 0.95
+	var mid := global_position + global_basis.y * 0.95
 	if arena.kind == "belt": home = arena.hold_body(mid, home)
-	return arena.gravity_at(mid, home)
+	return arena.gravity_at(mid, home if on_floor else -1)
+
+## Falling to another planetoid, or across the Spindle: where the feet will be next, and when. {} as long as it stays on this one.
+var _fall := {}      # up, t: seconds from now, body
+var _fall_t := 0.0   # until it is worked out again
+var _air_t := 0.0
+var _from := -1      # the planetoid it stood on last
+var _over := 0.0     # how fast it is turning over, rad/s
+var _side_ := 0.0    # and which way round
+func _foresee(dt: float) -> void:
+	if on_floor: _air_t = 0.0; _fall_t = 0.0; _fall = {}; _from = home; _over = 0.0; _side_ = 0.0; return
+	_air_t += dt; _fall_t -= dt; if _fall: _fall.t -= dt
+	if _fall_t > 0.0 or (_air_t < 0.2 and not _flung): return
+	_fall_t = 0.1; var p := global_position + global_basis.y * 0.95; var v := velocity; const STEP_ := 0.05
+	for i in 130:
+		v += arena.gravity_at(p) * STEP_; var q := p + v * STEP_; var h := _ray(p, q)
+		if h.is_empty(): p = q; continue
+		var body := arena.body_at(h.position) if arena.kind == "belt" else -1; var at: Vector3 = -arena.gravity_at(h.position, body).normalized(); var t := maxf(0.0, (i + p.distance_to(h.position) / maxf(0.01, p.distance_to(q))) * STEP_ - 0.95 / maxf(4.0, v.length()))
+		if _fall.is_empty() and (body == _from if body >= 0 else up.angle_to(at) < 1.0): return # it comes down where it came from
+		_fall = {up = at, t = t, body = body}; _flung = true; return
+
+const TURN := 12.0   # rad/s², how gently that starts and stops
+## Turns the view b, looking up by p, until `want` is up, without moving what it looks at: the world rolls over round the middle of the picture.
+## most: radians. side: which way round it has been going. Returns [view, pitch, side, how much was left].
+static func roll_over(b: Basis, p: float, want: Vector3, most: float, side: float) -> Array:
+	var c := b * Basis(Vector3.RIGHT, p); var d := -c.z; var p1 := asin(clampf(want.dot(d), -0.998, 0.998)); var flat_ := want - d * want.dot(d); var a := 0.0
+	if flat_.length() > 0.06: a = c.y.signed_angle_to(flat_.normalized(), d); if absf(a) > 2.4 and side != 0.0 and signf(a) != side: a += TAU * side
+	var left := maxf(absf(a), absf(p1 - p)); var f := 1.0 if left <= most else most / left; p = lerpf(p, p1, f); var y := c.y.rotated(d, a * f)
+	var up_ := d * sin(p) + y * cos(p); var go := d * cos(p) - y * sin(p); return [Basis(go.cross(up_), up_, -go).orthonormalized(), p, signf(a) if absf(a) > 0.01 else side, left]
 
 ## Turns the whole robot toward the local "up". Called per frame for the player, per tick for bots.
 func align(dt: float) -> void:
-	var g := pull()
+	if _fall: # feet first by the time it gets there, neither sooner nor with a jerk
+		var eye_: bool = pilot != null and pilot.outside() and duel.on(); var b: Basis = pilot.view if eye_ else aim_basis; var p: float = pilot.tilt if eye_ else pitch
+		var left: float = roll_over(b, p, _fall.up, 0.0, _side_)[3]; var due := maxf(float(_fall.t) - 0.12, 0.05); var room := due * due - 2.0 * left / TURN
+		_over = move_toward(_over, TURN * (due - sqrt(room)) if room > 0.0 else minf(left / due, 9.0), dt * TURN * (1.0 if room > 0.0 else 3.0)) # an even pace that eases out just in time
+		var a := roll_over(b, p, _fall.up, _over * dt, _side_); _side_ = a[2]
+		if eye_: pilot.view = a[0]; pilot.tilt = a[1]; aim_basis = (Basis(Quaternion(up, a[0].y)) * aim_basis).orthonormalized()
+		else: aim_basis = a[0]; pitch = a[1]
+		up = aim_basis.y; return
+	var g := arena.gravity_at(global_position + global_basis.y * 0.95, home)
 	if g.length() < arena.grav * 0.3: return # near the axis of the Spindle there is no meaningful "down"
 	var want := -g.normalized(); var ang := up.angle_to(want)
 	if ang < 0.0005: return
 	var axis := up.cross(want)
 	axis = axis.normalized() if ang < PI - 0.02 else aim_basis.x # exactly upside down has no axis of its own
 	var t := minf(ang, dt * (9.0 if on_floor else 3.2))
-	var old := up
 	aim_basis = (Basis(axis, t) * aim_basis).orthonormalized(); up = aim_basis.y
-	if not on_floor: global_position += (old - up) * 0.95
 
 ## Broken numbers never reach the physics engine or the camera: back to the last good place, and out if it keeps happening.
 var _good := Transform3D()
@@ -285,8 +319,9 @@ func _ray(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	return arena.dolls.ray(a, b, h) if mask & 4 and arena and arena.dolls else h # whatever stops a shot stops at them too
 
 func _move(dt: float) -> void:
+	if not on_floor: global_position += (global_basis.y - up) * 0.95 # in the air it turns about its middle
 	global_basis = aim_basis; up_direction = up
-	var g := pull()
+	var g := pull(); if not arena.flat(): _foresee(dt)
 	var M: Dictionary = Defs.MOVE
 	_heavy = maxf(0.0, _heavy - dt); _climb = maxf(0.0, _climb - dt)
 	var speed := (float(M.run) + gain("speed", "run")) * float(weapon().move)
