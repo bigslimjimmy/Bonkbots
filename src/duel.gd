@@ -254,7 +254,8 @@ func felt(o: Robot, what: int, power: float) -> void:
 
 ## Another Deck says what its robot is up to.
 func seen(a: int, at: float, dt: float) -> void:
-	if a != act: act = a; t = at; if a in STRIKES: serial += 1
+	if a != act:
+		act = a; t = at; if a in STRIKES: serial += 1
 	else: t = lerpf(t + dt, at, 0.12) if absf(at - t) < 0.15 else at
 	if act == WIND: way = Vector3.ZERO
 	elif act == DODGE and r.velocity.length() > 2.0: way = r.velocity.normalized()
