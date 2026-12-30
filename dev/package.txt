@@ -27,7 +27,7 @@ Play together over the internet
   To connect, your devices have to know each other's internet address. They ask an address server run by Google or Cloudflare "what is my
   address?" and leave each other a note at ntfy.sh, a public notice board. The notes are locked with the code, so only somebody who has it can
   read them, and they are gone when the board clears itself. The match itself runs directly between your devices.
-  While you host, the game may ask your router to keep a door open for it (UPnP). It closes the door again afterwards.
+  Meanwhile the game may ask your router to keep a door open for it (UPnP). It closes the door again afterwards.
 
 If it won't connect
   - All of you need the same version, 0.11.1 or newer. The number is on the first page.
