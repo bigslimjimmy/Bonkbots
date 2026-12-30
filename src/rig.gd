@@ -250,9 +250,9 @@ func _acts(dt: float) -> void:
 	if _blow > 0.0: want += sin(pow(1.0 - _blow, 0.6) * PI) * 0.55
 	_twist = lerpf(_twist, want, minf(1.0, dt * 30.0))
 
-## Where the left hand takes hold: at the forend, or as far out along the gun as the arm goes.
+## Where the left hand takes hold: at the forend, which lies in the palm, or as far out along the gun as the arm goes.
 func _along(T: Transform3D, fore: Vector3) -> Vector3:
-	var p := T * fore; if _butt <= 0.0: return p
+	var p := T * (fore + Vector3(0, 0.020, 0)); if _butt <= 0.0: return p
 	var d: Vector3 = p - arms[0][0].position; var far: float = R.armu + R.arml - 0.016; var b := d.dot(T.basis.z); var c := d.length_squared() - far * far
 	return p if c <= 0.0 or b * b < c else p + T.basis.z * clampf(-b - sqrt(b * b - c), 0.0, 0.15)
 

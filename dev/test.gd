@@ -215,6 +215,38 @@ func _dashes(g: Match) -> void:
 	await _nades(g, at, box)
 	L.set_process(true); p.mv = Vector2.ZERO; fl.queue_free()
 
+## The islands, and Rocket Bonk on them. --test --isles
+func _isles(m: Node) -> void:
+	m.start({mode = 2, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 0, mallet = 1}); await ready_(m); var g: Match = m.game; var p := g.player; var I: Isles = g.arena.isles; if g.state != "live": g.begin_play()
+	for r: Robot in g.robots: r.brain = null; r.protect_t = 0.0; r.mv = Vector2.ZERO
+	ok("Rocket Bonk goes to the islands, and the mallets stay at home", g.arena.kind == "isles" and g.rockets and not g.mallet and g.ffa, [g.arena.kind, g.mallet]); ok("everybody holds a launcher that never runs dry", g.robots.all(func(r: Robot) -> bool: return r.weapon().slot == "rocket" and r.weapon().get("endless", false)))
+	ok("nothing else to pick up a gun from", g.pickups.all(func(d: Dictionary) -> bool: return d.kind in ["booster", "jump", "light"]), g.pickups.map(func(d: Dictionary) -> String: return d.kind)); ok("there is a way to every island", I.cut_off().is_empty(), I.cut_off())
+	var off := g.arena.spawns.filter(func(s: Dictionary) -> bool: return I.on(s.pos.x, s.pos.z) < 0 or g.arena.height(s.pos.x, s.pos.z) < -40.0); ok("everybody starts on solid ground", off.is_empty(), off.size())
+	var missed := []; var L := p.pilot; L.set_process(false)
+	for d: Dictionary in g.arena.pads: # thrown without touching the stick
+		p.spawn({pos = d.pos + d.up * 0.3, up = d.up, yaw = 0.0}); p._padcool = 0.0; p.protect_t = 99.0; var flew := false
+		for k in 420: await ticks(1); flew = flew or p._air_t > 0.5; if flew and p.on_floor or not p.alive: break
+		if not p.alive or Vector2(p.global_position.x - d.land.x, p.global_position.z - d.land.z).length() > 4.5: missed.append([d.pos, d.land, p.global_position, p.alive])
+	ok("the pads throw you onto the island they point at", missed.is_empty(), missed)
+	# a jump just after the edge still counts, one too late does not
+	var foot := func(late: float) -> bool:
+		p.spawn({pos = Vector3(0, 40, 0), up = Vector3.UP, yaw = 0.0}); var fl := StaticBody3D.new(); fl.collision_layer = 1; var bs := BoxShape3D.new(); bs.size = Vector3(4, 1, 4); var cs := CollisionShape3D.new(); cs.shape = bs; fl.add_child(cs); g.add_child(fl); fl.global_position = Vector3(0, 34, 0); p.global_position = Vector3(0, 34.55, 0); p.velocity = Vector3.ZERO; await ticks(12); p.mv = Vector2(0, 1)
+		for k in 120: await ticks(1); if not p.on_floor: break
+		await ticks(int(late * 60.0)); p.jump = true; await ticks(1); p.jump = false; var up_ := p.velocity.y > 1.0; p.mv = Vector2.ZERO; fl.queue_free(); return up_
+	ok("a jump a fifth of a second after the edge still counts", await foot.call(0.18)); ok("half a second after it does not", not await foot.call(0.5)); p.mv = Vector2.ZERO
+	# rockets: straight, always as fast; pushed further in the air than on the ground; one's own takes little and lifts
+	var v: Robot = g.robots[1]; var there: Dictionary = g.arena.spawns.filter(func(s: Dictionary) -> bool: return I.on(s.pos.x, s.pos.z) == 0)[0]
+	p.spawn(there); await ticks(20); p.pitch = 1.2; p.fire = true; await ticks(2); p.fire = false; var s_: Array = g.find_children("*", "Node3D", true, false).filter(func(q: Node) -> bool: return q is Shell and not q.is_queued_for_deletion()); ok("the trigger sends a rocket", s_.size() == 1, s_.size())
+	if s_.size(): var a: Vector3 = s_[0].global_position; var w0: Vector3 = s_[0].vel; await ticks(30); if is_instance_valid(s_[0]): ok("it flies straight, at its own speed", s_[0].vel.is_equal_approx(w0) and absf(w0.length() - float(Defs.ROCKET.speed)) < 0.5 and absf(s_[0].global_position.distance_to(a) - w0.length() * 0.5) < 1.5, [w0.length(), s_[0].vel.length()])
+	p.spawn(there); await ticks(20); p.protect_t = 0.0; var h0 := p.hull + p.shield; g.explode(p.global_position, Defs.ROCKET.wide, Defs.ROCKET.dmg, p, "missile", Defs.ROCKET.own, Defs.ROCKET.push, Defs.ROCKET.juggle); var rise := p.velocity.y; ok("a rocket at your own feet is a way up, and costs little", rise > 9.0 and h0 - p.hull - p.shield < 12.0, [rise, h0 - p.hull - p.shield]); await ticks(120)
+	var shove := func(high: bool) -> float: v.spawn(there); v.protect_t = 0.0; await ticks(20); v.velocity = Vector3.ZERO; v.on_floor = not high; g.explode(v.chest() - Vector3(1.5, 0, 0), Defs.ROCKET.wide, 1.0, p, "missile", 0.1, Defs.ROCKET.push, Defs.ROCKET.juggle); var q := v.velocity.length(); await ticks(4); return q
+	var low_: float = await shove.call(false); var high_: float = await shove.call(true); ok("who is in the air already flies further", high_ > low_ * 1.15 and low_ > 7.0, [low_, high_])
+	# over the edge: the one who pushed gets it, and nobody does for a step too far
+	var k0 := p.kills; v.spawn(there); v.protect_t = 0.0; await ticks(6); v.hurt(5.0, p, "missile", "limb", Vector3.RIGHT); v.global_position = Vector3(300, -20, 0); v.velocity = Vector3(9, -14, 0); await ticks(40); ok("knocked over the edge: gone at once, and the push counts", not v.alive and p.kills == k0 + 1, [v.alive, p.kills - k0])
+	var t0: int = Game.line.tokens; k0 = p.kills; var all0 := g.robots.map(func(r: Robot) -> int: return r.kills); p.spawn(there); await ticks(6); p._hitter = null; p.global_position = Vector3(300, -20, 0); p.velocity = Vector3(0, -14, 0); await ticks(40); ok("stepping off by yourself pays nobody", not p.alive and p.kills <= k0 and Game.line.tokens == t0 and g.robots.map(func(r: Robot) -> int: return r.kills).slice(1) == all0.slice(1), [p.alive, p.kills - k0, Game.line.tokens - t0])
+	v.spawn(there); v.protect_t = 0.0; await ticks(6); for i in 6: v.hurt(24.0, p, "missile", "leg", Vector3.RIGHT)
+	ok("no limbs come off here", v.lost < 0 and not v.armless, [v.lost, v.armless]); L.set_process(true); await ticks(10)
+
 ## Grenades skip, roll and go off a moment after the first touch. `at`: a floor of 90 x 90 m; box: puts something on it.
 func _nades(g: Match, at: Vector3, box: Callable) -> void:
 	var p := g.player; var foe: Robot = g.robots[1]; p.global_position = at + Vector3(0, 0.05, 30); foe.global_position = at + Vector3(40, 0.05, 40); g.state = "live"; await ticks(3)
@@ -488,6 +520,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	if "--isles" in OS.get_cmdline_user_args(): await _isles(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--play" in OS.get_cmdline_user_args(): await _play(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return

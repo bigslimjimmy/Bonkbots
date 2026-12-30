@@ -12,7 +12,7 @@ var data := {
 
 static func fresh(kind: String) -> Dictionary:
 	return {xp = 0, tokens = 6, traits = Defs.levels(Defs.TRAIT_MIN), owned = {}, done = {}, stats = {}, skin = "factory",
-		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "cyan"},
+		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "violet"},
 		loadout = {main = "rifle", side = "pistol", mun = "explosive", arm = "hammer", blade = "works", sights = {}, made = {}}} # made: whose version of a weapon it carries, if not its own kind's
 ## The career of the robot in use.
 var line: Dictionary:
@@ -54,6 +54,7 @@ func _modernise() -> void:
 	if int(data.v) < 6: data.rules.diff = [0, 1, 2, 4][clampi(int(data.rules.diff), 0, 3)] # Nightmare is Ace now
 	if int(data.v) < 7 and data.set.get("visor", "") == "arena": data.set.visor = "robot" # that was the way it came; now the light goes with the robot
 	if int(data.v) < 8: data.rules.arms = 2 if int(data.rules.get("arms", 0)) == 1 else 0 # nought used to mean hammers for everybody, now it is up to each
+	if int(data.v) < 9 and str(data.lines.xeno.look.get("glow", "")) == "cyan": data.lines.xeno.look.glow = "violet" # the light it is grown with now; anything picked by hand stays
 	if data.has("look") and data.look is Dictionary:
 		if FileAccess.file_exists(SAVE) and not "--sandbox" in OS.get_cmdline_user_args() and not FileAccess.file_exists(SAVE + ".v6"): DirAccess.copy_absolute(SAVE, SAVE + ".v6") # the save as it was
 		var a: Dictionary = data.lines.anthro; var l: Dictionary = data.look
@@ -71,7 +72,7 @@ func _modernise() -> void:
 		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
 		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
 	if not data.set.skip is Array: data.set.skip = []
-	data.v = 8; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
+	data.v = 9; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
 		for t: String in Defs.TRAITS: q.traits[t] = clampi(int(q.traits.get(t, 0)), Defs.TRAIT_MIN, Defs.TRAIT_MAX)

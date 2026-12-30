@@ -273,9 +273,11 @@ func _big(n: float) -> String: return "%.1fM" % (n / 1e6) if n >= 1e6 else "%dK"
 func _feed(W: float) -> void:
 	var y := 276.0 if xeno else 140.0
 	for f: Dictionary in game.feed:
-		var a := clampf(f.t, 0, 1); var x := W - 84.0; var verb := String(f.verb).to_upper(); var A := String(f.a).to_upper(); var B := String(f.b).to_upper(); var bw := Style.wide(font, verb + " " + B if f.own else A + " " + verb + " " + B, 17)
+		var a := clampf(f.t, 0, 1); var x := W - 84.0; var verb := String(f.verb).to_upper(); var A := String(f.a).to_upper(); var B := String(f.b).to_upper(); var bw := Style.wide(font, B + " " + verb if f.own else A + " " + verb + " " + B, 17)
 		draw_rect(Rect2(x - bw - 10, y - 17, bw + 18, 23), Style.soft(P.panel, 0.85 * a)); if f.mine: draw_rect(Rect2(x - bw - 14, y - 17, 4, 23), Style.soft(P.line, a))
-		var c1 := team_col(f.at); var c2 := team_col(f.bt); c1.a = a; c2.a = a; var mid := DIM; mid.a = DIM.a * a; x -= text(Vector2(x, y), B, 17, c2, 2, bold) + 8.5; x -= text(Vector2(x, y), verb, 17, mid, 2) + 8.5; if not f.own: text(Vector2(x, y), A, 17, c1, 2, bold)
+		var c1 := team_col(f.at); var c2 := team_col(f.bt); c1.a = a; c2.a = a; var mid := DIM; mid.a = DIM.a * a
+		if f.own: x -= text(Vector2(x, y), verb, 17, mid, 2) + 8.5; text(Vector2(x, y), B, 17, c2, 2, bold); y += 27; continue
+		x -= text(Vector2(x, y), B, 17, c2, 2, bold) + 8.5; x -= text(Vector2(x, y), verb, 17, mid, 2) + 8.5; text(Vector2(x, y), A, 17, c1, 2, bold)
 		y += 27
 
 func _intro(c: Vector2, _W: float) -> void:

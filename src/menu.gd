@@ -10,7 +10,7 @@ const CHASSIS := 2
 const UPGRADES := 3
 const FRIENDS := 6
 ## What is seen of each arena: how far the photograph (tex/view_*.res) is pushed aside, the light that comes in, and the light in the bay.
-const VIEWS := {"shatterbelt": [0.0, "dfe9ff", "9fb4d8"], "redline": [0.0, "ffb27a", "c88a78"], "spindle": [0.0, "f4f6d8", "9fb8a4"], "whiteout": [0.0, "cfe6ff", "93a8c0"], "cinder": [0.0, "ff8a4a", "a86a5a"], "verdant": [0.0, "ffd09a", "c0a892"], "quarantine": [0.0, "e6f2c0", "98a888"], "overgrowth": [0.0, "e8f2ee", "9cb0a8"], "vesper": [0.0, "b48aff", "8a78c8"], "narrows": [0.0, "8fb8ff", "8a78b0"], "longdrop": [0.0, "ffe2b0", "d8a8c0"], "plant": [0.0, "ff9a58", "a87468"], "brood": [0.0, "b0a0e0", "7a8a98"]}
+const VIEWS := {"shatterbelt": [0.0, "dfe9ff", "9fb4d8"], "redline": [0.0, "ffb27a", "c88a78"], "spindle": [0.0, "f4f6d8", "9fb8a4"], "whiteout": [0.0, "cfe6ff", "93a8c0"], "cinder": [0.0, "ff8a4a", "a86a5a"], "verdant": [0.0, "ffd09a", "c0a892"], "quarantine": [0.0, "e6f2c0", "98a888"], "overgrowth": [0.0, "e8f2ee", "9cb0a8"], "vesper": [0.0, "b48aff", "8a78c8"], "narrows": [0.0, "8fb8ff", "8a78b0"], "longdrop": [0.0, "ffe2b0", "d8a8c0"], "plant": [0.0, "ff9a58", "a87468"], "brood": [0.0, "b0a0e0", "7a8a98"], "cloudbreak": [0.0, "ffeadc", "b8b4d0"]}
 var tab := 0
 var page: Archive            # the two pages that fill the screen
 var deco: Deco

@@ -377,6 +377,11 @@ def amb(kind, sec=22.0):
 			t_ = 0.0; b_ = zeros(s)
 			while t_ < s - 0.4: add(b_, decay(tone(0.30, lambda t: 52 + 40 * math.exp(-t * 40)), 0.14, 0.004), 1.0, t_); t_ += 24.0 / 44.0
 			add(a, lp(b_, 110), 0.16 + 0.05 * c)
+		elif kind == "aloft": # nothing below but weather: a wide wind, ropes that complain, and something hung in the trees that rings
+			a = gain(wind(s, 200, 820, 0.75, 0.5, 0.05), 0.75); add(a, mul(bp(noise(s), 3900, 0.7), wander(s, 0.45, 0.05, 1.0)), 0.10)
+			for f_, g_ in ((146.8, 0.05), (220.0, 0.035), (293.7, 0.02)): add(a, mul(tone(s, f_ + c * 0.4), wander(s, 0.22, 0.0, 1.0)), g_)
+			for (at, _, p, g) in rnd[:15]: q = 587.3 * [1.0, 1.125, 1.25, 1.5, 1.6875, 2.0, 2.25][int(p * 6.99)]; side = p if c else 1 - p; add(a, modes(3.0, [[q, 2.6, 1.0], [q * 2.76, 1.1, 0.30], [q * 5.40, 0.4, 0.10]]), g * 0.16 * (0.3 + 0.7 * side), min(at, sec - 3.2))
+			for (at, _, p, g) in rnd[20:]: add(a, bp(decay(tone(0.5, lambda t, p=p: 92 + 70 * p + 26 * math.sin(9 * t), 0, saw), 0.42, 0.10), 480, 1.6), g * 0.13, at)
 		else: # quarantine: transformers, dripping, a fan with a bad bearing
 			a = tone(s, 60, 0, saw); a = gain(lp(a, 420), 0.22); add(a, mul(bp(noise(s), 300, 0.6), lambda t: 0.75 + 0.25 * math.sin(TAU * 2.0 * t)), 0.9); add(a, mul(lp(noise(s), 100), wander(s, 0.4, 0.5, 1.0)), 2.0)
 			for _ in range(9): q = R.uniform(1300, 2500); add(a, decay(tone(0.12, lambda t: q * (1 + 1.4 * t)), 0.07, 0.002), R.uniform(0.03, 0.12), R.uniform(0.5, sec - 1))
@@ -594,7 +599,7 @@ ALL.update({"tail": [rolling, 3], "missile": [r_missile, 2], "boom": [r_boom2, 5
 	"hit": [hit, 2], "hithead": [hithead, 1], "kill": [kill, 1], "pickup": [lambda: tune([587, 880], 0.07, 0.35, 0.5), 1], "beep": [lambda: tune([1175], 0.05, 0.16, 0.5), 1], "tell": [lambda: tune([587, 0, 880], 0.06, 0.25, 0.4), 1], "ui": [u_move, 4], "ui_ok": [u_ok, 1], "ui_back": [u_back, 1], "buy": [u_buy, 1],
 	"deny": [u_deny, 1], "start": [lambda: tune([440, 440, (880, 660)], 0.17, 0.6, 0.6), 1], "win": [lambda: tune([523, 659, 784, (1047, 784), 784, (1047, 1319, 784)], 0.13, 0.9, 0.7), 1], "lose": [lambda: tune([392, 330, 262, (196, 131)], 0.18, 0.9, 0.65, 3000), 1],
 	"loop_spin": [spin, 1], "loop_coil_up": [coil_up, 1], "loop_chrono_up": [chrono_up, 1], "loop_thermal": [r_thermal, 1], "loop_stream": [r_stream, 1]})
-for k_ in ("valley", "desert", "blizzard", "fire", "space", "ward", "rain"): ALL["amb_" + k_] = [lambda k_=k_: amb(k_), 1]
+for k_ in ("valley", "desert", "blizzard", "fire", "space", "ward", "rain", "aloft"): ALL["amb_" + k_] = [lambda k_=k_: amb(k_), 1]
 
 def write(name, a):
 	st = isinstance(a[0], list); ch = a if st else [a]; n = min(len(c) for c in ch); b = bytearray(n * 2 * len(ch)); i = 0

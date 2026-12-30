@@ -190,14 +190,14 @@ const COATS := {
 }
 const PART_NOTES := {
 	"anthro": {
-		"head": {"base": "Steel helmet, one wide visor, one aerial", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it", "heavy": "A miner's lamp with a helmet round it"},
-		"torso": {"base": "Rolled plate over a ribbed suit, and a belt full of pouches", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window", "heavy": "A loading dock's old chest, winch included"},
-		"arms": {"base": "Round pauldrons and plain bracers", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside", "heavy": "Pistons, clevis pins and a spare tank on the left"},
-		"legs": {"base": "Thigh plates, knee caps, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions", "heavy": "Knee guards, toe caps, tread. Mind your feet"}},
+		"head": {"base": "Field helmet, two round lamps for eyes, two aerials", "scout": "Nine lenses. It has already seen you", "stealth": "Black glass from chin to crown", "proto": "One big eye that never blinks, and the wiring to prove it", "heavy": "A miner's lamp with a helmet round it"},
+		"torso": {"base": "Flat steel plates over a ribbed waist, a radio on each shoulder", "scout": "Lenses, a dish and its own solar panel", "stealth": "Folded plate that gives radar nothing to hold on to", "proto": "An untested core behind a six-sided window", "heavy": "A loading dock's old chest, winch included"},
+		"arms": {"base": "Square shoulder boxes and bracers you could park behind", "scout": "Light arms with a range finder in the shoulder", "stealth": "Closed shells, no screws on the outside", "proto": "Cargo arms with the cooling on the outside", "heavy": "Pistons, clevis pins and a spare tank on the left"},
+		"legs": {"base": "Thigh boxes, open knees, good boots", "scout": "Long shins and split feet for bad ground", "stealth": "Smooth from the hip to the sole", "proto": "Two hydraulic columns with opinions", "heavy": "Knee guards, toe caps, tread. Mind your feet"}},
 	"xeno": {
-		"head": {"base": "A swept crest of bone over two narrow eyes", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye", "heavy": "Glass from brow to chin under one long arch of plate"},
-		"torso": {"base": "Bare ribs under a back of overlapping plates", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside", "heavy": "A ring of sawn-off spines, and ribs nobody bothered to cover"},
-		"arms": {"base": "Slim bone and a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing", "heavy": "Plate on the outside, pistons on the inside"},
+		"head": {"base": "One long sweep of bone, one big eye and one small", "scout": "Nine eyes, no lids", "stealth": "The whole skull is one black lens", "proto": "A mask of horn that grew around its eye", "heavy": "Glass from brow to chin under one long arch of plate"},
+		"torso": {"base": "A shell grown in one piece round a violet heart", "scout": "Eyes along the ribs and feelers on the back", "stealth": "One seamless hide, not a rib to be seen", "proto": "No plates left, only what was growing inside", "heavy": "A ring of sawn-off spines, and ribs nobody bothered to cover"},
+		"arms": {"base": "Round shoulders, slim bone, a spur at the elbow", "scout": "An eye in each shoulder", "stealth": "Hide drawn tight over the bone", "proto": "Something has moved in and is still growing", "heavy": "Plate on the outside, pistons on the inside"},
 		"legs": {"base": "Hind legs, clawed feet, no patience", "scout": "Eyes on the hips, to watch where it lands", "stealth": "Hind legs in a sleeve of dark hide", "proto": "Bone split open by the growth beneath", "heavy": "A disc at every joint, an exhaust at the heel"}},
 }
 ## Two more digits on a colour make it a pattern (camo() in shaders/mech.gdshaderinc): cc and b2 are sprayed patches, 90 and 70 are stripes; the second of each pair is violet.
@@ -238,7 +238,7 @@ const PAINTS := {
 		"midnight": {name = "Eclipse", a = "1d1730", b = "8f7fc0", cost = 6},
 		"gold": {name = "Amber Queen", a = "dc9a2c", b = "2c1a10", cost = 0, ach = "champion"}},
 }
-const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "white": "f4f8ff", "crimson": "ff3040"}
+const GLOWS := {"cyan": "36e0ff", "amber": "ffb020", "lime": "9dff3a", "magenta": "ff3ec8", "violet": "a06bff", "white": "f4f8ff", "crimson": "ff3040"}
 const SKINS := {
 	"anthro": {
 		"factory": {name = "Field Olive", a = "686a53", b = "43545d", g = "ff9a2e", cost = 0, note = "Tactical matte, straight from the works"},
@@ -320,8 +320,8 @@ static func coat(kind: String, paint: String, look: Dictionary) -> Array:
 	for s: String in SLOTS: var c: Array = COATS[kind][look[s]]; a.append(c[0] if p.a == "" else p.a); b.append(c[1] if p.b == "" else p.b)
 	return [a, b]
 
-## The story the default playlist tells: the green valley, the city, the plant where your robot was put together and the one where theirs was grown, the spires by night, the jungle, the canyon town, the laboratories the plants took back, the burning worlds, and gardens above the clouds.
-const JOURNEY := [5, 9, 11, 12, 8, 7, 10, 6, 1, 4, 0]
+## The story the default playlist tells: the green valley, the city, a garden adrift over the clouds, the plant where your robot was put together and the one where theirs was grown, the spires by night, the jungle, the canyon town, the laboratories the plants took back, the burning worlds, and gardens above the clouds.
+const JOURNEY := [5, 9, 13, 11, 12, 8, 7, 10, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
 	{id = "shatterbelt", flare = 0.6, rays = 0.26, tones = ["3f78b4", "ffecc8"], bank = 0.16, name = "SHATTERBELT", kind = "belt", style = "stone", note = "Gardens on what is left of a moon. The clouds are a long way down.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
