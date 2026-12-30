@@ -2,7 +2,7 @@ BONK BOTS for Windows
 
 Start it
   1. Unpack the whole zip into a folder of its own, for example Documents\BonkBots. It doesn't run from inside the zip.
-  2. Double-click "Bonk Bots.exe".
+  2. Double-click "Bonk Bots.exe", then choose PLAY.
      Windows may say "Windows protected your PC", because the program isn't signed. If you got this file from the person who makes the game,
      choose "More info", then "Run anyway".
   3. If it asks about the firewall, allow private networks. That is what lets a friend on the same Wi-Fi find your game.
@@ -19,11 +19,12 @@ Play
   guards, V dodges, T locks on.
   You can play with people on a Steam Deck. Everybody needs the same version of the game; the number is on the first page.
   Same Wi-Fi: one of you picks FRIENDS, HOST A GAME, the others see it in the list.
-  Over the internet: one hosts, the other picks "Join with a code", and each types the other one's code.
-  A code contains your internet address. Share it only with people you trust.
+  Over the internet: one of you picks FRIENDS, HOST A GAME and gets a code of eight letters. The others pick JOIN WITH A CODE and type it in.
 
 Updates
-  This copy doesn't update itself. For a new version, unpack the new zip and throw the old folder away.
-  Your progress is kept in %APPDATA%\Godot\app_userdata\Bonk Bots and stays.
+  The game looks for a new version when it starts and shows it on the first page. UPDATE downloads it, checks it and switches over.
+  PLAY never waits for that. The version you had stays, and UPDATES has a button that goes back to it.
+  Your progress is kept in %APPDATA%\Godot\app_userdata\Bonk Bots and stays, whatever you do with this folder.
+  If you had a version up to 0.11.0: that one didn't update itself. Throw its folder away, your progress is not in there.
 
-Made with Godot Engine (godotengine.org/license, MIT). Licences: LICENCES.txt, fonts\, snd\README.md, mus\README.md.
+Made with Godot Engine (godotengine.org/license, MIT). Licences: LICENCES.txt, and in the version's folder fonts\, snd\README.md, mus\README.md.

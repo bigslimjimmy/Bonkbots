@@ -7,6 +7,8 @@ const NUMBER := "(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})
 const SOURCE := "^(?:(?:https://)?(?:www\\.)?github\\.com/)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100}?)(?:\\.git)?(?:/releases(?:/latest)?)?/?$"
 const HOWTO := "# Where Bonk Bots gets its updates: the project's name on github.com, as owner/name.\n# Example (without the #):   some-person/bonk-bots\n"
 
+static var WINDOWS := OS.get_name() == "Windows"
+static var SETUP := "BonkBots-Windows zip" if WINDOWS else "BonkBots-Setup" # what a friend needs when an update alone won't do
 var root := ""              # the folder with bonk-bots.sh, versions/ and current
 var state := ""             # its folder for settings and logs, normally root/state
 var busy := false           # another copy is open, or the folder is locked: look, but don't change anything
@@ -107,7 +109,7 @@ func key() -> String: return clean_key(read_text(root.path_join("state/access-ke
 func set_key(t: String) -> bool:
 	var k := clean_key(t); if busy or k == "": return false
 	var p := root.path_join("state/access-key"); DirAccess.make_dir_recursive_absolute(p.get_base_dir()); var f := FileAccess.open(p + ".new", FileAccess.WRITE); if f == null: return false
-	f.close(); if FileAccess.set_unix_permissions(p + ".new", 384) != OK: DirAccess.remove_absolute(p + ".new"); return false # rw------- before anything is in it
+	f.close(); if not WINDOWS and FileAccess.set_unix_permissions(p + ".new", 384) != OK: DirAccess.remove_absolute(p + ".new"); return false # rw------- before anything is in it
 	DirAccess.remove_absolute(root.path_join("state/github.json")); return write(p, k + "\n")
 func drop_key() -> void: if not busy: for n in ["access-key", "github.json"]: if FileAccess.file_exists(root.path_join("state/" + n)): DirAccess.remove_absolute(root.path_join("state/" + n))
 ## A file access-key.txt beside bonk-bots.sh is taken in and removed: easier than typing ninety letters. "": there was none.
@@ -128,8 +130,14 @@ static func write(path: String, text: String) -> bool:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE); if f == null: return false
 	f.store_buffer(raw); f.close()
 	if FileAccess.get_file_as_bytes(path + ".new") != raw: DirAccess.remove_absolute(path + ".new"); return false # a full disk shows here
-	return DirAccess.rename_absolute(path + ".new", path) == OK
-func sync() -> void: OS.execute("sync", ["-f", root])
+	return move(path + ".new", path)
+## Windows doesn't let a file go while somebody reads it, and a virus scanner reads everything new. A moment later it works.
+static func move(from: String, to: String) -> bool:
+	for i in 40 if WINDOWS else 1:
+		if DirAccess.rename_absolute(from, to) == OK: return true
+		if WINDOWS: OS.delay_msec(250)
+	return false
+func sync() -> void: if not WINDOWS: OS.execute("sync", ["-f", root])
 func log_line(s: String) -> void:
 	print(s); if busy: return
 	var p := root.path_join("state/log.txt"); DirAccess.make_dir_recursive_absolute(p.get_base_dir())

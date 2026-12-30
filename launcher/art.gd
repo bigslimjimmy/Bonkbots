@@ -1,7 +1,7 @@
 extends RefCounted
 ## The drawn parts: the launch bay with the terminal in the middle of it, rows, release notes and the progress bar.
 
-const Look := preload("res://look.gd")
+const Look := preload("look.gd")
 const LINES := "shader_type canvas_item;\nvoid fragment() { vec2 q = SCREEN_UV - 0.5; float v = smoothstep(0.55, 1.05, length(q * vec2(1.15, 1.0)) * 1.35); COLOR = vec4(0.0, 0.02, 0.025, 0.13 * step(0.5, fract(FRAGCOORD.y / 3.0)) + 0.55 * v); }"
 
 ## Everything behind the list. The title, the sheet and the strip stand where the game's own menu has them.

@@ -18,21 +18,24 @@ Play together on the same Wi-Fi
   4. The host picks START MATCH.
 
 Play together over the internet
-  1. One of you picks HOST A GAME. The other picks "Join with a code".
-  2. Both screens now show YOUR CODE. Send yours to your friend, by phone or chat.
-  3. Both pick "Enter your friend's code" and type the other one's code. BOTH of you have to do this.
-  4. You're connected within a few seconds. The host picks START MATCH.
+  1. One of you picks HOST A GAME on the FRIENDS page. The screen shows YOUR CODE, eight letters.
+  2. Send it to your friends, by phone or chat.
+  3. They pick "Join with a code" on their FRIENDS page and type it in. That's all, you don't need a code from them.
+  4. The host picks START MATCH.
 
-  Codes change every time someone hosts or joins again, so swap fresh ones each time.
-  A code contains your internet address. Share it only with people you trust.
-  To find your code, the game asks a public address server run by Google or Cloudflare "what is my address?".
-  Nothing else goes to anyone but your friend.
+  Every game you host has a new code. It says nothing about you, and it stops working when you close the game.
+  To connect, your devices have to know each other's internet address. They ask an address server run by Google or Cloudflare "what is my
+  address?" and leave each other a note at ntfy.sh, a public notice board. The notes are locked with the code, so only somebody who has it can
+  read them, and they are gone when the board clears itself. The match itself runs directly between your devices.
+  While you host, the game may ask your router to keep a door open for it (UPnP). It closes the door again afterwards.
 
 If it won't connect
-  - Check that both of you typed the other's code. That is the most common reason.
-  - Some connections (many mobile networks, some apartment and campus Wi-Fi) don't allow direct links. Try another one.
+  - All of you need the same version, 0.11.1 or newer. The number is on the first page.
+  - It can take up to 40 seconds with some internet connections. Leave the page open that long.
+  - Two connections that both turn visitors away can't reach each other. Many mobile networks and some campus Wi-Fi do that. The game says so
+    when it happens. It's enough if one of you uses another connection.
   - Guest Wi-Fi often keeps devices from seeing each other. Use the main network.
-  - Both copies must be the same version.
+  - If ntfy.sh can't be reached, the game shows a longer code. Then both of you type in the other one's code.
 
 Made with Godot Engine (godotengine.org/license, MIT). Fonts: Inconsolata and Selawik (SIL Open Font License, see fonts/ in the version's folder).
 Surface and sky photographs: Poly Haven (polyhaven.com, CC0).

@@ -1,13 +1,15 @@
 extends Control
 ## The launcher: three pages with the same frame as the game's menu. PLAY starts the version that's here and never waits for anything,
-## UPDATES finds and installs a new one, OPTIONS says where updates come from. It ends with a code that tells launcher/run.sh what to do next.
+## UPDATES finds and installs a new one, OPTIONS says where updates come from. It ends with a code that tells launcher/run.sh what to do next
+## (on Windows dev/windows/start.gd, which has it inside its own window and hears `left`).
 
-const Look := preload("res://look.gd")
-const Art := preload("res://art.gd")
-const Keys := preload("res://keys.gd")
-const Store := preload("res://store.gd")
-const Work := preload("res://work.gd")
+const Look := preload("look.gd")
+const Art := preload("art.gd")
+const Keys := preload("keys.gd")
+const Store := preload("store.gd")
+const Work := preload("work.gd")
 const TABS := {"home": "PLAY", "updates": "UPDATES", "options": "OPTIONS"}
+signal left(code: int)
 var store: Store
 var work: Work
 var page := ""
@@ -29,7 +31,7 @@ var _gone := false
 var _frames := 0
 
 func _ready() -> void:
-	var root := OS.get_environment("BONK_ROOT"); if root == "": root = ProjectSettings.globalize_path("res://").path_join("../../..")
+	Look.at = (get_script() as Script).resource_path.get_base_dir(); var root := OS.get_environment("BONK_ROOT"); if root == "": root = ProjectSettings.globalize_path(Look.at).path_join("../../..")
 	store = Store.new(root, OS.get_environment("BONK_BUSY") != ""); work = Work.new(store); var took := store.take_key()
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--cli="): _cli(a.trim_prefix("--cli=")); return
 	for e: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]: var j := InputEventJoypadButton.new(); j.button_index = e[1]; j.device = -1; InputMap.action_add_event(e[0], j) # Godot leaves these two to the game
@@ -37,7 +39,7 @@ func _ready() -> void:
 	tabs = HBoxContainer.new(); tabs.add_theme_constant_override("separation", 2); add_child(tabs)
 	for p: String in TABS: var b := Button.new(); b.text = TABS[p]; b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 16); b.pressed.connect(_tab.bind(p)); tabs.add_child(b)
 	list = VBoxContainer.new(); list.anchor_left = 0.5; list.anchor_right = 0.5; list.offset_left = -300; list.offset_right = 300; list.offset_top = 166; list.add_theme_constant_override("separation", 5); add_child(list)
-	note = _text("", 16, Look.INK); var keys := _text("[A] SELECT  [B] BACK  [LB/RB] PAGE  [R] SCROLL", 15, Look.DIM)
+	note = _text("", 16, Look.INK); var pad := not Store.WINDOWS or Input.get_connected_joypads().size() > 0; var keys := _text("[A] SELECT  [B] BACK  [LB/RB] PAGE  [R] SCROLL" if pad else "[ENTER] SELECT  [ESC] BACK  [Q/E] PAGE", 15, Look.DIM)
 	for e: Array in [[note, 338, -87, -41], [keys, 400, -39, -16]]: var l: Label = e[0]; l.anchor_left = 0.5; l.anchor_right = 0.5; l.anchor_top = 1.0; l.anchor_bottom = 1.0; l.offset_left = -e[1]; l.offset_right = e[1]; l.offset_top = e[2]; l.offset_bottom = e[3]; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.add_theme_constant_override("line_spacing", -5); add_child(l)
 	add_child(Art.Tube.new()); resized.connect(_centre); store.tidy(); _greet(); if took != "": status = took; hot = not "saved" in took
 	if page == "": open("home")
@@ -142,7 +144,7 @@ func _keys() -> void:
 	k.good = "Looks right. Done saves it and looks for updates."; k.bad = "That isn't a GitHub project. It needs an owner, a slash and a name, and only letters, numbers, dots and dashes."; _keyboard(k)
 func _ask_key() -> void:
 	if store.busy: return
-	var k := Keys.new(); k.secret = true; k.clean = Store.clean_key; k.title = "ACCESS KEY"; k.done = _key; k.ask = "It starts with github_pat_ and is long, so pasting is easiest. A file called access-key.txt next to bonk-bots.sh works too: it's taken in at the next start."
+	var k := Keys.new(); k.secret = true; k.clean = Store.clean_key; k.title = "ACCESS KEY"; k.done = _key; k.ask = "It starts with github_pat_ and is long, so pasting is easiest. A file called access-key.txt next to %s works too: it's taken in at the next start." % ("Bonk Bots.exe" if Store.WINDOWS else "bonk-bots.sh")
 	k.good = "Looks right. Done saves it on this device and looks for updates."; k.bad = "That isn't an access key. It starts with github_pat_ and goes on for about ninety letters and numbers."; _keyboard(k)
 func _source(repo: String) -> void:
 	work.halt(); work.finish(); hot = false
@@ -171,7 +173,9 @@ func leave(code: int) -> void:
 	_gone = true; work.halt(); status = "One moment."; hot = false; _tip = ""; _say(); var veil := ColorRect.new(); veil.color = Color(0.02, 0.03, 0.05, 0.0); veil.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(veil)
 	var t := create_tween(); t.tween_property(veil, "color:a", 1.0, 0.15); await t.finished
 	while work.running(): await get_tree().process_frame
-	work.finish(); get_tree().quit(code)
+	work.finish()
+	if left.get_connections().is_empty(): get_tree().quit(code)
+	else: left.emit(code)
 
 func _process(dt: float) -> void:
 	_frames += 1

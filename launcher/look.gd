@@ -4,10 +4,11 @@ extends RefCounted
 ## (dev/harness.gd --bay). If one is missing it still works, only plainer.
 
 const LINE := Color("74dce2"); const INK := Color("d5f3f7"); const DIM := Color("9ce1e7cc"); const POP := Color("97dfd6"); const DARK := Color("0e1c1c"); const HOT := Color("ff9a6a"); const GOOD := Color("8ff0a0")
+static var at := "res://"   # where this launcher lies: a project of its own, or on Windows a folder inside the one that dev/windows/start.gd belongs to
 static var _f := {}
 static var _base: Font
 
-static func home() -> String: return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+static func home() -> String: return ProjectSettings.globalize_path(at).path_join("..").simplify_path()
 static func font(w := "") -> Font: # "", "-Semibold", "-Bold", "t" for broad capitals
 	if _f.has(w): return _f[w]
 	if _base == null:
@@ -16,7 +17,7 @@ static func font(w := "") -> Font: # "", "-Semibold", "-Bold", "t" for broad cap
 	v.variation_opentype = {ts.name_to_tag("wght"): float(c[0]), ts.name_to_tag("wdth"): float(c[1])}; if w == "t": v.spacing_glyph = 1
 	_f[w] = v; return v
 static func picture(n: String) -> Texture2D:
-	var p := ProjectSettings.globalize_path("res://" + n); var im := Image.new(); var b := FileAccess.get_file_as_bytes(p) if FileAccess.file_exists(p) else PackedByteArray()
+	var p := ProjectSettings.globalize_path(at.path_join(n)); var im := Image.new(); var b := FileAccess.get_file_as_bytes(p) if FileAccess.file_exists(p) else PackedByteArray()
 	if b.is_empty() or (im.load_jpg_from_buffer(b) if n.ends_with(".jpg") else im.load_png_from_buffer(b)) != OK: return null
 	im.generate_mipmaps(); return ImageTexture.create_from_image(im)
 

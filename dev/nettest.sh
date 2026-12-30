@@ -5,7 +5,7 @@
 # Nothing here touches the real network: it all lives in private network namespaces.
 [ $# -ge 3 ] && [ -d "$1" ] || { sed -n '2,4s/^# //p' "$0"; exit 1; }
 cd "$(dirname "$0")/.."; OUT=$(readlink -f "$1"); KIND=$2; N=$3; shift 3; rm -f $OUT/*.code $OUT/*.log $OUT/*.txt
-export BOARD GPU WIN WINRUN OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
+export FORGET BOARD GPU WIN WINRUN OUT KIND N G=~/.local/share/godot-4.8/godot LAG=${LAG:-0} LOSS=${LOSS:-0}
 exec unshare -Urnm --kill-child --pid --fork --mount-proc bash -s -- "$@" <<'IN'
 [ -n "$GPU" ] && mount -t tmpfs tmpfs /tmp/.X11-unix  # private to this test
 ns() { unshare -n sleep 900 & eval "$1=$!"; sleep 0.15; }           # a machine
@@ -18,7 +18,7 @@ if [ $KIND = lan ]; then
 else
   for i in $(seq 1 $N); do
     ns R$i; ns D$i; r=R$i; d=D$i; wire ${!r} wan $NET p$i; in_ $NET ip link set p$i master br0 up; wire ${!d} eth0 ${!r} lan
-    in_ ${!r} ip link set lo up; in_ ${!r} ip addr add 203.0.113.$((20+i))/24 dev wan; in_ ${!r} ip link set wan up; in_ ${!r} ip addr add 192.168.$i.1/24 dev lan; in_ ${!r} ip link set lan up; in_ ${!r} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'
+    in_ ${!r} ip link set lo up; in_ ${!r} ip addr add 203.0.113.$((20+i))/24 dev wan; in_ ${!r} ip link set wan up; in_ ${!r} ip addr add 192.168.$i.1/24 dev lan; in_ ${!r} ip link set lan up; in_ ${!r} sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward; echo ${FORGET:-30} > /proc/sys/net/netfilter/nf_conntrack_udp_timeout; echo ${FORGET:-30} > /proc/sys/net/netfilter/nf_conntrack_udp_timeout_stream' 2>/dev/null
     m=masquerade; [ $KIND = strict -a $i = 1 ] && m="masquerade random"; [ $KIND = strictj -a $i = 2 ] && m="masquerade random"; [ $KIND = strict2 ] && m="masquerade random"
     in_ ${!r} nft -f - <<R
 table ip t {

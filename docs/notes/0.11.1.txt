@@ -1,0 +1,16 @@
+Playing together over the internet, and updates on Windows.
+
+# Playing over the internet
+- One code is enough. Whoever hosts gets eight letters, the others pick JOIN WITH A CODE and type them in. Nobody has to send a code back.
+- It gets through many more internet connections. Both devices now knock on each other's door at the same time, also where a router gives every visitor a different one, and the host's router is asked to keep a door open.
+- If it can't work, the game says why and what to try, instead of waiting for ever.
+- The devices find each other over ntfy.sh, a public notice board. What they leave there is locked with your code and holds nothing but the addresses they need. The match runs directly between you.
+
+# Windows
+- The Windows version has the launcher now, with PLAY, UPDATES and a way back, and it updates itself from here on.
+- Up to 0.11.0 it couldn't. So this one time: download BonkBots-Windows-0.11.1.zip, unpack it, and throw the old folder away. Your progress stays.
+
+# Fixed
+- The strokes of the others in the mallet round are in step with what they really do.
+
+Friends who play together all need 0.11.1.
