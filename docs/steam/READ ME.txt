@@ -7,4 +7,5 @@ Add the game to Steam first (Games, Add a Non-Steam Game). Then, in Steam's norm
 - background_3840x1240.png       open the game's page, right-click the banner at the top: Set Custom Background
 - logo.png                       the same menu: Set Custom Logo
 
-All of it is the game itself: made by dev/keyart.gd, dev/wordmark.gd and dev/keyart.sh.
+Painted after the illustrated video game boxes of the late seventies, from the robots and arenas of the game itself. The logo is the one of the main menu.
+Made by dev/cutouts.gd, dev/view.gd, dev/boxart.gd, dev/wordmark.gd and dev/keyart.sh.

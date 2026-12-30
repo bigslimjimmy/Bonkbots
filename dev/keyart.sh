@@ -1,9 +1,10 @@
 #!/bin/bash
-# dev/keyart.sh IN OUT   the pictures for a Steam library out of dev/keyart.gd (box, wide, hero) and dev/wordmark.gd (logo, shade), at the sizes Steam asks for
-set -e; I=$1; O=$2; mkdir -p "$O"; G="eq=contrast=1.14:saturation=1.28:gamma=0.97,curves=r='0/0 0.25/0.21 0.75/0.80 1/1':g='0/0 0.25/0.22 0.75/0.79 1/1':b='0/0.02 0.25/0.25 0.75/0.79 1/1',unsharp=5:5:0.35"
-# mark W X Y BLUR: the wordmark W pixels wide at X, Y with a soft shadow under it
-put() { echo "[1:v]scale=$1:-1:flags=lanczos[l];[2:v]scale=$1:-1,pad=iw+$4*8:ih+$4*8:$4*4:$4*4:color=0x141a3000,colorchannelmixer=aa=0.75,gblur=sigma=$4[s];[p][s]overlay=$2-$4*4:$3-$4*4+$4/2[q];[q][l]overlay=$2:$3"; }
-ffmpeg -v error -y -i "$I/box.png" -i "$I/logo.png" -i "$I/shade.png" -filter_complex "[0:v]$G,vignette=PI/11[p];$(put 1040 80 1160 26),scale=600:900:flags=lanczos" -frames:v 1 "$O/cover_vertical_600x900.png"
-ffmpeg -v error -y -i "$I/wide.png" -i "$I/logo.png" -i "$I/shade.png" -filter_complex "[0:v]$G,vignette=PI/11[p];$(put 800 70 210 24),scale=920:430:flags=lanczos" -frames:v 1 "$O/cover_horizontal_920x430.png"
-ffmpeg -v error -y -i "$I/hero.png" -vf "$G" -frames:v 1 "$O/background_3840x1240.png"
-cp "$I/logo.png" "$O/logo.png"
+# dev/keyart.sh IN OUT   the pictures for a Steam library out of dev/boxart.gd (art_box, art_wide, art_hero) and dev/wordmark.gd (mark), at the sizes Steam asks for
+set -e; I=$1; O=$2; mkdir -p "$O"
+# the wordmark as the main menu shows it to an Anthrobot's pilot: letters in Style.palette().ink, their light (far and near) in its line colour
+ffmpeg -v error -y -i "$I/mark.png" -f lavfi -i color=0x82e0e5:s=2752x540 -f lavfi -i color=0xd5f4f7:s=2752x540 -filter_complex "[0:v]alphaextract,format=gray,split=3[a][b][c];[a]gblur=sigma=35:steps=3,lutyuv=y=val*0.496[f];[b]gblur=sigma=9:steps=2,lutyuv=y=val*0.341[n];[f][n]blend=all_mode=addition[g];[1:v]format=rgba[x];[x][g]alphamerge[light];[2:v]format=rgba[y];[y][c]alphamerge[ink];[light][ink]overlay=format=rgb:alpha=straight" -frames:v 1 "$I/logo2.png"
+P="noise=c0s=5:c0f=u:allf=u,eq=contrast=1.05:saturation=1.06" # a little of the board it is printed on
+ffmpeg -v error -y -i "$I/art_box.png" -i "$I/logo2.png" -filter_complex "[1:v]scale=1200:-1:flags=lanczos[l];[0:v][l]overlay=0:22:format=rgb,scale=600:900:flags=lanczos,$P" -frames:v 1 -pix_fmt rgb24 "$O/cover_vertical_600x900.png"
+ffmpeg -v error -y -i "$I/art_wide.png" -i "$I/logo2.png" -filter_complex "[1:v]scale=1500:-1:flags=lanczos[l];[0:v][l]overlay=170:-20:format=rgb,scale=920:430:flags=lanczos,$P" -frames:v 1 -pix_fmt rgb24 "$O/cover_horizontal_920x430.png"
+ffmpeg -v error -y -i "$I/art_hero.png" -vf "$P" -frames:v 1 -pix_fmt rgb24 "$O/background_3840x1240.png"
+ffmpeg -v error -y -i "$I/logo2.png" -vf "scale=1376:-1:flags=lanczos" -frames:v 1 "$O/logo.png"
