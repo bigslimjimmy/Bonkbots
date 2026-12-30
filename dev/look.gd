@@ -6,7 +6,7 @@ static func parts(s: String) -> Dictionary:
 	for q: String in ["head", "torso", "arms", "legs"]: o[q] = p[mini(i, p.size() - 1)]; i += 1
 	return o
 static func full(s: String, paint := "works", glow := "") -> Dictionary:
-	var D: GDScript = load("res://src/defs.gd"); var o := parts(s); var c: Array = D.coat(o.kind, paint, o); o.a = c[0]; o.b = c[1]; o.glow = glow if glow != "" else ("7dff5a" if o.kind == "anthro" else "58ffe0"); return o
+	var D: GDScript = load("res://src/defs.gd"); var o := parts(s); var c: Array = D.coat(o.kind, paint, o); o.a = c[0]; o.b = c[1]; o.glow = glow if glow != "" else ("7dff5a" if o.kind == "anthro" else "9a5cff"); return o
 ## Dresses the pilot of a career this way.
 static func wear(game: Node, s: String, paint: String) -> void:
 	var o := parts(s); game.data.kind = o.kind; for q: String in ["head", "torso", "arms", "legs"]: game.line.look[q] = o[q]

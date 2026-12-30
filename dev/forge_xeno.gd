@@ -39,7 +39,8 @@ static func ball(b, p: Vector3, r: float, w: float) -> void:
 
 static func part(set_: String, what: String, left := false) -> Array:
 	if set_ == "heavy": return load("res://dev/forge_mk2.gd").part(what, left)
-	var q: Dictionary = Models.frame(Models.whole("xeno", set_)); var b
+	if set_ == "base": return load("res://dev/forge_xrcu.gd").part(what)
+	var q: Dictionary = WAS if what not in ["neck", "arml", "armb", "claw"] else Models.frame(Models.whole("xeno", set_)); var b
 	match what:
 		"head": b = head(set_)
 		"torso": b = torso(q, set_)
@@ -53,7 +54,22 @@ static func part(set_: String, what: String, left := false) -> Array:
 		"legl": b = legl(q, set_)
 		"meta": b = meta(q, set_)
 		"foot": b = foot(q, set_)
-	return [b, null]
+	fit(b, what); return [b, null]
+## The size the older sets were modelled at; fit() brings them to the proportions of the first.
+const WAS := {hips = 0.990, thigh = 0.400, shin = 0.385, meta = 0.345, sole = 0.078, hipw = 0.128, aim = 0.405, neck = 0.640, neckz = -0.170, nape = [0.455, -0.010], armu = 0.285, arml = 0.350, shoulder = 0.222}
+static func fit(b, what: String) -> void:
+	var N: Dictionary = Models.frame(Models.whole("xeno", "scout")); var a := 1.0
+	match what:
+		"armu": a = N.armu / WAS.armu
+		"legu": a = N.thigh / WAS.thigh
+		"legl": a = N.shin / WAS.shin
+		"meta": a = N.meta / WAS.meta
+		"torso":
+			for i in b.v.size():
+				var p: Vector3 = b.v[i]; var y := p.y; var k := lerpf(0.86, 1.0, smoothstep(0.08, 0.24, y)) if absf(p.x) < 0.19 else 1.0; p.x *= k; p.z *= lerpf(0.5, 1.0, k)
+				p.y = y * (N.aim / WAS.aim if y > 0.0 else 1.0) if y < WAS.aim else y + N.aim - WAS.aim; b.v[i] = p
+			return
+	for i in b.v.size(): if b.v[i].y < 0.0: b.v[i].y *= a
 
 # ---------------------------------------------------------------- the body
 
@@ -133,7 +149,7 @@ static func torso_grown(q: Dictionary) -> RefCounted:
 ## The neck: its foot at the origin, its end where the head turns. A spine, and long sinews over it.
 static func neck_line(q: Dictionary) -> Array:
 	var e := v(0, float(q.neck) - float(q.nape[0]), float(q.neckz) - float(q.nape[1])); return [v(0, -0.050, 0.016), v(0, e.y * 0.25, e.z * 0.02), v(0, e.y * 0.60, e.z * 0.28), v(0, e.y * 0.88, e.z * 0.70), e + (e.normalized() + v(0, 0.4, -0.6)).normalized() * 0.020]
-static func neck(q: Dictionary, s: String) -> RefCounted:
+static func neck(q: Dictionary, s: String, m1: Array = B, m2: Array = B2) -> RefCounted:
 	var b = Smith.new(); var P := neck_line(q); var N := []; var n := P.size()
 	for i in 25: var t := i / 24.0 * (n - 1); var k := mini(int(t), n - 2); N.append(b._cat(P[maxi(k - 1, 0)], P[k], P[k + 1], P[mini(k + 2, n - 1)], t - k))
 	horn(b, P, [0.058, 0.050, 0.046, 0.046, 0.048], HIDE, 18); var fr := func(i: int) -> Basis: var y: Vector3 = (N[mini(i + 1, 24)] - N[maxi(i - 1, 0)]).normalized(); return Basis(X, y, X.cross(y))
@@ -141,7 +157,7 @@ static func neck(q: Dictionary, s: String) -> RefCounted:
 	for j in 12: # sinews: most run straight, a few cross over
 		var a := j * TAU / 12.0 + 0.2; var tw := [0.0, 0.35, -0.25][j % 3] as float; var W := []
 		for i in 7: var k := i * 4; var t := i / 6.0; var r := lerpf(0.0640, 0.0530, t) * (1.0 + 0.10 * sin(PI * t) * (1.0 if j % 2 else 0.4)); var f: Basis = fr.call(k); W.append(N[k] + f.x * cos(a + tw * t) * r + f.z * sin(a + tw * t) * r)
-		horn(b, W, [0.0125, 0.0140, 0.0130, 0.0120, 0.0120, 0.0125, 0.0100] if j % 2 else [0.0085, 0.0095, 0.0090, 0.0085, 0.0085, 0.0090, 0.0070], B if j % 2 else B2, 9)
+		horn(b, W, [0.0125, 0.0140, 0.0130, 0.0120, 0.0120, 0.0125, 0.0100] if j % 2 else [0.0085, 0.0095, 0.0090, 0.0085, 0.0085, 0.0090, 0.0070], m1 if j % 2 else m2, 9)
 	if s != "stealth": for i in 3: var k := 5 + i * 6; var f: Basis = fr.call(k); var bk := f.z if f.z.z > 0 else -f.z; horn(b, [N[k] + bk * 0.054, N[k] + bk * 0.076 - f.y * 0.004, N[k] + bk * 0.096 + f.y * 0.010], [0.0125, 0.0085, 0.0010], A, 10, 0.7)
 	return b
 

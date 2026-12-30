@@ -399,9 +399,26 @@ static func head_proto(b) -> void:
 		b.wire([v(g * 0.112, 0.090, 0.056), v(g * 0.110, 0.070, 0.092), v(g * 0.088, 0.018, 0.098), v(g * 0.064, 0.006, 0.066), v(g * 0.044, 0.016, 0.040)], 0.0085, RED, 7, 4); b.wire([v(g * 0.104, 0.084, 0.030), v(g * 0.092, 0.036, 0.046), v(g * 0.062, 0.014, 0.030), v(g * 0.044, 0.022, 0.020)], 0.0065, K if g > 0 else Smith.mt("c8a030", 0.0, 0.5), 7, 4)
 	b.wire([v(-0.110, 0.158, 0.050), v(-0.112, 0.192, 0.080), v(-0.096, 0.180, 0.120), v(-0.080, 0.120, 0.122)], 0.0065, D2, 7, 4); b.cyl(v(-0.062, 0.030, -0.110), v(-0.096, 0.064, -0.040), 0.0150, WORKS, 16, 0.003); b.cyl(v(-0.058, 0.026, -0.118), v(-0.066, 0.034, -0.102), 0.0165, Smith.Y, 16, 0.003); antenna(b, v(0.120, 0.160, 0.020), 0.150)
 
+## The size they were modelled at, and what became of it: longer legs, a slim waist, the shoulders up, the neck down.
+const WAS := {hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.132, aim = 0.408, neck = 0.562, shoulder = 0.226, armu = 0.285, arml = 0.355}
+const NOW := {hips = 1.000, thigh = 0.425, shin = 0.465, hipw = 0.138, aim = 0.437, neck = 0.545, shoulder = 0.236, armu = 0.262, arml = 0.355}
+static func fit(b, what: String) -> void:
+	var a := 1.0
+	match what:
+		"armu": a = NOW.armu / WAS.armu
+		"legu": a = NOW.thigh / WAS.thigh
+		"legl": a = NOW.shin / WAS.shin
+		"foot": a = (NOW.hips - NOW.thigh - NOW.shin) / (WAS.hips - WAS.thigh - WAS.shin)
+		"torso":
+			for i in b.v.size():
+				var p: Vector3 = b.v[i]; var y := p.y; var k := lerpf(0.86, 1.0, smoothstep(0.10, 0.27, y)); p.x *= k; p.z *= lerpf(0.5, 1.0, k)
+				p.y = y * (NOW.aim / WAS.aim if y > 0.0 else 1.0) if y < WAS.aim else NOW.aim + (y - WAS.aim) * (NOW.neck - NOW.aim) / (WAS.neck - WAS.aim); b.v[i] = p
+			return
+	for i in b.v.size(): if b.v[i].y < 0.0: b.v[i].y *= a
 static func part(set_: String, what: String, left := false) -> Array:
 	if set_ == "heavy": return load("res://dev/forge_loader.gd").part(what, left)
-	var q: Dictionary = Models.frame(Models.whole("anthro", "base")); var o := _part(q, set_, what) # every set is modelled at the size of the first and scaled
+	if set_ == "base": return load("res://dev/forge_rcu.gd").part(what)
+	var o := _part(WAS, set_, what); fit(o[0], what) # these sets are modelled at one size, brought to the proportions of the first, and scaled
 	if what != "head": o[0].grow(Models.SCALE[set_]["torso" if what == "torso" else ("arms" if what.begins_with("arm") or what == "pad" else "legs")])
 	return o
 static func _part(q: Dictionary, set_: String, what: String) -> Array:

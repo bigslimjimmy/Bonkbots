@@ -213,9 +213,9 @@ var _twist := 0.0         # the shoulders against the hips
 ## Standing easy, measured off the pilot's sheets: which way a long gun points, where its butt is from the middle of the shoulders, which way the
 ## elbows hang, where each foot stands (out, back, turned; the left one first), and how far the chest and the head bow.
 const REST := {
-	"anthro": {dir = Vector3(-0.80, -0.44, -0.38), butt = Vector3(0.290, -0.095, -0.185), out = Vector3(-1.0, -0.55, 0.30), elbow = Vector3(1.0, -0.45, 0.25), feet = [Vector3(0.120, -0.070, 0.16), Vector3(0.120, 0.045, -0.62)], bow = 0.02, nod = 0.06, turn = 0.12, low = 0.045},
-	"xeno": {dir = Vector3(-0.82, -0.40, -0.36), butt = Vector3(0.310, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.12, 0.10), feet = [Vector3(0.130, -0.100, 0.10), Vector3(0.165, 0.080, -0.85)], bow = 0.16, nod = 0.16, turn = 0.40, low = 0.075},
-	"stalk": {dir = Vector3(-0.78, -0.42, -0.46), butt = Vector3(0.300, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.20, 0.20), feet = [Vector3(0.200, -0.060, 0.55), Vector3(0.110, -0.020, -0.12)], bow = 0.24, nod = 0.22, turn = -0.42, low = 0.095}} # the Xenobot of the armory page, which that sheet shows mirrored
+	"anthro": {dir = Vector3(-0.80, -0.44, -0.38), butt = Vector3(0.290, -0.095, -0.185), out = Vector3(-1.0, -0.55, 0.30), elbow = Vector3(1.0, -0.45, 0.25), feet = [Vector3(0.055, -0.075, 0.12), Vector3(0.060, 0.050, -0.50)], bow = 0.01, nod = 0.03, turn = 0.12, low = 0.018},
+	"xeno": {dir = Vector3(-0.82, -0.40, -0.36), butt = Vector3(0.310, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.12, 0.10), feet = [Vector3(0.050, -0.110, 0.10), Vector3(0.080, 0.080, -0.70)], bow = 0.01, nod = 0.02, turn = 0.30, low = 0.030},
+	"stalk": {dir = Vector3(-0.78, -0.42, -0.46), butt = Vector3(0.300, -0.130, -0.170), out = Vector3(-1.0, -0.35, 0.30), elbow = Vector3(1.0, -0.20, 0.20), feet = [Vector3(0.120, -0.060, 0.55), Vector3(0.060, -0.020, -0.12)], bow = 0.05, nod = 0.06, turn = -0.42, low = 0.040}} # the Xenobot of the armory page, which that sheet shows mirrored
 var way := "" # which of these, if not its own kind's
 const SMALL := ["pistol", "magnum", "machpistol"]
 

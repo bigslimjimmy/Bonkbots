@@ -181,8 +181,8 @@ const SLOTS := {"head": "Head", "torso": "Torso", "arms": "Arms", "legs": "Legs"
 const SETS := {"base": {name = "Base", cost = 0}, "scout": {name = "Scout", cost = 2}, "stealth": {name = "Stealth", cost = 4}, "proto": {name = "Prototype", cost = 6}, "heavy": {name = "Heavy", cost = 8}}
 ## The two coats of paint each set leaves the works in.
 const COATS := {
-	"anthro": {"base": ["66704c", "2f332a"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"], "heavy": ["d29a1c", "1d1c1a"]},
-	"xeno": {"base": ["b8ac92", "553473"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"], "heavy": ["b9b2a0", "3b3a3e"]},
+	"anthro": {"base": ["857f59", "625f40"], "scout": ["d9d5c6", "46515c"], "stealth": ["4a3f66", "1d1928"], "proto": ["cfc6b2", "93281f"], "heavy": ["d29a1c", "1d1c1a"]},
+	"xeno": {"base": ["d3cad6", "5b34a8"], "scout": ["bfb8a6", "4c3a66"], "stealth": ["57337c", "33263e"], "proto": ["c2b49c", "6e2fa8"], "heavy": ["b9b2a0", "3b3a3e"]},
 }
 const PART_NOTES := {
 	"anthro": {

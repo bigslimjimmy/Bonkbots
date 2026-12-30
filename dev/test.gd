@@ -250,7 +250,9 @@ func _mallets(m: Node) -> void:
 	var at := g.arena.global_position + Vector3(0, 260, 0); while at.y > 20.0 and g.arena.contain(at + Vector3.UP * 14.0, Vector3.ZERO)[0] != at + Vector3.UP * 14.0: at.y -= 2.0
 	var fl := StaticBody3D.new(); fl.collision_layer = 1; var bx := BoxShape3D.new(); bx.size = Vector3(90, 1, 90); var cs := CollisionShape3D.new(); cs.shape = bx; fl.add_child(cs); g.add_child(fl); fl.global_position = at - Vector3(0, 0.5, 0); await ticks(2)
 	var put := func(o: Robot, q: Vector3, face: float) -> void: o.duel.reset(); o.wind = 0.0; o.fire = false; o.stun_t = 0.0; o.global_position = at + q; o.velocity = Vector3.ZERO; o.aim_basis = Basis(Vector3.UP, face); o.pitch = 0.0; o.shield = o.shield_max; o.hull = o.hull_max; o.protect_t = 0.0
-	var set_up := func(gap := 2.0) -> void: put.call(p, Vector3.ZERO, 0.0); put.call(v, Vector3(0, 0, -gap), PI); put.call(w, Vector3(30, 0, 30), 0.0); put.call(x, Vector3(-30, 0, 30), 0.0); L.view = Basis(); L.tilt = -0.16; await ticks(12)
+	var set_up := func(gap := 2.0) -> void:
+		put.call(p, Vector3.ZERO, 0.0); put.call(v, Vector3(0, 0, -gap), PI); put.call(w, Vector3(30, 0, 30), 0.0); put.call(x, Vector3(-30, 0, 30), 0.0); L.view = Basis(); L.tilt = -0.16; for o: Robot in [p, v]: o.regrow_arm(); o.regrow(); o.arm_dmg = 0.0; o.leg_dmg = 0.0
+		await ticks(12)
 	var left := func(o: Robot) -> float: return o.hull + o.shield
 	var until := func(f: Callable, most := 120) -> int: 
 		for i in most:
