@@ -15,7 +15,7 @@ func strip(what: String) -> void:
 	var body := env("BODY", "anthro:base"); var r: Node3D = load("res://src/robot.gd").new(); r.look_def = load("res://dev/look.gd").full(body, "works", "ff8a30"); r.cur = "mallet"; r.loadout = {melee = env("WITH", "hammer"), blade = env("DYE", "works")}; if env("MAKE", "") != "": r.loadout["make_" + env("WITH", "hammer")] = env("MAKE", "")
 	r.set_process(false); r.set_physics_process(false); w.add_child(r); r.set_process(false); r.set_physics_process(false); r.alive = true
 	var rig: Node3D = r.rig; rig.hold(r.weapon_id(), {}, r.gear()); rig.live = true; rig.fight = r.duel; var d: RefCounted = r.duel; var sp := 0.0; var shots: Array[Image] = []
-	var acts := {slash = D.SLASH, backslash = D.BACKSLASH, smash = D.SMASH, heavy = D.HEAVY, riposte = D.RIPOSTE, guard = D.GUARD, parry = D.PARRY, dodge = D.DODGE, side = D.DODGE, back = D.DODGE, reel = D.REEL, carry = D.IDLE, clash = D.CLASH, flinch = D.FLINCH, block = D.BLOCK, run = D.IDLE}
+	var acts := {slash = D.SLASH, backslash = D.BACKSLASH, smash = D.SMASH, heavy = D.HEAVY, riposte = D.RIPOSTE, guard = D.GUARD, parry = D.PARRY, dodge = D.DODGE, side = D.DODGE, back = D.DODGE, reel = D.REEL, carry = D.IDLE, clash = D.CLASH, flinch = D.FLINCH, block = D.BLOCK, run = D.IDLE, sweep = D.SWEEP}
 	var V: Vector3 = {"side": Vector3(4.6, 1.5, -1.2), "front": Vector3(1.2, 1.5, -4.8), "back": Vector3(1.0, 1.9, 4.8)}[env("VIEW", "side")]; c.position = V; c.look_at(Vector3(0, 0.98, -0.3))
 	d.foe = r if what not in ["carry", "run"] else null; rig.easy = what in ["carry", "run"]; sp = 7.7 if what == "run" else 0.0
 	for i in 60: await process_frame; rig.animate(1.0 / 60.0, Vector3(0, 0, -sp), true, 0.0, false, 0.0)

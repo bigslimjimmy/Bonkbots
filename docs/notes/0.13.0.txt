@@ -1,0 +1,23 @@
+The big one from the play test: weight in every step, limbs that come off, two rebuilt robots, and a garden in the sky to fall out of.
+
+# New
+- Cloudbreak: a new arena of floating gardens over an open drop. Rope bridges, jump pads, blossom trees, and nothing underneath. Go over the edge and you're out; whoever pushed you gets the kill.
+- Rocket Bonk: a new mode, played on Cloudbreak. Everyone for themselves, rocket launchers only, and they never run dry. Rockets fly straight and push hard, harder still if the target is already in the air.
+- Both base robots are rebuilt from the new design sheets, and every other set has their proportions now.
+- Arms come off too. With one arm it's sidearms and one hand only; with none you can still kick, dash and blow up.
+- Part Kits. They put lost limbs back and do nothing else. You start each life with one and can carry three.
+- Leg sweeps (Y with a hammer or sword) knock people off their feet. Nasty near an edge.
+- Backstabs. A blow square into the spine does far more damage and sounds like it.
+- Crouch: click the left stick while standing still, or hold Ctrl. Smaller, quieter, steadier, slower.
+- Climbing up ledges, jumping off walls and hopping on one leg all have their own poses.
+
+# Better
+- Running takes a moment to build up, and turning straight round makes you skid. Jumps hang at the top, and you can steer a little in the air, but only a little.
+- Hammers sweep through everyone in reach and shrug off light hits. Swords are quicker and easier to interrupt.
+- Heavier parts mean shorter, slower dodges. Light ones roll far.
+- Blasts and hammers push along the direction of the hit, and wrecks keep the speed they had.
+- LB is Packet Dash and only that. Tactics are on X, Part Kits on D-pad up.
+- On a keyboard: E dash, H Part Kit, F sweep, Caps Lock walks. The mouse is raw, with nothing added.
+- One token for every kill. None for matches alone against rookies.
+
+Friends who play together all need 0.13.0.

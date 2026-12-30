@@ -14,8 +14,8 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "limbs", "blows", "pay"]:
-		if only != "" and not part in only.split(","): continue
+	for part: String in ["moves", "limbs", "blows", "pay", "looks"]:
+		if (only == "" and part == "looks") or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
 ## A match without anybody's hands on the controls, on a floor of its own high over the arena.
@@ -53,6 +53,23 @@ func _moves(m: Node) -> void:
 	# off an edge
 	put(p, Vector3(0, 0.02, 43.0), PI); p.sprint = false; await go.call(Vector2(0, 1), 120, func(_i: int) -> bool: return not p.on_floor); await go.call(Vector2(0, 1), 7, func(_i: int) -> bool: return false); p.jump = true; await ticks(2); ok("a jump a tenth of a second after the edge still counts", p.velocity.y > 4.0, p.velocity.y)
 	L.set_process(true)
+
+## Only photographs, in a real arena with a window: --only=looks --pics=DIR
+func _looks(m: Node) -> void:
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): T._dir = a.substr(7)
+	var rules := {mode = 1, bots = 3, minutes = 60, rounds = 1, cap = 0, diff = 1, map = 6, mallet = 0}; m.start(rules); await T.ready_(m); g = m.game; p = g.player; v = g.robots[1]; var L := p.pilot
+	for r: Robot in g.robots: if r != p: r.brain = null
+	g._sky = 1e9; if g.state != "live": g.begin_play()
+	var home: Vector3 = p.global_position; at = home; var face := p.aim_basis.get_euler().y; L.set_process(true); var pic := func(n_: String, k := 20) -> void: await ticks(k); await T._pic(n_)
+	var stand := func(o: Robot, ahead: float, side: float, turn: float) -> void:
+		var q: Vector3 = home + Basis(Vector3.UP, face) * Vector3(side, 0, -ahead); q.y = g.arena.height(q.x, q.z) + 0.05; o.spawn({pos = q, up = Vector3.UP, yaw = face + turn}); o.protect_t = 0.0
+	stand.call(p, 0.0, 0.0, 0.0); stand.call(v, 4.5, 0.6, PI); L.view = p.aim_basis; await pic.call("look_whole", 120)
+	p.shield = 0.0; v.shield = 0.0; v.lose_arm(p, "rifle", Vector3.RIGHT); await pic.call("look_their_arm", 14); p.lose_arm(v, "rifle", Vector3.RIGHT); await pic.call("look_my_arm", 40)
+	p.kits = 2; p.use_kit(); await pic.call("look_kit", 30); await ticks(160); p.lose_leg(v, "rifle", Vector3.RIGHT, 1); await pic.call("look_my_leg", 40); p.regrow(); await ticks(40)
+	Game.data.set.gun_view = 1; p.crouch = true; await pic.call("look_crouch", 50); p.crouch = false; p.lose_arm(v, "rifle", Vector3.RIGHT); await pic.call("look_arm_over", 50); p.regrow_arm(); Game.data.set.gun_view = 0
+	for o: Robot in [p, v]: o.cur = "mallet"; o.arm()
+	stand.call(p, 0.0, 0.0, 0.0); stand.call(v, 2.2, 0.0, PI); for o: Robot in [p, v]: o.cur = "mallet"; o.arm()
+	p.duel.foe = v; await ticks(60); p.duel.sweep = true; for i in 6: await pic.call("look_sweep%d" % i, 9)
 
 ## Arms and legs that come off, one after the other, and the kit that puts them back.
 func _limbs(m: Node) -> void:
