@@ -64,7 +64,7 @@ func _ready() -> void:
 	cam.add_child(held); _ball.radius = 0.24
 
 func on_spawn() -> void:
-	_zoom = false; _help = null; _out = false; word_t = 0.0; _go_out(outside())
+	_zoom = false; _help = null; _out = false; _next = ""; word_t = 0.0; _go_out(outside())
 	cam.current = true; held.visible = not _out; hurts.clear(); _turn = Vector2.ZERO; glitch = 0.6; _eyeh = Robot.EYE; _kick = 0.0; _kick_v = 0.0; _shake = 0.0; show_gun(); _place(0.0)
 
 func show_gun() -> void: var id := r.weapon_id(); held.show_gun(); _window(); _dip = 1.0; Energy.fit(gun, id, r.skin, true, r)
@@ -293,6 +293,7 @@ func _spar(dt: float) -> void:
 	var d := r.duel; var live := r.game.state == "live"; _zoom = false; r.ads = false
 	if Input.is_action_just_pressed("jump"): r.jump = true
 	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire") and live; d.guard = Game.guarding() and live
+	_next = "" # what the hands were about to do with the gun
 	if Input.is_action_just_pressed("low") and r.velocity.length() > 4.0: _slideb = 0.35
 	r.self_destruct = false; _slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0
 	if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
@@ -415,7 +416,7 @@ func _reel(chest: Vector3, go: Vector3) -> Vector3:
 	if not r.is_inside_tree(): return go
 	var out := _boom - chest; var k := _roll_out(chest, out); if k < 1.0: _boom = chest + out * maxf(k - 0.04 / maxf(out.length(), 0.04), 0.0) # a hand's breadth off: a ball that touches doesn't roll
 	var rise := go.dot(r.up); k = _roll_out(_boom, r.up * rise) if rise > 0.02 else 1.0; var less := minf(rise * (1.0 - k) + 0.04, 1.0) if k < 1.0 else 0.0
-	_duck = lerpf(_duck, less, 0.35 if less > _duck else 0.08); go -= r.up * minf(_duck, maxf(rise, 0.0)); return go * _roll_out(_boom, go)
+	_duck = lerpf(_duck, less, 1.0 - exp(-get_process_delta_time() * (26.0 if less > _duck else 5.0))); go -= r.up * minf(_duck, maxf(rise, 0.0)); return go * _roll_out(_boom, go)
 var _duck := 0.0
 ## It stops at what is solid and at what only looks it. A robot that jumps up into the head of a door is in the middle of that: then only what is solid counts.
 func _roll_out(from: Vector3, go: Vector3) -> float:

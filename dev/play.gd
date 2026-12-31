@@ -245,6 +245,9 @@ func _hands(m: Node) -> void:
 	note("ticks until the gun fires again", n0); ok("the gun is back within a third of a second", n0 <= 21, n0)
 	# what the crosshair says
 	put(v, Vector3(0, 0.02, -8), PI); v.shield = 50.0; v.hurt(10.0, p, "rifle", "core", Vector3.FORWARD); ok("into the shield", L.marker.plate == 1 and L.marker.t > 0.0, L.marker); v.hurt(45.0, p, "rifle", "core", Vector3.FORWARD); ok("and through it", L.marker.plate == 2, L.marker); v.hurt(5.0, p, "rifle", "core", Vector3.FORWARD); ok("which stays up for a moment", L.marker.plate == 2, L.marker); await ticks(30); v.hurt(5.0, p, "rifle", "core", Vector3.FORWARD); ok("then metal", L.marker.plate == 0, L.marker); v.hurt(500.0, p, "rifle", "core", Vector3.FORWARD); ok("and gone", L.marker.dead, L.marker)
+	# what was meant for the hands with the gun is forgotten once something to hit with is in them
+	await ticks(60); p.spawn(g._spawn_for(p)); await ticks(10); had = p.mun; var gun: String = p.cur; p.swing_t = 0.55; await press.call("throw"); ok("a throw waits for the hand", L._next == "throw" and p.mun == had, [L._next, p.mun]); p.loadout.arm = "sword"; p.arm(); p.cur = "mallet"; await ticks(4); ok("not through a change to a blade", L._next == "" and p.duel.on(), [L._next, p.duel.on()]); p.cur = gun; p.swing_t = 0.0; await ticks(30); ok("and it is not made up for later", p.mun == had, [had, p.mun])
+	p.swing_t = 0.55; await press.call("throw"); p.spawn(g._spawn_for(p)); ok("nor by the next body", L._next == "", L._next); await ticks(20)
 
 ## Tokens: one a kill, none for the rest, and none at all alone against rookies.
 func _pay(m: Node) -> void:
