@@ -131,7 +131,7 @@ func begin_play() -> void:
 
 ## Where a robot comes in: where nobody is looking if there is such a place, not on top of a fight and not a long walk from one, and not where somebody
 ## has just gone down. It then faces open ground, on the side the others are.
-const COMING := {foes = 120.0, seen = 46.0, far = 12.0, faced = 1.4, hot = 16.0, cools = 8.0, gift = 11.0, tries = 14}
+const COMING := {foes = 120.0, seen = 46.0, far = 12.0, faced = 1.4, hot = 16.0, cools = 8.0, gift = 11.0, tries = 20, safe = [1.5, 2.6]} # safe: seconds in which nothing touches it, unless it shoots first: unseen, and in full view
 var _fell: Array = []        # where robots went down just now: [place, when]
 func _spawn_for(r: Robot) -> Dictionary:
 	var foes: Array[Robot] = []; var mates: Array[Robot] = []; var now := Time.get_ticks_msec() * 0.001
@@ -152,17 +152,19 @@ func _spawn_for(r: Robot) -> Dictionary:
 		for f: Array in _fell: if (f[0] as Vector3).distance_to(s.pos) < COMING.hot: score -= 25.0; break
 		for h: Dictionary in arena.heavy_spots: if (h.pos as Vector3).distance_to(s.pos) < COMING.gift: score -= 50.0; break # nobody finds one at their feet
 		l.append([score, s])
-	l.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0]); l.resize(mini(l.size(), COMING.tries))
-	for e: Array in l:
+	l.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0]); var tried: Array = []; var top := -1e9
+	for e: Array in l: # being seen only ever takes something away: once the best one is ahead of all that are left, that is the one
+		if top >= e[0] or tried.size() >= COMING.tries: break
 		var at: Vector3 = e[1].pos + e[1].up * 1.1; var seen := 0.0
 		for o in foes:
 			var d := o.global_position.distance_to(at); if d > COMING.foes or not _sees(o.eye(), at): continue
 			seen += lerpf(COMING.seen, COMING.far, d / COMING.foes) * (COMING.faced if o.view_dir().dot((at - o.eye()).normalized()) > 0.6 else 1.0)
-		e[0] -= minf(seen, 110.0)
-	l.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
-	for e: Array in l:
-		var way := _facing(e[1], foes); if way.room < 0.5 and e != l[-1]: continue # against a wall
-		return {pos = e[1].pos, up = e[1].up, yaw = way.yaw}
+			if seen > 110.0: seen = 110.0; break
+		tried.append([float(e[0]) - seen, e[1], seen]); top = maxf(top, tried[-1][0])
+	tried.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for e: Array in tried:
+		var way := _facing(e[1], foes); if way.room < 0.5 and e != tried[-1]: continue # against a wall
+		return {pos = e[1].pos, up = e[1].up, yaw = way.yaw, safe = lerpf(COMING.safe[0], COMING.safe[1], clampf(e[2] / 60.0, 0.0, 1.0))}
 	return arena.spawns.pick_random()
 
 func _sees(a: Vector3, b: Vector3) -> bool: return arena.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()

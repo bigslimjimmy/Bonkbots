@@ -188,7 +188,7 @@ func spawn(spot: Dictionary) -> void:
 	crouch = false
 	_flung = false; home = -1; _from = arena.body_at(spot.pos) if arena.kind == "belt" else -1; _fall = {}; _air_t = 0.0; _over = 0.0; _whole()
 	slow_t = 0.0; energy = Energy.new(self); duel.reset(); rig.fight = duel
-	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else 1.5; hurt_t = 99.0; alive = true; _col.disabled = false
+	sd_fuse = -1.0; protect_t = 4.0 if arena.rim > 0.0 else float(spot.get("safe", 1.5)); hurt_t = 99.0; alive = true; _col.disabled = false
 	rig.visible = pilot == null or pilot.outside(); arm(); rig.flash(0.0); _flash = 0.0
 	if brain: brain.reset()
 	if pilot: pilot.on_spawn()
