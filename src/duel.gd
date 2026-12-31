@@ -60,15 +60,15 @@ func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.
 func on() -> bool: return r.cur == "mallet" or (r.slots.has(r.cur) and r.weapon().has("duel")) # before its first spawn a robot has nothing at all
 func table() -> Dictionary: return r.weapon().get("duel", Defs.HAMMER.duel)
 ## What is told about it online in one byte.
-func told() -> int: return act | (0 if foe == null else line + 1) << 5
+func told() -> int: return act | (line + 1 if locked() else 0) << 5
 func says() -> Dictionary: return r.weapon().get("say", Defs.HAMMER.say)
 func most() -> float: return float(Defs.DUEL.servo) + r.gain("agility", "servo")
 func steady() -> float: return float(Defs.DUEL.poise.pool) + maxi(0, r.lvl("strength") - Defs.TRAIT_MIN) * float(Defs.DUEL.poise.brawn)
 ## How long a blow of that power holds both of them still.
 static func freeze(power: float) -> float: return lerpf(Defs.DUEL.stop.light, Defs.DUEL.stop.heavy, clampf(power, 0.0, 1.0))
 func striking() -> bool: return act in STRIKES
-## Is it facing one opponent and nobody else?
-func locked() -> bool: return foe != null if r.mine else _locked
+## Does it stand ready for one opponent? Locked on to somebody further off it still runs and walks as it does with nobody about, until it draws.
+func locked() -> bool: return (line != MID or (is_instance_valid(foe) and foe.global_position.distance_squared_to(r.global_position) < 60.0)) if r.mine else _locked
 func open() -> bool: return act == REEL and r.alive
 func guarding() -> bool: return act == GUARD or act == BLOCK
 func loose() -> bool: return act in [IDLE, GUARD, WIND, PARRY, BLOCK] # may turn as it likes

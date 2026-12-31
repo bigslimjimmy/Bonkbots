@@ -295,8 +295,13 @@ func _intro(c: Vector2, _W: float) -> void:
 	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper() + (" // ALL %s" % String(Defs.STARTS[int(game.rules.start)][0]).to_upper() if game.start.has("main") else ""); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
-		var l := [["lock", "lock on, then thrust"], ["draw", "where the weapon is held"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
-		var x := c.x - w * 0.5 + 8.0; for e: Array in l: x += text(Vector2(x, c.y + 184), key(e[0]).to_upper(), 19, P.pop, 0, bold) + 7.0; x += text(Vector2(x, c.y + 184), e[1], 19, INK) + 27.0
+		var one := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var two := [["", "locked on:"], ["draw", "aim the " + ("blade" if game.player.bat() == "sword" else "hammer")], ["lock", "thrust"]]
+		for l: Array in [one, two]:
+			var w := 0.0; for e: Array in l: w += (Style.wide(bold, key(e[0]).to_upper(), 19) + 7.0 if e[0] != "" else 0.0) + Style.wide(font, e[1], 19) + 27.0
+			var x := c.x - (w - 27.0) * 0.5; var y := c.y + (184.0 if l == one else 214.0)
+			for e: Array in l:
+				if e[0] != "": x += text(Vector2(x, y), key(e[0]).to_upper(), 19, P.pop, 0, bold) + 7.0
+				x += text(Vector2(x, y), e[1], 19, INK if e[0] != "" else DIM) + 27.0
 
 ## Brackets round the moons while you wait.
 func _sights(p: Pilot) -> void:
@@ -404,10 +409,10 @@ func _lines(q: Vector2, d: Duel, od: Duel) -> void:
 	elif od.line != Duel.MID: theirs = [{Duel.LEFT: Duel.RIGHT, Duel.RIGHT: Duel.LEFT}.get(od.line, od.line)] # their right is one's own left
 	for w: int in WAYS:
 		var a: float = WAYS[w]; var u := Vector2.from_angle(a); var v := u.orthogonal(); var mine := d.line == w; _shown[w] = move_toward(_shown.get(w, 0.0), 1.0 if mine else 0.0, 0.16); var k: float = _shown[w]
-		var at := q + u * (25.0 + 5.0 * k); var c: Color = Style.soft(INK, 0.30).lerp(P.pop, k); var big := 4.0 + 5.0 * k; var tri := PackedVector2Array([at + u * big, at + v * big * 1.15 - u * big * 0.35, at - v * big * 1.15 - u * big * 0.35])
+		var at := q + u * (29.0 + 6.0 * k); var c: Color = Style.soft(INK, 0.30).lerp(P.pop, k); var big := 5.0 + 7.0 * k; var tri := PackedVector2Array([at + u * big, at + v * big * 1.15 - u * big * 0.35, at - v * big * 1.15 - u * big * 0.35])
 		var dark := PackedVector2Array(); for t: Vector2 in tri: dark.append(at + (t - at) * 1.45)
 		draw_colored_polygon(dark, Color(0, 0, 0, 0.18 + 0.32 * k)); draw_colored_polygon(tri, c)
-		if w in theirs: for e: Array in [[Color(0, 0, 0, 0.5), 7.5], [P.hot if not hit or fmod(_age, 0.10) < 0.06 else INK, 4.5 if hit else 3.0]]: draw_arc(q, 46.0, a - 0.42, a + 0.42, 10, e[0], e[1], true)
+		if w in theirs: for e: Array in [[Color(0, 0, 0, 0.5), 9.0], [P.hot if not hit or fmod(_age, 0.10) < 0.06 else INK, 6.0 if hit else 3.6]]: draw_arc(q, 55.0, a - 0.46, a + 0.46, 10, e[0], e[1], true)
 
 ## The robot itself, drawn in line. The colour of each part says how it is doing.
 func _body(o: Vector2, k: float, hull: float, kind: String, lost: int) -> void:

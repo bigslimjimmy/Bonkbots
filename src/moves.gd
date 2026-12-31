@@ -83,7 +83,7 @@ static func _sword() -> Dictionary:
 ## Locked on and drawn up, down or to a side (Duel.HIGH, LOW, LEFT, RIGHT). stand: how it waits there. ward: a guard held there. cocks: wound up there. The
 ## shoulders bring the weapon round to its side, the hands stay in front of the chest here too.
 static func _drawn_sword(W: Dictionary) -> Dictionary:
-	W.stand = {Duel.HIGH: [Vector3(0.05, 0.12, -0.34), Vector3(0.08, 0.93, 0.36), Vector3(0.0, 0.36, -0.93), -0.22, -0.02, 0.08, -0.02], Duel.LOW: [Vector3(0.02, -0.28, -0.35), Vector3(0.06, -0.60, -0.80), Vector3(0.0, -0.8, 0.6), -0.20, 0.14, 0.10, 0.0],
+	W.stand = {Duel.HIGH: [Vector3(0.05, 0.12, -0.34), Vector3(0.08, 0.93, 0.36), Vector3(0.0, 0.36, -0.93), -0.22, -0.02, 0.08, -0.02], Duel.LOW: [Vector3(0.06, -0.26, -0.35), Vector3(0.39, -0.66, -0.64), Vector3(0.0, -0.7, 0.7), -0.38, 0.14, 0.10, 0.0],
 		Duel.RIGHT: [Vector3(0.06, -0.16, -0.31), Vector3(0.62, 0.66, -0.42), Vector3(0.4, 0.0, -0.9), -0.66, 0.08, 0.09, -0.02], Duel.LEFT: [Vector3(-0.06, -0.09, -0.34), Vector3(-0.42, 0.63, -0.65), Vector3(-0.4, 0.0, -0.9), 0.82, 0.08, 0.09, -0.02]}
 	W.ward = {Duel.HIGH: [Vector3(-0.06, 0.19, -0.36), Vector3(0.72, 0.13, -0.68), Vector3(0.0, 0.4, -0.9), -0.60, 0.06, 0.12, 0.0], Duel.LOW: [Vector3(0.04, -0.12, -0.40), Vector3(-0.28, -0.83, -0.49), Vector3(0.0, 0.4, -0.9), -0.10, 0.20, 0.17, 0.0],
 		Duel.RIGHT: [Vector3(0.09, -0.14, -0.36), Vector3(0.35, 0.92, -0.20), Vector3(0.3, 0.0, -0.95), -0.42, 0.12, 0.10, 0.0], Duel.LEFT: [Vector3(-0.07, -0.17, -0.38), Vector3(-0.37, 0.92, -0.14), Vector3(-0.3, 0.0, -0.95), 0.36, 0.12, 0.10, 0.0]}
@@ -102,7 +102,7 @@ static func _drawn_sword(W: Dictionary) -> Dictionary:
 		[1.28, [Vector3(-0.01, 0.08, -0.37), Vector3(-0.22, 0.90, -0.34), Vector3(-0.3, 0.3, 0.9), 0.66, -0.12, 0.02, 0.10]], [1.60, [Vector3(0.0, 0.05, -0.36), Vector3(-0.24, 0.92, -0.20), Vector3(-0.3, 0.2, 0.9), 0.58, -0.08, 0.04, 0.06]], [2.0, ready]]
 	return W
 static func _drawn_hammer(W: Dictionary) -> Dictionary: # held near its end when it is about to go somewhere, wide apart to keep something out
-	W.stand = {Duel.HIGH: [Vector3(0.05, 0.10, -0.33), Vector3(0.16, 0.92, 0.34), Vector3(0.0, 0.34, -0.94), -0.24, -0.02, 0.08, -0.03, 0.0], Duel.LOW: [Vector3(0.04, -0.25, -0.36), Vector3(0.16, -0.52, -0.84), Vector3(0.0, -0.84, 0.52), -0.24, 0.16, 0.11, 0.0, 0.0],
+	W.stand = {Duel.HIGH: [Vector3(0.05, 0.10, -0.33), Vector3(0.16, 0.92, 0.34), Vector3(0.0, 0.34, -0.94), -0.24, -0.02, 0.08, -0.03, 0.0], Duel.LOW: [Vector3(0.05, -0.24, -0.35), Vector3(0.38, -0.61, -0.69), Vector3(0.0, -0.75, 0.66), -0.38, 0.16, 0.11, 0.0, 0.0],
 		Duel.RIGHT: [Vector3(0.09, -0.11, -0.35), Vector3(0.53, 0.75, -0.39), Vector3(0.6, 0.0, -0.8), -0.66, 0.08, 0.09, -0.02, 0.0], Duel.LEFT: [Vector3(-0.04, -0.12, -0.36), Vector3(-0.39, 0.66, -0.64), Vector3(-0.6, 0.0, -0.8), 0.86, 0.08, 0.09, -0.02, 0.0]}
 	W.ward = {Duel.HIGH: [Vector3(0.01, 0.16, -0.38), Vector3(0.99, 0.08, 0.0), Vector3(0.0, 0.4, -0.9), -0.04, 0.06, 0.13, 0.0, 1.0], Duel.LOW: [Vector3(0.04, -0.17, -0.37), Vector3(0.46, -0.87, 0.10), Vector3(0.0, 0.0, -1.0), -0.12, 0.20, 0.17, 0.0, 1.0],
 		Duel.RIGHT: [Vector3(0.11, -0.08, -0.37), Vector3(0.46, 0.89, -0.07), Vector3(0.0, 0.0, -1.0), -0.46, 0.13, 0.10, 0.0, 1.0], Duel.LEFT: [Vector3(-0.06, -0.08, -0.37), Vector3(-0.28, 0.96, 0.05), Vector3(0.0, 0.0, -1.0), 0.46, 0.13, 0.10, 0.0, 0.4]}

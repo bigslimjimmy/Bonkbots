@@ -129,6 +129,14 @@ func _process(dt: float) -> void:
 				"swing": pl.cur = "mallet"; pl.wind = 0.0; pl.duel.act = Duel.SLASH; pl.duel.t = k * 0.7
 				"guard": pl.cur = "mallet"; pl.duel.guard = true; pl.duel.act = Duel.GUARD; pl.duel.t = k
 		if a.has("fire"): Input.action_press("fire") if fmod(t, 1.5) < float(a.fire) else Input.action_release("fire"); foe.hull = 100.0; foe.shield = 100.0; pl.slots[pl.cur].mag = 50 # hold the trigger for so much of every 1.5 seconds
+	if a.has("lines") and g and g.state == "live": # hand to hand, locked on, one photograph each: --lines=1,4,2 where one's own weapon is held (0 to 4: middle, up, down, left, right) --theirs=3,0,1 and theirs, --guards=1 with the guards up, --theirs_act=1 a blow of theirs under way, --gap=2.6
+		var pl: Robot = g.player; var k := maxi(0, shot); var mine := str(a.lines).split(","); var th := str(a.get("theirs", "0")).split(","); var foe: Robot = g.robots.filter(func(x: Robot) -> bool: return pl.enemy_of(x))[0]
+		for r: Robot in g.robots: r.brain = null; r.mv = Vector2.ZERO; r.fire = false; r.protect_t = 0.0; r.shield = r.shield_max
+		if not has_meta("spot"): set_meta("spot", pl.global_position); for i in 24: var f := Basis(Vector3.UP, i * TAU / 24.0); if not pl._ray(pl.chest(), pl.chest() - f.z * 9.0, 1) and not pl._ray(pl.chest(), pl.chest() + f.z * 4.0, 1): pl.aim_basis = f; pl.pilot.view = f; break
+		pl.global_position = get_meta("spot"); pl.velocity = Vector3.ZERO; pl.duel.foe = foe; pl.pilot._brush = [Vector2.ZERO, Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)][int(mine[k % mine.size()])]; pl.pilot._brush_t = 0.0
+		var f := pl.aim_basis; foe.global_position = pl.global_position - f.z * float(a.get("gap", "2.6")) + pl.up * 0.02; foe.velocity = Vector3.ZERO; foe.aim_basis = f.rotated(pl.up, PI); foe.duel.foe = pl; foe.duel.line = int(th[k % th.size()]); foe.duel.guard = a.has("guards")
+		if a.has("guards"): pl.duel.act = Duel.GUARD; pl.duel.t = 1.0
+		if a.has("theirs_act"): foe.duel.act = int(a.theirs_act); foe.duel.t = 0.18; foe.duel.tall = float(Duel.level(foe.duel.act))
 	if a.has("light") and g and g.state == "live": g.player.light_t = 5.0
 	if a.has("hull") and g and g.state == "live" and t > 4.0: g.player.hull = g.player.hull_max * float(a.hull); g.player.shield = 0.0; g.player.hurt_t = 0.0 # hold the robot at so much of its hull
 	if a.has("foes") and g and g.state in ["intro", "live"]: # every bot in one chassis: --foes=xeno:base

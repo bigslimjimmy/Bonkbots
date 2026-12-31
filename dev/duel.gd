@@ -38,7 +38,7 @@ func _run() -> void:
 var style := ""; var seen_ := -1; var tally := {}
 func _mallets(n: int) -> void:
 	g.mallet = true; for r: Robot in [bot, dummy]: r.game.mallet = true
-	for who: String in arg("who", "mash,guard,parry,tier").split(","):
+	for who: String in arg("who", "mash,guard,parry,tier,draw").split(","):
 		for s in Defs.TIERS.size():
 			if who == "tier" and s == Defs.TIERS.size() - 1: continue
 			var w := [0, 0]; var long := []; tally = {}
@@ -53,11 +53,21 @@ func _mallets(n: int) -> void:
 ## The stand-in for a player.
 func _hands() -> void:
 	for r: Robot in [bot, dummy]: # what each of them did
-		var a := r.duel.act; if a != r.get_meta("was", 0): r.set_meta("was", a); var k := ("bot " if r == bot else "you ") + String({Duel.PARRY: "parry", Duel.BLOCK: "block", Duel.DODGE: "dodge", Duel.REEL: "reel", Duel.HEAVY: "heavy", Duel.RIPOSTE: "finish"}.get(a, "")); if not k.ends_with(" "): tally[k] = tally.get(k, 0) + 1
+		var a := r.duel.act; if a != r.get_meta("was", 0): r.set_meta("was", a); var k := ("bot " if r == bot else "you ") + String({Duel.PARRY: "parry", Duel.BLOCK: "block", Duel.DODGE: "dodge", Duel.REEL: "reel", Duel.HEAVY: "heavy", Duel.RIPOSTE: "finish", Duel.CHOP: "chop", Duel.POKE: "thrust", Duel.HEW: "hew", Duel.HEWBACK: "hew", Duel.RISE: "rise", Duel.SWEEP: "sweep"}.get(a, "")); if not k.ends_with(" "): tally[k] = tally.get(k, 0) + 1
 	if style == "" or not dummy.alive or not bot.alive: return
 	var d := dummy.duel; var e := bot.duel; var to := bot.chest() - dummy.chest(); var gap := to.length(); d.foe = bot
 	var l := dummy.aim_basis.inverse() * to; if d.loose(): dummy.look(clampf(atan2(-l.x, -l.z), -0.18, 0.18), 0.0)
 	dummy.mv = Vector2(0, 1.0 if gap > 2.2 else 0.0); d.guard = false
+	if style == "draw": # draws every blow anew, holds its guard where the other blade is two times in three, and thrusts past one that is held to a side
+		if hot_(e) and gap < 4.5:
+			if e.serial != seen_: seen_ = e.serial; dummy.set_meta("where", (d.arrives(bot, e.act, e.height()) + [Duel.MID])[0] if randf() < 0.66 else Duel.MID); dummy.set_meta("late", randf_range(0.10, 0.22))
+			dummy.set_meta("late", float(dummy.get_meta("late")) - 1.0 / 60.0); if float(dummy.get_meta("late")) <= 0.0: d.line = dummy.get_meta("where"); d.guard = true
+		elif e.open() and gap < 3.6: d.light = true
+		elif gap < 3.2 and randf() < 0.06 and d.loose():
+			d.line = randi_range(Duel.HIGH, Duel.RIGHT)
+			if e.guarding() and e.line != Duel.MID: d.poke = true
+			else: d.light = true
+		return
 	if style == "mash": d.light = gap < 3.4 and Engine.get_physics_frames() % 9 == 0; return
 	if e.open() and gap < 3.6: d.light = true; return
 	var hot := e.striking() and e.due() > 0.0
@@ -67,6 +77,7 @@ func _hands() -> void:
 		var h: float = dummy.get_meta("go", 0.0); if h > 0.0: d.guard = true; dummy.set_meta("go", h - 1.0 / 60.0)
 		elif not hot and gap < 3.2 and randf() < 0.02: d.light = true
 
+func hot_(e: Duel) -> bool: return e.striking() and e.due() > 0.0
 func _place(s: int, gun: String, d: float) -> void:
 	for q in 200:
 		var a: Dictionary = g.arena.random_spot(); var b: Dictionary = a.duplicate(); var yaw := randf() * TAU; b.pos = a.pos + Vector3(sin(yaw), 0, cos(yaw)) * d

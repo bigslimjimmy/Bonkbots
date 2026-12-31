@@ -330,7 +330,7 @@ func _lines(m: Node) -> void:
 	for i in [0, 3]:
 		await face.call(2.1); L.set_process(false); e.foe = p; e._strike(e.table(), Duel.SLASH); d.line = i
 		for k in 60:
-			if e.due() < 0.26: d.guard = true; d.line = i
+			if e.due() < 0.235: d.guard = true; d.line = i
 			await ticks(1); if e._hit: break
 		await ticks(1); thrown[N[i]] = [e.act == Duel.REEL, d.act]; d.guard = false; L.set_process(true); await ticks(110)
 	ok("a guard raised a quarter of a second ahead throws the blow back if it is held right there", thrown.left[0] and not thrown.middle[0], thrown)
