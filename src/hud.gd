@@ -523,7 +523,7 @@ func _radar(c: Vector2, r: Robot) -> void:
 		"drop": var t := Defs.PICKUPS.drop.col as Color; text(Vector2(0, -17), "%dm" % _shows[0], 16, t, 1, bold); for e: Array in [[Color(0, 0, 0, 0.4), 4.6], [t, 2.2]]: draw_polyline(PackedVector2Array([Vector2(-8, -9), Vector2(0, -1), Vector2(8, -9)]), e[0], e[1], true)
 		"tag":
 			if _shows[0] >= 0: badge(Vector2(0, -7), _shows[0], 6.0, _shows[1])
-			if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
+			if _shows[2] != "": text(Vector2(0, -20), _shows[2], _shows[4], _shows[1], 1, bold)
 
 func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
 	var R := chart.size.x * 0.5; var hears := 14.0 + r.gain("perception", "ear"); var reach := 46.0 + r.gain("perception", "radar"); var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
@@ -547,7 +547,7 @@ func _names(r: Robot, slot: int) -> void:
 		var mate: bool = not game.ffa and o.team == r.team; var person := o.pid != 0
 		if o == r or not o.alive or not (mate or (person and _sighted(r, o, cam))): continue
 		var at := o.global_position + o.up * 2.25; if cam.is_position_behind(at): continue
-		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team if not game.ffa else -1, team_col(o.team) if mate else FOE if game.ffa else team_col(o.team).lerp(INK, 0.25), o.callsign.to_upper() if person or at.distance_to(r.global_position) < 45.0 else "", slot])
+		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team if not game.ffa else -1, team_col(o.team) if mate else FOE if game.ffa else team_col(o.team).lerp(INK, 0.25), o.callsign.to_upper() if person or at.distance_to(r.global_position) < 45.0 else "", slot, 21 if person else 17])
 var _spotted := {} # who was in sight, and until when that holds: a name doesn't flicker behind every lamp post
 func _sighted(r: Robot, o: Robot, cam: Camera3D) -> bool:
 	var now := Time.get_ticks_msec(); var s: Array = _spotted.get(o.idx, [0, 0])

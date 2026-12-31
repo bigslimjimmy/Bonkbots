@@ -58,7 +58,7 @@ func build(look: Dictionary) -> void:
 		var l := _part(hips, p.legu[i], Vector3(s * float(R.hipw), 0, 0), 3); var k := _part(l, p.legl[i], Vector3(0, -R.thigh, 0), 3, R.hips - R.thigh); var a: Node3D = k; var at := Vector3(0, -R.shin, 0); var low: float = R.hips - R.thigh - R.shin
 		if p.get("meta"): a = _part(k, p.meta[i], at, 3, R.sole + R.meta); hocks.append(a); at = Vector3(0, -R.meta, 0); low = R.sole + 0.11
 		legs.append([l, k, _part(a, p.foot[i], at, 3, low)])
-	var t: PackedFloat32Array = Bulk.T["%s %s torso" % [R.kind, _suit("torso")]]; var h: PackedFloat32Array = Bulk.T["%s %s pelvis" % [R.kind, _suit("legs")]]; _bulk = t.duplicate()
+	var t: PackedFloat32Array = Bulk.T["%s %s torso" % [R.kind, _suit("torso")]]; var h: PackedFloat32Array = Bulk.T["%s %s pelvis" % [R.kind, _suit("legs")]]; _bulk = t.duplicate(); _skull = Vector3(0.0, float(R.neck) + 0.11, float(R.get("neckz", 0.0)))
 	for i in t.size(): _bulk[i] = minf(t[i], h[i]) if i % 3 == 1 else maxf(t[i], h[i])
 	sling = MeshInstance3D.new(); sling.mesh = Models.gun("sling"); gun.add_child(sling); aim.add_child(gun)
 	_fore = [p.arml, ["l", "r"].map(func(s: String) -> ArrayMesh: return Models.part(R.kind, look.get("arms", "base"), "armb_" + s))]
@@ -126,12 +126,15 @@ func _reach(i: int, to: Vector3, elbow: Vector3) -> void:
 	var B1 := Basis(x1, y1, x1.cross(y1)); var y2 := -(n * len_ - e).normalized(); var x2 := (x1 - y2 * x1.dot(y2)).normalized(); var B2 := Basis(x2, y2, x2.cross(y2))
 	u.basis = B1; arms[i][1].basis = B1.inverse() * B2
 
+var _skull := Vector3.ZERO # the middle of its head, in the same space
 var _bulk := PackedFloat32Array() # the outline of its own chest and hips: see Bulk
 const EDGE := 0.05        # how round the corners of that are
 const GIVE := 0.065       # how far a shoulder goes after a hand that is nearly out of reach
-const ARM := {"anthro": [0.075, 0.070, 0.062], "xeno": [0.062, 0.055, 0.058]} # the room an elbow, a forearm and an upper arm want
+const ARM := {"anthro": [0.075 + EDGE, 0.070 + EDGE, 0.062 + EDGE], "xeno": [0.062 + EDGE, 0.055 + EDGE, 0.058 + EDGE]} # the room an elbow, a forearm and an upper arm want
 const QUICK := 20.0       # how fast an elbow gets round its arm, in radians a second
 var _side := PackedVector3Array([Vector3.ZERO, Vector3.ZERO]) # which way each elbow points, in the space of the chest
+var _aside := PackedFloat32Array([0.0, 0.0]) # how far each elbow had to go round to be clear of the body
+var _even := false
 var _dt := 0.0
 ## The shortest way out of its own body for a point that wants r of room, in the space of the chest. Nothing where there is room.
 func _out(p: Vector3, r: float) -> Vector3:
@@ -142,18 +145,30 @@ func _out(p: Vector3, r: float) -> Vector3:
 	var sx := -1.0 if p.x < 0.0 else 1.0; var sz := -1.0 if p.z < mid else 1.0
 	if x > 0.0 and z > 0.0: var l := sqrt(x * x + z * z); return Vector3.ZERO if l >= need else Vector3(sx * x, 0.0, sz * z) * ((need - l) / l)
 	return Vector3(0.0, 0.0, sz * (need - z)) if z > x - (0.10 if sz < 0.0 else 0.0) else Vector3(sx * (need - x), 0.0, 0.0)
+## The same as a length: how much of its room is missing. Asked very often, so it looks at the cheapest thing first.
+func _deep(p: Vector3, need: float) -> float:
+	var j := (p.y - Bulk.LOW) / Bulk.STEP; if j < 0.0 or j >= Bulk.N - 1: return 0.0
+	var k := int(j); var f := j - k; k *= 3; var wide := lerpf(_bulk[k], _bulk[k + 3], f); if wide < 0.04: return 0.0
+	var x := absf(p.x) - wide + EDGE; if x >= need: return 0.0
+	var front := lerpf(_bulk[k + 1], _bulk[k + 4], f); var rear := lerpf(_bulk[k + 2], _bulk[k + 5], f); var mid := (front + rear) * 0.5; var z := absf(p.z - mid) - (rear - front) * 0.5 + EDGE; if z >= need: return 0.0
+	if x > 0.0 and z > 0.0: return maxf(0.0, need - sqrt(x * x + z * z))
+	return need - z if z > x - (0.10 if p.z < mid else 0.0) else need - x
 ## How deep an arm is in the body with its elbow at e. All in the space of the arms.
 func _press(T: Transform3D, S: Vector3, e: Vector3, w: Vector3, A: Array) -> float:
-	var a := T * e; var b := T * S.lerp(e, 0.60); var skull := Vector3(0.0, float(R.neck) + 0.11, float(R.get("neckz", 0.0)))
-	return _out(a, A[0]).length() + _out(T * e.lerp(w, 0.5), A[1]).length() + _out(b, A[2]).length() + maxf(0.0, 0.215 - a.distance_to(skull)) + maxf(0.0, 0.205 - b.distance_to(skull))
+	var a := T * e; var b := T * S.lerp(e, 0.60)
+	return _deep(a, A[0]) + _deep(T * e.lerp(w, 0.5), A[1]) + _deep(b, A[2]) + maxf(0.0, 0.215 - a.distance_to(_skull)) + maxf(0.0, 0.205 - b.distance_to(_skull))
 ## Which way the elbow goes from the line between shoulder and wrist: where it is asked to, or as near to that as the body leaves room for, and no faster than an arm moves.
 func _clear(i: int, S: Vector3, w: Vector3, along: Vector3, u: Vector3, h: float, a := Vector3.ZERO, c := 0.0) -> Vector3: # a, c: as for _elbow, so that no wrist breaks over it
+	if live and not _close: _side[i] = aim.basis * u; return u # from that far off nobody sees an elbow in a chest
 	var T := aim.transform; var A: Array = ARM[R.kind]; var m := S + along; var n := (w - S).normalized(); var best := u; var least := _press(T, S, m + u * h, w, A)
-	if least > 0.004:
-		var v := n.cross(u)
+	if least <= 0.004: _aside[i] = 0.0
+	elif live and _even == bool(i) and _aside[i] != 0.0: best = u.rotated(n, _aside[i]) # looks for a better way with one arm at a time, the other stays with what it has found
+	else:
+		var v := n.cross(u); _aside[i] = 0.0
 		for q in 14:
-			var th := (q / 2 + 1) * (0.25 if q % 2 else -0.25); var d := u * cos(th) + v * sin(th); var b := _press(T, S, m + d * h, w, A) + absf(th) * 0.006; if a != Vector3.ZERO: b += maxf(0.0, absf((m + d * h - w).angle_to(a) - acos(c)) - STIFF) * 0.05
-			if b < least: least = b; best = d
+			var th := (q / 2 + 1) * (0.25 if q % 2 else -0.25); if least <= absf(th) * 0.006: break # nothing further round can be better
+			var d := u * cos(th) + v * sin(th); var b := _press(T, S, m + d * h, w, A) + absf(th) * 0.006; if a != Vector3.ZERO: b += maxf(0.0, absf((m + d * h - w).angle_to(a) - acos(c)) - STIFF) * 0.05
+			if b < least: least = b; best = d; _aside[i] = th
 	if live and _side[i] != Vector3.ZERO:
 		var was := T.basis.inverse() * _side[i]; was -= n * was.dot(n)
 		if was.length_squared() > 0.02: was = was.normalized(); var turn := was.signed_angle_to(best, n); if absf(turn) > _dt * QUICK: best = was.rotated(n, signf(turn) * _dt * QUICK)
@@ -193,11 +208,13 @@ func _within(at: Array[Vector3], off: float) -> void:
 	for i in 2: var h: Dictionary = (Holds.R if i else Holds.L)[gun_key]; o[i] = h.o; o[i].z = 0.0; if not is_nan(_round[i]): o[i] = o[i].rotated(Vector3.BACK, _round[i])
 	for i in 2: if i == 1 or not one: var d: Vector3 = gun.transform * (at[i] + o[i]) - (arms[i][0].position as Vector3); var l := d.length(); if l > most * 0.80: arms[i][0].position += home * (T.basis * d * Vector3(0.25, 0.6, 1.0)).normalized() * minf(l - most * 0.80, GIVE)
 	for q in 4:
+		var stood := gun.transform
 		for i in 2: if i == 1 or not one: gun.position += home * _out(T * (gun.transform * at[i]), 0.080)
 		if not one and q < 3: # the end of the handle goes aside: the weapon turns about the hands
 			var tail := gun.transform * hilt; var push := home * _out(T * tail, 0.030)
 			if push != Vector3.ZERO: var c := gun.transform * ((at[0] + at[1]) * 0.5); var B := Basis(Quaternion((tail - c).normalized(), (tail + push - c).normalized())); gun.transform = Transform3D(B * gun.basis, c + B * (gun.position - c))
 		for i in 2: if i == 1 or not one: var d: Vector3 = gun.transform * (at[i] + o[i]) - (arms[i][0].position as Vector3); var l := d.length(); if l > most: gun.position -= d * ((l - most) / l)
+		if gun.transform == stood: break
 var _rear := 0.3          # how far behind its middle the handle ends
 ## Where the elbow is while the wrist is at w: as far toward the pole as the wrist allows. a: the handle, c: the cosine the hand wants between it and the forearm.
 func _elbow(i: int, w: Vector3, pole: Vector3, a: Vector3, c: float, off := 0.0) -> Vector3:
@@ -409,7 +426,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		if _closet <= 0.0: _closet = 0.3; var c := get_viewport().get_camera_3d(); _close = c != null and c.global_position.distance_squared_to(global_position) < NEAR * NEAR
 		if _skip < (0.040 if _seen and not _seen.sees() else (0.0 if _close else 0.024)): return
 		dt = _skip; _skip = 0.0
-	dt = minf(dt, 0.05); _dt = dt; _t += dt; if live: _acts(dt)
+	dt = minf(dt, 0.05); _dt = dt; _even = not _even; _t += dt; if live: _acts(dt)
 	var duel := fight != null and fight.on() and crawl <= 0.0; var mv := moves; var ball := 0.0
 	mv.key = gun_key; if duel: mv.step_on(dt, fight, easy or rush, clampf(-vel.z / 8.0, 0.0, 1.0), global_basis.orthonormalized().inverse() * transform.basis.orthonormalized()); ball = smoothstep(0.0, 1.0, mv.tuck); _twist = 0.0
 	if ball <= 0.0 and _balled: transform = Transform3D(); _balled = false # only after a roll: in the menu the robots stand where they were put
