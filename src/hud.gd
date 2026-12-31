@@ -364,8 +364,10 @@ func _aim(c: Vector2, r: Robot, p: Pilot) -> void:
 	if is_instance_valid(p.finish) and p.finish.alive and game.state == "live" and not p.cam.is_position_behind(p.finish.chest()): # its shield is gone and it is within reach
 		var s := "[%s] FINISH IT" % key("melee").to_upper(); var w := Style.wide(bold, s, 18) + 16; var a := c + Vector2(-w * 0.5, -92); draw_rect(Rect2(a, Vector2(w, 25)), P.pop); draw_string(bold, a + Vector2(8, 19), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, P.dark)
 	if p.marker.t > 0.0 and not r.duel.on():
-		var m: Color = P.hot if p.marker.dead else (P.pop if p.marker.zone == "head" else INK); var k := 22.0 if p.marker.dead else 16.0
-		for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * 10, c + d * k, m, 4 if p.marker.dead else 3, true)
+		# blue while it goes into a shield, a burst when that gives way, white on metal, and the kill larger than all of them. It snaps in and settles
+		var M := p.marker; var fresh := clampf((M.t - (0.30 if M.dead else (0.22 if M.plate == 2 else 0.10))) / 0.08, 0.0, 1.0); var m: Color = P.hot if M.dead else (Color("7fd0ff") if M.plate > 0 else (P.pop if M.zone == "head" else INK)); var near := 9.0 + 4.0 * fresh; var k := near + (13.0 if M.dead else (10.0 if M.plate == 2 else 6.5)); var fade := clampf(M.t * 12.0, 0.0, 1.0)
+		for e: Array in [[Color(0, 0, 0, 0.45 * fade), 2.4], [Style.soft(m, fade), 0.0]]: for d: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * near, c + d * k, e[0], (4.0 if M.dead else (3.4 if M.plate == 2 else 2.6)) + e[1], true)
+		if M.plate == 2 and not M.dead: for i in 4: var g := lerpf(34.0, 21.0, clampf(M.t / 0.30, 0.0, 1.0)); draw_arc(c, g, i * PI * 0.5 - 0.32, i * PI * 0.5 + 0.32, 6, Style.soft(m, fade), 2.4, true)
 
 ## Hand to hand: who one is locked on to and how they are doing, one's own servo power, and what just happened.
 func _duel(c: Vector2, r: Robot, p: Pilot) -> void:
@@ -378,14 +380,15 @@ func _duel(c: Vector2, r: Robot, p: Pilot) -> void:
 		var at := o.get_global_transform_interpolated().origin + o.up * 2.18
 		if not p.cam.is_position_behind(at): # over its head: name, shield and hull in one bar, and how much guard it has left
 			var a := p.cam.unproject_position(at); a = Vector2(clampf(a.x, 130.0, size.x - 130.0), clampf(a.y, 118.0, size.y - 220.0)); var W := 132.0; var tc := team_col(o.team) if not game.ffa else FOE.lightened(0.35)
-			text(a + Vector2(0, -16), o.callsign.to_upper(), 16, tc, 1, bold); draw_rect(Rect2(a + Vector2(-W * 0.5 - 2, -11), Vector2(W + 4, 16)), Color(0, 0.01, 0.02, 0.6))
-			for e: Array in [[-9, 3, o.shield / maxf(o.shield_max, 1.0), Color("5fb0ff")], [-5, 5, o.hull / maxf(o.hull_max, 1.0), P.life if o.hull > o.hull_max * 0.4 else P.hot], [1, 2, od.servo / od.most(), Style.soft(INK, 0.85)]]: draw_rect(Rect2(a + Vector2(-W * 0.5, e[0]), Vector2(W * clampf(e[2], 0.0, 1.0), e[1])), e[3])
+			text(a + Vector2(0, -16), o.callsign.to_upper(), 16, tc, 1, bold); draw_rect(Rect2(a + Vector2(-W * 0.5 - 2, -11), Vector2(W + 4, 18)), Color(0, 0.01, 0.02, 0.6))
+			for e: Array in [[-9, 3, o.shield / maxf(o.shield_max, 1.0), Color("5fb0ff")], [-5, 5, o.hull / maxf(o.hull_max, 1.0), P.life if o.hull > o.hull_max * 0.4 else P.hot], [1, 2, od.servo / od.most(), Style.soft(INK, 0.85)], [4, 1.5, od.poise / od.steady(), Color("ffb15a")]]: draw_rect(Rect2(a + Vector2(-W * 0.5, e[0]), Vector2(W * clampf(e[2], 0.0, 1.0), e[1])), e[3])
 			if open and o.global_position.distance_to(r.global_position) < 4.6: var s := "[%s] FINISH IT" % key("light").to_upper(); var w := Style.wide(bold, s, 20) + 18; draw_rect(Rect2(a + Vector2(-w * 0.5, -62), Vector2(w, 27)), P.pop); draw_string(bold, a + Vector2(-w * 0.5 + 9, -42), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, P.dark)
 	# one's own servos: under the middle, where the eyes are anyway, and gone while they are full
-	var k := clampf(d.servo / d.most(), 0.0, 1.0); _servo = move_toward(_servo, 1.0 if k < 0.995 or d.act != Duel.IDLE else 0.0, 0.08); var y := size.y - 118.0
+	var k := clampf(d.servo / d.most(), 0.0, 1.0); _servo = move_toward(_servo, 1.0 if k < 0.995 or d.act != Duel.IDLE or d.poise < d.steady() - 0.5 else 0.0, 0.08); var y := size.y - 118.0
 	if _servo > 0.0:
 		var w := 250.0; var col: Color = (P.hot if fmod(_age, 0.16) < 0.08 else INK) if d.tired > 0.0 else (P.hot if k < 0.18 else (P.life if not xeno else P.line.lightened(0.3)))
 		draw_rect(Rect2(c.x - w * 0.5 - 3, y - 3, w + 6, 12), Color(0, 0.01, 0.02, 0.5 * _servo)); draw_rect(Rect2(c.x - w * 0.5, y, w * k, 6), Style.soft(col, _servo)); text(Vector2(c.x - w * 0.5 - 12, y + 9), "SINEW" if xeno else "SERVO", 14, Style.soft(INK, 0.8 * _servo), 2, bold)
+		var n := clampf(d.poise / d.steady(), 0.0, 1.0); if n < 0.995: draw_rect(Rect2(c.x - w * 0.5 - 3, y + 9, w + 6, 5), Color(0, 0.01, 0.02, 0.5 * _servo)); draw_rect(Rect2(c.x - w * 0.5, y + 10, w * n, 2.5), Style.soft(P.hot if n < 0.3 else Color("ffb15a"), _servo)) # and how much more of that it can take before it staggers
 	if d.act == Duel.WIND and r.wind > 0.02: draw_rect(Rect2(c.x - 63, y - 17, 126, 8), Color(0, 0.01, 0.02, 0.5)); draw_rect(Rect2(c.x - 60, y - 15, 120 * r.wind, 4), P.hot if r.wind >= 1.0 else P.pop)
 	if o == null and p._out and game.state == "live" and _age < 40.0: text(Vector2(c.x, y - 26), "[%s] LOCK ON  //  [%s] %s" % [key("lock").to_upper(), key("view").to_upper(), "FIRST PERSON" if p.third() else "THIRD PERSON"], 16, Style.soft(INK, 0.8), 1, bold)
 	if p.word_t > 0.0: var a := clampf(p.word_t * 2.5, 0.0, 1.0); var z := 30 + int(10.0 * clampf((p.word_t - 0.95) / 0.15, 0.0, 1.0)); text(Vector2(c.x, y - 44), p.word, z, Style.soft(p.word_c, a), 1, bold)

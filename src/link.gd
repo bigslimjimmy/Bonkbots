@@ -73,7 +73,7 @@ func _physics_process(dt: float) -> void:
 		_score -= dt
 		if _score <= 0.0: _score = 0.5; tell("score", [g.clock, g.team_kills, g.robots.map(func(r: Robot) -> Array: return [r.kills, r.deaths, r.total, r.wins])])
 
-const SIZE := 42
+const SIZE := 43
 const SLOWED := 1 << 14      # bits of the flags field: caught in a time lag
 const RELOADS := 1 << 15
 func _pack(to: int) -> PackedByteArray:
@@ -89,7 +89,7 @@ func _pack(to: int) -> PackedByteArray:
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
 		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
 		b[o + 41] = r.leg_code() | r.arm_code() << 3 | int(r.kit_t > 0.0) << 5 | int(r.duck_k > 0.5) << 6 # what is missing, and whether that is being seen to
-		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255)
+		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255); b[o + 42] = clampi(int(r.duel.poise), 0, 255)
 		o += SIZE
 	return b
 
@@ -99,7 +99,7 @@ func _state(b: PackedByteArray, from: int) -> void:
 	c[0] = off if off < c[0] else lerpf(c[0], off, 0.004); c[1] = maxf(absf(off - c[0]), lerpf(c[1], absf(off - c[0]), 0.02)); c[1] = minf(c[1], 160.0)
 	for n in b[5]:
 		var o := 6 + n * SIZE; var r := bot(b[o]); if r == null or r.mine or (g.host and r.pid != from) or not r.alive or r.life != b[o + 1]: continue
-		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], limbs = b[o + 41], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
+		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], poise = float(b[o + 42]), limbs = b[o + 41], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
 		if not s.p.is_finite() or s.p.length_squared() > 4e6 or s.q.length_squared() < 1000.0: continue
 		s.q = s.q.normalized()
 		var l: Array = r.snaps; if l.size() and l[-1].t >= s.t: continue # arrived late
@@ -130,7 +130,7 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
-	r.duel.servo = s.servo; r.duel.seen(mini(s.act, Duel.TRIP), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
+	r.duel.servo = s.servo; r.duel.poise = s.poise; r.duel.seen(mini(s.act, Duel.TRIP), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
 	if s.gun != _pack_gun(r):
 		var id: String = guns[mini(s.gun & 31, guns.size() - 1)]
 		if id == "mallet": r.cur = "mallet"

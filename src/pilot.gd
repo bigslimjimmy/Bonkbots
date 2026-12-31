@@ -9,7 +9,7 @@ var held: Held
 var hand: Node3D
 var gun: MeshInstance3D
 var walljump_t := 0.0
-var marker := {t = 0.0, zone = "", dead = false}
+var marker := {t = 0.0, zone = "", dead = false, plate = 0}
 var hurts: Array = []       # {dir, t}
 var glitch := 0.0
 var orbit := 0.0
@@ -51,6 +51,8 @@ var _flick := false
 var _wide := 0.0
 var _bias := Vector2.ZERO   # locked on: how far the mouse has pushed the picture off centre
 var _walk := false          # keyboard: slowly
+var _next := ""             # a throw or a punch that has to wait for the hands
+var _next_t := 0.0
 var _grabt := 0.0           # how long the reload button has been held over something to pick up
 
 func _init(robot: Robot) -> void: r = robot; held = Held.new(r); hand = held.hand; gun = held.gun
@@ -101,9 +103,12 @@ func landed(v: float) -> void: _drop = maxf(_drop, clampf(v * 0.028, 0.06, 0.55)
 func hurt(amt: float, dir: Vector3) -> void:
 	hurts.append({dir = dir, t = 1.2}); glitch = minf(0.9, glitch + amt * 0.012); shake(amt * 0.012); Sfx.play("hurt", null, -9.0)
 	if not Game.data.has("no_rumble"): Input.start_joy_vibration(maxi(0, Game.pad_dev), 0.4, minf(1.0, amt * 0.03), 0.15)
-func confirm(zone: String, dead: bool, _amt: float) -> void:
-	marker = {t = 0.35 if dead else 0.16, zone = zone, dead = dead}
-	Sfx.play("kill" if dead else ("hithead" if zone == "head" else "hit"), null, -8.0 if dead or zone == "head" else -11.0)
+## plate: 1 it went into the shield, 2 it took the last of it, 0 it hit metal.
+func confirm(zone: String, dead: bool, _amt: float, plate := 0) -> void:
+	if marker.t > 0.16 and (marker.dead or marker.plate == 2) and not dead and plate != 2: return # the bigger news stays up
+	marker = {t = 0.38 if dead else (0.30 if plate == 2 else 0.16), zone = zone, dead = dead, plate = plate}
+	Sfx.play("kill" if dead else ("hithead" if zone == "head" and plate != 1 else "hit"), null, -8.0 if dead or zone == "head" else -11.0, 1.22 if plate == 1 and not dead else 1.0)
+	if plate == 2 and not dead: Sfx.play("shield_down", null, -9.0, 1.35); _buzz(0.0, 0.5, 0.07)
 ## The camera stands behind the robot for as long as it holds something to hit people with, unless the pilot likes it better inside.
 func outside() -> bool:
 	if r.lost >= 0 or (r.down() and not r.duel.on()): return false # knocked down in a duel, the camera stays where it is
@@ -137,6 +142,7 @@ func felt(what: int, power: float) -> void:
 		Duel.PARRIED: say("PARRIED", Color("ffe08a")); shake(0.35); _buzz(0.2, 1.0, 0.14)
 		Duel.BLOCKED: shake(0.18 + power * 0.4); _buzz(0.3 + power * 0.4, 0.2, 0.09)
 		Duel.BROKE: say("GUARD BROKEN", Color("ff6a4a")); shake(0.9); _buzz(1.0, 0.8, 0.30)
+		Duel.STAGGERED: say("STAGGERED", Color("ff6a4a")); shake(0.8); _buzz(1.0, 0.7, 0.26)
 		Duel.TRIPPED: say("SWEPT", Color("ff6a4a")); shake(0.6); _buzz(0.4, 1.0, 0.24); _jab_v += Vector2(0.0, -2.2)
 		Duel.HIT: shake(0.2)
 ## A blow that landed on it: the picture goes the way the blow went, and further the harder it was.
@@ -150,13 +156,14 @@ func _spring(dt: float) -> void: var d := minf(dt, 0.033); _jab_v += (-_jab * 26
 func landed_blow(o: Robot, what: int, power: float) -> void:
 	match what:
 		Duel.SPINE: say("BACKSTAB", Color("ffd166")); shake(0.7); _jab_v += Vector2(0.0, -2.4); _buzz(0.8, 1.0, 0.26)
+		Duel.STAGGERED: say("STAGGERED", Color("ffd166")); _jab_v += Vector2(Duel.swing(r.duel.act) * 1.2, -1.8); shake(0.6); _buzz(0.6, 0.9, 0.20)
 		Duel.TRIPPED: say("SWEPT", Color("ffd166")); shake(0.3); _buzz(0.3, 0.8, 0.14)
 		Duel.SEVERED: say("DISARMED", Color("ffd166")); shake(0.6); _buzz(0.7, 1.0, 0.22)
 		Duel.HIT: _jab_v += Vector2(Duel.swing(r.duel.act) * (0.5 + power), -0.4 - power * 1.8); shake(0.22 + power * 0.8); _buzz(0.25 + power * 0.5, 0.4 + power * 0.6, 0.09 + power * 0.10)
 		Duel.BLOCKED: Sfx.play("hit", null, -14.0, 0.7); _buzz(0.35, 0.1, 0.07)
 		Duel.BROKE: say("GUARD BROKEN", Color("ffd166")); shake(0.5); _buzz(0.5, 0.8, 0.16)
 		Duel.PARRIED: say("YOU WERE PARRIED", Color("ff6a4a")); glitch = maxf(glitch, 0.5); shake(0.7); _buzz(1.0, 0.4, 0.25)
-	if what in [Duel.HIT, Duel.BROKE, Duel.TRIPPED] and r.duel.foe == null and _out and o.alive and int(Game.data.set.get("melee_lock", 0)) == 0: _lock(o)
+	if what in [Duel.HIT, Duel.BROKE, Duel.TRIPPED, Duel.STAGGERED] and r.duel.foe == null and _out and o.alive and int(Game.data.set.get("melee_lock", 0)) == 0: _lock(o)
 ## A blow on its way here glints a moment before it lands. That is when to raise the guard to throw it back.
 func _tells() -> void:
 	for o: Robot in r.game.robots:
@@ -274,10 +281,11 @@ func _drive(dt: float) -> void:
 	if not Input.is_action_pressed("reload"): _grabt = 0.0
 	elif Game.pad and r.near and _grabt >= 0.0: _grabt += dt; if _grabt > 0.28: _grabt = -1.0; _zoom = false; r.game.grab(r, r.near) # held over a weapon: that one, please
 	if Input.is_action_just_pressed("swap"): _zoom = false; r.swap()
+	for k: String in ["throw", "melee"]: if Input.is_action_just_pressed(k): _next = k; _next_t = 0.28; _zoom = false # pressed a moment too early it is done as soon as the hands are free
+	_next_t -= dt
+	if _next != "" and (_next_t <= 0.0 or (r.throw_munition() if _next == "throw" else r.melee())): _next = ""
 	if Input.is_action_just_pressed("interact") and r.near: _zoom = false; r.game.grab(r, r.near)
-	if Input.is_action_just_pressed("throw"): _zoom = false; r.throw_munition()
 	if Input.is_action_just_pressed("tactic"): r.use_tactic()
-	if Input.is_action_just_pressed("melee"): _zoom = false; r.melee()
 	_stick_look(dt)
 
 ## The controls while there is something to hit people with in its hands.
@@ -379,8 +387,7 @@ func _place_over(dt: float, t: Transform3D) -> void:
 	var at := t.origin + up * (1.52 - _drop * 0.25 - maxf(0.45 if r.sliding > 0.0 else 0.0, 0.36 * r.duck_k)); if (at - _boom).length() > 4.0: _boom = at
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := lerpf(2.05 + 0.30 * smoothstep(6.0, 10.0, speed), 1.10, in_)
 	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * lerpf(_side, 0.50, in_) + up * lerpf(0.30, 0.20, in_)
-	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
-	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
+	var far := _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh) + r.wall_side * 0.08))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 10.0) * 1.1, 0.0, 9.0) * (1.0 - _ads), 50.0, 98.0) / nearer(), minf(1.0, dt * 14.0) if dt > 0.0 else 1.0); _clear(p, t.origin + up * 1.1, lerpf(1.12, 0.78, in_))
 
@@ -396,13 +403,18 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	want += 0.20 * smoothstep(6.0, 10.0, speed)
 	_side = lerpf(_side, 0.72 if foe else 0.52, minf(1.0, dt * 4.0))
 	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.40 if foe else 0.32)
-	# a ball rolled back from the shoulder stops where the wall is
-	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; q.transform = Transform3D(Basis(), _boom); q.motion = go; var room: float = r.get_world_3d().direct_space_state.cast_motion(q)[0] if r.is_inside_tree() else 1.0
-	var far := go.length() * room; _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
+	var far := _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
 	var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	_spring(dt); cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh) + _jab.y, randfn(0, sh) + _jab.x, randfn(0, sh) + _jab.x * 0.6))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 10.0) * 1.1, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
 	_clear(p, t.origin + up * 1.1)
+## How far a ball gets that is rolled out along `go`, from the point the camera turns about. That point follows late and could be round a corner by
+## now, so the ball is rolled there first, from the middle of the robot, which is never inside anything.
+func _reel(chest: Vector3, go: Vector3) -> float:
+	if not r.is_inside_tree(): return go.length()
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; var S := r.get_world_3d().direct_space_state
+	q.transform = Transform3D(Basis(), chest); q.motion = _boom - chest; var k: float = S.cast_motion(q)[0]; if k < 1.0: _boom = chest + (_boom - chest) * k
+	q.transform = Transform3D(Basis(), _boom); q.motion = go; return go.length() * float(S.cast_motion(q)[0])
 ## Squeezed against a wall, the camera would see nothing but its own robot's back: then it looks past it.
 func _clear(p: Vector3, chest: Vector3, least := 1.12) -> void: r.rig.visible = p.distance_to(chest) > (least if r.rig.visible else least * 1.18)
 var _ball := SphereShape3D.new()

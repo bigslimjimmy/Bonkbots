@@ -59,10 +59,12 @@ const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
 const ARMS := ["hammer", "sword"] # what one can bring to a mallet round
 ## Fighting hand to hand, the same for every weapon that has a `duel` table of its own. Servo power is what blows, dodges and a held guard are paid with.
 const DUEL := {
-	servo = 100.0, regen = 44.0, held = 16.0, rest = 0.55, spent = 1.05, # how much, how fast it comes back, how fast behind a guard, how long after the last effort it starts, and after running dry
+	servo = 100.0, regen = [26.0, 62.0], swell = 0.9, held = 0.36, rest = 0.50, spent = 1.00, # how much; how fast it comes back, at first and once it has had `swell` seconds of peace; what a guard leaves of that; how long after the last effort it starts, and after running dry
+	poise = {pool = 72.0, brawn = 4.0, wait = 2.4, rate = 40.0, reel = 1.0, spine = 1.6}, # how much weight of blows somebody takes before they stagger, more for every level of Strength; seconds without one until that comes back and how much a second; how long they reel, open to be finished; what a blow to the spine weighs
+	stop = {light = 0.042, heavy = 0.066, guard = 0.040, drag = 0.10}, # the moment both stand still when steel meets steel, seconds: 40 to 70 ms. And what is left of their speed meanwhile
 	parry = 0.20, again = 0.28, gain = 25.0, least = 0.17, # a guard this young throws the blow back. It has to have been down this long, or it is only a guard. However short the tap, it stays up for `least`
 	reel = 1.60, broken = 1.30, flinch = 0.30, clash = 0.40, # how long one is open after being parried, after a broken guard, after a hit, after hitting a guard
-	dodge = {cost = 20.0, back = 0.7, tiers = [{t = 0.46, safe = [0.02, 0.33], speed = 14.6}, {t = 0.52, safe = [0.02, 0.32], speed = 12.0}, {t = 0.60, safe = [0.03, 0.30], speed = 9.0}]}, # seconds, those in which nothing touches it, metres a second: light, middling and heavy. Agility 4 makes everything one step lighter
+	dodge = {cost = 20.0, back = 0.7, tiers = [{t = 0.46, safe = [0.02, 0.33], speed = 16.4}, {t = 0.52, safe = [0.02, 0.32], speed = 13.8}, {t = 0.60, safe = [0.03, 0.31], speed = 11.0}]}, # seconds, those in which nothing touches it, metres a second: light, middling and heavy. Agility 4 makes everything one step lighter
 	face = 0.10, spine = 0.80, back = 2.2, armour = 0.30, # how far round a guard reaches; how squarely from behind a blow has to come to find the spine, and what it is worth then; from how far wound up on the weight of the weapon counts for its owner
 	trip = {t = 0.60, fall = 0.28, rise = 0.40, all = 1.02, steady = 1.5, hurt = 1.2}, # swept off its feet: seconds until it starts getting up, falling and rising, until it can do anything again, and after that in which it can't be done again. What blows are worth meanwhile
 	tell = 0.30, # this long before a blow lands on the player it glints: press now and it is a parry

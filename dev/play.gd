@@ -14,7 +14,7 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "ground", "limbs", "blows", "pay", "looks"]:
+	for part: String in ["moves", "ground", "limbs", "blows", "hands", "pay", "looks"]:
 		if (only == "" and part == "looks") or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
@@ -185,6 +185,26 @@ func _blows(m: Node) -> void:
 		for i in 60: await ticks(1); if p.wind > 0.5: break
 		p.duel.struck(v, Duel.SLASH, 0.0, 10.0, Vector3(0, 0, 1)); await ticks(2); var once := p.duel.act; p.duel.struck(v, Duel.SLASH, 0.0, 10.0, Vector3(0, 0, 1)); await ticks(2); var twice := p.duel.act; p.fire = false
 		note("%s wound up, after one light blow of a sword and after two" % id, [once, twice, Duel.WIND]); ok("%s: %s" % [id, "one doesn't stop it, two do" if id == "hammer" else "one stops it"], once == Duel.WIND and twice == Duel.FLINCH if id == "hammer" else once == Duel.FLINCH, [once, twice]); await ticks(60)
+	# standing firm: enough weight in a row and it staggers, and is open for as long as that lasts
+	for id: String in ["hammer", "sword"]:
+		dress.call(p, id); dress.call(v, id); await face.call(2.1); await ticks(10); var row: Array = v.duel.table().light; var took := 0; var pool := v.duel.poise; var seen := []
+		for i in 9: v.shield = v.shield_max; v.hull = v.hull_max; v.duel.struck(p, Duel.SLASH, 0.0, 5.0, (v.chest() - p.chest()).normalized()); seen.append(snappedf(v.duel.poise, 1.0)); await ticks(22); took += 1; if v.duel.open(): break
+		note("%s: poise after each light blow, from %d" % [id, pool], seen); ok("%s: light blows without a pause make it stagger, but not one or two" % id, v.duel.open() and took >= 4 and took <= 7, [took, row.size()]); ok("and it stands firm again afterwards", v.duel.poise > pool - 1.0, v.duel.poise); await ticks(70); ok("and comes out of it", v.duel.act == Duel.IDLE, v.duel.act)
+	await face.call(2.1); await ticks(10); v.duel.struck(p, Duel.SLASH, 0.0, 5.0, Vector3(0, 0, -1)); var dent := v.duel.poise; await ticks(120); ok("left alone for two seconds nothing has come back yet", is_equal_approx(v.duel.poise, dent) and dent < v.duel.steady(), [dent, v.duel.poise]); await ticks(70); ok("and after three all of it has", v.duel.poise > v.duel.steady() - 0.1, v.duel.poise)
+	# the moment of contact
+	var held_ := {}
+	for a: String in ["light", "heavy"]:
+		dress.call(p, "hammer"); dress.call(v, "hammer"); await face.call(2.1); await ticks(10); await strike.call(p, a); for i in 80: await ticks(1); if p.duel._hit: break
+		var n0 := 0; var q0 := v.global_position; while (p.duel.stop > 0.0 or v.duel.stop > 0.0) and n0 < 30: n0 += 1; await ticks(1)
+		held_[a] = n0; note("%s blow: ticks both stand still, how far it was moved by then, and how fast it leaves" % a, [n0, snappedf(v.global_position.distance_to(q0), 0.01), snappedf(v.velocity.length(), 0.1)]); ok("%s: the weapon bites for 40 to 70 ms before anything flies" % a, n0 >= 2 and n0 <= 5 and v.velocity.length() > 2.0, [n0, v.velocity])
+	ok("and a heavy blow longer than a light one", held_.heavy > held_.light, held_)
+	# getting its breath back
+	var back := {}
+	for w0: String in ["resting", "guarding"]:
+		await face.call(12.0); p.duel.servo = 0.0; p.duel._rest = float(Defs.DUEL.rest); p.duel._calm = 0.0; var half := 0; var all := 0
+		for i in 900: p.duel.guard = w0 == "guarding"; await ticks(1); all = i; half = i if half == 0 and p.duel.servo > p.duel.most() * 0.5 else half; if p.duel.servo >= p.duel.most() - 0.1: break
+		back[w0] = [snappedf(half / 60.0, 0.01), snappedf(all / 60.0, 0.01)]; p.duel.guard = false; await ticks(10)
+	note("servo power from nothing: seconds to half, and to all of it", back); ok("a pause of two and a half seconds is a full one, behind the guard it takes twice that", back.resting[1] < 2.7 and back.guarding[1] > back.resting[1] * 1.8, back)
 	# arms
 	dress.call(p, "sword"); dress.call(v, "sword"); await face.call(2.1); await ticks(10); v.shield = 0.0; v.hull = v.hull_max * 0.6; var right := v.aim_basis.x
 	v.duel.struck(p, Duel.SLASH if (-p.aim_basis.x).dot(right) > 0.0 else Duel.BACKSLASH, 0.0, 12.0, (v.chest() - p.chest()).normalized()); await ticks(3); ok("a cut from the side of the free hand takes that arm", v.armless and v.alive and not v.handless, [v.armless, v.hull])
@@ -193,6 +213,18 @@ func _blows(m: Node) -> void:
 	var far := {}
 	for id: String in ["hammer", "sword"]: dress.call(p, id); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far[id] = p.global_position.x - at.x; p.mv = Vector2.ZERO; await ticks(10)
 	p.traits = {agility = 5}; dress.call(p, "sword"); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far["light"] = p.global_position.x - at.x; p.mv = Vector2.ZERO; note("how far a dodge goes", far); ok("the heavier, the shorter", far.hammer < far.sword and far.sword < far.light, far); L.set_process(true)
+
+## From the gun to the throw to the fist and back, as fast as a thumb goes.
+func _hands(m: Node) -> void:
+	await floor_(m); var L := p.pilot; p.traits = {}; v.traits = {}; var press := func(k: String) -> void: Input.action_press(k); await T.get_tree().process_frame; await ticks(1); Input.action_release(k); await T.get_tree().process_frame
+	put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -1.7), PI); await ticks(20); var had := p.mun
+	await press.call("throw"); ok("a throw leaves at once", p.mun == had - 1 or p.mun == Defs.MUN_MAX - 1, [had, p.mun]); await press.call("melee"); ok("a punch pressed right after it is not lost", L._next == "melee" or p.swing_t > 0.0, [L._next, p.swing_t, p.throw_t])
+	var hp := v.shield + v.hull; var n0 := 0; for i in 40: await ticks(1); n0 = i; if v.shield + v.hull < hp: break
+	note("ticks from throw to fist in the face", n0); ok("and lands as soon as the hand is back", v.shield + v.hull < hp and n0 < 20, [n0, hp - v.shield - v.hull]); ok("the fist bites as well", v.duel.stop > 0.0, v.duel.stop)
+	n0 = 0; for i in 60: await ticks(1); n0 = i; if p.cool <= 0.0 and p.swing_t <= 0.30 and p.throw_t <= 0.0: break
+	note("ticks until the gun fires again", n0); ok("the gun is back within a third of a second", n0 <= 21, n0)
+	# what the crosshair says
+	put(v, Vector3(0, 0.02, -8), PI); v.shield = 50.0; v.hurt(10.0, p, "rifle", "core", Vector3.FORWARD); ok("into the shield", L.marker.plate == 1 and L.marker.t > 0.0, L.marker); v.hurt(45.0, p, "rifle", "core", Vector3.FORWARD); ok("and through it", L.marker.plate == 2, L.marker); v.hurt(5.0, p, "rifle", "core", Vector3.FORWARD); ok("which stays up for a moment", L.marker.plate == 2, L.marker); await ticks(30); v.hurt(5.0, p, "rifle", "core", Vector3.FORWARD); ok("then metal", L.marker.plate == 0, L.marker); v.hurt(500.0, p, "rifle", "core", Vector3.FORWARD); ok("and gone", L.marker.dead, L.marker)
 
 ## Tokens: one a kill, none for the rest, and none at all alone against rookies.
 func _pay(m: Node) -> void:

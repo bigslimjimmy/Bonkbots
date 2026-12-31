@@ -277,7 +277,7 @@ func eject() -> void: if alive and mine: Game.note("%s sent back by the host fro
 
 func _physics_process(dt: float) -> void:
 	if not alive: return
-	if not mine: game.link.follow(self, dt); return
+	if not mine: duel.stop = maxf(0.0, duel.stop - dt); game.link.follow(self, dt); return
 	if not _sound(): return
 	cool = maxf(0.0, cool - dt); swap_t = maxf(0.0, swap_t - dt); stun_t = maxf(0.0, stun_t - dt); light_t = maxf(0.0, light_t - dt); boost_t = maxf(0.0, boost_t - dt); jump_t = maxf(0.0, jump_t - dt)
 	over_t = maxf(0.0, over_t - dt); protect_t = maxf(0.0, protect_t - dt); swing_t = maxf(0.0, swing_t - dt); tactic_wait = maxf(0.0, tactic_wait - dt); dash_wait = maxf(0.0, dash_wait - dt); lunge_t = maxf(0.0, lunge_t - dt); throw_t = maxf(0.0, throw_t - dt)
@@ -425,8 +425,10 @@ func _move(dt: float) -> void:
 	_vdown = vup
 	floor_snap_length = 0.55 if vup <= 0.0 else 0.0
 	var run_ := velocity; var climbed := ((on_floor and vup <= 0.0) or dash_t > 0.0) and _step_up(dt); if climbed: velocity = up * vup # that much of the way is done
+	var held := duel.stop > 0.0; if held: velocity *= float(Defs.DUEL.stop.drag); duel.stop = maxf(0.0, duel.stop - dt) # steel met steel: for a moment both hang there, and then the push lets go
 	move_and_slide()
 	if climbed: velocity = run_
+	elif held: velocity = velocity / float(Defs.DUEL.stop.drag)
 	var was := on_floor
 	on_floor = (is_on_floor() or climbed) and vup <= 0.5 and dash_t <= 0.0
 	if on_floor: _flung = false
@@ -592,11 +594,13 @@ func zone_at(hit: Vector3, dir: Vector3) -> String:
 	if q.y > float(build.hips) - low and not handless and (q.x if armless else -q.x) > float(build.core): return "arm"
 	return "limb"
 
-func melee() -> void:
-	if swing_t > 0.0 or stun_t > 0.0 or duel.on(): return
-	if fall_t > 0.0 or handless: return
-	swing_t = 0.55; cool = maxf(cool, 0.32); reload_t = 0.0; ads = false; _punch()
+## True once it is done, or never can be: until then the press is worth remembering.
+func melee() -> bool:
+	if duel.on() or handless: return true
+	if swing_t > 0.0 or throw_t > 0.12 or stun_t > 0.0 or fall_t > 0.0: return false
+	swing_t = 0.55; cool = maxf(cool, 0.30); reload_t = 0.0; swap_t = 0.0; ads = false; _punch()
 	if pilot: pilot.punch()
+	return true
 
 ## Quick strike. With an enemy ahead inside five metres it carries you into them.
 func _punch() -> void:
@@ -625,7 +629,7 @@ func _strike(r: Robot) -> void:
 	var y := (eye() + view_dir() * 1.6 - r.global_position).dot(r.up); var z := r.zone_tall(y, 1.55)
 	var s := lvl("strength"); r.shove((dir * 7.0 + r.up * 2.0) * brawn("throw")); _ring(r.chest(), 1.4 + s * 0.28, Color("ffe08a"), 0.22 + s * 0.02); _say("bonk", r.chest(), 4.0, 0.9 if behind else 1.3 - s * 0.10) # the stronger, the deeper
 	if s > 2: _say("melee", r.chest(), 2.0, 0.92 - s * 0.05)
-	r.hurt(999.0 if behind else Defs.FIST * brawn("fist") * dmg_mul, self, "fist", z, dir)
+	duel.stop = Duel.freeze(0.4); r.duel.stop = Duel.freeze(0.4); r.hurt(999.0 if behind else Defs.FIST * brawn("fist") * dmg_mul, self, "fist", z, dir)
 	if pilot: pilot.landed_one(s)
 
 func reload() -> void:
@@ -648,16 +652,17 @@ func trade(gun: Dictionary) -> Dictionary:
 	arm(); if pilot: pilot.show_gun(); Sfx.play("draw", null, -7.0)
 	return old
 
-func throw_munition() -> void:
-	if mun <= 0 or stun_t > 0.0 or game.mallet or game.rockets or swing_t > 0.35 or fall_t > 0.0 or kit_t > 0.0: return
+func throw_munition() -> bool:
+	if mun <= 0 or game.mallet or game.rockets: return true
 	if armless: # that was the arm for it
 		if pilot: Sfx.play("deny")
-		return
-	mun -= 1; throw_t = 0.3; cool = maxf(cool, 0.3); ads = false; reload_t = 0.0; protect_t = 0.0
+		return true
+	if stun_t > 0.0 or swing_t > 0.30 or throw_t > 0.0 or fall_t > 0.0 or kit_t > 0.0: return false
+	mun -= 1; throw_t = 0.3; cool = maxf(cool, 0.26); ads = false; reload_t = 0.0; protect_t = 0.0
 	var far := 21.0 + lvl("strength") * 1.5
 	if brain and is_instance_valid(brain.target): far = clampf(global_position.distance_to(brain.target.global_position) / 1.35, 7.0, far) # it skips on after it lands: that much further than it flies
 	game.launch(loadout.mun, eye() + view_dir() * 0.6, view_dir() * far + up * 3.0 + velocity * 0.6, self)
-	_say("swing", global_position)
+	_say("swing", global_position); return true
 
 func use_tactic() -> void:
 	var id := tactic_id(); var t: Dictionary = Defs.TACTICS[id]
@@ -777,7 +782,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 	if not mine: # its own Deck settles it; show the hit straight away
 		rig.jolt(dir, amt / 60.0)
 		hurt_t = 0.0; Sfx.play("shield_hit", chest(), -10.0 if shield > 0.0 else -24.0); game.link.ask(self, "hurt", [idx, amt, who.idx if who else -1, with, zone, dir])
-		if who and who.pilot: who.pilot.confirm(zone, false, amt)
+		if who and who.pilot: who.pilot.confirm(zone, false, amt, (2 if amt >= shield else 1) if shield > 0.0 else 0)
 		return
 	if with == "pulse": amt = Energy.bite(self, amt)
 	var was := shield; var soak := minf(shield, amt * (4.0 if with == "stun" else 1.0)); shield -= soak; hull -= maxf(0.0, amt - soak); hurt_t = 0.0
@@ -796,7 +801,7 @@ func hurt(amt: float, who: Robot, with: String, zone: String, dir: Vector3) -> v
 		if who and who.pilot: who.pilot.confirm(zone, false, amt)
 		lose_leg(who, with, dir, -gives); return
 	var dead := hull <= 0.0
-	if who and who.pilot: who.pilot.confirm(zone, dead, amt)
+	if who and who.pilot: who.pilot.confirm(zone, dead, amt, (2 if shield <= 0.0 else 1) if was > 0.0 else 0)
 	if dead: die(who, with, zone, dir)
 	elif zone == "arm" and not game.rockets and not handless and lost < 0 and shield <= 0.0 and arm_dmg >= float(Defs.ARM.pool) and hull <= hull_max * float(Defs.ARM.second if armless else Defs.ARM.at) and sd_fuse <= 0.0: lose_arm(who, with, dir)
 

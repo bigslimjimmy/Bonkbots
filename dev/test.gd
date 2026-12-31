@@ -532,6 +532,8 @@ func _ready() -> void:
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
 	if "--probe" in OS.get_cmdline_user_args(): await load("res://dev/probe.gd").new().run(self, m); get_tree().quit(); return
+	if "--flow" in OS.get_cmdline_user_args(): await load("res://dev/flow.gd").new().run(self, m); get_tree().quit(); return
+	if "--lens" in OS.get_cmdline_user_args(): await load("res://dev/lens.gd").new().run(self, m); get_tree().quit(); return
 	if "--play" in OS.get_cmdline_user_args(): await _play(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--planets" in OS.get_cmdline_user_args(): await _planets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
