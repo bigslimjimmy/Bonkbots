@@ -7,7 +7,7 @@ The polish update: faster feet, fairer fights, arenas that let you find your bea
 - Heavy weapon spots light up ten seconds before the weapon comes back, with a beam you can see from afar. Half of them stay empty for the first thirty seconds.
 
 # Better
-- There is no sprint any more. There is one running speed, faster than before, and you're at it almost at once, forwards, backwards and sideways. Turning round is quick, you can steer more in the air, and jumps go a little higher.
+- There is no sprint any more. There is one running speed, between the old run and the old sprint, and you're at it almost at once, forwards, backwards and sideways. Turning round is quick, you can steer more in the air, and jumps go a little higher.
 - Left stick click is slide, or crouch when you stand still. On a keyboard, Shift is Packet Dash (E still works).
 - Stairs, kerbs and ramps no longer slow you down.
 - Punch, throw and dodge follow one another without a gap, and a button pressed slightly early still counts.
