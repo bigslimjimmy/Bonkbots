@@ -14,7 +14,7 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "ground", "limbs", "blows", "hands", "pay", "looks", "frames"]:
+	for part: String in ["moves", "ground", "limbs", "blows", "hands", "pay", "notes", "looks", "frames"]:
 		if (only == "" and part in ["looks", "frames"]) or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
@@ -35,7 +35,7 @@ func _moves(m: Node) -> void:
 	# from standing
 	put(p, Vector3(0, 0.02, 30)); await ticks(6); var full := {t = 0.0, at = []}
 	await go.call(Vector2(0, 1), 60, func(i: int) -> bool: full.at.append(snappedf(-p.velocity.z, 0.1)); full.t = (i + 1) * dt; return -p.velocity.z > top * 0.97)
-	note("a run-up takes", [snappedf(full.t, 0.01), full.at]); ok("getting to full speed takes a short moment", full.t > 0.08 and full.t < 0.20, full)
+	note("a run-up takes", [snappedf(full.t, 0.01), full.at]); ok("getting to full speed takes a short moment", full.t > 0.15 and full.t < 0.30, full)
 	await go.call(Vector2(0, 1), 20, func(_i: int) -> bool: return false); var z := p.global_position.z; var stop := {t = 0.0}
 	await go.call(Vector2.ZERO, 60, func(i: int) -> bool: stop.t = (i + 1) * dt; return p.velocity.length() < 0.3); note("and stopping", [snappedf(stop.t, 0.01), snappedf(z - p.global_position.z, 0.01)]); ok("it stops within a metre", z - p.global_position.z < 1.0 and stop.t < 0.3, [stop.t, z - p.global_position.z])
 	# there and back
@@ -105,6 +105,44 @@ func _ground(m: Node) -> void:
 			await ticks(30); bits.append("%s %.1f m off: speed %.1f, up %.1f, lands %.1f m away" % ["flying" if flying else "standing", d, vel.length(), hi, (p.global_position - at).length()])
 	for b: String in bits: note("blast", b)
 	p.hull_max = p.tough(); p.hull = p.hull_max; L.set_process(true)
+
+## What was asked for after 0.14.0: weight, three dashes, thirteen slots, the same start for all, names over heads.
+func _notes(m: Node) -> void:
+	await floor_(m); var top := {}; p.pilot.set_process(false)
+	for l: int in [1, 5]:
+		p.traits = Defs.levels(l); put(p, Vector3(0, 0.02, 20)); await T.ticks(4); for i in 50: p.mv = Vector2(0, 1); await T.ticks(1)
+		top[l] = p.velocity.length(); p.mv = Vector2.ZERO; await T.ticks(30)
+	note("metres a second at a run, without and with all of Speed", [snappedf(top[1], 0.01), snappedf(top[5], 0.01)]); ok("it runs slower than it used to, and Speed is worth a quarter more", top[1] < 7.2 and top[5] > top[1] * 1.24 and top[5] < 9.0, top)
+	var blade: Dictionary = Defs.MELEE.sword; ok("and with a sword or a hammer hardly faster", blade.move < 1.08 and Defs.MELEE.hammer.move == blade.move, blade.move)
+	for l: int in range(1, 6): # as many as the cells say, and then a wait
+		p.traits = Defs.levels(1); p.traits.agility = l; put(p, Vector3(0, 0.02, 0)); await T.ticks(4); p.dashes = p.cells(); var n := 0
+		for i in 6: p.dash_wait = 0.0; p.dash_t = 0.0; p._climb = 0.0; var was := p.dashes; p.mv = Vector2(0, 1 if i % 2 else -1); p.dash(); n += int(p.dashes < was - 0.5); await T.ticks(14)
+		ok("Agility %d: %d dashes in a row" % [l, [1, 1, 2, 2, 3][l - 1]], n == [1, 1, 2, 2, 3][l - 1], [n, p.dashes])
+	p.dashes = 0.0; await T.ticks(int(float(Defs.DASH.full) * 60.0) + 4); ok("a cell is back after %s seconds" % Defs.DASH.full, p.dashes >= 1.0 and p.dashes < 1.2, p.dashes); var b0 := p.band; p.dash_wait = 0.0; p.dash(); ok("and it is not paid with bandwidth", p.band == b0)
+	# slots
+	var all := Defs.fitted(Defs.levels(5)); ok("nobody has more than thirteen", Defs.slots_in(all) == Defs.TRAIT_SLOTS and all.values().min() >= 2 and all.values().max() == 3, all)
+	var one := Defs.fitted({speed = 5, perception = 2, agility = 2, strength = 2, software = 2}); ok("five in one leaves two for each of the others", one.speed == 5 and Defs.slots_in(one) == 13, one); ok("the same for all is thirteen as well", Defs.slots_in(Defs.EVEN) == Defs.TRAIT_SLOTS and Defs.EVEN.size() == Defs.TRAITS.size())
+	var far := Net.safe({traits = {speed = 5, perception = 5, agility = 5, strength = 5, software = 5}}); ok("nor does anybody who comes in from outside", Defs.slots_in(far.traits) == Defs.TRAIT_SLOTS, far.traits)
+	for d in Defs.TIERS.size(): var R: Array = Match.pack({mode = 1, bots = 11, minutes = 5, rounds = 1, cap = 0, diff = d, map = 2, mallet = 1}, [Net.card()]).roster; ok("nor a bot: %s" % Defs.DIFFS[d], R.all(func(e: Dictionary) -> bool: return Defs.slots_in(e.traits) <= Defs.TRAIT_SLOTS), R.map(func(e: Dictionary) -> int: return Defs.slots_in(e.traits)))
+	var was: Dictionary = Game.data.duplicate(true); var A: Dictionary = Game.data.lines.anthro; var X: Dictionary = Game.data.lines.xeno
+	A.traits = Defs.levels(5); A.tokens = 40; A.slots = -1; X.traits = {speed = 4, perception = 4, agility = 3, strength = 3, software = 3}; X.tokens = 1; X.slots = -1; Game._modernise(); A = Game.data.lines.anthro; X = Game.data.lines.xeno
+	ok("a career with everything keeps eight bought slots and gets the rest of its tokens back", A.slots == 8 and A.tokens == 40 + 140 - 52 and Defs.slots_in(A.traits) == 13, A); ok("and so does one with a lot", X.slots == 8 and X.tokens == 1 + 66 - 52 and Defs.slots_in(X.traits) == 13, X)
+	var again: int = A.tokens; Game._modernise(); ok("but only once", Game.data.lines.anthro.tokens == again); Game.data = was
+	# the page for it
+	m.to_menu(); await T.ticks(3); Game.line.traits = {speed = 3, perception = 2, agility = 3, strength = 3, software = 2}; Game.line.slots = 8; Game.line.tokens = 99; m.menu.open(Menu.UPGRADES); await T.ticks(2); var press := func(i: int, way: String) -> void:
+		var e := InputEventAction.new(); e.action = way; e.pressed = true; var b: Button = m.menu.buttons()[i]; b.grab_focus(); b.gui_input.emit(e); await T.ticks(2)
+	await press.call(0, "ui_right"); ok("all thirteen in use: no more goes in, however many tokens there are", Game.line.traits.speed == 3 and Game.line.tokens == 99, Game.line.traits)
+	await press.call(3, "ui_left"); await press.call(0, "ui_right"); ok("one taken out of Strength goes into Speed, for nothing", Game.line.traits.strength == 2 and Game.line.traits.speed == 4 and Game.line.tokens == 99, Game.line.traits)
+	Game.data = was
+	# everybody starts with the same
+	for i in range(1, Defs.STARTS.size()):
+		var give: Dictionary = Defs.STARTS[i][1]; m.start({mode = 0, bots = 7, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 2, mallet = 1, start = i}); await T.ready_(m); g = m.game
+		if give.has("arm"): ok("%s: a hammer in every hand" % Defs.STARTS[i][0], g.mallet and g.robots.all(func(r: Robot) -> bool: return r.cur == "mallet" and r.bat() == "hammer"), g.robots.map(func(r: Robot) -> String: return r.bat())); continue
+		ok("%s: one in every hand, and a pistol" % Defs.STARTS[i][0], not g.mallet and g.robots.all(func(r: Robot) -> bool: return r.cur == "main" and r.slots.main.id == give.main and r.slots.side.id == "pistol" and r.slots.main.mag > 0 and r.slots.main.res > 0), g.robots.map(func(r: Robot) -> Array: return [r.slots.main, r.slots.side.id]))
+		p = g.player; if g.state != "live": g.begin_play()
+		p.protect_t = 99.0; p.slots.main.mag = 0; p.reload(); await T.ticks(200); ok("and it can be loaded again", p.slots.main.mag > 0, p.slots.main); g._take(p, "ammo"); ok("with what an ammo crate has for it", p.slots.main.res > 0, p.slots.main)
+		p.die(null, "fist", "limb", Vector3.ZERO); await T.ticks(400); ok("the next robot starts with it as well", p.slots.main.id == give.main, p.slots.main)
+	ok("Rocket Bonk stays what it is", int(Match.pack({mode = 2, bots = 3, minutes = 5, rounds = 1, cap = 0, diff = 1, map = 0, mallet = 0, start = 1}, [Net.card()]).rules.start) == 0); ok("and nonsense from outside is no start", int(Net.safe_pack({rules = {start = 77}, order = [1], roster = [Net.card()]}).rules.start) < Defs.STARTS.size())
 
 ## Only photographs, in a real arena with a window: --only=looks --pics=DIR
 func _looks(m: Node) -> void:

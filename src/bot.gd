@@ -120,7 +120,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 	if held: out.dir *= 0.4 # standing up straight and pointing: the moment to shoot first
 	if _act <= 0.0 and not busy: _extras(dist)
 	if r.handless and r.kits <= 0 and dist < 7.0 and not r.sd_used: r.sd_hold = 0.8; r.self_destruct = true; return # there is one thing left it can do
-	if dist < T.fist and off < 0.5 and (r.shield < 60.0 or target.shield <= 0.0 or dist < 2.2): r.melee()
+	if dist < minf(T.fist, r.fist_reach()) and off < 0.5 and (r.shield < 60.0 or target.shield <= 0.0 or dist < 2.2): r.melee()
 	if r.shield > r.shield_max * 0.5: _had_shield = true
 	elif r.shield <= 0.0 and _had_shield: # one decision each time it goes
 		_had_shield = false
@@ -268,7 +268,7 @@ func _roam(out: Dictionary) -> void:
 		elif s.res <= 0 and s.mag <= 0: r.swap()
 	r.haste = (pos.distance_to(goal) > 9.0 or _back > 0.0) and _turnt <= 0.0
 	if r.on_floor and randf() < 0.004: r.slide = true
-	if _act <= 0.0 and r.haste and r.band >= 60.0: _act = randf_range(3.0, 9.0); if randf() < T.tricks * 0.6 and _runway(out.dir, 9.0): _go_by(out.dir); r.dash()
+	if _act <= 0.0 and r.haste and r.dashes >= minf(2.0, r.cells()): _act = randf_range(3.0, 9.0); if randf() < T.tricks * 0.6 and _runway(out.dir, 9.0): _go_by(out.dir); r.dash()
 
 ## Out of a hole: back to the wall, up, off it, and over the edge across the way.
 func _leap(dt: float, out: Dictionary) -> void:
@@ -290,7 +290,9 @@ func _leap(dt: float, out: Dictionary) -> void:
 ## The jump from one isle to the next: at a run, off the very edge.
 func _hop_over(l: Dictionary, gap: Vector3, over: Vector3, out: Dictionary) -> void:
 	memo.until = maxi(int(memo.get("until", 0)), Time.get_ticks_msec() + 600); r.fire = false; r.ads = false; r.slide = false; out.face = over if over.length() > 0.5 else out.face; out.dir = over.limit_length(1.0); r.haste = true
-	if not r.on_floor: return
+	if not r.on_floor: # at the top of it, with more ahead than the rest of the jump is good for
+		if r.velocity.dot(r.up) < 0.6 and over.length() > 3.6 and r.mv.length() > 0.5: r.dash()
+		return
 	if over.length() < gap.length() or over.length() < 1.2: _way_up = {}; memo = {}; return # across
 	if gap.length() > 2.4 and gap.dot(over) > 0.0: out.dir = gap; return
 	if _drop(r.global_position + r.up * 0.6 + over.normalized() * 0.8): r.jump = true
@@ -368,7 +370,7 @@ func _new_goal() -> void:
 	goal_t = randf_range(6.0, 12.0); _hunt = randf() < (0.95 if r.duel.on() else lerpf(0.55, 0.85, skill / 4.0)); _pick_side()
 	if _below(): var top: Array = r.arena.places.filter(func(q: Dictionary) -> bool: return not _under(q.pos)); goal = top.pick_random().pos; return
 	for p: Dictionary in r.game.pickups: # something fell out of the sky: whoever is short of anything, and anybody curious
-		if p.kind == "drop" and not p.used.has(r.idx) and not _under(p.pos) and p.pos.distance_to(r.global_position) < 90.0 and randf() < (0.75 if r.mun == 0 or r.slots.main.res < Defs.WEAPONS[r.slots.main.id].reserve * 0.4 else 0.3): goal = p.pos; _hunt = false; return
+		if p.kind == "drop" and not p.used.has(r.idx) and not _under(p.pos) and p.pos.distance_to(r.global_position) < 90.0 and randf() < (0.75 if r.mun == 0 or r.slots.main.res < r.facts(r.slots.main.id).reserve * 0.4 else 0.3): goal = p.pos; _hunt = false; return
 	var spots: Array = r.game.pickups.filter(func(p): return p.on and p.kind not in ["scrap", "drop"] and (p.kind != "kit" or r.kits < int(Defs.KIT.most)) and not _under(p.pos))
 	if r.maimed() and r.kits <= 0: var l := spots.filter(func(p): return p.kind == "kit"); if l.size(): spots = l; _hunt = false
 	if not _hunt and spots.size():

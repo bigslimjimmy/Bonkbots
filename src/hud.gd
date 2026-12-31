@@ -90,7 +90,7 @@ func _top_key(r: Robot) -> Array:
 func _status_key(r: Robot) -> Array:
 	var W: float = {"grown": 160.0, "arcs": 352.0, "tube": 88.0}.get(look, 268.0) # how long the longest gauge is: less than a point's worth of change doesn't show
 	var k := r.hull / r.hull_max; var bad := k <= 0.3 or r.shield <= 0.0 or r.stun_t > 0.0 or r.maimed()
-	return [r.kits, r.leg_code() * 3 + r.arm_code(), int(r.kit_t * 40.0), r.dash_wait > 0.0, r.band >= float(Defs.DASH.cost), ceili(r.hull), roundi(k * W), roundi(r.shield), roundi(r.shield / maxf(1.0, r.shield_max) * W), r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max, roundi(r.band / r.band_max * 268.0), k > 0.6, k > 0.3, r.tactic_id(), r.stun_t > 0.0, r.lost >= 0, bad and fmod(_age, 0.5) < 0.28, r.sd_used, game.mallet, r.mun, r.duel.on(), int(r.light_t * 17.0), int(r.boost_t * 17.0), int(r.jump_t * 17.0), int(r.over_t * 33.0), _log.map(func(q: Array) -> Array: return [q[0], mini(int(q[2] * 60.0), String(q[0]).length()), int(minf(1.0, (4.5 - q[2]) * 1.5) * 30.0)])]
+	return [r.kits, r.leg_code() * 3 + r.arm_code(), int(r.kit_t * 40.0), r.dash_wait > 0.0, int(r.dashes * 10.0), ceili(r.hull), roundi(k * W), roundi(r.shield), roundi(r.shield / maxf(1.0, r.shield_max) * W), r.hurt_t > Defs.SHIELD_WAIT and r.shield < r.shield_max, roundi(r.band / r.band_max * 268.0), k > 0.6, k > 0.3, r.tactic_id(), r.stun_t > 0.0, r.lost >= 0, bad and fmod(_age, 0.5) < 0.28, r.sd_used, game.mallet, r.mun, r.duel.on(), int(r.light_t * 17.0), int(r.boost_t * 17.0), int(r.jump_t * 17.0), int(r.over_t * 33.0), _log.map(func(q: Array) -> Array: return [q[0], mini(int(q[2] * 60.0), String(q[0]).length()), int(minf(1.0, (4.5 - q[2]) * 1.5) * 30.0)])]
 func _ammo_key(r: Robot) -> Array:
 	var s: Dictionary = r.slots.get(r.cur, {}); var b: Dictionary = r.slots.get("side" if r.cur == "main" else "main", {}); var few: bool = r.cur != "mallet" and s.get("mag", 0) <= maxi(1, int(r.weapon().get("mag", 1))) * 0.25; var k := r.hull / maxf(r.hull_max, 1.0)
 	return [r.leg_code() * 3 + r.arm_code(), r.kits if r.maimed() else 0, int(r.kit_t * 60.0), r.maimed() and fmod(_age, 0.6) < 0.40, r.cur, s.get("id", ""), s.get("make", ""), s.get("mag", 0), s.get("res", 0), int(r.reload_t * 200.0), b.get("id", ""), b.get("make", ""), r.mun, r.loadout.get("mun", ""), r.near.get("kind", ""), r.near.get("gun", {}).get("id", ""), r.near.get("gun", {}).get("make", ""), few and fmod(_age, 0.4) < 0.26, few and fmod(_age, 0.6) < 0.36, k > 0.6, k > 0.3]
@@ -291,7 +291,7 @@ func _feed(W: float) -> void:
 func _intro(c: Vector2, _W: float) -> void:
 	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
 	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
-	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper(); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper() + (" // ALL %s" % String(Defs.STARTS[int(game.rules.start)][0]).to_upper() if game.start.has("main") else ""); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
 		var l := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var w := 0.0; for e: Array in l: w += Style.wide(bold, key(e[0]).to_upper(), 19) + Style.wide(font, e[1], 19) + 34.0
@@ -432,7 +432,11 @@ func _status(H: float, r: Robot) -> void:
 
 ## The two things that have a button to themselves: the Packet Dash and the Part Kits, one box each.
 func _extras(r: Robot, at: Vector2, z: int, apart := 16.0) -> void:
-	var can: bool = r.band >= float(Defs.DASH.cost) and r.dash_wait <= 0.0 and r.lost < 0; var x := text(at, "[%s]" % key("dash"), z, P.pop if can else DIM, 0, bold) + 6.0; x += text(at + Vector2(x, 0), "DASH", z, INK if can else DIM, 0, bold) + apart
+	var can: bool = r.dashes >= 1.0 and r.dash_wait <= 0.0 and r.lost < 0; var x := text(at, "[%s]" % key("dash"), z, P.pop if can else DIM, 0, bold) + 6.0; x += text(at + Vector2(x, 0), "DASH", z, INK if can else DIM, 0, bold) + 8.0
+	for i in r.cells(): # a cell each, and how far the next one is
+		var box := Rect2(at + Vector2(x, -z * 0.68), Vector2(8, z * 0.7)); var k := clampf(r.dashes - i, 0.0, 1.0); draw_rect(box, Style.soft(P.line, 0.20)); x += 11.0
+		if k > 0.0: draw_rect(Rect2(box.position + Vector2(0, box.size.y * (1.0 - k)), Vector2(8, box.size.y * k)), P.pop if k >= 1.0 else Style.soft(P.pop, 0.45))
+	x += apart - 3.0
 	var want := r.maimed() and r.kits > 0; var kc: Color = Defs.PICKUPS.kit.col; x += text(at + Vector2(x, 0), "[%s]" % key("kit"), z, (kc if fmod(_age, 0.5) < 0.28 else INK) if want else (P.pop if r.kits > 0 else DIM), 0, bold) + 6.0; x += text(at + Vector2(x, 0), "KIT", z, INK if r.kits > 0 else DIM, 0, bold) + 8.0
 	for i in int(Defs.KIT.most): draw_rect(Rect2(at + Vector2(x + i * 11, -z * 0.68), Vector2(8, z * 0.7)), kc if i < r.kits else Style.soft(P.line, 0.20))
 ## In the middle, below the marks: what to press when something has come off, and how far that has got.
@@ -516,7 +520,9 @@ func _radar(c: Vector2, r: Robot) -> void:
 				_: draw_circle(O, 5, _shows[1], true, -1, true)
 		"box": var t := Defs.PICKUPS.drop.col as Color; draw_rect(Rect2(-5, -5, 10, 10), Style.soft(P.panel, 1.6)); draw_rect(Rect2(-5, -5, 10, 10), t, false, 2.0); draw_line(Vector2(-5, 0), Vector2(5, 0), t, 1.6)
 		"drop": var t := Defs.PICKUPS.drop.col as Color; text(Vector2(0, -17), "%dm" % _shows[0], 16, t, 1, bold); for e: Array in [[Color(0, 0, 0, 0.4), 4.6], [t, 2.2]]: draw_polyline(PackedVector2Array([Vector2(-8, -9), Vector2(0, -1), Vector2(8, -9)]), e[0], e[1], true)
-		"tag": badge(Vector2(0, -7), _shows[0], 6.0, _shows[1]); if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
+		"tag":
+			if _shows[0] >= 0: badge(Vector2(0, -7), _shows[0], 6.0, _shows[1])
+			if _shows[2] != "": text(Vector2(0, -20), _shows[2], 17, _shows[1], 1, bold)
 
 func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
 	var R := chart.size.x * 0.5; var hears := 14.0 + r.gain("perception", "ear"); var reach := 46.0 + r.gain("perception", "radar"); var f3 := -r.pilot.frame().z; var m: ShaderMaterial = chart.material; var inv := r.pilot.frame().inverse(); var i := 0
@@ -532,13 +538,20 @@ func _chart(c: Vector2, r: Robot) -> void: # what is on it, and where
 		if d > reach or (foe and o.fired_t > 2.0 and d > hears and r.light_t <= 0.0): continue
 		var f := Vector2(l.x, l.z); _carry("pip", o.idx, c + f.normalized() * minf(f.length() / reach, 1.0) * (R - 8), [1 if l.y > 5.0 else (-1 if l.y < -5.0 else 0), FOE if game.ffa else team_col(o.team)])
 
-func _names(r: Robot, slot: int) -> void: # over one's mates
-	if game.ffa: return
+## Over one's mates, through walls and all, and over every other person in the match, whatever side they are on, for as long as they can be seen.
+func _names(r: Robot, slot: int) -> void:
+	if game.ffa and game.link == null: return
 	var cam := r.pilot.cam; var on := Rect2(-50, -50, size.x + 100, size.y + 100)
 	for o: Robot in game.robots:
-		if o == r or not o.alive or o.team != r.team: continue
+		var mate: bool = not game.ffa and o.team == r.team; var person := o.pid != 0
+		if o == r or not o.alive or not (mate or (person and _sighted(r, o, cam))): continue
 		var at := o.global_position + o.up * 2.25; if cam.is_position_behind(at): continue
-		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team, team_col(o.team), o.callsign.to_upper() if at.distance_to(r.global_position) < 45.0 else "", slot])
+		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team if not game.ffa else -1, team_col(o.team) if mate else FOE if game.ffa else team_col(o.team).lerp(INK, 0.25), o.callsign.to_upper() if person or at.distance_to(r.global_position) < 45.0 else "", slot])
+var _spotted := {} # who was in sight, and until when that holds: a name doesn't flicker behind every lamp post
+func _sighted(r: Robot, o: Robot, cam: Camera3D) -> bool:
+	var now := Time.get_ticks_msec(); var s: Array = _spotted.get(o.idx, [0, 0])
+	if now >= int(s[1]): s = [now + 450 if r._ray(cam.global_position, o.eye()).is_empty() or r._ray(cam.global_position, o.chest()).is_empty() else s[0], now + 110]; _spotted[o.idx] = s
+	return now < int(s[0])
 
 func _board(c: Vector2, W: float, H: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Style.soft(P.dark.darkened(0.4), 0.86)); var over: bool = game.state in ["over", "done"]; var top := 178.0; Style.corners(self, Rect2(28, 28, W - 56, H - 56), Style.soft(P.line, 0.7), 26.0)

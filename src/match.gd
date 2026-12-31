@@ -17,6 +17,15 @@ var mallet := false
 var mallet_round := -1
 var choosing := false       # the player is at the loadout between two robots: the next one waits
 ## What a mallet round is fought with, if the rules say so. Mostly they leave it to each: then it is nothing.
+## What everybody starts with, if the match says so: some of {main, arm}.
+var start: Dictionary = {}
+func issued(own: Dictionary) -> Dictionary:
+	if start.is_empty(): return own
+	var out := own.duplicate(); out.merge(start, true); if not start.has("main"): return out
+	out.side = "pistol"; for s: String in ["main", "side"]: if own.get(s) != out[s]: out.erase("make_" + s); out.erase("sight_" + s) # their own version of it, if that is what they carry anyway
+	return out
+## What is known about a gun in this match.
+func facts(id: String) -> Dictionary: return Defs.LAUNCHER if id == "missile" and start.get("main", "") == "missile" else Defs.WEAPONS[id]
 func forced() -> String: return (["", "hammer", "sword"] as Array)[clampi(int(rules.get("arms", 0)), 0, 2)]
 var team_kills := [0, 0]
 var team_wins := [0, 0]
@@ -38,7 +47,7 @@ var _pid := 0
 
 func setup(r: Dictionary, p := {}) -> void:
 	if p.is_empty(): p = pack(r, [Net.card()])
-	rules = p.rules; ffa = rules.mode >= 1; rockets = rules.mode == 2; order = p.order; mallet_round = p.mallet_round; roster = p.roster
+	rules = p.rules; ffa = rules.mode >= 1; rockets = rules.mode == 2; order = p.order; mallet_round = p.mallet_round; roster = p.roster; start = Defs.STARTS[clampi(int(rules.get("start", 0)), 0, Defs.STARTS.size() - 1)][1]
 	if Net.on(): host = Net.hosting(); link = Link.new(); link.g = self
 
 ## Everything that has to be the same on every Deck: arena order, which round is mallets, and who is in it.
@@ -49,11 +58,13 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 	else: out.order.shuffle()
 	if r.mode == 2: # only where there is an edge to be blown over
 		var up := range(Defs.MAPS.size()).filter(func(i: int) -> bool: return Defs.MAPS[i].kind == "isles"); out.order = [int(r.map) - 1] if int(r.map) - 1 in up else up; out.rules.mallet = 1; if r.map < 0: out.order.shuffle()
+	if r.mode == 2: out.rules.start = 0
+	elif Defs.STARTS[clampi(int(r.get("start", 0)), 0, Defs.STARTS.size() - 1)][1].has("arm"): out.rules.mallet = 2; out.rules.arms = 1 # nothing but hammers is a mallet round every time
 	var needed := int(ceilf(r.rounds / 2.0)) # rounds that are always played
 	if out.rules.mallet == 0 and r.rounds > 1: out.mallet_round = randi_range(2, maxi(2, needed)) if r.rounds > 2 else 2
 	var count := [0, 0]; var split: bool = r.get("pals", 0) == 1
 	for i in people.size():
-		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; if r.get("even", 0) == 1: e.traits = Defs.levels(3)
+		var e: Dictionary = people[i].duplicate(true); e.team = (i + 1) % 2 if split else 1; count[e.team] += 1; if r.get("even", 0) == 1: e.traits = Defs.EVEN.duplicate()
 		out.roster.append(e)
 	var bots := mini(int(r.bots), 12 - people.size()); if r.mode == 0 and not split: bots = maxi(bots, people.size()) # friends on one team need someone to fight
 	var names := Defs.BOT_NAMES.duplicate(); names.shuffle()
@@ -64,14 +75,14 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 		var c := Defs.coat(kind, "works" if randf() < 0.5 else Defs.PAINTS[kind].keys().pick_random(), e.look); e.look.merge({a = c[0], b = c[1], glow = Defs.GLOWS.values().pick_random()})
 		e.loadout = {main = Defs.MAINS.pick_random(), side = Defs.SIDES.pick_random(), mun = ["explosive", "stun"].pick_random(), arm = "hammer" if randf() < 0.6 else "sword", blade = "works" if randf() < 0.65 else Defs.BLADES.keys().pick_random()}
 		for s: String in ["main", "side"]: e.loadout["sight_" + s] = Defs.sights(e.loadout[s]).pick_random() if not (e.loadout[s] == "sniper") else "scope"
-		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().pick_random(); e.traits[t] = mini(5, e.traits.get(t, 0) + 1)
+		for k in int(Defs.TIERS[clampi(r.diff, 0, Defs.TIERS.size() - 1)].points): var t: String = Defs.TRAITS.keys().filter(func(q: String) -> bool: return e.traits[q] < Defs.TRAIT_MAX).pick_random(); e.traits[t] += 1
 		out.roster.append(e)
 	return out
 
 func _ready() -> void:
 	if link: add_child(link)
 	for e: Dictionary in roster:
-		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.coat = e.skin; r.loadout = e.loadout.duplicate(); r.traits = e.traits.duplicate()
+		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.coat = e.skin; r.loadout = issued(e.loadout.duplicate()); r.traits = e.traits.duplicate()
 		if e.id == Net.me:
 			player = r; r.pilot = Pilot.new(r)
 			if use_ai_player: r.brain = Bot.new(r, 2)
@@ -118,7 +129,8 @@ func go() -> void: # every Deck has the arena up
 
 ## What the player takes along was changed while the match was on: their next robot brings it. Before the start, this one still can.
 func refit() -> void:
-	var now := Game.my_loadout(); if player == null or player.loadout == now: return
+	if player == null: return
+	var now := issued(Game.my_loadout()); if player == null or player.loadout == now: return
 	player.loadout = now; tell("kit", [player.idx, now])
 	if state != "intro" or not player.alive: return
 	for s: String in ["main", "side"]: player.slots[s] = player.issue(s)
@@ -366,9 +378,9 @@ func give(r: Robot, p: Dictionary) -> void:
 func _take(r: Robot, kind: String) -> void:
 	match kind:
 		"ammo", "scrap":
-			for s: String in ["main", "side"]: var w: Dictionary = Defs.WEAPONS[r.slots[s].id]; r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
+			for s: String in ["main", "side"]: var w := facts(r.slots[s].id); r.slots[s].res = mini(w.reserve, r.slots[s].res + int(w.reserve * (0.5 if kind == "ammo" else 0.2)))
 		"drop": # everything there is to load
-			for s: String in ["main", "side"]: r.slots[s].res = maxi(int(r.slots[s].res), int(Defs.WEAPONS[r.slots[s].id].reserve))
+			for s: String in ["main", "side"]: r.slots[s].res = maxi(int(r.slots[s].res), int(facts(r.slots[s].id).reserve))
 			r.mun = Defs.MUN_MAX; r.kits = mini(r.kits + 1, Defs.KIT.most)
 		"kit": r.kits = mini(r.kits + 1, Defs.KIT.most)
 		"munition": r.mun = mini(Defs.MUN_MAX, r.mun + 1)
@@ -379,7 +391,7 @@ func _take(r: Robot, kind: String) -> void:
 func _bot_wants(r: Robot, p: Dictionary) -> bool:
 	var s: Dictionary = r.slots[r.cur]
 	if r.cur == "side" and r.slots.main.mag + r.slots.main.res == 0 and not p.gun.get("id", p.kind) in Defs.SIDES: return true # dropped the big one along with the leg
-	return s.mag + s.res == 0 if p.kind == "gun" else Defs.WEAPONS[s.id].slot != "heavy"
+	return s.mag + s.res == 0 if p.kind == "gun" else facts(s.id).slot != "heavy"
 
 ## A gun as it changes hands: what it is, who made it, what is on it and what is left in it.
 static func as_found(s: Dictionary) -> Dictionary: return {id = s.id, mag = int(s.mag), res = int(s.res), make = String(s.get("make", "")), sight = String(s.get("sight", ""))}
@@ -481,7 +493,7 @@ func swept(v: Robot, who: Robot, with: String) -> void:
 func drop_main(r: Robot) -> void:
 	var s: Dictionary = r.slots.main; if s.mag + s.res <= 0: return
 	var gun := as_found(s); var at := r.global_position + r.up * 0.05 - r.aim_basis.z * 0.7; s.mag = 0; s.res = 0
-	if Defs.WEAPONS[s.id].slot == "heavy": s.id = r.loadout.main
+	if facts(s.id).slot == "heavy": s.id = r.loadout.main
 	if host: _add_pickup("gun", at, r.up, gun, r.idx)
 	elif link: Net.send("drop", [r.idx, at, r.up, gun], 1)
 

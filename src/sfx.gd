@@ -209,9 +209,9 @@ func drops(id: String, p: Vector3, sec: float, on: String) -> void:
 func step(on: String, p: Vector3, own: bool, speed: float) -> void:
 	if not own and not _close(p, 48.0): return
 	var id := "step_" + on; if not bank.has(id): id = "step_stone"
-	var db := lerpf(-9.0, 0.0, clampf((speed - 2.0) / 8.0, 0.0, 1.0)); if not bank.has(id): return
-	if own: play(id, null, db - 15.0)
-	else: _at(id, hears(p), db - 12.0, 1.0)
+	var db := lerpf(-9.0, 1.0, clampf((speed - 2.0) / 5.0, 0.0, 1.0)); if not bank.has(id): return # these machines weigh something
+	if own: play(id, null, db - 14.0, 0.92)
+	else: _at(id, hears(p), db - 12.0, 0.92)
 
 ## Soles that slide before they grip.
 func skids(on: String, p: Vector3, own: bool, speed: float) -> void:

@@ -5,13 +5,13 @@ const SAVE := "user://pilot.json"
 var data := {
 	v = 0, # which round of changes the save has been through
 	callsign = "PILOT", kind = "anthro", lines = {anthro = fresh("anthro"), xeno = fresh("xeno")}, # one career for each kind of robot. They share nothing
-	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0, arms = 0},
+	rules = {mode = 0, bots = 7, minutes = 5, rounds = 5, cap = 0, diff = 1, map = 0, mallet = 0, arms = 0, start = 0},
 	net = {pals = 0, bots = 6, even = 0},
 	set = {pad = 1.0, zoom = 0.85, smooth = 1, dead = 0.1, dead_move = 0.12, layout = 0, detail = 1, full = 0, mouse = 1.0, invert = false, fov = 74.0, sfx = 0.8, music = 0.5, assist = true, feed = true, crt = true, visor = "robot", hud = "rig", skip = [], melee_view = 0, gun_view = 0, melee_lock = 0},
 }
 
 static func fresh(kind: String) -> Dictionary:
-	return {xp = 0, tokens = 6, traits = Defs.levels(Defs.TRAIT_MIN), owned = {}, done = {}, stats = {}, skin = "factory",
+	return {xp = 0, tokens = 6, slots = -1, traits = Defs.levels(Defs.TRAIT_MIN), owned = {}, done = {}, stats = {}, skin = "factory",
 		look = {head = "base", torso = "base", arms = "base", legs = "base", paint = "works", glow = "lime" if kind == "anthro" else "violet"},
 		loadout = {main = "rifle", side = "pistol", mun = "explosive", arm = "hammer", blade = "works", sights = {}, made = {}}} # made: whose version of a weapon it carries, if not its own kind's
 ## The career of the robot in use.
@@ -72,10 +72,14 @@ func _modernise() -> void:
 		a.look.paint = l.get("paint", "works"); a.look.glow = l.get("glow", "lime"); if l.get("body", "") == "xeno": data.kind = "xeno"
 		for k: String in ["xp", "tokens", "traits", "owned", "done", "stats", "skin", "loadout", "look"]: data.erase(k)
 	if not data.set.skip is Array: data.set.skip = []
-	data.v = 9; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
+	data.v = 10; if not Defs.KINDS.has(data.kind): data.kind = "anthro"
 	for kind: String in Defs.KINDS: # and nothing that isn't in the shop any more
 		var q: Dictionary = data.lines[kind]; var ok := func(d: Dictionary, k: String, from: Dictionary, other: String) -> void: if not (d.get(k) is String and from.has(d[k])): d[k] = other
-		for t: String in Defs.TRAITS: q.traits[t] = clampi(int(q.traits.get(t, 0)), Defs.TRAIT_MIN, Defs.TRAIT_MAX)
+		if int(q.slots) < 0: # levels used to be bought one by one, up to 25 of them. Now they are slots: what was paid beyond the price of those comes back
+			var paid := 0; var had := 0; for t: String in Defs.TRAITS: var n := clampi(int(q.traits.get(t, 0)), Defs.TRAIT_MIN, Defs.TRAIT_MAX) - 1; had += n; paid += n * 3 + n * n
+			q.slots = mini(had, Defs.TRAIT_SLOTS - Defs.TRAITS.size()); for i in int(q.slots): paid -= Defs.slot_cost(i)
+			q.tokens = int(q.tokens) + maxi(0, paid)
+		q.traits = Defs.fitted(q.traits); q.slots = clampi(maxi(int(q.slots), Defs.slots_in(q.traits) - Defs.TRAITS.size()), 0, Defs.TRAIT_SLOTS - Defs.TRAITS.size())
 		for s: String in Defs.SLOTS: ok.call(q.look, s, Defs.SETS, "base")
 		ok.call(q.look, "paint", Defs.PAINTS[kind], "works"); ok.call(q.look, "glow", Defs.GLOWS, "lime"); ok.call(q, "skin", Defs.SKINS[kind], "factory"); ok.call(q.loadout, "mun", Defs.MUNITIONS, "explosive")
 		if q.owned.has("sight:sniper:dot"): q.owned.erase("sight:sniper:dot"); q.tokens = int(q.tokens) + int(Defs.SIGHTS.dot.cost) # the sniper no longer takes one: money back

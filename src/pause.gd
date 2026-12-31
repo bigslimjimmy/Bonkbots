@@ -87,7 +87,9 @@ func _again() -> void:
 
 func _kit() -> void:
 	var k: String = Game.data.kind; var l: Dictionary = Game.line.loadout; var both: Array = [k, Game.other(k)]
+	var given: bool = game != null and game.start.has("main"); if given: _tell("In this match everybody starts with the %s and a pistol." % Defs.gun_name(game.start.main, k))
 	for s: String in ["main", "side"]:
+		if given: break
 		var ids: Array = Defs.MAINS if s == "main" else Defs.SIDES
 		_choice("Main weapon" if s == "main" else "Sidearm", func() -> String: return "%s. %s." % [Defs.GUN_CLASS[l[s]], Defs.WEAPONS[l[s]].note], func() -> Array:
 			var o := []; for id: String in ids: for m: String in both: if Game.may(id, m): o.append(["%s:%s" % [id, m], Defs.gun_name(id, m)])

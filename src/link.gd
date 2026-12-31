@@ -154,7 +154,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 	if kind in OWNER_ONLY and (r == null or r.mine or (g.host and r.pid != from)): return
 	if g.state == "loading" and kind not in ["round", "ready", "items", "go", "gone", "says", "kit"]: return
 	match kind:
-		"kit": r.loadout = Net.safe_kit(a[1], r.look_def.kind); if r.alive and r.cur == "mallet": r.arm() # its next robot brings something else
+		"kit": r.loadout = g.issued(Net.safe_kit(a[1], r.look_def.kind)); if r.alive and r.cur == "mallet": r.arm() # its next robot brings something else
 		"round": g.begin_round.call_deferred(a[0], a[1])
 		"ready":
 			if not g.host or a[0] != g.round_no: return

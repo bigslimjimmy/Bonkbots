@@ -258,8 +258,12 @@ func _play() -> void:
 	_pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"])
 	_pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
 	_pick("Kill cap", "End a round early when someone reaches this many kills.", r, "cap", [0, 10, 20, 30, 50], ["None", "10", "20", "30", "50"])
-	if int(r.mode) != 2: _pick("Mallet round", "Hammers and swords, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
+	if int(r.mode) != 2: _start_with(r)
+	if int(r.mode) != 2 and not _all_hammers(r): _pick("Mallet round", "Hammers and swords, no guns. One round per match (matches of 3 or more), never, or always.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
 	_row("Quit", "", "Back to Steam." if Game.from_steam else "Back to the desktop.", func(): Game.save(); get_tree().quit())
+
+func _start_with(r: Dictionary) -> void: _pick("Everyone starts with", "Their own guns from the LOADOUT page, or all the same: a sniper, a rocket launcher or a shotgun with a pistol beside it, or a hammer and nothing else. What lies in the arena is still there to pick up.", r, "start", range(Defs.STARTS.size()), Defs.STARTS.map(func(e: Array) -> String: return e[0]), func() -> void: _retune.call_deferred())
+static func _all_hammers(r: Dictionary) -> bool: return Defs.STARTS[clampi(int(r.get("start", 0)), 0, Defs.STARTS.size() - 1)][1].has("arm")
 
 ## The arenas in the order of the story. Rocket Bonk needs an edge to be blown over, so there it is only those that have one.
 func _arenas(r: Dictionary) -> void:
@@ -325,12 +329,13 @@ func _friends_host() -> void:
 	if Net.code != "" and Net.code != Net.room: _row("Enter your friend's code", "", "Your router only lets in people you've called. This calls your friend.", func() -> void: _type("YOUR FRIEND'S CODE", "It's on their screen after they typed in yours.", true, Net.use_code))
 	_players(); _head("MATCH"); var r: Dictionary = Game.data.rules; var n: Dictionary = Game.data.net
 	_pick("Friends are", "In Red v Blue: all on your side against the bots, or spread over both teams.", n, "pals", [0, 1], ["Together", "Against each other"])
-	_pick("Upgrades", "The same for all: every pilot's robot gets three levels of everything for this match. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
+	_pick("Upgrades", "The same for all: every pilot's robot has its slots filled the same way for this match, a bit of everything. Nobody loses what they earned.", n, "even", [0, 1], ["Everyone's own", "The same for all"])
 	_pick("Mode", "Red v Blue: two teams. Free For All: everyone is the problem. Rocket Bonk: everyone, on islands in the sky, with nothing but rocket launchers.", r, "mode", [0, 1, 2], Defs.MODES, func(): _retune.call_deferred())
 	_pick("Bots", "Together, there are always at least as many bots as friends.", n, "bots", [0, 2, 4, 6, 8, 10], ["None", "2", "4", "6", "8", "10"])
 	_arenas(r)
 	_pick("Bot skill", "Rookies are slow to notice and slower to shoot. An Ace has already seen you.", r, "diff", range(Defs.DIFFS.size()), Defs.DIFFS); _pick("Round time", "Most kills when time runs out wins the round.", r, "minutes", [1, 2, 3, 5, 8, 10], ["1 min", "2 min", "3 min", "5 min", "8 min", "10 min"]); _pick("Rounds", "The match ends early once a winner is certain.", r, "rounds", [1, 3, 5, 7], ["1", "Best of 3", "Best of 5", "Best of 7"])
-	if int(r.mode) != 2: _pick("Mallet round", "Hammers and swords, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
+	if int(r.mode) != 2: _start_with(r)
+	if int(r.mode) != 2 and not _all_hammers(r): _pick("Mallet round", "Hammers and swords, no guns.", r, "mallet", [0, 1, 2], ["One per match", "Off", "Every round"]); _pick("Mallet round weapons", "Everybody brings their own from the LOADOUT page, or all get the same.", r, "arms", [0, 1, 2], ["Everyone's own", "Hammers", "Swords"])
 	_name_row(); _row("Close the game", "", "Sends everyone home.", Net.close)
 
 func _friends_client() -> void:
@@ -341,7 +346,7 @@ func _friends_client() -> void:
 		_row("Cancel", "", "Back to the list of games.", Net.close); return
 	_tell("A match is running. You'll be in the next one." if Net.playing else "Waiting for %s to start the match." % Net.name_of(1)); _players()
 	var r: Dictionary = Net.rules
-	if r.has("mode"): _head("MATCH"); _tell("%s, %s, %d bots, best of %d" % [Defs.MODES[clampi(int(r.mode), 0, 2)], "friends together" if r.get("pals", 0) == 0 else "friends split up", int(r.get("bots", 0)), int(r.get("rounds", 1))])
+	if r.has("mode"): _head("MATCH"); _tell("%s, %s, %d bots, best of %d%s" % [Defs.MODES[clampi(int(r.mode), 0, 2)], "friends together" if r.get("pals", 0) == 0 else "friends split up", int(r.get("bots", 0)), int(r.get("rounds", 1)), ". Everyone starts with %s" % String(Defs.STARTS[clampi(int(r.get("start", 0)), 0, Defs.STARTS.size() - 1)][0]).to_lower() if int(r.mode) != 2 and int(r.get("start", 0)) > 0 else ""])
 	_name_row(); _row("Leave", "", "Back to the list of games.", Net.close)
 
 # ---------------------------------------------------------------- the armory and the chassis archive
@@ -358,12 +363,21 @@ const SMALLS := ["iron", "dot", "holo", "scope", "notch", "explosive", "stun"]
 static func pictures(kind: String) -> Texture2D: var p := "res://tex/thumb_%s.res" % kind; return load(p) if ResourceLoader.exists(p) else null
 
 func _traits() -> void:
-	var l := Game.line; _head("%s: every 250 XP earns a token" % Defs.KINDS[Game.data.kind].name)
+	var l := Game.line; var used := Defs.slots_in(l.traits); var free: int = Defs.TRAITS.size() + int(l.slots) - used; var whole: bool = int(l.slots) >= Defs.TRAIT_SLOTS - Defs.TRAITS.size(); var cost := Defs.slot_cost(int(l.slots))
+	_head("%s: %d of %d slots filled%s" % [Defs.KINDS[Game.data.kind].name, used, Defs.TRAIT_SLOTS, ", %d free" % free if free > 0 else ""])
+	_tell("Right puts a slot in, left takes it out again. Moving them costs nothing." + (" Fill one up and there are two left for each of the others." if whole else (" The next new slot costs %d tokens." % cost if free < 1 else "")))
 	for id: String in Defs.TRAITS:
-		var t: Dictionary = Defs.TRAITS[id]; var n: int = l.traits[id]; var cost := Defs.trait_cost(n)
-		_row(t.name, "%s%s   %s" % ["█ ".repeat(n), "░ ".repeat(Defs.TRAIT_MAX - n), "%d tokens" % cost if n < Defs.TRAIT_MAX else "Max"], t.note, func():
-			if n >= Defs.TRAIT_MAX or l.tokens < cost: Sfx.play("deny"); note.text = "Fully upgraded." if n >= Defs.TRAIT_MAX else "Not enough tokens: this costs %d." % cost; return
-			l.tokens -= cost; l.traits[id] += 1; Game.save(); Sfx.play("buy"); _refresh())
+		var t: Dictionary = Defs.TRAITS[id]; var n: int = l.traits[id]
+		_row(t.name, "%s%s" % ["█ ".repeat(n), "░ ".repeat(Defs.TRAIT_MAX - n).strip_edges(false)], t.note, Callable(), func(s: int) -> void:
+			var no := ""
+			if s < 0: no = "" if n > Defs.TRAIT_MIN else "One stays in each of them."
+			elif n >= Defs.TRAIT_MAX: no = "That one is full."
+			elif free < 1 and whole: no = "All %d slots are in use. Take one out of something else first." % Defs.TRAIT_SLOTS
+			elif free < 1 and l.tokens < cost: no = "No slot is free, and a new one costs %d tokens." % cost
+			if no != "": Sfx.play("deny"); say(no); return
+			if s > 0 and free < 1: l.tokens -= cost; l.slots += 1; Sfx.play("buy")
+			else: Sfx.nav("ui", -5.0)
+			l.traits[id] = n + signi(s); Game.save(); _refresh())
 	_head("SOFTWARE TACTICS")
 	for id: String in Defs.TACTIC_ORDER:
 		var t: Dictionary = Defs.TACTICS[id]; _row(t.name, "%d bandwidth" % t.cost if l.traits.software >= t.need else "Needs Software %d" % t.need, t.note, func(): pass)

@@ -41,6 +41,7 @@ var lunge_t := 0.0
 var throw_t := 0.0
 var lunge_at: Robot
 var band := 100.0
+var dashes := 1.0           # cells of the Packet Dash that are charged, and how far the next one is
 var band_max := 100.0
 var aim_basis := Basis()
 var pitch := 0.0
@@ -147,6 +148,7 @@ func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at,
 
 func lvl(k: String) -> int: return int(traits.get(k, 0))
 func gain(t: String, k: String) -> float: return lvl(t) * float(Defs.GAIN[k])
+func cells() -> int: return Defs.cells(lvl("agility"))
 func tough() -> float: return Defs.HULL + maxi(0, lvl("strength") - Defs.TRAIT_MIN) * float(Defs.GAIN.hull)
 func brawn(k: String) -> float: return 1.0 + lvl("strength") * float(Defs.BRAWN[k])
 func eye() -> Vector3: return global_position + up * eye_h()
@@ -158,7 +160,8 @@ func enemy_of(o: Robot) -> bool: return o != self and (game.ffa or o.team != tea
 func bat() -> String:
 	if loadout.has("melee"): return loadout.melee
 	var all := game.forced() if game else ""; return all if all != "" else String(loadout.get("arm", "hammer"))
-func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else (Defs.ROCKET if game and game.rockets else Defs.WEAPONS[slots[cur].id])
+func weapon() -> Dictionary: return Defs.MELEE[bat()] if cur == "mallet" else (Defs.ROCKET if game and game.rockets else facts(slots[cur].id))
+func facts(id: String) -> Dictionary: return game.facts(id) if game else Defs.WEAPONS[id]
 func weapon_id() -> String: return bat() if cur == "mallet" else slots[cur].id
 func gear() -> Dictionary: return {make = loadout.get("make_" + bat(), look_def.get("kind", "anthro")), blade = loadout.get("blade", "works")} if cur == "mallet" else slots.get(cur, {})
 ## What the weapon in its hands is painted with.
@@ -170,7 +173,7 @@ func arm() -> void: rig.hold(weapon_id(), paint(), gear())
 ## A gun of its own, as it leaves the garage.
 func issue(s: String, mag := -1, res := -1) -> Dictionary:
 	if game and game.rockets: return {id = "missile", mag = 1, res = 0, make = look_def.kind, sight = ""}
-	var id: String = loadout[s]; var w: Dictionary = Defs.WEAPONS[id]; return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = loadout.get("make_" + s, look_def.kind), sight = Defs.sight(id, loadout.get("sight_" + s))}
+	var id: String = loadout[s]; var w := facts(id); return {id = id, mag = w.mag if mag < 0 else mag, res = w.reserve if res < 0 else res, make = loadout.get("make_" + s, look_def.kind), sight = Defs.sight(id, loadout.get("sight_" + s))}
 func tactic_id() -> String: return Defs.TACTIC_ORDER[tactic]
 
 func spawn(spot: Dictionary) -> void:
@@ -178,7 +181,7 @@ func spawn(spot: Dictionary) -> void:
 	if mine: life = (life + 1) & 255; game.tell("spawn", [idx, spot.pos, spot.up, yaw, life])
 	_hitter = null; up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
 	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation(); _good = global_transform; _slips = 0.0
-	hull_max = tough(); hull = hull_max; band_max = 100.0 + gain("software", "band"); band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; striding = false; lunge_at = null
+	hull_max = tough(); hull = hull_max; band_max = 100.0 + gain("software", "band"); band = band_max; dashes = cells(); shield_max = Defs.SHIELD; shield = shield_max; near = {}; striding = false; lunge_at = null
 	slots = {}
 	for s: String in ["main", "side"]:
 		slots[s] = issue(s)
@@ -295,7 +298,7 @@ func _physics_process(dt: float) -> void:
 	_combat(dt); if kit_t > 0.0: _fit(dt)
 	if lost >= 0: _leak(dt)
 	if not alive: return
-	band = minf(band_max, band + (7.0 + gain("software", "flow")) * dt)
+	band = minf(band_max, band + (7.0 + gain("software", "flow")) * dt); dashes = minf(cells(), dashes + dt / float(Defs.DASH.full))
 	if hurt_t > Defs.SHIELD_WAIT and shield < shield_max:
 		if hurt_t - dt <= Defs.SHIELD_WAIT: Sfx.play("shield_up", null if pilot else chest(), -6.0)
 		shield = minf(shield_max, shield + Defs.SHIELD_RATE * dt)
@@ -357,7 +360,7 @@ func _move(dt: float) -> void:
 	if dash_t > 0.0: # nothing on the ground gets in its way
 		dash_t -= dt; on_floor = false; _coyote = 0.0; _climb = maxf(_climb, 0.12); hv = _dash * _dash_v; jump = false; slide = false
 		if dash_t < 0.12 and _dash_paid > 0.0:
-			var gone := global_position - _dash_from; if (gone - up * gone.dot(up)).length() < 0.5: band = minf(band + _dash_paid, band_max); dash_t = 0.0 # it never got going
+			var gone := global_position - _dash_from; if (gone - up * gone.dot(up)).length() < 0.5: dashes = minf(dashes + _dash_paid, cells()); dash_t = 0.0 # it never got going
 			_dash_paid = 0.0
 	if melee_ and not duel.act in [Duel.IDLE, Duel.GUARD, Duel.WIND]: jump = false; slide = false
 	if jump: _jbuf = 0.13
@@ -418,7 +421,7 @@ func _move(dt: float) -> void:
 	if lunge_t > 0.0 and is_instance_valid(lunge_at) and lunge_at.alive: # carried into the punch
 		var to := lunge_at.chest() - chest(); var gap := to.length()
 		if gap < 1.9: lunge_t = 0.0; _strike(lunge_at); hv *= 0.35
-		else: var v := to / gap * minf(19.0, (gap - 1.4) / dt); hv = v - up * v.dot(up); vup = v.dot(up)
+		else: var v := to / gap * minf(float(Defs.PUNCH.speed) + gain("speed", "lunge"), (gap - 1.4) / dt); hv = v - up * v.dot(up); vup = v.dot(up)
 		if lunge_t <= dt: lunge_at = null
 	velocity = (hv + up * vup).limit_length(70.0)
 	if not velocity.is_finite(): Game.note("%s: broken speed %s %s" % [callsign, hv, vup]); velocity = Vector3.ZERO; vup = 0.0
@@ -598,29 +601,30 @@ func zone_at(hit: Vector3, dir: Vector3) -> String:
 func melee() -> bool:
 	if duel.on() or handless: return true
 	if swing_t > 0.0 or throw_t > 0.12 or stun_t > 0.0 or fall_t > 0.0: return false
-	swing_t = 0.55; cool = maxf(cool, 0.30); reload_t = 0.0; swap_t = 0.0; ads = false; _punch()
+	swing_t = float(Defs.PUNCH.wait) - gain("speed", "jab"); cool = maxf(cool, 0.30); reload_t = 0.0; swap_t = 0.0; ads = false; _punch()
 	if pilot: pilot.punch()
 	return true
 
-## Quick strike. With an enemy ahead inside five metres it carries you into them.
+## Quick strike. With an enemy ahead close enough it carries you into them: a big step, and with a lot of Speed two.
+func fist_reach() -> float: return float(Defs.PUNCH.reach) + gain("speed", "punch")
 func _punch() -> void:
 	_say("melee", global_position, 0.0, 1.2); protect_t = 0.0; var dir := view_dir(); var from := eye(); var best := punchable()
 	if best == null:
 		if arena.dolls: for o in arena.dolls.reach(from, dir, 1.9, 0.6).slice(0, 1): game.fx.strike(Dolls.chest(o) - dir * 0.25, -dir, dir); arena.dolls.hurt(o, 46.0, "head" if pitch > 0.12 else "limb", dir, self); Sfx.play("clang", Dolls.chest(o), -9.0, 0.9)
 		return
-	if best.chest().distance_to(chest()) < 2.1: _strike(best)
+	if best.chest().distance_to(chest()) < float(Defs.PUNCH.near): _strike(best)
 	elif down(): return # nobody lunges from the floor
 	else: lunge_at = best; lunge_t = 0.32; on_floor = false; _coyote = 0.0
 
 ## Whoever a punch would reach right now. bare: only somebody it would finish.
 func punchable(bare := false) -> Robot:
 	if bare and (duel.on() or down() or swing_t > 0.0): return null
-	var best: Robot = null; var bs := 0.0; var dir := view_dir(); var from := eye()
+	var best: Robot = null; var bs := 0.0; var dir := view_dir(); var from := eye(); var far := fist_reach()
 	for r: Robot in game.robots:
 		if not r.alive or not enemy_of(r) or (bare and (r.shield > 0.0 or r.protect_t > 0.0)): continue
 		var to := r.chest() - from; var d := to.length()
-		if d > 5.4 or (d > 1.2 and to.normalized().dot(dir) < (0.62 if d < 2.6 else 0.90)) or _ray(from, r.chest(), 1): continue
-		var score := to.normalized().dot(dir) + (5.4 - d) * 0.12
+		if d > far or (d > 1.2 and to.normalized().dot(dir) < (0.62 if d < 2.6 else 0.90)) or _ray(from, r.chest(), 1): continue
+		var score := to.normalized().dot(dir) + (far - d) * 0.12
 		if score > bs: bs = score; best = r
 	return best
 
@@ -682,12 +686,12 @@ func use_tactic() -> void:
 ## The Packet Dash. It adds to what the robot already does that way, and leaves the arc of a jump alone; falling, it takes half of that off.
 func dash() -> void:
 	var D := Defs.DASH; if stun_t > 0.0 or dash_wait > 0.0 or dash_t > 0.0 or (duel.on() and duel.stuck()): return
-	var way := Vector3.ZERO if down() or band < float(D.cost) else _dash_way()
-	if way == Vector3.ZERO: # no legs to do it with, no power, or no room: then it costs nothing
+	var way := Vector3.ZERO if down() or dashes < 1.0 else _dash_way()
+	if way == Vector3.ZERO: # no legs to do it with, no cell charged, or no room: then it costs nothing
 		if pilot: Sfx.play("deny")
 		return
-	band -= float(D.cost); dash_wait = float(D.wait); kit_t = 0.0
-	var rise := way.dot(up); var v := velocity.dot(up); _dash = way - up * rise; _dash_v = clampf(velocity.dot(_dash.normalized()) + float(D.more), float(D.least), float(D.most)); _dash_from = global_position; _dash_paid = D.cost; dash_t = float(D.t); sliding = 0.0; _climb = 0.3
+	dashes -= 1.0; dash_wait = float(D.wait); kit_t = 0.0
+	var rise := way.dot(up); var v := velocity.dot(up); _dash = way - up * rise; _dash_v = clampf(velocity.dot(_dash.normalized()) + float(D.more), float(D.least), float(D.most)); _dash_from = global_position; _dash_paid = 1.0; dash_t = float(D.t); sliding = 0.0; _climb = 0.3
 	velocity = _dash * _dash_v + up * maxf(maxf(1.8, v) if on_floor or v >= 0.0 else v * 0.5, rise * _dash_v if rise > 0.0 else -99.0); on_floor = false; _coyote = 0.0
 	var alien: bool = build.kind == "xeno"; _say("dash", global_position, -5.0, 0.78 if alien else 1.06); if alien: _say("stun", global_position, -19.0, 2.1)
 	game.fx.dash(global_position, _dash, up, alien, pilot != null and not pilot.outside()); if game.link and mine: game.tell("dash", [idx, global_position, _dash], false)

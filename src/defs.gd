@@ -44,9 +44,9 @@ const BLAST := {out = 9.5, up = 4.6}
 ## and what they do to where somebody is counts for more than what they do to the plating.
 const ROCKET := {name = "Comet Launcher", slot = "rocket", endless = true, shout = "BONK", dmg = 40.0, rpm = 72.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.6, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.4, move = 1.0, note = "Rocket Bonk",
 	speed = 36.0, wide = 5.5, direct = 34.0, own = 0.12, push = 1.8, juggle = 1.25}
-const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk", duel = BLOWS}
-const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Out of service", duel = BLOWS} # the first of them, put away
-const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 33.0, rpm = 156.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
+const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.05, note = "Lock on, parry, bonk", duel = BLOWS}
+const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.05, note = "Out of service", duel = BLOWS} # the first of them, put away
+const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 33.0, rpm = 156.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.05, note = "Quick and light on the servos. A guard shrugs it off",
 	say = {swing = "slash", hit = "cut", block = "clash"}, verb = "SLICED", shout = "SLICE", bounce = 0.0,
 	duel = {reach = 2.65, carry = 4.4, guard = 0.18, full = 0.66, mass = 1, poise = 0.0,
 		light = [{up = 0.30, down = 0.24, dmg = 33.0, cost = 9.0, push = 2.6, lift = 0.0, weight = 13.0, arc = 0.10, zone = "core"},
@@ -76,14 +76,17 @@ const SHIELD_RATE := 60.0
 const HULL := 70.0        # of a new robot. Comes back slowly, long after the shield has
 const HULL_WAIT := 5.5    # seconds without a scratch before that starts, and how much a second
 const HULL_RATE := 10.0
+## The punch with a gun in the hands. reach: from how far off it still finds somebody, chest to chest; near: closer than that there is nothing to cross; speed: how
+## fast it carries one there; wait: until the next. Speed adds to all of it.
+const PUNCH := {reach = 2.9, near = 2.1, speed = 13.0, wait = 0.66}
 const FIST := 90.0        # a punch finishes anyone whose shield is down, whatever the hull is made of
 const BRAWN := {fist = 0.06, mallet = 0.07, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
-	run = 9.0,          # metres a second, whichever way it runs. There is no sprint: this is what it always has
-	accel = 88.0,       # at its best, halfway up to full speed. It takes an eighth of a second to get there
-	push = 0.72,        # how much of that the first step has, and the last bit before full speed
-	brake = 60.0,       # letting go of the stick
-	skid = 50.0,        # turning round at a run: the feet slide before they push
+	run = 6.5,          # metres a second, whichever way it runs, and 0.46 more for every level of Speed. There is no sprint: to be somewhere else at once there is the dash
+	accel = 36.0,       # at its best, halfway up to full speed. A heavy machine: it takes a quarter of a second to get there, a fifth with all of Speed
+	push = 0.60,        # how much of that the first step has, and the last bit before full speed
+	brake = 36.0,       # letting go of the stick
+	skid = 28.0,        # turning round at a run: the feet slide before they push
 	over = 15.0,        # faster than it can run, out of a slide, a dash or a blast: how quickly that wears off on the ground
 	air = 15.0,         # steering while airborne: half a second to stop a strafe, a whole jump to turn it round
 	flung = 7.5,        # and on the way from a launch pad, or through open space, where a little has to do
@@ -128,10 +131,14 @@ const KIT := {
 	pace = 0.55,        # run speed meanwhile
 }
 ## A short push of its own, on a button of its own. Paid with bandwidth.
-const DASH := {name = "Packet Dash", cost = 25.0, wait = 0.35, t = 0.24, least = 15.0, more = 5.0, most = 25.0, note = "Burst in any direction, even in mid-air"} # metres a second at the least; that much on top of what it already does that way
+const DASH := {name = "Packet Dash", full = 3.0, at = [1, 3, 5], wait = 0.35, t = 0.24, least = 15.0, more = 5.0, most = 25.0, note = "Burst in any direction, even in mid-air"} # full: seconds until a cell has charged again. at: the level of Agility that brings each cell. Then: metres a second at the least; that much on top of what it already does that way
 ## How heavy each gun feels in the hands: 1 is a rifle. Only moves the picture, never the shot.
 const MASS := {"rifle": 1.0, "shotgun": 1.1, "sniper": 1.45, "lmg": 1.8, "smg": 0.7, "pistol": 0.45, "magnum": 0.65, "machpistol": 0.5, "missile": 2.0, "minigun": 2.4, "coil": 1.7, "pulse": 1.2, "thermal": 1.8, "chrono": 1.7, "gravity": 1.6, "mallet": 1.6, "sword": 1.2, "hammer": 1.8}
 const INKED := ["rifle", "shotgun", "sniper", "lmg", "smg", "pistol", "magnum", "machpistol"] # the order of every table of guns
+## What a match can put into everybody's hands at every start instead of their own: [what the menu calls it, what of it is given]. The sidearm is then the pistol for all.
+const STARTS := [["Everyone's own", {}], ["Snipers", {main = "sniper"}], ["Rocket launchers", {main = "missile"}], ["Shotguns", {main = "shotgun"}], ["Hammers", {arm = "hammer"}]]
+## The launcher as something to start with: the one from the arena, with rockets to load it again.
+static var LAUNCHER: Dictionary = (WEAPONS.missile as Dictionary).merged({slot = "main", mag = 4, reserve = 12, reload = 2.6, note = "Four rockets, then load again"}, true)
 const MAINS := ["rifle", "shotgun", "sniper", "lmg", "smg"]
 const SIDES := ["pistol", "magnum", "machpistol"]
 const MUNITIONS := {"explosive": "Explosive grenade", "stun": "Stun grenade"}
@@ -139,22 +146,38 @@ const MUN_START := 2
 const MUN_MAX := 4
 
 const TRAITS := {
-	"speed": {name = "Speed", note = "Faster run, slide and acceleration"},
+	"speed": {name = "Speed", note = "Faster run and slide, quicker off the mark. A longer, faster punch"},
 	"perception": {name = "Perception", note = "Wider radar, tighter aim, longer Light-Sight"},
-	"agility": {name = "Agility", note = "Higher jumps, longer wall-runs, quicker reloads"},
+	"agility": {name = "Agility", note = "More Packet Dashes in a row: 2 at level 3, 3 at level 5. Higher jumps, longer wall-runs, quicker reloads"},
 	"strength": {name = "Strength", note = "Bigger punches that send robots flying. More hull and poise, less recoil"},
 	"software": {name = "Software", note = "More bandwidth and new tactics"},
 }
 const TRAIT_MAX := 5
 const TRAIT_MIN := 1 # everybody starts with this much of everything
+## Nobody can be good at all of it. There are this many slots for the five of them together: whoever fills one up has two left for each of the others. The first five
+## are there from the start, the rest are bought once and can be moved about for nothing.
+const TRAIT_SLOTS := 13
+const EVEN := {speed = 3, perception = 2, agility = 3, strength = 3, software = 2} # the same for all, where a match asks for that
+static func slots_in(d: Dictionary) -> int:
+	var n := 0; for t: String in TRAITS: n += int(d.get(t, 0))
+	return n
+## Cut down to what is allowed: what stands highest gives first.
+static func fitted(d: Dictionary) -> Dictionary:
+	var out := {}; for t: String in TRAITS: out[t] = clampi(int(d.get(t, 0)), TRAIT_MIN, TRAIT_MAX)
+	while slots_in(out) > TRAIT_SLOTS:
+		var most := "software"; for t: String in ["perception", "strength", "agility", "speed"]: if out[t] > out[most]: most = t
+		out[most] -= 1
+	return out
 ## What each level is worth. A robot with everything is a little better at all of it, not another class of robot: between bots of one skill it
 ## comes out about 3 to 2 against a new one (dev/trial.gd). It used to be more than 2 to 1.
-const GAIN := {run = 0.16, accel = 1.5, spread = 0.03, light = 1.5, radar = 8.0, ear = 3.0, jump = 0.10, air = 0.8, wall = 0.07, reload = 0.04, draw = 0.06, servo = 5.0,
+const GAIN := {run = 0.46, accel = 4.0, punch = 0.30, lunge = 1.2, jab = 0.03, spread = 0.03, light = 1.5, radar = 8.0, ear = 3.0, jump = 0.10, air = 0.8, wall = 0.07, reload = 0.04, draw = 0.06, servo = 5.0,
 	hull = 3.0, kick = 0.05, bloom = 0.03, wind = 0.05, band = 8.0, flow = 0.35}
+## How many dashes in a row somebody has in him.
+static func cells(agility: int) -> int: return maxi(1, (DASH.at as Array).filter(func(l: int) -> bool: return agility >= l).size())
 static func levels(n: int) -> Dictionary:
 	var out := {}; for t: String in TRAITS: out[t] = n
 	return out
-static func trait_cost(level: int) -> int: return 2 + level * 2
+static func slot_cost(bought: int) -> int: return 3 + bought # 52 tokens for all eight
 
 const TACTICS := {
 	"firewall": {name = "Firewall", cost = 40.0, need = 1, note = "Drops a wall that stops all fire for 6 seconds"},
@@ -463,11 +486,11 @@ const TIERS := [
 		spar = {wits = 0.40, parry = 0.05, guard = 0.25, dodge = 0.08, nerve = 0.35, wait = [1.3, 2.6], punish = 0.25}},
 	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3,
 		spar = {wits = 0.27, parry = 0.14, guard = 0.42, dodge = 0.14, nerve = 0.55, wait = [0.8, 1.8], punish = 0.50}},
-	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 6,
+	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 5,
 		spar = {wits = 0.20, parry = 0.28, guard = 0.44, dodge = 0.18, nerve = 0.65, wait = [0.6, 1.4], punish = 0.75}},
-	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 10,
+	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 7,
 		spar = {wits = 0.14, parry = 0.45, guard = 0.34, dodge = 0.18, nerve = 0.65, wait = [0.5, 1.2], punish = 0.90}},
-	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 14,
+	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 8,
 		spar = {wits = 0.10, parry = 0.66, guard = 0.18, dodge = 0.15, nerve = 0.65, wait = [0.4, 1.0], punish = 1.0}},
 ]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]

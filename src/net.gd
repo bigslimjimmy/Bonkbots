@@ -13,7 +13,7 @@ signal state_in(data: PackedByteArray, from: int)
 signal left(id: int)                 # host: this player is gone
 signal ended(why: String)            # client: thrown back to the garage
 
-const VERSION := 17                  # raise when the messages or arenas change: both Decks must match
+const VERSION := 18                  # raise when the messages or arenas change: both Decks must match
 const PORT := 27466
 const FIND := 27467
 const MAX := 4
@@ -454,7 +454,8 @@ static func safe(d: Dictionary) -> Dictionary:
 		out.look[Models.SLOTS[i]] = pick.call(look.get(Models.SLOTS[i]), Defs.SETS, "base")
 		for k: String in ["a", "b"]: var c: Variant = look.get(k); out.look[k].append(tint.call(c[i] if c is Array and c.size() == 4 else null, "d8d2c2" if k == "a" else "34383a"))
 	out.loadout = safe_kit(lo, kind)
-	for t: String in Defs.TRAITS: out.traits[t] = clampi(int(tr[t]) if tr.get(t) is int or tr.get(t) is float else 0, Defs.TRAIT_MIN, Defs.TRAIT_MAX)
+	for t: String in Defs.TRAITS: out.traits[t] = int(clampf(float(tr[t]), 0.0, 99.0)) if tr.get(t) is int or tr.get(t) is float else 0
+	out.traits = Defs.fitted(out.traits)
 	return out
 
 ## What a robot of this kind takes along. A robot may carry the other kind's weapons; whether it has learnt to is up to its own Deck.
@@ -469,7 +470,7 @@ static func safe_pack(p: Dictionary) -> Dictionary:
 	if not p.get("rules") is Dictionary or not p.get("order") is Array or not p.get("roster") is Array: return {}
 	var num := func(v: Variant, lo: float, hi: float, other: float) -> float: return clampf(float(v), lo, hi) if v is int or v is float else other
 	var r: Dictionary = p.rules; var out := {rules = {}, order = [], roster = [], mallet_round = int(num.call(p.get("mallet_round"), -1, 99, -1))}
-	for k: Array in [["mode", 0, 2, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, Defs.TIERS.size() - 1, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["arms", 0, 2, 0], ["pals", 0, 1, 0], ["even", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
+	for k: Array in [["mode", 0, 2, 0], ["bots", 0, 11, 7], ["rounds", 1, 9, 1], ["cap", 0, 999, 0], ["diff", 0, Defs.TIERS.size() - 1, 1], ["map", -1, Defs.MAPS.size(), 0], ["mallet", 0, 2, 1], ["arms", 0, 2, 0], ["start", 0, Defs.STARTS.size() - 1, 0], ["pals", 0, 1, 0], ["even", 0, 1, 0]]: out.rules[k[0]] = int(num.call(r.get(k[0]), k[1], k[2], k[3]))
 	out.rules.minutes = num.call(r.get("minutes"), 0.1, 60, 5)
 	for i: Variant in p.order: if i is int and i >= 0 and i < Defs.MAPS.size(): out.order.append(i)
 	for e: Variant in p.roster: if e is Dictionary: var s := safe(e); s.id = int(num.call(e.get("id"), 0, 9999, 0)); s.team = int(num.call(e.get("team"), 0, 1, 0)); out.roster.append(s)

@@ -188,30 +188,30 @@ func _dashes(g: Match) -> void:
 	box.call(Vector3(90, 1, 90), Vector3(0, -0.5, 0))
 	var go := func(stick: Vector2, pitch_ := 0.0) -> Array: # how far in a third of a second, and what it cost
 		p.velocity = Vector3.ZERO; p.global_position = at + Vector3.UP * 0.05; p.aim_basis = Basis(); p.pitch = pitch_; p.dash_t = 0.0; p.dash_wait = 0.0; p._climb = 0.0; p.protect_t = 99.0; p.stun_t = 0.0
-		p.mv = Vector2.ZERO; await ticks(8); p.band = 80.0; p.mv = stick; var from := p.global_position; p.velocity = Vector3.ZERO; p.dash()
+		p.mv = Vector2.ZERO; await ticks(8); p.dashes = 1.0; p.mv = stick; var from := p.global_position; p.velocity = Vector3.ZERO; p.dash()
 		for i in 20: p.mv = stick; await ticks(1)
-		var v := p.global_position - from; return [Vector2(v.x, v.z).length(), 80.0 - p.band, v]
-	var a: Array = await go.call(Vector2.ZERO); ok("a dash straight on from standing", a[0] > 3.0 and a[1] > 15.0, a)
+		var v := p.global_position - from; return [Vector2(v.x, v.z).length(), 1.0 - p.dashes, v]
+	var a: Array = await go.call(Vector2.ZERO); ok("a dash straight on from standing", a[0] > 3.0 and a[1] > 0.8, a)
 	a = await go.call(Vector2.ZERO, -1.2); ok("looking at the floor doesn't aim it into the floor", a[0] > 3.0, a)
 	for s: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0.6, 0.6)]: a = await go.call(s); ok("a dash any way the stick goes", a[0] > 3.0 and Vector2(a[2].x, -a[2].z).normalized().dot(s.normalized()) > 0.95, [s, a])
 	var c: CollisionShape3D = box.call(Vector3(30, 0.7, 30), Vector3(0, 0, -16.4)); a = await go.call(Vector2(0, 1)); ok("over a kerb", a[0] > 3.0, a); c.free()
 	c = box.call(Vector3(30, 1.2, 0.4), Vector3(0, 0, -2.2)); a = await go.call(Vector2(0, 1)); ok("a low wall two metres off: it goes at least that far", a[0] > 1.3, a); c.free()
 	c = box.call(Vector3(30, 1, 30), Vector3(0, 2.6, -16.0), 0.35); a = await go.call(Vector2(0, 1)); ok("up a slope", a[0] > 2.5, a); c.free()
 	c = box.call(Vector3(30, 6, 1), Vector3(0, 3, -1.0)); a = await go.call(Vector2(0.5, 1)); ok("along a wall that is in the way", a[0] > 2.0, a)
-	a = await go.call(Vector2(0, 1)); ok("face to a wall it costs nothing", a[1] < 1.0, a); a = await go.call(Vector2(0, -1)); ok("and away from it, it goes", a[0] > 3.0, a); c.free()
+	a = await go.call(Vector2(0, 1)); ok("face to a wall it costs nothing", a[1] < 0.01, a); a = await go.call(Vector2(0, -1)); ok("and away from it, it goes", a[0] > 3.0, a); c.free()
 	# without legs there is no dash; mended, or with the next robot, there is
 	for how: String in ["mended", "scrapped"]:
-		p.global_position = at + Vector3.UP * 0.05; p.velocity = Vector3.ZERO; await ticks(4); p.lose_leg(g.robots[1], "rifle", Vector3.FORWARD, -2); await ticks(2); p.band = 80.0; p.dash_wait = 0.0; p.dash(); var lying := p.band
+		p.global_position = at + Vector3.UP * 0.05; p.velocity = Vector3.ZERO; await ticks(4); p.lose_leg(g.robots[1], "rifle", Vector3.FORWARD, -2); await ticks(2); p.dashes = 1.0; p.dash_wait = 0.0; p.dash(); var lying := p.dashes
 		if how == "mended": p.regrow()
 		else: p.spawn({pos = at + Vector3.UP * 0.05, up = Vector3.UP, yaw = 0.0})
-		await ticks(4); ok("no legs, then %s: no dash until then" % how, lying >= 79.9 and p.lost < 0, [lying, p.lost])
+		await ticks(4); ok("no legs, then %s: no dash until then" % how, lying >= 0.99 and p.lost < 0, [lying, p.lost])
 	a = await go.call(Vector2(0, 1)); ok("and it dashes", a[0] > 3.0, a)
 	if _dir != "": # what it looks like: another one's from the side, then one's own
 		var o: Robot = g.robots[1]; L.set_process(true); var plate := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(90, 1, 90); plate.mesh = pm; plate.position.y = -0.5; var grey := StandardMaterial3D.new(); grey.albedo_color = Color("6d7278"); plate.material_override = grey; fl.add_child(plate)
 		for alien: bool in [false, true]:
 			p.spawn({pos = at + Vector3(0, 0.05, 0), up = Vector3.UP, yaw = 0.0}); o.spawn({pos = at + Vector3(2.6, 0.05, 6.0), up = Vector3.UP, yaw = -PI * 0.5}); L.view = Basis(); L.tilt = -0.05; await ticks(50); L.view = Basis(); L.tilt = -0.05; await ticks(6); var n_: String = ["anthro", "xeno"][int(alien)]
-			o.build.kind = n_; o.band = 90.0; o.mv = Vector2(0, 1); o.dash(); await ticks(5); await _pic("dash_%s_seen" % n_); await ticks(5); await _pic("dash_%s_seen2" % n_); await ticks(60)
-			p.build.kind = n_; p.band = 90.0; p.dash_wait = 0.0; p.dash(); await ticks(4); await _pic("dash_%s_own" % n_); await ticks(40)
+			o.build.kind = n_; o.dashes = 1.0; o.mv = Vector2(0, 1); o.dash(); await ticks(5); await _pic("dash_%s_seen" % n_); await ticks(5); await _pic("dash_%s_seen2" % n_); await ticks(60)
+			p.build.kind = n_; p.dashes = 1.0; p.dash_wait = 0.0; p.dash(); await ticks(4); await _pic("dash_%s_own" % n_); await ticks(40)
 		plate.queue_free()
 		L.set_process(false)
 	await _nades(g, at, box)
@@ -545,7 +545,7 @@ func _ready() -> void:
 	for i in Menu.TABS.size(): m.menu.open(i); await get_tree().process_frame; ok("garage tab %s has rows" % Menu.TABS[i], m.menu.buttons().size() > 0)
 	ok("both robots stand beside the page", Menu.AT.keys().all(func(k: String) -> bool: return absf(m.menu.rigs[k].position.x - Menu.AT[k]) < 0.01), Menu.AT.keys().map(func(k: String) -> Vector3: return m.menu.rigs[k].position))
 	var t0: int = Game.line.tokens; m.menu.open(Menu.UPGRADES); await get_tree().process_frame
-	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("buying Speed 2 costs 4 tokens", Game.line.traits.speed == 2 and Game.line.tokens == t0 - 4, Game.line)
+	var up_: Button = m.menu.buttons()[0]; up_.pressed.emit(); ok("the first new slot costs 3 tokens and goes into Speed", Game.line.traits.speed == 2 and Game.line.slots == 1 and Game.line.tokens == t0 - 3, Game.line)
 	Game.line.tokens = 0; m.menu.open(Menu.UPGRADES); await get_tree().process_frame; m.menu.buttons()[0].pressed.emit(); ok("can't buy without tokens", Game.line.traits.speed == 2 and Game.line.tokens == 0)
 	await _two_kinds(m)
 	Game.save(); Game.line.tokens = 99; Game._load(); ok("profile saves and loads", Game.line.tokens == 0 and Game.line.traits.speed == 1 and Game.line.loadout.main == "rifle")
@@ -703,7 +703,7 @@ func _ready() -> void:
 	set_up.call(8.0); await ticks(2); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("shield soaks damage first", v.shield == 40.0 and v.hull == v.hull_max, [v.shield, v.hull]); v.hurt(60.0, p, "rifle", "limb", Vector3.FORWARD); ok("then the hull", v.shield == 0.0 and v.hull == v.hull_max - 20.0, [v.shield, v.hull])
 	v.set_physics_process(true); v.global_position = pad.pos; await ticks(180); ok("no regeneration before 4 seconds", v.shield == 0.0, [v.shield, v.hull, v.alive, v.deaths, v.hurt_t, g.feed]); await ticks(190); ok("shield is back after six", v.alive and v.shield == 100.0, [v.alive, v.shield])
 	# melee: lunge closes the gap, a hit from behind is fatal
-	set_up.call(4.2); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("lunge lands from four metres", v.shield < 30.0 and v.alive, [v.shield, v.hull])
+	var had_: Dictionary = p.traits; p.traits = Defs.levels(1); set_up.call(4.2); await ticks(2); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("a punch with a gun in the hands doesn't reach four metres", v.shield == 100.0, v.shield); p.traits = Defs.levels(5); set_up.call(4.2); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("with all of Speed it does", v.shield < 30.0 and v.alive, [v.shield, v.hull]); p.traits = Defs.levels(1); set_up.call(2.9); await ticks(2); v.aim_basis = Basis(Vector3.UP, PI); p.set_physics_process(true); p.cool = 0.0; p.swing_t = 0.0; p.melee(); await ticks(16); ok("and from three it always lands", v.shield < 30.0 and v.alive, [v.shield, v.hull]); p.traits = had_
 	set_up.call(1.8); await ticks(2); p.swing_t = 0.0; p.melee(); await ticks(2); ok("a strike from behind is fatal", not v.alive); p.set_physics_process(true)
 	# Strength: every level hits harder and throws further
 	var blows := []; var had: Dictionary = p.traits; p.set_physics_process(false)
