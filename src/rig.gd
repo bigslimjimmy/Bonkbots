@@ -189,7 +189,8 @@ func _clasp(i: int, at: Vector3, pole: Vector3, dt: float, off := 0.0, there := 
 	var h: Dictionary = (Holds.R if i else Holds.L)[gun_key]; var t := Transform3D(Basis(h.q as Quaternion), h.o); t.origin.z = at.z; var X := gun.transform * Transform3D(Basis(), Vector3(at.x, at.y, 0)); var a := X.basis.z; var c := t.basis.y.z
 	var was := atan2(-t.basis.y.x, t.basis.y.y); var want := 0.0 if is_nan(_round[i]) else _round[i]; var w := Vector3.ZERO; var e := Vector3.ZERO; var asked := pole; if live and _side[i] != Vector3.ZERO: pole = aim.basis.inverse() * _side[i] # the hand turns to where the elbow really is
 	for q in (2 if _close or not live else 1):
-		w = X * (Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t).origin; e = _elbow(i, w, pole, a, c); var y := X.basis.inverse() * (e - w).normalized(); if Vector2(y.x, y.y).length() > 0.12: want = atan2(-y.x, y.y) - was
+		var had := want; w = X * (Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t).origin; e = _elbow(i, w, pole, a, c); var y := X.basis.inverse() * (e - w).normalized(); if Vector2(y.x, y.y).length() > 0.12: want = atan2(-y.x, y.y) - was
+		if absf(angle_difference(had, want)) < 0.02: break # it sits as it did a frame ago
 	var sure := Transform3D(Basis(Vector3.BACK, want), Vector3.ZERO) * t; w = X * sure.origin; e = _elbow(i, w, pole, a, c); var worst := (X.basis * sure.basis.y).angle_to(e - w)
 	if worst > 0.85: # close to the shoulder that doesn't settle: look all the way round
 		var from := want; var base := 0.0 if is_nan(_round[i]) else _round[i]; worst += 0.12 * absf(angle_difference(base, want))

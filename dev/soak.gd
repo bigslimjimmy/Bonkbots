@@ -9,6 +9,7 @@ var opt := {map = "0", secs = "60", seed = "1", start = "0", # which of Defs.STA
 	 cruel = false, calm = false, peace = false}
 var worst := 0.0; var worst_at := ""; var t := 0.0; var last := 0; var bad := 0; var voids := 0; var top := 0.0; var far := 0.0; var n := 0
 var stage := ""
+var _path := {}
 var was_dead := {}
 var high := {}; var since := {}; var stuck := {}; var falls := 0; var swims := 0; var cooked := 0 # --calm: seconds spent at each height, where each was last seen to move
 
@@ -45,6 +46,10 @@ func _physics_process(dt: float) -> void:
 	for r: Robot in g.robots:
 		var p: Vector3 = r.global_position
 		if not p.is_finite() or not r.velocity.is_finite() or not r.aim_basis.is_finite(): say("%s is not a number: at %s going %s" % [r.callsign, p, r.velocity]); r.global_position = Vector3(0, 20, 0); r.velocity = Vector3.ZERO; r.aim_basis = Basis(); r.up = Vector3.UP; continue
+		if OS.get_cmdline_user_args().has("--where"):
+			var q: Array = _path.get(r, []); q.append([p, r.velocity, r.on_floor, r.dash_t > 0.0, r.sliding > 0.0, r.wallrun, r.lunge_t, r.get_meta("did", "")]); if q.size() > 5: q.pop_front()
+			if g.arena.kind == "halls" and p.y < -0.6 and q.size() > 1 and q[-2][0].y >= -0.6: print("SOAK   %s went through the floor at t=%.1f: %s" % [r.callsign, t, "\n        ".join(q.map(func(e: Array) -> String: return str(e)))])
+			_path[r] = q
 		if r.alive: top = maxf(top, p.y); far = maxf(far, maxf(absf(p.x), absf(p.z)))
 		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1; if OS.get_cmdline_user_args().has("--where"): print("SOAK   gone from %s going %s, at %s (%s)" % [r._good.origin.snapped(Vector3.ONE * 0.1), r.velocity.snapped(Vector3.ONE * 0.1), (r.brain._dry if r.brain else Vector3.ZERO).snapped(Vector3.ONE * 0.1), r.brain.goal_what if r.brain and "goal_what" in r.brain else ""])
 		was_dead[r] = not r.alive
