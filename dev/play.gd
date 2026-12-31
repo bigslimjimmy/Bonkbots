@@ -83,7 +83,12 @@ func _ground(m: Node) -> void:
 	var steps := []; for i in 14: steps.append(slab(Vector3(4, 0.25 * (i + 1), 0.42), Transform3D(Basis(), Vector3(0, 0.125 * (i + 1), -0.42 * i))))
 	steps.append(slab(Vector3(4, 3.5, 12), Transform3D(Basis(), Vector3(0, 1.75, -0.42 * 13.5 - 6.0)))); await ticks(2); s = await drive.call(Vector3(0, 0.02, 8.0), 0.0, Vector2(0, 1), 170); var a0 := int(s.y.find_custom(func(y: float) -> bool: return y > 0.1)); var a1 := int(s.y.find_custom(func(y: float) -> bool: return y > 3.4))
 	var d2: Dictionary = await drive.call(Vector3(0, 3.52, -14.0), PI, Vector2(0, 1), 130); note("14 steps: ticks up (at full speed %d), off the floor, down off the floor" % int(0.42 * 13 / top * 60.0), [a1 - a0, s.air, d2.air]); if "--trace" in OS.get_cmdline_user_args(): print("RESULT trace ", s.v.slice(a0 - 3, a0 + 40).map(func(x: float) -> float: return snappedf(x, 0.1)), s.y.slice(a0 - 3, a0 + 40).map(func(x: float) -> float: return snappedf(x, 0.01)))
-	ok("stairs are run up without losing much", a0 >= 0 and a1 > a0 and a1 - a0 < 0.42 * 13 / top * 60.0 * 1.25, [a0, a1]); for c: Node in steps: c.free()
+	ok("stairs are run up without losing much", a0 >= 0 and a1 > a0 and a1 - a0 < 0.42 * 13 / top * 60.0 * 1.25, [a0, a1])
+	var hung := [] # and from wherever one starts, however gently: nobody comes to a stop against a riser
+	for push_: float in [1.0, 0.3]:
+		for i in 5: var c := await drive.call(Vector3(0, 0.02, 0.75 + 0.03 * i), 0.0, Vector2(0, push_), int(30 + 35 / push_)) as Dictionary; if c.y[-1] < 0.9: hung.append([push_, i, snappedf(c.y[-1], 0.01)])
+	ok("stairs can be started on from close by, at any pace", hung.is_empty(), hung)
+	for c: Node in steps: c.free()
 	# in the air
 	put(p, Vector3(0, 0.02, 30)); for i in 40: p.mv = Vector2(0, 1); await ticks(1)
 	var x0 := p.global_position.x; p.jump = true; var air := 0

@@ -5,7 +5,8 @@ extends Node
 ## --peace: nobody sees anybody, and each is timed from the bottom of the hole to the top, then put back.
 ## --calm leaves them alone and counts where they go, how often they get stuck and how many they bonk.
 var g: Match
-var opt := {map = "0", secs = "60", seed = "1", cruel = false, calm = false, peace = false}
+var opt := {map = "0", secs = "60", seed = "1", start = "0", # which of Defs.STARTS everyone begins with
+	 cruel = false, calm = false, peace = false}
 var worst := 0.0; var worst_at := ""; var t := 0.0; var last := 0; var bad := 0; var voids := 0; var top := 0.0; var far := 0.0; var n := 0
 var stage := ""
 var was_dead := {}
@@ -22,7 +23,7 @@ func _ready() -> void:
 func _run() -> void:
 	var maps: Array = range(1, Defs.MAPS.size() + 1) if int(opt.map) == 0 else [int(opt.map)]; var failed := 0
 	for m: int in maps:
-		get_parent().start({mode = 1, bots = 9, diff = 2, map = m, rounds = 1, minutes = 60.0, cap = 0, mallet = 1}, true)
+		get_parent().start({mode = 1, bots = 9, diff = 2, map = m, rounds = 1, minutes = 60.0, cap = 0, mallet = 1, start = int(opt.start)}, true)
 		g = get_parent().game; t = 0.0; worst = 0.0; bad = 0; voids = 0; swims = 0; top = 0.0; far = 0.0; was_dead.clear()
 		while g.state != "live": await get_tree().physics_frame
 		last = Time.get_ticks_usec()

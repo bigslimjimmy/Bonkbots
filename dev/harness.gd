@@ -46,7 +46,7 @@ func _ready() -> void:
 		Game.data.set.gun_view = int(a.has("over")) # --over: with a gun, seen over the shoulder
 		Game.data.set.melee_view = int(a.has("eyes")) # --eyes: a mallet round through the robot's own eyes
 		Engine.time_scale = float(a.get("speed", "1")); Engine.max_physics_steps_per_frame = 32
-		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), arms = int(a.get("arms", "0")), mallet = int(a.get("mallet", "1"))}, true)
+		m.start({mode = int(a.get("mode", "0")), bots = int(a.get("bots", "7")), minutes = float(a.get("mins", "5")), rounds = int(a.get("rounds", "1")), cap = 0, diff = int(a.get("diff", "1")), map = int(a.get("map", "1")), arms = int(a.get("arms", "0")), mallet = int(a.get("mallet", "1")), start = int(a.get("start", "0"))}, true)
 	next = float(a.get("first", "5"))
 	if a.has("hear"): _rec = AudioEffectRecord.new(); AudioServer.add_bus_effect(0, _rec); _rec.set_recording_active(true)
 

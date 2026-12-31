@@ -23,7 +23,7 @@ func _ready() -> void:
 	if OS.get_name() == "Windows" and a.share.begins_with("/"): a.share = "Z:" + a.share # under Proton
 	if a.has("stun"): Net.stun = Array(a.stun.split(",")).map(func(q: String) -> Array: return [q.get_slice(":", 0), int(q.get_slice(":", 1))])
 	Net.meet.base = a.get("board", ""); Net.doors = a.has("doors"); Game.data.callsign = a.me; get_parent().net_ai = not a.has("idle"); out = FileAccess.open("%s/%s.log" % [a.share, a.me], FileAccess.WRITE)
-	for k: String in ["map", "mode", "minutes", "rounds", "mallet", "diff"]: if a.has(k): Game.data.rules[k] = float(a[k]) if k == "minutes" else int(a[k])
+	for k: String in ["map", "mode", "minutes", "rounds", "mallet", "arms", "start", "diff"]: if a.has(k): Game.data.rules[k] = float(a[k]) if k == "minutes" else int(a[k])
 	for k: String in ["bots", "pals"]: if a.has(k): Game.data.net[k] = int(a[k])
 	get_parent().to_menu(); get_parent().menu.open(Menu.FRIENDS)
 	Net.ended.connect(func(w: String) -> void: note("ENDED " + w))

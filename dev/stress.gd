@@ -10,7 +10,7 @@ class Watch extends Node: # one before everybody else and one after
 	func _physics_process(_d: float) -> void:
 		if last: boss.p_phys += Time.get_ticks_usec() - boss.q0; boss.steps += 1
 		else: boss.q0 = Time.get_ticks_usec()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", start = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 
@@ -22,7 +22,7 @@ func _ready() -> void:
 	process_physics_priority = 5000
 	if opt.taught: get_tree().node_added.connect(func(n: Node) -> void: if n is GeometryInstance3D or n is Light3D or n is CanvasItem: _news[0].append(n))
 	if opt.who: add_child(load("res://dev/who.gd").new())
-	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet), arms = int(opt.arms)}, true)
+	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet), arms = int(opt.arms), start = int(opt.start)}, true)
 
 ## --cuts: switches one thing off at a time, three seconds each, four times round, and prints how long the main thread is at work per frame without it.
 var cut := -1; var undo := Callable(); var cost := {}; var busy0 := 0; var n0 := 0; var fr := 0; var cut_t := 0.0

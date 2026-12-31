@@ -471,9 +471,10 @@ func _step_up(dt: float) -> bool:
 	var run := velocity - up * velocity.dot(up)
 	if run.length() < 0.3: return false
 	var go := run * dt; var k := KinematicCollision3D.new(); var steep := cos(floor_max_angle)
-	if not test_move(global_transform, go, k): return false
+	var feel := go + run.normalized() * 0.03 # a slow robot is held off the riser by more than it moves in a tick: without this one that has come to a stop there never gets up
+	if not test_move(global_transform, feel, k): return false
 	if k.get_normal().dot(up) > steep: # it grazes the tread it stands on first: is there a riser behind that?
-		if not test_move(global_transform.translated(up * 0.03), go, k) or k.get_normal().dot(up) > steep: return false
+		if not test_move(global_transform.translated(up * 0.03), feel, k) or k.get_normal().dot(up) > steep: return false
 	if k.get_normal().dot(up) < -0.1: return false
 	var t := global_transform.translated(up * STEP); var rise := 0.0
 	if test_move(global_transform, up * STEP): return false

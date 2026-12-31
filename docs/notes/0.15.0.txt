@@ -1,0 +1,20 @@
+The weight update: a heavier run with a dash to break out of it, sword arms that move like arms, and builds you have to choose.
+
+# New
+- Thirteen upgrade slots for all five upgrades together. Fill one to 5 of 5 and the other four stand at 2. Slots move freely between upgrades on the UPGRADES page, and you keep every token you spent beyond what the thirteen cost.
+- Packet Dash runs on cells of its own. You start with one, Agility 3 gives you two and Agility 5 three. Cells come back one after the other, and the dash no longer uses your bandwidth.
+- "Everyone starts with", for single matches and with friends: their own guns, or the same for everybody. Snipers, rocket launchers, shotguns or hammers.
+- Online, your friends' names float over their heads. Team mates always, opponents while you can see them.
+
+# Better
+- Robots run slower and heavier. They take a moment to get going, a moment to stop, and Speed is worth more than before.
+- Swords are held the way a person holds one: hilt at the hip, point at the opponent, elbows down, and in one hand with the blade up and ahead when nobody is near. Cuts come from the shoulders and hips. Hammers got the same treatment.
+- Melee is a little slower on its feet.
+- A punch with a gun in hand reaches less far and pulls you in less. Speed gives some of both back and makes it quicker.
+
+# Fixed
+- A robot that walked slowly, or stopped, close against a step could stay stuck there. It climbs now.
+- Arms, legs and weapons no longer run through a robot's own body when it stands ready, runs, strafes or runs along a wall.
+- On the curved glass display, the dash and kit row keeps clear of the compass.
+
+Friends who play together all need 0.15.0.
