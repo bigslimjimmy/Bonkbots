@@ -258,7 +258,8 @@ func _callouts(p: Pilot) -> void:
 	if game.state != "live": return
 	for e: Variant in _met:
 		if not is_instance_valid(e) or not (e as Robot).alive or game.player.duel.foe == e: continue # whoever one is locked on to has a name already
-		var o: Robot = e; var head := o.global_position + o.up * 1.95; if p.cam.is_position_behind(head): continue
+		var o: Robot = e; if game.link != null and o.pid != 0: continue # a friend is called by name, see _names
+		var head := o.global_position + o.up * 1.95; if p.cam.is_position_behind(head): continue
 		var s := p.cam.unproject_position(head); var a := clampf(3.2 - float(_met[e]), 0.0, 1.0); if s.distance_to(size * 0.5) < 90.0 and p._ads < 0.5: a = 1.0
 		if a <= 0.0: continue
 		var k: String = o.build.get("kind", "anthro"); var col := Style.soft(Color("ff8a78"), a); var d := head.distance_to(p.cam.global_position); var up := clampf(500.0 / maxf(d, 4.0), 14.0, 60.0); var set_: String = String(Defs.SETS[o.look_def.get("torso", "base")].name).to_upper() if Defs.SETS.has(o.look_def.get("torso", "base")) else "UNIT"
