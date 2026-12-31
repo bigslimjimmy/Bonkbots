@@ -8,7 +8,7 @@ const TEXT := ["M-09 COMBAT", "CAUTION: ACTUATOR", "T4-COMBAT", "AN-04 CARBINE",
 	"UNIT 07", "SAFE  SEMI  AUTO", "5.56 SOLAR CELL", "DO NOT PAINT", "BATT. 48V", "EXHAUST - HOT", "SECTOR 4", "MADE UNDER THE SUN", "H-90 INDUSTRIAL", "COMET", "TEMPEST", "||| |||| | ||| ||", "/////////////", "CELL A", "CELL B", "OPTICS - CLEAN DAILY",
 	"SCL-8", "PAR-4", "TBR-12", "CPB-6", "GAP-1", "SOLARIS COIL-LANCE", "PULSE-ARC", "THERMAL RUPTURER", "CHRONO-PLASMA", "GRAVITY-ARC", "KEEP RINGS CLEAR", "PLASMA: DO NOT DRINK", "CORE 4200 K", "THIS PART SPINS", "CRYSTAL - KEEP DRY", "CHARGE BEFORE USE"]
 
-## While this is on, big dark pieces are left out: armour is made as shells alone, the underharness (dev/harness.gd) brings what lies below.
+## While this is on, big dark pieces are left out: armour is made as shells alone, the underharness (dev/underharness.gd) brings what lies below.
 ## Screws, slots and vents stay. keep(): a material that stays whatever its size.
 static var bare := false
 static func keep(m: Array) -> Array: return [m[0], m[1], true]

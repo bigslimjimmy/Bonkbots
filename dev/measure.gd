@@ -2,7 +2,7 @@ extends SceneTree
 ## Dev only: where the shells of the base robots end, slice by slice: the table SHEET in dev/tailor.gd, that every other armour is cut to.
 ##   godot --headless --path . --script dev/measure.gd
 func _initialize() -> void:
-	var T: GDScript = load("res://dev/tailor.gd"); var Bots: GDScript = load("res://dev/forge_bots.gd"); var Under: GDScript = load("res://dev/harness.gd")
+	var T: GDScript = load("res://dev/tailor.gd"); var Bots: GDScript = load("res://dev/forge_bots.gd"); var Under: GDScript = load("res://dev/underharness.gd")
 	for kind: String in ["anthro", "xeno"]:
 		print("ROW 	\"", kind, "\": {")
 		for what: String in T.SHEET[kind]:

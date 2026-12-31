@@ -402,7 +402,7 @@ static func head_proto(b) -> void:
 ## The size they were modelled at; dev/tailor.gd brings them to the owner's sheet.
 const WAS := {hips = 0.970, thigh = 0.440, shin = 0.435, hipw = 0.132, aim = 0.408, neck = 0.562, shoulder = 0.226, armu = 0.285, arml = 0.355}
 static func part(set_: String, what: String, left := false) -> Array:
-	var o: Array; var was := WAS; var Loader: GDScript = load("res://dev/forge_loader.gd"); var Under: GDScript = load("res://dev/harness.gd"); Smith.bare = Under.has("anthro", what) and not (set_ == "heavy" and what == "foot")
+	var o: Array; var was := WAS; var Loader: GDScript = load("res://dev/forge_loader.gd"); var Under: GDScript = load("res://dev/underharness.gd"); Smith.bare = Under.has("anthro", what) and not (set_ == "heavy" and what == "foot")
 	match set_:
 		"heavy": o = Loader.part(what, left); was = Loader.Q
 		"base": o = load("res://dev/forge_rcu.gd").part(what) # drawn to size

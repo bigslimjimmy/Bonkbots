@@ -38,7 +38,7 @@ static func ball(b, p: Vector3, r: float, w: float) -> void:
 	for g: float in GG: b.hoop(p + X * g * w * 0.92, X, r * 0.74, r * 0.20, r * 0.24, RING, 24, 0.003); b.cyl(p + X * g * w * 0.80, p + X * g * w * 1.04, r * 0.40, D2, 16, 0.002)
 
 static func part(set_: String, what: String, left := false) -> Array:
-	var Under: GDScript = load("res://dev/harness.gd"); Smith.bare = Under.has("xeno", what); var o: Array = load("res://dev/forge_mk2.gd").part(what, left) if set_ == "heavy" else (load("res://dev/forge_xrcu.gd").part(what) if set_ == "base" else _part(set_, what)); Smith.bare = false; if what == "torso": Under.tidy(o[0], set_ == "base")
+	var Under: GDScript = load("res://dev/underharness.gd"); Smith.bare = Under.has("xeno", what); var o: Array = load("res://dev/forge_mk2.gd").part(what, left) if set_ == "heavy" else (load("res://dev/forge_xrcu.gd").part(what) if set_ == "base" else _part(set_, what)); Smith.bare = false; if what == "torso": Under.tidy(o[0], set_ == "base")
 	if set_ != "base": load("res://dev/tailor.gd").fit(o, "xeno", what, WAS) # the base is drawn to size
 	if Under.has("xeno", what): Under.dress(o[0], Under.part("xeno", what)) # the shells go over the one skeleton all of them share
 	return o

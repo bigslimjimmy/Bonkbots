@@ -3,7 +3,7 @@ extends SceneTree
 ##   TO=<folder> godot --headless --path . --script dev/fresh.gd -- anthro:scout [bare]
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
-	var M: GDScript = load("res://src/models.gd"); var Bots: GDScript = load("res://dev/forge_bots.gd"); var Under: GDScript = load("res://dev/harness.gd"); var A := OS.get_cmdline_user_args(); var kd := A[0].get_slice(":", 0); var st := A[0].get_slice(":", 1); var bare := "bare" in A
+	var M: GDScript = load("res://src/models.gd"); var Bots: GDScript = load("res://dev/forge_bots.gd"); var Under: GDScript = load("res://dev/underharness.gd"); var A := OS.get_cmdline_user_args(); var kd := A[0].get_slice(":", 0); var st := A[0].get_slice(":", 1); var bare := "bare" in A
 	var l: float = M.frame(M.whole(kd)).arml; var n := 0
 	for what: String in ["torso", "head", "pelvis"] + (["neck", "armu", "arml", "legu", "legl", "meta", "foot"] if kd == "xeno" else ["armu", "arml", "legu", "legl", "foot", "pad"]):
 		var b; var o := []
