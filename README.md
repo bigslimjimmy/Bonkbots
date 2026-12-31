@@ -21,8 +21,12 @@ Sky and landscape keys for a map in `defs.gd`: `moon`, `giant`, `moonlet` = [bea
 
 ## Controls (Settings > Button layout has "Classic" too)
 RT fire, LT throw, click right stick = zoom on/off, click left stick = slide (standing still = crouch; there is no sprint, a robot always runs at full speed), B melee, Y swap weapon, X tactic,
-LB Packet Dash, D-pad up = Part Kit (puts lost limbs back), RB reload, held over a weapon = pick it up, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct.
+LB Packet Dash (one cell, two from Agility 3, three at Agility 5; `Defs.DASH`), D-pad up = Part Kit (puts lost limbs back), RB reload, held over a weapon = pick it up, A jump, D-pad left/right choose tactic, hold D-pad down = self-destruct.
 With a hammer or sword: RB light blow, RT heavy, Y low sweep, LT guard (late = parry), B dodge, R3 lock on. Keyboard: Shift or E dash, H kit, F pick up or sweep, V dodge or melee, X tactic, Caps Lock walk, Ctrl slide or (held, standing) crouch. View switches between first and third person, held it shows the scores. F11: full screen or a window.
+
+## Upgrades
+Thirteen slots for all five together (`TRAIT_SLOTS`), one of each is given. A new slot costs 3 tokens and one more every time; moving slots is free. `Defs.fitted()` cuts anything above that down, in saves and in what comes over the network.
+"Everyone starts with" (`Defs.STARTS`, rule `start`) puts the same weapon into everybody's hands at every start; hammers make every round a mallet round.
 
 ## Friends
 FRIENDS page: host, or join from the list (same Wi-Fi) or with the host's code of eight letters (internet). Up to 4 players.
@@ -61,5 +65,6 @@ bot matches: `dev/harness.gd` lists the options; `dev/shoot.sh DIR NAME --map=1`
 `--sights=0` photographs every gun aimed (`--hip` from the hip), `--menu --tab=N` the menus, `--board` the scoreboard, `--hull=0.2` a damaged robot, `--die=S` the death page.
 `--split=S` freezes a match after S seconds and prints what each layer of the HUD costs the GPU; for timing a match add `--first=900`, saving pictures takes half a second each.
 `dev/studio.gd` renders robots and guns alone. `dev/tour.sh DIR 1 2 3` stills of arenas; `-- --walk --sandbox --map=N` (headless) runs a robot off every spawn point and reports snags.
+How robots hold themselves: `dev/limbs.gd` (how deep arms, legs and weapon sink into the body, and with `JOINTS=1` how the elbows and wrists bend; `PICS=` takes pictures), `dev/ease.gd` (finds poses that are easy to hold), `dev/bulk.gd` (writes `src/bulk.gd`, the outline of every chest: run it after changing a torso or legs), `dev/tick.gd` (what one robot's movements cost a frame).
 After adding a script with `class_name`, run the engine once with `--headless --path . --import`.
 Save file: `~/.local/share/godot/app_userdata/Bonk Bots/pilot.json`
