@@ -22,6 +22,12 @@ func go() -> void:
 			elif o and o.shader.resource_path.get_file() == "build.gdshader": g.material_override = w
 			elif g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			else: g.visible = false
+	if a.has("limit"): var l := str(a.limit).split_floats(","); RenderingServer.screen_space_roughness_limiter_set_active(l[0] > 0.0, l[0], l[1])
+	if a.has("msaa"): root.msaa_3d = int(a.msaa) as Viewport.MSAA
+	if a.has("scale"): root.scaling_3d_scale = float(a.scale)
+	if a.has("aa"): root.screen_space_aa = int(a.aa) as Viewport.ScreenSpaceAA
+	if a.has("a2c"): # leaves and grass share out their edge between the samples instead of all or nothing
+		for f: String in ["leaf", "meadow", "turf"]: var sh: Shader = load("res://shaders/%s.gdshader" % f); sh.code = sh.code.replace("ALPHA_SCISSOR_THRESHOLD = 0.42;", "ALPHA_SCISSOR_THRESHOLD = 0.42; ALPHA_ANTIALIASING_EDGE = 0.3; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(tex, 0));").replace("ALPHA_SCISSOR_THRESHOLD = 0.45;", "ALPHA_SCISSOR_THRESHOLD = 0.45; ALPHA_ANTIALIASING_EDGE = 0.3; ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(tex, 0));").replace("render_mode ", "render_mode alpha_to_coverage, ")
 	if a.has("light"): root.debug_draw = Viewport.DEBUG_DRAW_LIGHTING
 	for s: String in str(a.cam).split(";"):
 		var q := s.split_floats(","); var at := Vector3(q[0], q[1], q[2]); var b := deg_to_rad(q[3]); var e := deg_to_rad(q[4]); var f := Vector3(sin(b) * cos(e), sin(e), cos(b) * cos(e)); var go_ := Vector3(sin(b), 0, cos(b)); var up := Vector3.UP
