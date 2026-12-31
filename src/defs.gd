@@ -35,6 +35,11 @@ const BLOWS := {reach = 2.65, carry = 4.4, guard = 0.15, full = 0.85, # how far 
 			{up = 0.46, down = 0.50, dmg = 56.0, cost = 18.0, push = 10.0, lift = 2.6, weight = 26.0, arc = 0.55, zone = "head"}],
 		heavy = {up = 0.31, down = 0.54, dmg = [62.0, 160.0], cost = [20.0, 32.0], push = [9.0, 26.0], lift = [3.0, 9.0], weight = [34.0, 74.0], arc = 0.30, zone = "head"},
 		sweep = {up = 0.45, down = 0.52, dmg = 20.0, cost = 18.0, push = 5.0, lift = 1.0, weight = 24.0, arc = 0.0, reach = 2.7, zone = "leg"},
+		# drawn, locked on: from over the head, straight in with the head of it, and wound up from a side and from below
+		chop = {up = 0.41, down = 0.38, dmg = 45.0, cost = 15.0, push = 6.0, lift = 1.2, weight = 21.0, arc = 0.50, zone = "head"},
+		poke = {up = 0.33, down = 0.34, dmg = 27.0, cost = 11.0, push = 9.0, lift = 0.6, weight = 22.0, arc = 0.80, reach = 2.95, zone = "core"},
+		hew = {up = 0.33, down = 0.55, dmg = [56.0, 142.0], cost = [20.0, 32.0], push = [11.0, 29.0], lift = [1.5, 5.0], weight = [34.0, 74.0], arc = 0.05, zone = "core"},
+		rise = {up = 0.35, down = 0.55, dmg = [52.0, 130.0], cost = [20.0, 32.0], push = [5.0, 13.0], lift = [7.0, 15.0], weight = [32.0, 70.0], arc = 0.35, zone = "core"},
 		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}
 ## On one knee: how far the eyes come down, how long that takes, how fast one still gets about and how much closer the shots lie.
 const DUCK := {eye = 0.44, time = 0.16, pace = 0.45, spread = 0.62}
@@ -54,6 +59,10 @@ const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 33.0, rpm = 156.0, m
 			{up = 0.38, down = 0.38, dmg = 50.0, cost = 13.0, push = 6.0, lift = 1.4, weight = 20.0, arc = 0.50, zone = "head"}],
 		heavy = {up = 0.26, down = 0.42, dmg = [54.0, 136.0], cost = [18.0, 28.0], push = [5.0, 14.0], lift = [1.5, 4.5], weight = [27.0, 60.0], arc = 0.40, zone = "head"},
 		sweep = {up = 0.40, down = 0.46, dmg = 18.0, cost = 16.0, push = 3.5, lift = 0.6, weight = 18.0, arc = 0.0, reach = 2.7, zone = "leg"},
+		chop = {up = 0.33, down = 0.30, dmg = 39.0, cost = 11.0, push = 3.0, lift = 0.4, weight = 16.0, arc = 0.45, zone = "head"},
+		poke = {up = 0.29, down = 0.31, dmg = 34.0, cost = 10.0, push = 2.0, lift = 0.0, weight = 12.0, arc = 0.82, reach = 3.05, zone = "core"},
+		hew = {up = 0.28, down = 0.43, dmg = [48.0, 122.0], cost = [18.0, 28.0], push = [6.0, 16.0], lift = [0.5, 2.5], weight = [27.0, 60.0], arc = 0.05, zone = "core"},
+		rise = {up = 0.29, down = 0.44, dmg = [46.0, 116.0], cost = [18.0, 28.0], push = [3.0, 8.0], lift = [4.0, 9.0], weight = [25.0, 56.0], arc = 0.35, zone = "core"},
 		riposte = {up = 0.32, down = 0.52, dmg = 140.0, cost = 0.0, push = 12.0, lift = 6.5, weight = 0.0, arc = 0.40, reach = 3.2, zone = "head"}}}
 const MELEE := {"hammer": HAMMER, "sword": SWORD, "mallet": MALLET}
 const ARMS := ["hammer", "sword"] # what one can bring to a mallet round
@@ -67,6 +76,7 @@ const DUEL := {
 	dodge = {cost = 20.0, back = 0.7, tiers = [{t = 0.46, safe = [0.02, 0.33], speed = 16.4}, {t = 0.52, safe = [0.02, 0.32], speed = 13.8}, {t = 0.60, safe = [0.03, 0.31], speed = 11.0}]}, # seconds, those in which nothing touches it, metres a second: light, middling and heavy. Agility 4 makes everything one step lighter
 	face = 0.10, spine = 0.80, back = 2.2, armour = 0.30, # how far round a guard reaches; how squarely from behind a blow has to come to find the spine, and what it is worth then; from how far wound up on the weight of the weapon counts for its owner
 	trip = {t = 0.60, fall = 0.28, rise = 0.40, all = 1.02, steady = 1.5, hurt = 1.2}, # swept off its feet: seconds until it starts getting up, falling and rising, until it can do anything again, and after that in which it can't be done again. What blows are worth meanwhile
+	line = {bend = 0.11, worth = 0.15, parry = 0.30, weight = 0.5, dead = 0.45, linger = 0.35, off = 0.24}, # drawing where the weapon is held: seconds a blow takes to be steered from the body to the head or the feet, and how much more or less it does there; a guard held exactly where the blow comes from throws it back when it is this young, and takes this much of its weight; how far the stick has to be pushed, how long it still counts once it is let go of, and holding the button of the thrust this long calls it off and lets go of the opponent
 	tell = 0.30, # this long before a blow lands on the player it glints: press now and it is a parry
 	buffer = 0.28, chain = 0.75, cancel = 0.45, tap = 0.17, turn = 9.0, see = 32.0, keep = 42.0}
 ## How robots move. Everything here is before upgrades.
@@ -481,17 +491,18 @@ const DIFFS := ["Rookie", "Standard", "Veteran", "Hardened", "Ace"]
 ## starts punching. crowd: how many may gang up on one enemy. points: trait points it has saved up.
 ## spar, hand to hand: wits: seconds before it reacts to a blow it sees coming. parry, guard, dodge: how often it answers with which. nerve: how
 ## long its strings of blows are. wait: seconds between them. punish: how often it goes for somebody who left themselves open.
+## draw: how often it says where its blow is to come from, read: how often it holds its guard exactly where one is coming from, prod: how often it thrusts.
 const TIERS := [
 	{see = [55.0, 0.60], notice = [0.70, 1.30], again = [0.85, 1.60], tell = [0.45, 0.80], cone = 5.0, first = 2.6, settle = 1.8, track = 1.7, lead = 0.0, turn = 2.7, slack = 7.0, burst = [0.22, 0.60], rest = [0.75, 1.60], dodge = 0.35, hop = 0.05, grit = 0.0, flank = 0.0, nade = 0.10, push = 0.0, tricks = 0.15, reload = 0.35, fist = 1.7, crowd = 1, points = 0,
-		spar = {wits = 0.40, parry = 0.05, guard = 0.25, dodge = 0.08, nerve = 0.35, wait = [1.3, 2.6], punish = 0.25}},
+		spar = {wits = 0.40, parry = 0.05, guard = 0.25, dodge = 0.08, nerve = 0.35, wait = [1.3, 2.6], punish = 0.25, draw = 0.15, read = 0.10, prod = 0.05}},
 	{see = [85.0, 0.50], notice = [0.42, 0.75], again = [0.45, 0.85], tell = [0.20, 0.40], cone = 2.0, first = 2.1, settle = 1.0, track = 0.95, lead = 0.45, turn = 4.6, slack = 4.0, burst = [0.45, 1.10], rest = [0.35, 0.75], dodge = 0.65, hop = 0.14, grit = 0.35, flank = 0.15, nade = 0.30, push = 0.1, tricks = 0.45, reload = 0.65, fist = 2.4, crowd = 2, points = 3,
-		spar = {wits = 0.27, parry = 0.14, guard = 0.42, dodge = 0.14, nerve = 0.55, wait = [0.8, 1.8], punish = 0.50}},
+		spar = {wits = 0.27, parry = 0.14, guard = 0.42, dodge = 0.14, nerve = 0.55, wait = [0.8, 1.8], punish = 0.50, draw = 0.35, read = 0.30, prod = 0.10}},
 	{see = [120.0, 0.42], notice = [0.28, 0.50], again = [0.26, 0.48], tell = [0.08, 0.20], cone = 1.35, first = 1.9, settle = 0.72, track = 0.7, lead = 0.65, turn = 6.6, slack = 3.2, burst = [0.55, 1.30], rest = [0.25, 0.55], dodge = 0.85, hop = 0.22, grit = 0.60, flank = 0.35, nade = 0.45, push = 0.35, tricks = 0.75, reload = 0.85, fist = 3.4, crowd = 3, points = 5,
-		spar = {wits = 0.20, parry = 0.28, guard = 0.44, dodge = 0.18, nerve = 0.65, wait = [0.6, 1.4], punish = 0.75}},
+		spar = {wits = 0.20, parry = 0.28, guard = 0.44, dodge = 0.18, nerve = 0.65, wait = [0.6, 1.4], punish = 0.75, draw = 0.55, read = 0.50, prod = 0.14}},
 	{see = [150.0, 0.35], notice = [0.19, 0.34], again = [0.16, 0.30], tell = [0.0, 0.08], cone = 0.95, first = 1.6, settle = 0.50, track = 0.5, lead = 0.85, turn = 9.0, slack = 2.4, burst = [0.70, 1.70], rest = [0.14, 0.32], dodge = 1.0, hop = 0.30, grit = 0.80, flank = 0.60, nade = 0.60, push = 0.65, tricks = 0.90, reload = 0.95, fist = 4.2, crowd = 12, points = 7,
-		spar = {wits = 0.14, parry = 0.45, guard = 0.34, dodge = 0.18, nerve = 0.65, wait = [0.5, 1.2], punish = 0.90}},
+		spar = {wits = 0.14, parry = 0.45, guard = 0.34, dodge = 0.18, nerve = 0.65, wait = [0.5, 1.2], punish = 0.90, draw = 0.75, read = 0.70, prod = 0.18}},
 	{see = [180.0, 0.25], notice = [0.12, 0.22], again = [0.09, 0.18], tell = [0.0, 0.0], cone = 0.55, first = 1.4, settle = 0.32, track = 0.3, lead = 1.0, turn = 12.5, slack = 1.8, burst = [0.90, 2.30], rest = [0.05, 0.18], dodge = 1.0, hop = 0.36, grit = 0.95, flank = 0.80, nade = 0.70, push = 0.85, tricks = 1.0, reload = 1.0, fist = 4.8, crowd = 12, points = 8,
-		spar = {wits = 0.10, parry = 0.66, guard = 0.18, dodge = 0.15, nerve = 0.65, wait = [0.4, 1.0], punish = 1.0}},
+		spar = {wits = 0.10, parry = 0.66, guard = 0.18, dodge = 0.15, nerve = 0.65, wait = [0.4, 1.0], punish = 1.0, draw = 0.90, read = 0.88, prod = 0.22}},
 ]
 const TEAM_COL := [Color("ff4438"), Color("3d8bff")]
 const TEAM_PAINT := [Color("8c3a28"), Color("3a5c7c")] # what the machines themselves are sprayed with: red primer and slate blue, not toy colours. Lamps and chips keep the bright ones

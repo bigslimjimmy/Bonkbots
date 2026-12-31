@@ -52,6 +52,12 @@ var _hold := 0.0            # keeps its guard up for so long
 var _idle := 1.0            # until it attacks again
 var _blows := 0             # left in this string
 var _heavy := 0.0           # how far it means to wind this one up
+var _line := 0              # where its next blow comes from, and how long it stands there before it lets go
+var _show := 0.0
+var _bent := 0              # and where it steers that one on its way
+var _prod := false          # a thrust instead
+var _ward := 0              # where it holds its guard
+var _eye := 0.0             # until it looks again how the other one is standing
 const WANT := {"shotgun": 7.0, "smg": 11.0, "sniper": 55.0, "lmg": 26.0, "machpistol": 9.0, "missile": 26.0, "minigun": 17.0, "coil": 36.0, "pulse": 9.0, "thermal": 22.0, "chrono": 24.0, "gravity": 22.0}
 
 const STEADY := {"sniper": 1.2, "magnum": 0.7, "coil": 0.6} # slow guns make people take their time. The sniper scraps anybody in two, so nobody gets to be uncanny with it
@@ -86,7 +92,9 @@ func think(dt: float) -> void:
 	if fight and (_back <= 0.0 or out):
 		_fight(dt, want)
 		if out and not (r.duel.on() and visible_ and target.global_position.distance_to(r.global_position) < 5.0): want.dir = r.arena.nav_dir(r.global_position, goal, r.up, memo) * (0.75 if firing else 1.0) # shoots on the way
-	else: _roam(want)
+	else:
+		if r.duel.on(): r.duel.foe = null
+		_roam(want)
 	if r.on_floor: _way_up = memo.get("leap", {}) if not fight or out or absf(target.global_position.y - r.global_position.y) > 3.0 or (r.arena.isles and _act_gap()) else {}; _off_wall = false
 	if _way_up.size() and r.on_floor and absf(_way_up.foot.y - r.global_position.y) > 2.0: _way_up = {}; memo = {} # fell off, start over
 	if _way_up.size(): _leap(dt, want)
@@ -128,11 +136,13 @@ func _fight(dt: float, out: Dictionary) -> void:
 
 ## Hand to hand. It answers the blows it sees coming, goes for whoever left themselves open, and otherwise waits for its turn just out of reach.
 func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -> void:
-	var S: Dictionary = T.spar; var D := r.duel; var him := target.duel; var up := r.up; var w := D.table(); var reach := float(w.reach); D.foe = target; _idle -= dt; _hold -= dt; _plan_t -= dt
+	var S: Dictionary = T.spar; var D := r.duel; var him := target.duel; var up := r.up; var w := D.table(); var reach := float(w.reach); D.foe = target if dist < 9.0 else null; _idle -= dt; _hold -= dt; _plan_t -= dt
 	if dist > 6.5: # not there yet
 		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo); out.face = out.dir if dist > 14.0 else out.face; r.haste = dist > 9.0; r.fire = false; _blows = 0
 		if dist < 16.0 and dist > 8.0 and _act <= 0.0: _act = randf_range(4.0, 9.0); if randf() < T.hop: r.jump = true
 		return
+	_eye -= dt; if _eye <= 0.0 and _hold <= 0.0: _eye = float(S.wits) * 1.5 + randf() * 0.5; _ward = _meet(S, target, int(Duel.LIGHTS[him.line])) if him.line != Duel.MID else Duel.MID
+	D.line = _bent if D.striking() else (_ward if _hold > 0.0 or _idle > 0.0 else _line)
 	if D.act == Duel.REEL: _blows = 0; _idle = maxf(_idle, _pause(S)) # thrown back: takes its time before it tries that again
 	_watch_blows(S)
 	if _plan != "" and _plan_t <= 0.0:
@@ -161,21 +171,40 @@ func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -
 	var turn := _my_turn()
 	if (him.act == Duel.CLASH or (him.striking() and him.due() < -0.05)) and dist < reach + 1.4 and _idle > 0.12 and turn and _seen.get("miss") != him.serial: _seen["miss"] = him.serial; if randf() < float(S.punish) * 0.7: _idle = float(S.wits); _blows = 1 + int(randf() < float(S.nerve)); _heavy = 0.0
 	if r.fire: # winding one up
-		keen = true; out.dir = flat * (1.0 if dist > reach else 0.2) + up.cross(flat) * _strafe * 0.3
+		D.line = _line; keen = true; out.dir = flat * (1.0 if dist > reach else 0.2) + up.cross(flat) * _strafe * 0.3
 		if (r.wind >= _heavy and dist < reach + 0.9) or (r.wind >= 1.0 and _idle < -2.2): r.fire = false; _blows -= 1; _idle = _pause(S) if _blows <= 0 else 0.1
 		return
 	if turn and _idle <= 0.0 and _hold <= 0.0 and D.servo > 32.0:
 		keen = true
-		if _blows <= 0: _blows = 1 + int(randf() < float(S.nerve)) + int(randf() < float(S.nerve) * 0.7); _heavy = 0.0; if randf() < (0.55 if him.guarding() else 0.24): _heavy = randf_range(0.45, 0.65 + skill * 0.09); _blows = 1
+		if _blows <= 0:
+			_blows = 1 + int(randf() < float(S.nerve)) + int(randf() < float(S.nerve) * 0.7); _heavy = 0.0; if randf() < (0.55 if him.guarding() else 0.24): _heavy = randf_range(0.45, 0.65 + skill * 0.09); _blows = 1
+			_choose(S, him); _show = 0.32 - skill * 0.04 if _line != Duel.MID else 0.0 # anybody who looks can see where it will come from
+		_show -= dt
 		if dist > float(w.carry) * 0.92: out.dir = flat
+		elif _show > 0.0: out.dir = flat * (0.6 if dist > 2.6 else 0.0) + up.cross(flat) * _strafe * 0.4
 		elif _heavy > 0.0: r.fire = true
 		elif off < 0.7 and D.loose() and dist < 3.0 and _heavy == 0.0 and randf() < (0.45 if him.guarding() else 0.10) * float(S.nerve) and target.steady <= 0.0: D.sweep = true; _blows = 0; _idle = _pause(S) * 0.6 # under the guard
-		elif off < 0.7 and D.loose(): D.light = true; _blows -= 1; _idle = 0.0 if _blows > 0 else _pause(S)
+		elif off < 0.7 and D.loose():
+			if _prod: D.poke = true
+			else: D.light = true
+			_blows -= 1; _idle = 0.0 if _blows > 0 else _pause(S); _bent = _steer_it(S, him); _choose(S, him)
 		return
 	# its turn will come: circles, guard half up
 	var ring := 3.7 if turn else 5.6; out.dir = up.cross(flat) * _strafe * (0.75 if D.servo > 25.0 else 0.4); if dist > ring + 0.8: out.dir += flat * 0.8
 	elif dist < ring - 0.7: out.dir -= flat * 0.9
 	if D.servo > 45.0 and dist < 4.4 and fmod(r.game.clock + r.idx * 1.7, 3.0) < 1.2 * float(S.guard) * 2.0: D.guard = true
+
+## Where a guard has to be held against that blow, if it sees that in time. Where it doesn't, in the middle, or now and then in the wrong place.
+func _meet(S: Dictionary, o: Robot, kind: int) -> int:
+	var l := r.duel.arrives(o, kind, o.duel.height() if o.duel.striking() else Duel.level(kind)); if randf() < float(S.read): return l.pick_random() if l.size() else Duel.MID
+	return randi_range(Duel.HIGH, Duel.RIGHT) if randf() < 0.12 else Duel.MID
+## Where the next blow comes from: past a guard that is held to one side with a thrust, or from any of the others.
+func _choose(S: Dictionary, him: Duel) -> void:
+	var held := him.line if him.guarding() else Duel.MID; _bent = Duel.MID; _line = Duel.MID; _prod = randf() < float(S.prod) * (2.5 if held != Duel.MID else 1.0); if _prod or randf() > float(S.draw): return
+	var l := [Duel.HIGH, Duel.LEFT, Duel.LEFT, Duel.RIGHT, Duel.RIGHT, Duel.LOW]; if held != Duel.MID and randf() < float(S.read): var shut := {Duel.LEFT: Duel.RIGHT, Duel.RIGHT: Duel.LEFT}; l = l.filter(func(x: int) -> bool: return x != int(shut.get(held, held)))
+	if target.steady > 0.0: l.erase(Duel.LOW) # it can't be swept again just yet
+	_line = l.pick_random()
+func _steer_it(S: Dictionary, him: Duel) -> int: return ([Duel.HIGH, Duel.LOW].pick_random() if _line in [Duel.LEFT, Duel.RIGHT] else Duel.MID) if randf() < float(S.draw) * (0.5 if him.guarding() else 0.25) else Duel.MID
 
 func _pause(S: Dictionary) -> float: return randf_range(S.wait[0], S.wait[1]) * _own
 func _go_by(d: Vector3) -> void: var l := r.aim_basis.inverse() * d.normalized(); r.mv = Vector2(l.x, -l.z).limit_length(1.0)
@@ -190,9 +219,9 @@ func _watch_blows(S: Dictionary) -> void:
 		var D := r.duel; if not D.loose():
 			if not (D.act in [Duel.FLINCH, Duel.CLASH] and D.last - D.t < d.due() - 0.06): _seen[o] = key; continue # shaken, but on its feet again in time
 		_seen[o] = key
-		var roll := randf(); _from = o; _plan_t = float(S.wits) * randf_range(0.8, 1.25)
+		_ward = _meet(S, o, d.act if on else int(Duel.GREAT[d.line])); _eye = 0.8; var roll := randf(); _from = o; _plan_t = float(S.wits) * randf_range(0.8, 1.25)
 		if not on: _plan = "guard" if roll < float(S.guard) * 0.7 else ""; continue # wound up and waiting: no telling when
-		if d.act == Duel.HEAVY and _plan == "guard" and _hold > 0.0: continue
+		if d.act in Duel.HEAVIES and _plan == "guard" and _hold > 0.0: continue
 		_plan = "parry" if roll < float(S.parry) else ("guard" if roll < float(S.parry) + float(S.guard) else ("dodge" if roll < float(S.parry) + float(S.guard) + float(S.dodge) and r.duel.servo > 25.0 else ""))
 
 ## No more than two go at the same robot at once; those already at it have the right of way.

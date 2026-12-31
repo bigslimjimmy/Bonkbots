@@ -13,7 +13,7 @@ signal state_in(data: PackedByteArray, from: int)
 signal left(id: int)                 # host: this player is gone
 signal ended(why: String)            # client: thrown back to the garage
 
-const VERSION := 18                  # raise when the messages or arenas change: both Decks must match
+const VERSION := 19                  # raise when the messages or arenas change: both Decks must match
 const PORT := 27466
 const FIND := 27467
 const MAX := 4

@@ -121,9 +121,9 @@ func place(dt: float, b: Basis, fov: float, aim: float, run: float, dip: float, 
 			var a := sin(k * PI); L = _mix(L, Transform3D(L.basis, L.origin + Vector3(-0.04, -0.12, 0.10)), a)
 	gun.set_instance_shader_parameter("mag", m); if _flip: _flip.rotation.x = -1.5 * smoothstep(0.25, 0.8, aim)
 	if mallet:
-		var du := r.duel; var m2 := Duel.row(du.table(), du.act); var up := 0.0; var hit := 0.0; var across := -1.0 if du.act == Duel.BACKSLASH else (0.0 if du.act in [Duel.SMASH, Duel.HEAVY, Duel.WIND] else 1.0)
+		var du := r.duel; var m2 := Duel.row(du.table(), du.act); var up := 0.0; var hit := 0.0; var across := -1.0 if du.act in [Duel.BACKSLASH, Duel.HEWBACK] else (0.0 if du.act in [Duel.SMASH, Duel.HEAVY, Duel.WIND, Duel.CHOP, Duel.RISE] else 1.0)
 		if m2.size():
-			var a := float(m2.up); up = _s(0.0, a * 0.55, du.t) * (1.0 - _s(a * 0.62, a, du.t)); hit = _s(a * 0.62, a, du.t) * (1.0 - _s(a + 0.06, a + float(m2.down) * 0.85, du.t)); if du.act == Duel.HEAVY: up = 1.0 - _s(a * 0.4, a, du.t)
+			var a := float(m2.up); up = _s(0.0, a * 0.55, du.t) * (1.0 - _s(a * 0.62, a, du.t)); hit = _s(a * 0.62, a, du.t) * (1.0 - _s(a + 0.06, a + float(m2.down) * 0.85, du.t)); if du.act in Duel.HEAVIES: up = 1.0 - _s(a * 0.4, a, du.t)
 		elif du.act == Duel.WIND: up = minf(1.0, r.wind * 1.2 + 0.1)
 		_guard = move_toward(_guard, 1.0 if du.guarding() or du.act == Duel.PARRY else 0.0, dt * 9.0); _limp = move_toward(_limp, 1.0 if du.act in [Duel.REEL, Duel.FLINCH, Duel.DODGE, Duel.TRIP] else 0.0, dt * 6.0); var g := _s(0.0, 1.0, _guard); var w := _s(0.0, 1.0, _limp)
 		if du.act == Duel.SWEEP: g = 0.0

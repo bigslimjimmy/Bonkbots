@@ -17,7 +17,7 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "knock": "iivv", "burst": "isvi", "dash": "ivv", "snd": "svff", "ring": "vfcf", "wall": "t",
 	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
-	"blow": "iiiffv", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way. What became of it: whose blow, on whom, how it went
+	"blow": "iiiffvi", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way, at what height. What became of it: whose blow, on whom, how it went
 	"leg": "iiisv", "arm": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
 const HOST_ONLY := ["round", "items", "go", "live", "over", "done", "score", "add", "took", "on", "off", "says"]
@@ -89,7 +89,7 @@ func _pack(to: int) -> PackedByteArray:
 		b.encode_s16(o + 24, int(r.pitch * 10000.0)); var v := r.velocity.limit_length(250.0); for i in 3: b.encode_s16(o + 26 + i * 2, int(v[i] * 128.0))
 		b[o + 32] = clampi(ceili(r.hull), 0, 255); b[o + 33] = clampi(ceili(r.shield), 0, 255); b[o + 34] = _pack_gun(r); b[o + 35] = int(clampf(r.wind, 0, 1) * 255); b[o + 36] = int(clampf(r.swing_t, 0, 1) * 255); b[o + 37] = r.mun
 		b[o + 41] = r.leg_code() | r.arm_code() << 3 | int(r.kit_t > 0.0) << 5 | int(r.duck_k > 0.5) << 6 # what is missing, and whether that is being seen to
-		b[o + 38] = r.duel.act; b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255); b[o + 42] = clampi(int(r.duel.poise), 0, 255)
+		b[o + 38] = r.duel.told(); b[o + 39] = clampi(int(r.duel.t * 100.0), 0, 255); b[o + 40] = clampi(int(r.duel.servo), 0, 255); b[o + 42] = clampi(int(r.duel.poise), 0, 255)
 		o += SIZE
 	return b
 
@@ -130,7 +130,7 @@ func follow(r: Robot, dt: float) -> void:
 	if f & 256 and r.sd_fuse <= 0.0: r.sd_fuse = 1.1
 	if f & 2048 and r.hurt_t > 0.3: r.hurt_t = 0.0
 	r.wall_side = -1.0 if f & 512 else (1.0 if f & 1024 else 0.0); r.hull = s.hull; r.shield = s.shield; r.wind = s.wind; r.mun = s.mun; if s.swing > r.swing_t + 0.05: r.swing_t = s.swing
-	r.duel.servo = s.servo; r.duel.poise = s.poise; r.duel.seen(mini(s.act, Duel.TRIP), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt)
+	r.duel.servo = s.servo; r.duel.poise = s.poise; r.duel.seen(mini(s.act & 31, Duel.LAST), s.act_t + clampf((now - s.t) / 1000.0, -0.05, 0.12), dt, s.act >> 5)
 	if s.gun != _pack_gun(r):
 		var id: String = guns[mini(s.gun & 31, guns.size() - 1)]
 		if id == "mallet": r.cur = "mallet"
@@ -186,7 +186,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"ring": g.fx.shell(a[0], clampf(a[1], 0.1, 30), a[2], clampf(a[3], 0.05, 2))
 		"wall": g.firewall(a[0], true)
 		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
-		"blow": if r and r.mine and bot(a[1]) and r.enemy_of(bot(a[1])): r.duel.later(lag(bot(a[1])), bot(a[1]), a[2], clampf(a[3], 0.0, 1.0), clampf(a[4], 0.0, 999.0), a[5].limit_length(1.0))
+		"blow": if r and r.mine and bot(a[1]) and r.enemy_of(bot(a[1])): r.duel.later(lag(bot(a[1])), bot(a[1]), a[2], clampf(a[3], 0.0, 1.0), clampf(a[4], 0.0, 999.0), a[5].limit_length(1.0), a[6] if a[6] in [-1, 0, 1] else 9)
 		"felt": if r and r.mine and bot(a[1]): r.duel.felt(bot(a[1]), a[2], clampf(a[3], 0.0, 1.0))
 		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
 		"zap": if r.alive and Energy.is_one(a[1]) and a[2].size() <= 6 and a[2].all(func(q: Variant) -> bool: return q is Vector3 and q.is_finite()): r.energy.seen(a[1], a[2], clampf(a[3], 0.0, 1.0))

@@ -47,9 +47,11 @@ var _arm := 3.0             # how far back the camera is right now
 var _boom := Vector3.ZERO   # the point it turns about, which follows the robot a little late
 var _side := 0.62           # which shoulder it looks over
 var _lostt := 0.0           # how long the one it is locked on to has been out of sight
-var _flick := false
-var _wide := 0.0
-var _bias := Vector2.ZERO   # locked on: how far the mouse has pushed the picture off centre
+var pen := Vector2.ZERO     # locked on: which way the weapon is being drawn. Down is positive, as on the stick
+var _pen_t := 9.0           # how long ago that was
+var _brush := Vector2.ZERO  # what the mouse has added up to of late, and since when it has lain still
+var _brush_t := 9.0
+var _prod := -1.0           # how long the button of the thrust has been down
 var _walk := false          # keyboard: slowly
 var _next := ""             # a throw or a punch that has to wait for the hands
 var _next_t := 0.0
@@ -178,7 +180,7 @@ func _buzz(a: float, b: float, t: float) -> void: if not Game.data.has("no_rumbl
 
 # ---------------------------------------------------------------- locked on
 
-func _lock(o: Robot) -> void: if o != r.duel.foe: r.duel.foe = o; _lostt = 0.0; Sfx.play("aim_in" if o else "aim_out", null, -9.0)
+func _lock(o: Robot) -> void: if o != r.duel.foe: r.duel.foe = o; _lostt = 0.0; _brush = Vector2.ZERO; Sfx.play("aim_in" if o else "aim_out", null, -9.0)
 
 ## Everyone the camera could lock on to: [how far off the middle, how far to the right, robot].
 func _worth_it(wide: float) -> Array:
@@ -194,12 +196,29 @@ func _toggle_lock() -> void:
 	var l := _worth_it(0.75); if l.size(): _lock(l[0][2]); return
 	view = r.aim_basis; tilt = -0.16; Sfx.play("aim_out", null, -9.0) # nobody there: back behind the shoulder
 
-## The next one over, to the left or the right. False if there is nobody.
+## The next one over, to the left or the right, and after the last of them the first again. False if there is nobody else.
 func _switch(s: float) -> bool:
-	var here := cam.global_basis.inverse() * (r.duel.foe.chest() - cam.global_position); var x0 := atan2(here.x, -here.z); var best: Robot = null; var bs := 9.0
-	for e: Array in _worth_it(1.3): var gap := (float(e[1]) - x0) * s; if e[2] != r.duel.foe and gap > 0.02 and gap < bs: bs = gap; best = e[2]
+	var here := cam.global_basis.inverse() * (r.duel.foe.chest() - cam.global_position); var x0 := atan2(here.x, -here.z); var best: Robot = null; var bs := 99.0
+	for e: Array in _worth_it(1.3):
+		var gap := (float(e[1]) - x0) * s; if gap <= 0.02: gap += 20.0
+		if e[2] != r.duel.foe and gap < bs: bs = gap; best = e[2]
 	if best: _lock(best)
 	return best != null
+
+## Locked on, the right stick (or the mouse) has nothing to look for: it draws. Which way it is pushed is where the weapon is held, where a blow comes from and
+## what a guard keeps out. Let go of, it counts for a moment longer and then the weapon comes back to the middle.
+func _draw(dt: float) -> void:
+	var d := r.duel; var D: Dictionary = Defs.DUEL.line; _pen_t += dt; _brush_t += dt; if _brush_t > 0.7: _brush = _brush.move_toward(Vector2.ZERO, dt * 5.0)
+	if d.foe == null or not _out: d.line = Duel.MID; pen = Vector2.ZERO; _pen_t = 9.0; return
+	var v := Game.stick(true); if v.length() > float(D.dead): _brush = Vector2.ZERO
+	elif _brush.length() > 0.5: v = _brush
+	else: v = Vector2.ZERO
+	if v != Vector2.ZERO: pen = v; _pen_t = 0.0; d.line = _drawn(v, d.line, d.striking())
+	elif _pen_t > float(D.linger): d.line = Duel.MID; pen = pen.move_toward(Vector2.ZERO, dt * 6.0)
+## Up, down or to a side: whichever it is nearest to, and a little further before it changes. With a blow on its way up and down is what matters.
+static func _drawn(v: Vector2, was: int, steering: bool) -> int:
+	var x := absf(v.x) * (1.25 if was in [Duel.LEFT, Duel.RIGHT] else 1.0); var y := absf(v.y) * (1.25 if was in [Duel.HIGH, Duel.LOW] else 1.0) * (1.6 if steering else 1.0)
+	return (Duel.RIGHT if v.x > 0.0 else Duel.LEFT) if x >= y else (Duel.LOW if v.y > 0.0 else Duel.HIGH)
 
 func _mind_lock(dt: float) -> void:
 	var o := r.duel.foe; if o == null: return
@@ -224,10 +243,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and r.alive and r.brain == null:
 		var s: float = 0.0017 * Game.data.set.mouse / nearer()
 		if _out and r.duel.foe:
-			# a little of it moves the picture, a flick takes the next one over, and with nobody there lets go
-			_wide += e.screen_relative.x; _bias = (_bias + Vector2(-e.screen_relative.x, -e.screen_relative.y * (-1.0 if Game.data.set.invert else 1.0)) * s * 0.5).clamp(Vector2(-0.30, -0.22), Vector2(0.30, 0.22))
-			if absf(_wide) > 300.0: if not _switch(signf(_wide)): _lock(null)
-			if absf(_wide) > 300.0: _wide = 0.0; _bias = Vector2.ZERO
+			_brush = (_brush + e.screen_relative * 0.014 * float(Game.data.set.mouse)).limit_length(1.0); _brush_t = 0.0 # it draws
 			return
 		look(-e.screen_relative.x * s, -e.screen_relative.y * s * (-1.0 if Game.data.set.invert else 1.0))
 
@@ -243,7 +259,7 @@ func _process(dt: float) -> void:
 	if r.alive and _out:
 		if view.y.angle_to(r.up) > 0.0002: view = (Basis(Quaternion(view.y, r.up)) * view).orthonormalized()
 		if r.brain and r.duel.foe == null: view = view.slerp(r.aim_basis, minf(1.0, dt * 6.0)).orthonormalized()
-		_mind_lock(dt); _wide = move_toward(_wide, 0.0, dt * 700.0); _bias *= exp(-dt * 1.6)
+		_mind_lock(dt)
 	if r.alive and r.duel.on(): _tells()
 	if r.alive and r.brain == null: _drive(dt)
 	_place(dt)
@@ -296,9 +312,19 @@ func _spar(dt: float) -> void:
 	_next = "" # what the hands were about to do with the gun
 	if Input.is_action_just_pressed("low") and r.velocity.length() > 4.0: _slideb = 0.35
 	r.self_destruct = false; _slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0
-	if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
-	if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
-	if Input.is_action_just_pressed("lock"): _toggle_lock()
+	var on := d.foe != null and _out; var other := 0.0 # locked on, the buttons that choose a tactic choose an opponent
+	if on: other = -1.0 if Input.is_action_just_pressed("foe_l") else (1.0 if Input.is_action_just_pressed("foe_r") else 0.0)
+	else:
+		if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
+		if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
+	if other != 0.0: _switch(other)
+	if Input.is_action_just_pressed("lock"):
+		if on and live: d.poke = true; _prod = 0.0 # locked on already: straight in
+		else: _toggle_lock(); on = false
+	if _prod >= 0.0: # held down it was not meant that way
+		_prod += dt; if not Input.is_action_pressed("lock") or d.foe == null: _prod = -1.0
+		elif _prod > float(Defs.DUEL.line.off): _prod = -1.0; d.call_off(); _lock(null)
+	_draw(dt)
 	if live:
 		if Input.is_action_just_pressed("light"): d.light = true
 		if Input.is_action_just_pressed("sweep"): d.sweep = true
@@ -306,12 +332,8 @@ func _spar(dt: float) -> void:
 		if Input.is_action_just_pressed("dash"): r.dash()
 		if Input.is_action_just_pressed("kit"): r.use_kit()
 		if Input.is_action_just_pressed("tactic"): r.use_tactic()
-	var v := Game.stick(true)
-	if d.foe and _out: # the stick has nothing to look for: a push to the side takes the next one
-		_turn = Vector2.ZERO; if absf(v.x) > 0.7 and not _flick: _flick = true; _switch(signf(v.x))
-		elif absf(v.x) < 0.35: _flick = false
-		return
-	_flick = absf(v.x) > 0.35; _stick_look(dt)
+	if d.foe and _out: _turn = Vector2.ZERO
+	else: _stick_look(dt)
 
 ## Right stick aim: fine control near the middle, quick sweeps at the edge. Sideways is faster than up and
 ## down, and a mostly sideways push stays level instead of wandering.
@@ -399,8 +421,8 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 15.0))
 	if foe and is_instance_valid(foe):
 		var ft := foe.get_global_transform_interpolated().origin + foe.up * 1.1; var to := ft - (t.origin + up * 1.1); var h := to.dot(up); var flat := to - up * h; var d := maxf(flat.length(), 0.6)
-		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, (atan2(-b2.x, -b2.z) + _bias.x) * k)).orthonormalized()
-		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.33, 0.14, smoothstep(1.5, 9.0, d)) + _bias.y, -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
+		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, atan2(-b2.x, -b2.z) * k)).orthonormalized()
+		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.33, 0.14, smoothstep(1.5, 9.0, d)), -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
 	want += 0.20 * smoothstep(6.0, 10.0, speed)
 	_side = lerpf(_side, 0.30 if foe else 0.22, minf(1.0, dt * 4.0))
 	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.52 if foe else 0.40)

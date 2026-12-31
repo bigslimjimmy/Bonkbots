@@ -598,7 +598,7 @@ func _streak(dt: float, duel: bool) -> void:
 		if _wake: _wake.visible = false
 		return
 	if _wake == null: _wake = MeshInstance3D.new(); _wake.mesh = ImmediateMesh.new(); _wake.top_level = true; _wake.material_override = Fx.mat(4); _wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _wake.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; _wake.custom_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0); add_child(_wake)
-	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); var k_ := 0.30 if fight.act in [Duel.HEAVY, Duel.RIPOSTE, Duel.SMASH] else 0.20; _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, k_) if holding != "sword" else Color(_glow_(), k_ * 1.9))
+	var n := _been.size(); var at: Vector3 = _been[n - 1][1]; _wake.visible = true; _wake.global_transform = Transform3D(Basis(), at); var k_ := 0.30 if fight.act in Duel.HEAVIES or fight.act in [Duel.RIPOSTE, Duel.SMASH] else (0.12 if fight.act == Duel.POKE else 0.20); _wake.set_instance_shader_parameter("tint", Color(1.0, 0.86, 0.62, k_) if holding != "sword" else Color(_glow_(), k_ * 1.9))
 	var m: ImmediateMesh = _wake.mesh; m.clear_surfaces(); m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for i in n - 1: # rounded off between one frame and the next
 		var a: Array = _been[maxi(0, i - 1)]; var b: Array = _been[i]; var c: Array = _been[i + 1]; var d: Array = _been[mini(n - 1, i + 2)]

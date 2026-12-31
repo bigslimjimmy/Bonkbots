@@ -14,7 +14,7 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "ground", "limbs", "blows", "carry", "hands", "pay", "notes", "looks", "frames"]:
+	for part: String in ["moves", "ground", "limbs", "blows", "lines", "carry", "hands", "pay", "notes", "looks", "frames"]:
 		if (only == "" and part in ["looks", "frames"]) or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
@@ -277,23 +277,92 @@ func _blows(m: Node) -> void:
 	for id: String in ["hammer", "sword"]: dress.call(p, id); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far[id] = p.global_position.x - at.x; p.mv = Vector2.ZERO; await ticks(10)
 	p.traits = {agility = 5}; dress.call(p, "sword"); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far["light"] = p.global_position.x - at.x; p.mv = Vector2.ZERO; note("how far a dodge goes", far); ok("the heavier, the shorter", far.hammer < far.sword and far.sword < far.light, far); L.set_process(true)
 
+## Locked on, the right stick draws: where a blow comes from, where it goes, and what a guard keeps out.
+func _lines(m: Node) -> void:
+	await floor_(m, {mallet = 2}); var L := p.pilot; var d := p.duel; var e := v.duel; p.traits = {}; v.traits = {}; var w: Robot = g.robots[2]; var N := ["middle", "up", "down", "left", "right"]; var S := [Vector2.ZERO, Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+	var pads := [Game.pad_dev, Game.pad]; Game.pad_dev = 6; Game.pad = true; Game.bind()
+	var rs := func(x: Vector2) -> void: for k in 2: var q := InputEventJoypadMotion.new(); q.device = 6; q.axis = [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y][k]; q.axis_value = x[k]; Input.parse_input_event(q)
+	var dress := func(o: Robot, arm: String) -> void: o.loadout.arm = arm; o.arm()
+	var face := func(gap: float) -> void:
+		rs.call(Vector2.ZERO); put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -gap), PI); put(w, Vector3(30, 0.02, 30)); L.view = Basis(); L._prod = -1.0; for o: Robot in [p, v, w]: o.regrow_arm(); o.kits = 1; o.steady = 0.0; o.trip_t = 0.0; o.duel.guard = false
+		await ticks(30); d.foe = v; await ticks(2)
+	var full := func(o: Robot) -> float: return o.shield + o.hull
+	# where it is held
+	dress.call(p, "sword"); dress.call(v, "sword"); await face.call(5.0); var view := L.view; var got := []
+	for i in 5: rs.call(S[i]); await ticks(6 if i else 40); got.append(d.line)
+	ok("locked on, the stick says where the blade is held", got == [Duel.MID, Duel.HIGH, Duel.LOW, Duel.LEFT, Duel.RIGHT], got); ok("and the picture stays where it is", L.view.z.angle_to(view.z) < 0.02 and d.foe == v, L.view.z.angle_to(view.z))
+	rs.call(Vector2.ZERO); await ticks(6); var after := d.line; await ticks(30); ok("let go of, it counts for a moment and then comes back to the middle", after == Duel.RIGHT and d.line == Duel.MID, [after, d.line])
+	ok("on the way from one to the next it doesn't flicker", Pilot._drawn(Vector2(0.72, -0.68), Duel.HIGH, false) == Duel.HIGH and Pilot._drawn(Vector2(0.72, -0.68), Duel.RIGHT, false) == Duel.RIGHT and Pilot._drawn(Vector2(0.9, -0.4), Duel.HIGH, false) == Duel.RIGHT)
+	L._brush = Vector2(0.9, 0.1); L._brush_t = 0.0; await ticks(3); after = d.line; await ticks(120); ok("so does the mouse", after == Duel.RIGHT and d.line == Duel.MID, [after, d.line])
+	d.foe = null; rs.call(S[4]); await ticks(6); ok("without anybody locked on to the stick looks round as ever", d.line == Duel.MID and L.view.z.angle_to(view.z) > 0.03, L.view.z.angle_to(view.z)); rs.call(Vector2.ZERO); await ticks(20)
+	# what comes of it
+	for id: String in ["sword", "hammer"]:
+		dress.call(p, id); dress.call(v, id); var T_: Dictionary = d.table(); var light := {}; var heavy := {}; var dealt := {}
+		for i in 5:
+			await face.call(2.1); rs.call(S[i]); await ticks(8); var hp: float = full.call(v); Input.action_press("light"); await ticks(3); Input.action_release("light"); await ticks(2); light[N[i]] = d.act; for k in 60: await ticks(1); if d._hit: break
+			await ticks(2); dealt[N[i]] = [snappedf(hp - full.call(v), 0.1), d.height()]; await ticks(50)
+			await face.call(2.1); rs.call(S[i]); await ticks(8); Input.action_press("fire"); await ticks(65); Input.action_release("fire"); await ticks(3); heavy[N[i]] = d.act; hp = full.call(v); for k in 60: await ticks(1); if d._hit: break
+			await ticks(2); dealt[N[i]].append(snappedf(hp - full.call(v), 0.1)); await ticks(60)
+		ok("%s: a light blow comes from where it was held" % id, light.values() == [Duel.SLASH, Duel.CHOP, Duel.SWEEP, Duel.BACKSLASH, Duel.SLASH], light); ok("%s: and so does a heavy one" % id, heavy.values() == [Duel.HEAVY, Duel.HEAVY, Duel.RISE, Duel.HEWBACK, Duel.HEW], heavy)
+		note("%s: light, how high, heavy" % id, dealt); ok("%s: all of them land" % id, dealt.values().all(func(x: Array) -> bool: return x[0] > 15.0 and x[2] > 80.0), dealt)
+		# steered on its way
+		var bent := {}
+		for i in [0, 1, 2]:
+			await face.call(2.1); rs.call(S[4]); await ticks(8); var hp: float = full.call(v); Input.action_press("light"); await ticks(3); Input.action_release("light"); rs.call(S[i]) if i else rs.call(S[4]); for k in 60: await ticks(1); if d._hit: break
+			await ticks(2); bent[N[i]] = [d.act, d.height(), snappedf(hp - full.call(v), 0.1)]; await ticks(50)
+		note("%s: a cut from the right, as it is, brought up, brought down" % id, bent); var base := float(T_.light[0].dmg); ok("%s: the stick brings a cut up to the head or down to the feet" % id, bent.middle[1] == 0 and bent.up[1] == 1 and bent.down[1] == -1 and bent.values().all(func(x: Array) -> bool: return x[0] == Duel.SLASH), bent)
+		ok("%s: the head is worth more, the feet less" % id, absf(bent.up[2] - base * 1.15) < 1.5 and absf(bent.down[2] - base * 0.85) < 1.5, bent)
+		await face.call(2.1); rs.call(S[2]); await ticks(8); Input.action_press("light"); await ticks(3); Input.action_release("light"); rs.call(S[1]); for k in 60: await ticks(1); if d._hit: break
+		await ticks(3); ok("%s: a sweep brought up off the ground trips nobody" % id, d.act == Duel.SWEEP and d.height() > 0 and v.trip_t <= 0.0 and full.call(v) < v.shield_max + v.hull_max - 20.0, [d.act, d.height(), v.trip_t]); await ticks(50)
+	# against a guard, held in each of the five ways. Their left is where a cut from one's own right comes in
+	dress.call(p, "sword"); dress.call(v, "sword"); var want := {Duel.SLASH: [0, 3], Duel.BACKSLASH: [0, 4], Duel.CHOP: [0, 1], Duel.SWEEP: [2], Duel.POKE: [0]}; var wrong := []; var cost := {}
+	for a: int in want:
+		for i in 5:
+			await face.call(2.1); L.set_process(false); d.line = {Duel.CHOP: Duel.HIGH, Duel.SWEEP: Duel.LOW}.get(a, Duel.MID); e.foe = p
+			for k in 30: e.guard = true; e.line = i; await ticks(1)
+			var hp: float = full.call(v); var sv := e.servo; d._strike(d.table(), a)
+			for k in 60: e.guard = true; e.line = i; await ticks(1); if d._hit: break
+			await ticks(1); var kept := e.act == Duel.BLOCK; if kept != (i in want[a]): wrong.append([a, N[i], e.act])
+			if a == Duel.SLASH and kept: cost[N[i]] = [snappedf(sv - e.servo, 0.1), snappedf(hp - full.call(v), 0.1)]
+			e.guard = false; e.foe = null; L.set_process(true); await ticks(30)
+	ok("a guard keeps out what comes from where it is held, in the middle everything but a sweep, and only there a thrust", wrong.is_empty(), wrong); note("what a cut takes out of a guard in the middle, and of one held right there: servo power, hull", cost); ok("held right there it takes half as much and lets nothing through", cost.left[0] < cost.middle[0] * 0.6 and cost.left[1] == 0.0 and cost.middle[1] > 0.0, cost)
+	var thrown := {}
+	for i in [0, 3]:
+		await face.call(2.1); L.set_process(false); e.foe = p; e._strike(e.table(), Duel.SLASH); d.line = i
+		for k in 60:
+			if e.due() < 0.26: d.guard = true; d.line = i
+			await ticks(1); if e._hit: break
+		await ticks(1); thrown[N[i]] = [e.act == Duel.REEL, d.act]; d.guard = false; L.set_process(true); await ticks(110)
+	ok("a guard raised a quarter of a second ahead throws the blow back if it is held right there", thrown.left[0] and not thrown.middle[0], thrown)
+	# the thrust
+	await face.call(2.1); await T.tap("lock"); var act := d.act; for k in 60: await ticks(1); if d._hit: break
+	await ticks(2); ok("locked on, the lock button thrusts", act == Duel.POKE and d.foe == v and full.call(v) < v.shield_max + v.hull_max - 20.0, [act, full.call(v)]); await ticks(50)
+	await face.call(2.1); var sv0 := d.servo; Input.action_press("lock"); await ticks(30); Input.action_release("lock"); await ticks(3); ok("held down it lets go of them instead, and nothing comes of it", d.foe == null and d.act == Duel.IDLE and full.call(v) >= v.shield_max + v.hull_max - 0.1 and d.servo >= sv0 - 0.5, [d.act, d.servo, full.call(v)])
+	await T.tap("lock"); ok("and pressed again it locks on", d.foe == v and d.act == Duel.IDLE, d.act)
+	# the others
+	put(w, Vector3(2.5, 0.02, -5), PI); await ticks(20); await T.tap("foe_r"); var one := d.foe; await T.tap("foe_l"); ok("left and right on the pad take the next one over", one == w and d.foe == v, [one, d.foe])
+	# online: one byte
+	rs.call(S[3]); await ticks(6); d.act = Duel.RISE; var b := d.told(); d.act = Duel.IDLE; e.seen(mini(b & 31, Duel.LAST), 0.0, 0.0, b >> 5); v.mine = false; ok("one byte tells another Deck what it does and where it holds its weapon", b <= 255 and e.act == Duel.RISE and e.line == Duel.LEFT and e.locked(), [b, e.act, e.line]); v.mine = true; e.reset()
+	rs.call(Vector2.ZERO); Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
+
 ## A sword is carried in both hands, whatever its robot does with nobody about, and looks the same on both kinds.
 func _carry(m: Node) -> void:
 	await floor_(m); var how := {}
 	for kind: String in ["anthro:base", "xeno:base"]:
 		var o := Robot.new(); o.look_def = preload("res://dev/look.gd").full(kind); o.cur = "mallet"; o.loadout = {melee = "sword", blade = "works"}; o.set_process(false); o.set_physics_process(false); g.add_child(o); o.set_process(false); o.set_physics_process(false); o.global_position = at + Vector3(0, 0.02, 0); o.alive = true; o.duel.foe = null
-		var rig := o.rig; rig.hold(o.weapon_id(), {}, o.gear()); rig.live = true; rig.fight = o.duel; rig.easy = true; var far := {}; var low := {}; var still := 0.0; var turned := {}
-		for q: Array in [["standing", Vector3.ZERO], ["running", Vector3(0, 0, -7)], ["dashing", Vector3(0, 0, -9)], ["to the right", Vector3(6, 0, 0)], ["to the left", Vector3(-6, 0, 0)], ["back", Vector3(0, 0, 4.5)], ["along a wall", Vector3(0, 0, -7)], ["sliding", Vector3(0, 0, -9)], ["ducking", Vector3.ZERO]]:
+		var rig := o.rig; rig.hold(o.weapon_id(), {}, o.gear()); rig.live = true; rig.fight = o.duel; rig.easy = true; var far := {}; var low := {}; var still := 0.0; var turned := {}; var points := {}
+		for q: Array in [["standing", Vector3.ZERO], ["walking", Vector3(0, 0, -3)], ["running", Vector3(0, 0, -7)], ["dashing", Vector3(0, 0, -9)], ["to the right", Vector3(6, 0, 0)], ["to the left", Vector3(-6, 0, 0)], ["back", Vector3(0, 0, 4.5)], ["along a wall", Vector3(0, 0, -7)], ["sliding", Vector3(0, 0, -9)], ["ducking", Vector3.ZERO]]:
 			var n: String = q[0]; rig.rush = n == "dashing"; rig.duck = 1.0 if n == "ducking" else 0.0; far[n] = 0.0; low[n] = 9.0; var was := Vector3.ZERO
 			for i in 150:
 				rig._closet = 1.0; rig._close = true; rig._skip = 0.0; rig.animate(1.0 / 60.0, q[1], n != "along a wall", 0.0, n == "sliding", 1.0 if n == "along a wall" else 0.0); if i < 60: continue
 				var X := rig.gun.global_transform; for k in 2: far[n] = maxf(far[n], (rig.hands[k] as Node3D).global_position.distance_to(X * Moves.on_handle(1 - k, 0.0, rig.gun_key)))
 				low[n] = minf(low[n], (X * Vector3(0, 0, -1.40)).y - at.y); var e: Vector3 = (rig.arms[1][1] as Node3D).global_position; if n == "standing" and was != Vector3.ZERO: still = maxf(still, e.distance_to(was))
 				was = e
-			turned[n] = snappedf(rad_to_deg(rig.moves.twist), 0.1)
+			turned[n] = snappedf(rad_to_deg(rig.moves.twist), 0.1); points[n] = snappedf(rad_to_deg(asin((-rig.gun.global_basis.z.normalized()).y)), 1.0)
 		how[kind] = turned; note("%s: hands off the hilt, the point over the ground, shoulders" % kind, [far, low, turned])
 		ok("%s: both hands stay on the hilt of a sword" % kind, far.values().max() < 0.13, far); ok("%s: its point stays off the ground" % kind, low.values().min() > 0.02, low); ok("%s: standing, the elbow keeps still" % kind, still < 0.002, still)
-		ok("%s: on the run the shoulders are turned a little toward it" % kind, turned.running < -12.0 and turned.running > -35.0, turned.running); o.free()
+		ok("%s: on the run the shoulders are turned a little toward it" % kind, turned.running < -12.0 and turned.running > -35.0, turned.running)
+		note("%s: how steeply the blade points up" % kind, points); ok("%s: standing and walking it is upright" % kind, points.standing > 60.0 and points.walking > 60.0, points); ok("%s: running and dashing it trails behind, low" % kind, points.running < -15.0 and points.dashing < -15.0, points); o.free()
 	ok("both kinds carry it alike", how["anthro:base"] == how["xeno:base"], how)
 
 ## From the gun to the throw to the fist and back, as fast as a thumb goes.

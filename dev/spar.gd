@@ -15,13 +15,14 @@ func strip(what: String) -> void:
 	var body := env("BODY", "anthro:base"); var r: Node3D = load("res://src/robot.gd").new(); r.look_def = load("res://dev/look.gd").full(body, "works", "ff8a30"); r.cur = "mallet"; r.loadout = {melee = env("WITH", "hammer"), blade = env("DYE", "works")}; if env("MAKE", "") != "": r.loadout["make_" + env("WITH", "hammer")] = env("MAKE", "")
 	r.set_process(false); r.set_physics_process(false); w.add_child(r); r.set_process(false); r.set_physics_process(false); r.alive = true
 	var rig: Node3D = r.rig; rig.hold(r.weapon_id(), {}, r.gear()); rig.live = true; rig.fight = r.duel; var d: RefCounted = r.duel; var sp := 0.0; var shots: Array[Image] = []
-	var acts := {slash = D.SLASH, backslash = D.BACKSLASH, smash = D.SMASH, heavy = D.HEAVY, riposte = D.RIPOSTE, guard = D.GUARD, parry = D.PARRY, dodge = D.DODGE, side = D.DODGE, back = D.DODGE, reel = D.REEL, carry = D.IDLE, clash = D.CLASH, flinch = D.FLINCH, block = D.BLOCK, run = D.IDLE, sweep = D.SWEEP}
+	var acts := {slash = D.SLASH, backslash = D.BACKSLASH, smash = D.SMASH, heavy = D.HEAVY, riposte = D.RIPOSTE, guard = D.GUARD, parry = D.PARRY, dodge = D.DODGE, side = D.DODGE, back = D.DODGE, reel = D.REEL, carry = D.IDLE, clash = D.CLASH, flinch = D.FLINCH, block = D.BLOCK, run = D.IDLE, sweep = D.SWEEP, chop = D.CHOP, poke = D.POKE, hew = D.HEW, hewback = D.HEWBACK, rise = D.RISE, cuthigh = D.SLASH, cutlow = D.SLASH}
 	var V: Vector3 = {"side": Vector3(4.6, 1.5, -1.2), "front": Vector3(1.2, 1.5, -4.8), "back": Vector3(1.0, 1.9, 4.8)}[env("VIEW", "side")]; c.position = V; c.look_at(Vector3(0, 0.98, -0.3))
 	d.foe = r if what not in ["carry", "run"] else null; rig.easy = what in ["carry", "run"]; sp = 7.7 if what == "run" else 0.0
 	for i in 60: await process_frame; rig.animate(1.0 / 60.0, Vector3(0, 0, -sp), true, 0.0, false, 0.0)
 	if what in ["backslash", "smash"]: d.act = D.SLASH; d.t = 0.0; for i in 24: d.t += 1.0 / 60.0; rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
-	if what == "heavy": d.act = D.WIND; for i in 50: r.wind = i / 50.0; rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
-	d.act = acts[what]; d.t = 0.0; d.way = {"side": Vector3.RIGHT, "back": Vector3(0, 0, 1)}.get(what, Vector3.FORWARD); var row: Dictionary = D.row(d.table(), d.act); var len_: float = float(row.up) + float(row.down) if row.size() else {"dodge": 0.60, "side": 0.60, "back": 0.6, "reel": 1.6, "parry": 0.4, "clash": 0.4, "flinch": 0.4, "block": 0.3}.get(what, 0.5)
+	var line_: int = {chop = 1, hew = 4, hewback = 3, rise = 2, cuthigh = 4, cutlow = 4, slash = int(env("LINE", "0"))}.get(what, 0); d.line = line_; if line_: for i in 40: rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
+	if acts[what] in D.HEAVIES: d.act = D.WIND; for i in 50: r.wind = i / 50.0; rig.animate(1.0 / 60.0, Vector3.ZERO, true, 0.0, false, 0.0)
+	d.act = acts[what]; d.t = 0.0; d.tall = float(D.level(d.act)); d.line = {cuthigh = 1, cutlow = 2}.get(what, line_); d.way = {"side": Vector3.RIGHT, "back": Vector3(0, 0, 1)}.get(what, Vector3.FORWARD); var row: Dictionary = D.row(d.table(), d.act); var len_: float = float(row.up) + float(row.down) if row.size() else {"dodge": 0.60, "side": 0.60, "back": 0.6, "reel": 1.6, "parry": 0.4, "clash": 0.4, "flinch": 0.4, "block": 0.3}.get(what, 0.5)
 	var n := 10; var t := 0.0; var bent := [0.0, 0.0]; var gap := [0.0, 0.0]; var twist := [0.0, 0.0]; var rnd := [0.0, 0.0]; var wrs: Array = [rig._round[0], rig._round[1]]; var at := [0, 0]; var over := [[0, 0, 0], [0, 0, 0]]
 	var measure := func() -> void:
 		for i in 2:
@@ -32,7 +33,8 @@ func strip(what: String) -> void:
 	for k in n:
 		var to: float = float(row.up) * (0.35 + 0.65 * k / 5.0) if row.size() and k < 6 else (float(row.up) + float(row.down) * (k - 5) / 5.0 if row.size() else len_ * (k + 0.5) / n)
 		while t < to:
-			t += 1.0 / 120.0; d.t = t; if d.act == D.DODGE and t > 0.52: d.act = D.IDLE
+			t += 1.0 / 120.0; d.t = t; if d.striking() and d.due() > 0.0: d._bend(1.0 / 120.0)
+			if d.act == D.DODGE and t > 0.52: d.act = D.IDLE
 			rig.animate(1.0 / 120.0, Vector3(0, 0, -sp), true, 0.0, false, 0.0); measure.call()
 		await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
 	var a := shots[0].get_width(); var h := shots[0].get_height(); var o := Image.create(a * n, h, false, Image.FORMAT_RGB8); for i in n: shots[i].convert(Image.FORMAT_RGB8); o.blit_rect(shots[i], Rect2i(0, 0, a, h), Vector2i(i * a, 0))
