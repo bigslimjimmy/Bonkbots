@@ -15,7 +15,7 @@ func setup(y: City, k: Kit) -> void:
 	var coat := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); var D := Dolls.of(a); var G := D.group("hooks", AABB(lo - Vector3(1.2, 2.6, 1.2), hi - lo + Vector3(2.4, 2.8, 2.4)))
 	for i in n:
 		var p := Node3D.new(); add_child(p); items.append(p); var m := MeshInstance3D.new(); m.mesh = hook; m.material_override = mat; m.visibility_range_end = 55.0; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.add_child(m)
-		var st: int = [5, 5, 6, 5, 7, 5, 8][i % 7]; var body := MeshInstance3D.new(); body.mesh = AssemblyLine.stage(kind, st); body.lod_bias = 0.5; body.visibility_range_end = 70.0; body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.add_child(body)
+		var st: int = [5, 5, 6, 5, 7, 5, 8][i % 7]; var body := MeshInstance3D.new(); body.mesh = AssemblyLine.stage(kind, st); body.lod_bias = 0.36; body.visibility_range_end = 70.0; body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.add_child(body)
 		var dark := MeshInstance3D.new(); dark.mesh = AssemblyLine.shade(kind, st); dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; dark.visibility_range_end = 24.0; body.add_child(dark)
 		var up := -Dolls.HOOK + (0.52 if st == 8 else 0.0); var d := D.add(G, kind, st, body, Transform3D(Basis(), Vector3(0, up, 0)), i); d.hook = -up
 		d.paint = [Color(coat[0][1]), Color(coat[1][1]), Color.BLACK] if (i / 7) % 2 else [Color(AssemblyLine.PRIMER[0]), Color(AssemblyLine.PRIMER[1]), Color.BLACK]; Plant.paint(body, d.paint, Color.BLACK); d.place(); d.tell()

@@ -390,7 +390,6 @@ func _duel(c: Vector2, r: Robot, p: Pilot) -> void:
 		draw_rect(Rect2(c.x - w * 0.5 - 3, y - 3, w + 6, 12), Color(0, 0.01, 0.02, 0.5 * _servo)); draw_rect(Rect2(c.x - w * 0.5, y, w * k, 6), Style.soft(col, _servo)); text(Vector2(c.x - w * 0.5 - 12, y + 9), "SINEW" if xeno else "SERVO", 14, Style.soft(INK, 0.8 * _servo), 2, bold)
 		var n := clampf(d.poise / d.steady(), 0.0, 1.0); if n < 0.995: draw_rect(Rect2(c.x - w * 0.5 - 3, y + 9, w + 6, 5), Color(0, 0.01, 0.02, 0.5 * _servo)); draw_rect(Rect2(c.x - w * 0.5, y + 10, w * n, 2.5), Style.soft(P.hot if n < 0.3 else Color("ffb15a"), _servo)) # and how much more of that it can take before it staggers
 	if d.act == Duel.WIND and r.wind > 0.02: draw_rect(Rect2(c.x - 63, y - 17, 126, 8), Color(0, 0.01, 0.02, 0.5)); draw_rect(Rect2(c.x - 60, y - 15, 120 * r.wind, 4), P.hot if r.wind >= 1.0 else P.pop)
-	if o == null and p._out and game.state == "live" and _age < 40.0: text(Vector2(c.x, y - 26), "[%s] LOCK ON  //  [%s] %s" % [key("lock").to_upper(), key("view").to_upper(), "FIRST PERSON" if p.third() else "THIRD PERSON"], 16, Style.soft(INK, 0.8), 1, bold)
 	if p.word_t > 0.0: var a := clampf(p.word_t * 2.5, 0.0, 1.0); var z := 30 + int(10.0 * clampf((p.word_t - 0.95) / 0.15, 0.0, 1.0)); text(Vector2(c.x, y - 44), p.word, z, Style.soft(p.word_c, a), 1, bold)
 var _servo := 0.0
 
@@ -466,7 +465,8 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 	var mun := func(at: Vector2, z: int) -> void: var tw := text(at, "[%s]" % key("throw"), z, P.pop if r.mun > 0 else DIM, 0, bold); tw += text(at + Vector2(tw + 7, 0), "STUN" if r.loadout.mun == "stun" else "FRAG", z, INK if r.mun > 0 else DIM, 0, bold) + 14; for i in 4: draw_rect(Rect2(at + Vector2(tw + 3 + i * 10, -z * 0.68), Vector2(7, z * 0.7)), P.pop if i < r.mun else Style.soft(P.line, 0.20))
 	var hands := func(at: Vector2, z: int) -> void: # with a mallet: what the two buttons one lives by are
 		if r.cur != "mallet": return
-		var x := 0.0; for e: Array in [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 5.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + 12.0
+		var l := [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]; if r.pilot._out and r.duel.foe == null: l.push_front(["lock", "LOCK"]) # until it is locked on to somebody
+		var gap := 12.0 if l.size() < 4 else 8.0; var x := 0.0; for e: Array in l: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 4.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + gap
 	if xeno: # goes on where the gauges leave off
 		o = Vector2(76, H - 304); for q: Array in [[Vector2(14, 158), 10.0], [Vector2(25, 146), 6.5], [Vector2(6, 143), 4.5]]: draw_circle(o + q[0], q[1], Style.soft(P.line, 0.35), true, -1, true); draw_circle(o + q[0], q[1] * 0.62, P.line.lightened(0.5) if not low else P.hot, true, -1, true)
 		text(o + Vector2(56, 146), "IN HAND:" if bonk else "PLASMA CELL:", 18, INK, 0, bold); var x := text(o + Vector2(56, 168), shout if bonk else "%02d / %s" % [mag, rest], 22, col, 0, bold); text(o + Vector2(62 + x, 167), "" if bonk else how if wait else ("LOW" if low else ("OVERCHARGE" if mag == full else how)), 16, Color("ffc27a") if not low else P.hot, 0, bold)

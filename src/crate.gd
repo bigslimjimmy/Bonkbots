@@ -30,6 +30,11 @@ static func warm() -> void:
 	for k: String in LEAN: _kept.append_array([Models.grenade(k, "explosive"), Models.grenade(k, "stun")])
 	_kept.append_array([Models.gun("pistol"), Models.gun("xeno_pistol"), Parts.material("bone_pod"), load("res://shaders/blade.gdshader"), load("res://shaders/wisp.gdshader"), Fx.mat(5), _sheet()])
 
+## Every mesh of it with what it is painted with, for Fx.rehearse().
+static func looks() -> Array:
+	warm(); var b := ShaderMaterial.new(); b.shader = load("res://shaders/blade.gdshader"); var w := ShaderMaterial.new(); w.shader = load("res://shaders/wisp.gdshader"); var mech := Parts.material("mech")
+	return [[_kept[0], mech], [_kept[1], mech], [_kept[2], Parts.material("bone_pod")], [_kept[3], b], [_kept[5], mech], [Models.gun("pistol"), mech], [Models.gun("xeno_pistol"), mech], [_sheet(), w]]
+
 func _init(m: Match, kind_: String, pos: Vector3, up_: Vector3) -> void:
 	g = m; kind = kind_ if LEAN.has(kind_) else "anthro"; up = up_; _floor = pos; position = pos; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 

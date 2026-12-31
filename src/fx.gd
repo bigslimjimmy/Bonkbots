@@ -188,17 +188,19 @@ const FLAME := {"rifle": [0.44, 0.17], "smg": [0.30, 0.13], "lmg": [0.58, 0.22],
 const FIRE_A := Color(1.0, 0.55, 0.22)
 const FIRE_X := Color(0.60, 0.16, 1.0)
 static var _flame_mesh: ArrayMesh
+static func _fire() -> ArrayMesh:
+	if _flame_mesh == null:
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 2: for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]: st.set_uv(c); st.set_uv2(Vector2(k, 0)); st.add_vertex(Vector3(c.x - 0.5, c.y - 0.5, 0))
+		_flame_mesh = st.commit(); _flame_mesh.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)
+	if not _m.has("flame"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/flame.gdshader"); m.set_shader_parameter("tex", load("res://tex/flame.res")); m.render_priority = 4; _m.flame = m
+	return _flame_mesh
 ## Fire at the end of the barrel, for three frames. gun: the node that carries it, at: the muzzle in its space.
 func muzzle(gun: Node3D, at: Vector3, dir: Vector3, id: String, mine := false, alien := false) -> void:
 	if not FLAME.has(id) or not gun.is_inside_tree(): return
 	var f: MeshInstance3D = gun.get_meta("flame") if gun.has_meta("flame") else null
 	if f == null:
-		if _flame_mesh == null:
-			var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for k in 2: for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]: st.set_uv(c); st.set_uv2(Vector2(k, 0)); st.add_vertex(Vector3(c.x - 0.5, c.y - 0.5, 0))
-			_flame_mesh = st.commit(); _flame_mesh.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)
-		if not _m.has("flame"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/flame.gdshader"); m.set_shader_parameter("tex", load("res://tex/flame.res")); m.render_priority = 4; _m.flame = m
-		f = MeshInstance3D.new(); f.mesh = _flame_mesh; f.material_override = _m.flame; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; f.set_meta("part", true); gun.add_child(f); gun.set_meta("flame", f)
+		f = MeshInstance3D.new(); f.mesh = _fire(); f.material_override = _m.flame; f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; f.set_meta("part", true); gun.add_child(f); gun.set_meta("flame", f)
 	var s: Array = FLAME[id]; var k := randf_range(0.8, 1.2); f.position = at; f.visible = true; f.set_instance_shader_parameter("hue", FIRE_X if alien else FIRE_A); k *= 1.45 if alien else 1.25
 	f.set_instance_shader_parameter("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k * 1.35)); f.set_meta("shot", Vector4(randi() % 4 + randf() * 0.9, 0.0, s[0] * k, s[1] * k * 1.35))
 	_flames.append([f, 0.055, 0.055]); var p := gun.global_transform * at; light(p + dir * 0.25, VIOLET if alien else Color("ffb466"), 3.2 if mine else 2.6, 7.5, 0.055)
@@ -270,3 +272,23 @@ func _process(dt: float) -> void:
 		if e.t > 0.0:
 			e.t -= dt; e.n.light_energy = e.e * maxf(0.0, e.t / e.d)
 			if e.t <= 0.0: e.n.visible = false
+
+## Everything that would be seen for the first time in the middle of a fight is drawn once while the arena is new, far too small to notice: the graphics
+## card has to be taught every kind of thing, and the first time on a Deck some of them take it a quarter of a second.
+class Rehearsal extends Node3D:
+	var left := 6
+	func _process(_dt: float) -> void:
+		var c := get_viewport().get_camera_3d(); if c == null: return
+		global_transform = Transform3D(c.global_basis.orthonormalized(), c.global_position - c.global_basis.z.normalized() * 0.6); left -= 1; if left < 0: queue_free()
+func rehearse() -> void:
+	var R := Rehearsal.new(); R.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(R); var had := {}
+	var show_ := func(m: Mesh, k: Material, shadow := false) -> void:
+		if m == null or m.get_surface_count() == 0: return
+		if k == null: k = m.surface_get_material(0)
+		var id := [(k as ShaderMaterial).shader if k is ShaderMaterial else k, (m as ArrayMesh).surface_get_format(0) if m is ArrayMesh else 0, (m as ArrayMesh).surface_get_primitive_type(0) if m is ArrayMesh else -1, shadow]; if had.has(id): return
+		had[id] = true; var n := MeshInstance3D.new(); n.mesh = m; n.material_override = k; n.scale = Vector3.ONE * 0.0004; n.ignore_occlusion_culling = true; n.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0); R.add_child(n)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false): show_.call(n.mesh, n.material_override)
+	show_.call(_fire(), _m.flame); for k: String in ["ball", "quad"]: show_.call(Energy._part(k), zap(1))
+	for l: Array in Crate.looks(): show_.call(l[0], l[1], true); show_.call(l[0], l[1])
+	for kind: String in ["anthro", "xeno"]: for part: String in ["torso", "head"]: show_.call(Models.part(kind, "base", part), Wreck.mat(), true)

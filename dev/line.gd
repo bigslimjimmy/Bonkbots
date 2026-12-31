@@ -26,7 +26,7 @@ func go() -> void:
 			var out := bake(M); out.set_meta("lay", [rig.hips.transform, rig.aim.transform] + rig.meshes.map(func(m: MeshInstance3D) -> Transform3D: return m.transform)); if st == 4: out.set_meta("gun", rig.gun.global_transform)
 			out.set_meta("neck", rig.head.global_transform); out.set_meta("chest", rig.torso.global_transform); out.set_meta("arms", [rig.arms[0][0].global_transform, rig.arms[1][0].global_transform])
 			var f := "res://models/SM_Line_%s_%d.res" % [kind.capitalize(), st]; ResourceSaver.save(out, f, ResourceSaver.FLAG_COMPRESS)
-			var t := "LINE %s %d verts %d" % [kind, st, out.surface_get_array_len(0)]; for q in RenderingServer.mesh_get_surface(out.get_rid(), 0).get("lods", []): t += "  %.2f:%d" % [q.edge_length, q.index_data.size() / 6]
+			var t := "LINE %s %d verts %d" % [kind, st, out.surface_get_array_len(0)]; for q in RenderingServer.mesh_get_surface(out.get_rid(), 0).get("lods", []): t += "  %.2f:%d" % [q.edge_length, q.index_data.size() / (12 if out.surface_get_array_len(0) > 65535 else 6)]
 			print(t, "  tris ", out.surface_get_array_index_len(0) / 3, "  ", FileAccess.get_file_as_bytes(f).size() / 1024, " kB ", out.get_aabb()); rig.free()
 		racks(kind)
 	quit()
@@ -87,7 +87,32 @@ func bake(M: Array, near := 0.030) -> ArrayMesh:
 				if not map.has(i):
 					map[i] = V.size(); V.append(vs[i]); N.append(ns[i]); var t := B * Vector3(ts[i * 4], ts[i * 4 + 1], ts[i * 4 + 2]); T.append_array([t.x, t.y, t.z, ts[i * 4 + 3]]); C.append(a[Mesh.ARRAY_COLOR][i]); U.append(a[Mesh.ARRAY_TEX_UV][i]); W.append(a[Mesh.ARRAY_TEX_UV2][i])
 				I[k].append(map[i])
+	var last: PackedInt32Array = I[2] if I[2].size() < I[1].size() else (I[1] if I[1].size() < I[0].size() else I[0]); var far := {}
+	for q: Array in FAR: var ix := melt(last, float(q[0]), V, N, T, C, U, W); if ix.size() < last.size() * 0.8: far[float(q[1])] = ix; last = ix
 	var g := []; g.resize(Mesh.ARRAY_MAX); g[Mesh.ARRAY_VERTEX] = V; g[Mesh.ARRAY_NORMAL] = N; g[Mesh.ARRAY_TANGENT] = T; g[Mesh.ARRAY_COLOR] = C; g[Mesh.ARRAY_TEX_UV] = U; g[Mesh.ARRAY_TEX_UV2] = W; g[Mesh.ARRAY_INDEX] = I[0]
 	var lods := {}; if I[1].size() < I[0].size(): lods[near] = I[1]
 	if I[2].size() < I[1].size(): lods[near * 2.8] = I[2]
+	for z: float in far: if z > near * 2.9: lods[z] = far[z]
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES); return m
+
+## Versions for far away, where the parts' own coarsest ones are still ten thousand triangles on a robot that is fifty pixels high: everything within a cell
+## becomes one point. The point is the same for all sides of a corner, so nothing gapes; every side keeps a normal of its own. [cell, detail left out], metres
+const FAR := [[0.045, 0.13], [0.085, 0.24]]
+func melt(ix: PackedInt32Array, cell: float, V: PackedVector3Array, N: PackedVector3Array, T: PackedFloat32Array, C: PackedColorArray, U: PackedVector2Array, W: PackedVector2Array) -> PackedInt32Array:
+	var sum := {}; var many := {}; var used := {}
+	for i in ix: used[i] = Vector3i((V[i] / cell).floor())
+	for i: int in used: var c: Vector3i = used[i]; sum[c] = sum.get(c, Vector3.ZERO) + V[i]; many[c] = many.get(c, 0) + 1
+	var made := {}; var out := PackedInt32Array(); var had := {}
+	for t in range(0, ix.size(), 3):
+		var A: Vector3i = used[ix[t]]; var B: Vector3i = used[ix[t + 1]]; var D: Vector3i = used[ix[t + 2]]
+		if A == B or B == D or A == D: continue
+		var pa: Vector3 = sum[A] / many[A]; var pb: Vector3 = sum[B] / many[B]; var pd: Vector3 = sum[D] / many[D]; var n := (pd - pa).cross(pb - pa); if n.length() < 1e-7: continue
+		var side := absf(n.x) > absf(n.y) and absf(n.x) > absf(n.z); var ax := 0 if side else (1 if absf(n.y) > absf(n.z) else 2); var way := ax * 2 + int(n[ax] > 0.0)
+		var l := [A, B, D]; l.sort(); var key := [l, way]; if had.has(key): continue
+		had[key] = true
+		for q in 3:
+			var i := ix[t + q]; var id := [used[i], way]
+			if not made.has(id):
+				made[id] = V.size(); V.append(sum[used[i]] / many[used[i]]); N.append(n.normalized()); T.append_array(T.slice(i * 4, i * 4 + 4)); C.append(C[i]); U.append(U[i]); W.append(W[i])
+			out.append(made[id])
+	return out

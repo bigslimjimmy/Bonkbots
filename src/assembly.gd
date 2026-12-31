@@ -17,13 +17,13 @@ var _was := -1; var _go := -1.0
 var _seen: Fx.Watcher # it runs by the clock, so nobody has to turn it while nobody looks
 
 static func stage(kind_: String, i: int) -> ArrayMesh: return Models.mesh("SM_Line_%s_%d" % [kind_.capitalize(), i])
-## What throws the shadow of one: its coarsest version, so that forty of them don't cost what forty of them would.
+## What throws the shadow of one: one of its coarse versions, so that forty of them don't cost what forty of them would.
 static var _shades := {}
 static func shade(kind_: String, i: int) -> ArrayMesh:
 	var id := "%s%d" % [kind_, i]
 	if not _shades.has(id):
 		var m := stage(kind_, i); var s := RenderingServer.mesh_get_surface(m.get_rid(), 0); var g := []; g.resize(Mesh.ARRAY_MAX); g[Mesh.ARRAY_VERTEX] = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]; var ix: PackedInt32Array = m.surface_get_arrays(0)[Mesh.ARRAY_INDEX]; var L: Array = s.get("lods", [])
-		if L.size(): var d: PackedByteArray = L[-1].index_data; ix = PackedInt32Array(); ix.resize(d.size() / 2); for q in ix.size(): ix[q] = d.decode_u16(q * 2)
+		if L.size(): var d: PackedByteArray = L[mini(2, L.size() - 1)].index_data; ix = PackedInt32Array(); var w := 4 if int(s.vertex_count) > 65535 else 2; ix.resize(d.size() / w); for q in ix.size(): ix[q] = d.decode_u32(q * 4) if w == 4 else d.decode_u16(q * 2)
 		g[Mesh.ARRAY_INDEX] = ix; var o := ArrayMesh.new(); o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, g); _shades[id] = o
 	return _shades[id]
 static func at(s: float) -> Transform3D: return Transform3D(Basis(Vector3.UP, PI), Vector3(FIRST + s * PITCH, TOP + 0.05, 0))
@@ -32,7 +32,7 @@ func setup(a: Arena, job_: String, kind_: String, phase: float) -> void:
 	job = job_; kind = kind_; late = phase; physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; var c := Defs.coat(kind, "works", {head = "base", torso = "base", arms = "base", legs = "base"}); coat = [Color(c[0][1]), Color(c[1][1])]
 	var th := "" if kind == "xeno" else "forge"; var k := Kit.new(a._theme(th), 7); var pm := a._build_mat(th); slats = _mesh(_slat_mesh(k), pm); var pal := _pallet(k)
 	for i in BOTS:
-		var tray := Node3D.new(); add_child(tray); trays.append(tray); var m := MeshInstance3D.new(); tray.add_child(m); bots.append(m); m.lod_bias = 0.6; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var q := MeshInstance3D.new(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; q.visibility_range_end = 45.0; m.add_child(q); dark.append(q); var p := _mesh(pal, pm); remove_child(p); tray.add_child(p)
+		var tray := Node3D.new(); add_child(tray); trays.append(tray); var m := MeshInstance3D.new(); tray.add_child(m); bots.append(m); m.lod_bias = 0.36; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var q := MeshInstance3D.new(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; q.visibility_range_end = 45.0; m.add_child(q); dark.append(q); var p := _mesh(pal, pm); remove_child(p); tray.add_child(p)
 		var g := MeshInstance3D.new(); g.mesh = Models.part(kind, "base", "glass"); g.material_override = Fx.mat(1); g.set_instance_shader_parameter("tint", Color(0.75, 0.95, 1.0, 0.34)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.transform = stage(kind, 3).get_meta("neck"); g.visibility_range_end = 26.0; m.add_child(g); glass.append(g)
 		if job == "gun": var r := MeshInstance3D.new(); r.mesh = Models.gun("rifle" if kind == "anthro" else "xeno_rifle"); Models.skin(r, Defs.SKINS[kind].factory); r.transform = stage(kind, 4).get_meta("gun"); r.lod_bias = 0.22; r.visibility_range_end = 45.0; r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.add_child(r); guns.append(r)
 	var D := Dolls.of(a); group = D.group("belt", transform * AABB(Vector3(-0.5, 0.3, -0.9), Vector3(LONG + 1.0, 2.9, 1.8))); _turnover(int((Dolls.clock() + late) / BEAT), D)

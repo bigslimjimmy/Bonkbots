@@ -418,7 +418,7 @@ func _settle(k: Kit, f: Transform3D, theme: String) -> void:
 
 func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
 	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35
-	l.distance_fade_enabled = true; l.distance_fade_begin = 38.0; l.distance_fade_length = 14.0; add_child(l)
+	l.distance_fade_enabled = true; l.distance_fade_begin = cfg.get("lamp_far", 38.0); l.distance_fade_length = l.distance_fade_begin * 0.37; add_child(l)
 
 func _blocks(what: String, f: Transform3D) -> void:
 	match what:

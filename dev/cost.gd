@@ -19,9 +19,20 @@ func go() -> void:
 	var base := await cost(); print("COST all on: %.2f ms" % base)
 	for k: String in kinds:
 		for n in kinds[k]: n.visible = false
-		var t := await cost(); print("COST without %-10s (%4d): %+.2f ms" % [k, kinds[k].size(), t - base]); for n in kinds[k]: n.visible = true
+		var t := await cost(); print("COST without %-10s (%4d): %+.2f ms, triangles left %d k" % [k, kinds[k].size(), t - base, RenderingServer.viewport_get_render_info(root.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000]); for n in kinds[k]: n.visible = true
+	for z: float in [0.6, 0.4, 0.25]: # coarser versions sooner
+		var were := {}; for n: GeometryInstance3D in kinds.get("mech", []): were[n] = n.lod_bias; n.lod_bias *= z
+		print("COST mech with %.2f of its detail: %+.2f" % [z, await cost() - base]); for n: GeometryInstance3D in were: n.lod_bias = were[n]
+	for z: float in [40.0, 25.0]:
+		var were := {}; for n: GeometryInstance3D in kinds.get("mech", []): were[n] = n.visibility_range_end; n.visibility_range_end = minf(z, n.visibility_range_end if n.visibility_range_end > 0.0 else z)
+		print("COST mech up to %.0f m: %+.2f" % [z, await cost() - base]); for n: GeometryInstance3D in were: n.visibility_range_end = were[n]
+	print("COST base again: %.2f" % await cost())
 	var om := A.find_children("*", "OmniLight3D", true, false); for l in om: l.visible = false
 	print("COST without %d lamps: %+.2f" % [om.size(), await cost() - base]); for l in om: l.visible = true
+	for z: float in [30.0, 24.0]:
+		for l: OmniLight3D in om: l.distance_fade_begin = z; l.distance_fade_length = z * 0.36
+		print("COST lamps that fade from %.0f m: %+.2f" % [z, await cost() - base])
+	for l: OmniLight3D in om: l.distance_fade_begin = 38.0; l.distance_fade_length = 14.0
 	sun.visible = false; print("COST without the sun: %+.2f" % (await cost() - base)); sun.visible = true
 	sun.shadow_enabled = false; print("COST without sun shadows: %+.2f" % (await cost() - base)); sun.shadow_enabled = true
 	for k: String in ["ssao_enabled", "glow_enabled", "fog_enabled", "ssr_enabled", "volumetric_fog_enabled"]:

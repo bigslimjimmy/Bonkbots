@@ -10,7 +10,7 @@ class Watch extends Node: # one before everybody else and one after
 	func _physics_process(_d: float) -> void:
 		if last: boss.p_phys += Time.get_ticks_usec() - boss.q0; boss.steps += 1
 		else: boss.q0 = Time.get_ticks_usec()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 
@@ -20,6 +20,7 @@ func _ready() -> void:
 	if opt.free: DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); Engine.max_fps = 0
 	for s: int in [-1, 1]: var w := Watch.new(); w.boss = self; w.last = s > 0; w.process_priority = s * 100000; w.process_physics_priority = s * 100000; w.process_mode = PROCESS_MODE_ALWAYS; add_child(w)
 	process_physics_priority = 5000
+	if opt.taught: get_tree().node_added.connect(func(n: Node) -> void: if n is GeometryInstance3D or n is Light3D or n is CanvasItem: _news[0].append(n))
 	if opt.who: add_child(load("res://dev/who.gd").new())
 	get_parent().start.call_deferred({mode = int(opt.mode), bots = int(opt.bots), diff = int(opt.diff), map = int(opt.map), rounds = 1, minutes = 60.0, cap = 0, mallet = int(opt.mallet), arms = int(opt.arms)}, true)
 
@@ -72,7 +73,8 @@ func done() -> void: # the last thing in every frame
 	if k != kills: kills = k; ev = 0.5
 	ev -= dt * 0.000001; var np := _pipes()
 	rows.append([dt * 0.001, RenderingServer.viewport_get_measured_render_time_gpu(vp), p_phys * 0.001, p_proc * 0.001, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), steps, np - pipes, t, g.player.global_position, ev > 0.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), g.state])
-	pipes = np; p_phys = 0; steps = 0
+	if opt.taught and np > pipes: _taught(np - pipes, dt * 0.001, rows[-1][4])
+	pipes = np; p_phys = 0; steps = 0; _news.push_front([]); _news.resize(mini(_news.size(), 5))
 	if t >= float(opt.secs): _tell(); get_tree().quit()
 
 func _physics_process(_dt: float) -> void:
@@ -95,3 +97,16 @@ func _tell() -> void:
 	var bad := range(1, n - 3).filter(func(i: int) -> bool: return L[i][0] > 20.0); bad.sort_custom(func(a: int, b: int) -> bool: return L[a][0] > L[b][0])
 	for i: int in bad.slice(0, int(opt.tell)): var x: Array = L[i]; print("STRESS      %.0f ms at t=%.1f %s  gpu %.1f..%.1f  tick %.1f (%d)  scripts %.1f  drawing %.1f  learnt %d%s  draws %d  at %s" % [x[0], x[7], x[11], x[1], maxf(L[i + 1][1], maxf(L[i + 2][1], L[i + 3][1])), x[2], x[5], x[3], x[4], x[6], "  somebody just died" if x[9] else "", x[10], Vector3i(x[8])])
 	if opt.free: print("STRESS    without a limit: %.0f fps on average, %.0f at the worst one in a hundred" % [1000.0 * n / sum, 1000.0 / _q(0, 0.99, L)])
+
+## --taught: what had just come into the picture when the graphics card had to be taught something in the middle of a match. Run it with an empty shader cache:
+## MESA_SHADER_CACHE_DIR=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) ...
+var _news := [[]]
+func _taught(n: int, ms: float, cpu: float) -> void:
+	var what := {}
+	for f in _news.size():
+		for x: Variant in _news[f]:
+			if not is_instance_valid(x): continue
+			var m: Material = null; if x is GeometryInstance3D: m = x.material_override; if m == null and x is MeshInstance3D and x.mesh and x.mesh.get_surface_count(): m = x.get_active_material(0)
+			var s := "%s/%s" % [x.get_class(), (m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else (m.get_class() if m else "-"))]; if x is MeshInstance3D and x.mesh: s += "/" + x.mesh.resource_path.get_file()
+			s = "%d frames ago: %s" % [f, s]; what[s] = what.get(s, 0) + 1
+	print("STRESS TAUGHT %d at t=%.2f, frame %.0f ms, drawing %.0f ms  %s" % [n, t, ms, cpu, what])

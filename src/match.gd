@@ -102,6 +102,7 @@ func begin_round(n := 0, m := false) -> void:
 	if arena.dolls: arena.dolls.game = self
 	if host: _pickups()
 	if not mallet and not rockets: Crate.warm()
+	if DisplayServer.get_name() != "headless": fx.rehearse()
 	team_kills = [0, 0]
 	for r: Robot in robots:
 		r.arena = arena; r.kills = 0; r.deaths = 0; r.streak = 0; r.sd_used = false; r.alive = false; r.nemesis = null; r.snaps.clear()
