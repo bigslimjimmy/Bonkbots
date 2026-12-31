@@ -15,6 +15,9 @@ static func off(c: Color, a: float) -> Color: return Color(c.r, c.g, c.b, a)
 # ---------------------------------------------------------------- what you bump into, besides the blocks and floors City makes itself
 
 static func solid(rec: Dictionary, what: String, v: int) -> void:
+	match what: # what hangs overhead without being solid
+		"city_door", "city_sill": Built.veil(rec, Vector3(0, (3.3 + T) * 0.5, 0.14), Vector3(4.0, T - 3.3, 0.44))
+		"city_lid", "city_deck": Built.veil(rec, Vector3(0, -0.31, 0), Vector3(4.0, 0.62, 4.0))
 	if Plant.solid(rec, what, v) or Citadel.solid(rec, what, v): return
 	match what:
 		"city_rail": Built.box(rec, Vector3(0, 0.52, -0.08), Vector3(4.0, 1.04, 0.12))

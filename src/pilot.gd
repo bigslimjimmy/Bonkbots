@@ -387,7 +387,7 @@ func _place_over(dt: float, t: Transform3D) -> void:
 	var at := t.origin + up * (1.52 - _drop * 0.25 - maxf(0.45 if r.sliding > 0.0 else 0.0, 0.36 * r.duck_k)); if (at - _boom).length() > 4.0: _boom = at
 	_boom = _boom.lerp(at, 1.0 - exp(-dt * 22.0)); _side = lerpf(_side, 0.62, minf(1.0, dt * 6.0)); var want := lerpf(2.05 + 0.30 * smoothstep(6.0, 10.0, speed), 1.10, in_)
 	var b := r.aim_basis * Basis(Vector3.RIGHT, r.pitch + _kick * 0.008); var go := b.z * want + r.aim_basis.x * lerpf(_side, 0.50, in_) + up * lerpf(0.30, 0.20, in_)
-	var far := _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
+	go = _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); var far := go.length(); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5)); var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh), randfn(0, sh), randfn(0, sh) + r.wall_side * 0.08))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.94 + clampf((speed - 10.0) * 1.1, 0.0, 9.0) * (1.0 - _ads), 50.0, 98.0) / nearer(), minf(1.0, dt * 14.0) if dt > 0.0 else 1.0); _clear(p, t.origin + up * 1.1, lerpf(1.12, 0.78, in_))
 
@@ -399,22 +399,30 @@ func _place_out(dt: float, t: Transform3D) -> void:
 	if foe and is_instance_valid(foe):
 		var ft := foe.get_global_transform_interpolated().origin + foe.up * 1.1; var to := ft - (t.origin + up * 1.1); var h := to.dot(up); var flat := to - up * h; var d := maxf(flat.length(), 0.6)
 		var b2 := view.inverse() * flat; var k := 1.0 - exp(-dt * 8.5); view = (view * Basis(Vector3.UP, (atan2(-b2.x, -b2.z) + _bias.x) * k)).orthonormalized()
-		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.30, 0.13, smoothstep(1.5, 9.0, d)) + _bias.y, -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
+		tilt = lerpf(tilt, clampf(atan2(h, d + 1.6) * 0.75 - lerpf(0.33, 0.14, smoothstep(1.5, 9.0, d)) + _bias.y, -1.0, 0.7), 1.0 - exp(-dt * 6.0)); want += clampf((d - 3.0) * 0.12, 0.0, 0.7) + clampf(h * 0.25, 0.0, 0.8)
 	want += 0.20 * smoothstep(6.0, 10.0, speed)
-	_side = lerpf(_side, 0.72 if foe else 0.52, minf(1.0, dt * 4.0))
-	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.40 if foe else 0.32)
-	var far := _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
+	_side = lerpf(_side, 0.30 if foe else 0.22, minf(1.0, dt * 4.0))
+	var b := view * Basis(Vector3.RIGHT, tilt); var go := b.z * want + view.x * _side + up * (0.52 if foe else 0.40)
+	go = _reel(t.origin + up * minf(1.1, (at - t.origin).dot(up)), go); var far := go.length(); _arm = far if far < _arm else minf(far, _arm + dt * (3.0 + _arm * 2.5))
 	var sh := _shake * _shake * 0.035; var p := _boom + go.normalized() * _arm
 	_spring(dt); cam.global_transform = Transform3D((b * Basis.from_euler(Vector3(randfn(0, sh) + _jab.y, randfn(0, sh) + _jab.x, randfn(0, sh) + _jab.x * 0.6))).orthonormalized(), p)
 	cam.fov = lerpf(cam.fov, clampf(float(Game.data.set.fov) * 0.88 + clampf((speed - 10.0) * 1.1, 0.0, 9.0), 50.0, 95.0), minf(1.0, dt * 10.0) if dt > 0.0 else 1.0)
 	_clear(p, t.origin + up * 1.1)
 ## How far a ball gets that is rolled out along `go`, from the point the camera turns about. That point follows late and could be round a corner by
 ## now, so the ball is rolled there first, from the middle of the robot, which is never inside anything.
-func _reel(chest: Vector3, go: Vector3) -> float:
-	if not r.is_inside_tree(): return go.length()
-	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1; var S := r.get_world_3d().direct_space_state
-	q.transform = Transform3D(Basis(), chest); q.motion = _boom - chest; var k: float = S.cast_motion(q)[0]; if k < 1.0: _boom = chest + (_boom - chest) * k
-	q.transform = Transform3D(Basis(), _boom); q.motion = go; return go.length() * float(S.cast_motion(q)[0])
+## Under a low ceiling it comes down instead of closer: up to a metre lower, the robot stays in the picture and stays whole.
+func _reel(chest: Vector3, go: Vector3) -> Vector3:
+	if not r.is_inside_tree(): return go
+	var out := _boom - chest; var k := _roll_out(chest, out); if k < 1.0: _boom = chest + out * maxf(k - 0.04 / maxf(out.length(), 0.04), 0.0) # a hand's breadth off: a ball that touches doesn't roll
+	var rise := go.dot(r.up); k = _roll_out(_boom, r.up * rise) if rise > 0.02 else 1.0; var less := minf(rise * (1.0 - k) + 0.04, 1.0) if k < 1.0 else 0.0
+	_duck = lerpf(_duck, less, 0.35 if less > _duck else 0.08); go -= r.up * minf(_duck, maxf(rise, 0.0)); return go * _roll_out(_boom, go)
+var _duck := 0.0
+## It stops at what is solid and at what only looks it. A robot that jumps up into the head of a door is in the middle of that: then only what is solid counts.
+func _roll_out(from: Vector3, go: Vector3) -> float:
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = 1 | Arena.SEEN; q.transform = Transform3D(Basis(), from); q.motion = go; var S := r.get_world_3d().direct_space_state
+	var k: float = S.cast_motion(q)[0]; if k > 0.001 or go.length() < 0.01: return k
+	q.collision_mask = Arena.SEEN; if S.intersect_shape(q, 1).is_empty(): return k
+	q.collision_mask = 1; return S.cast_motion(q)[0]
 ## Squeezed against a wall, the camera would see nothing but its own robot's back: then it looks past it.
 func _clear(p: Vector3, chest: Vector3, least := 1.12) -> void: r.rig.visible = p.distance_to(chest) > (least if r.rig.visible else least * 1.18)
 var _ball := SphereShape3D.new()

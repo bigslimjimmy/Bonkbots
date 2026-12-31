@@ -13,6 +13,7 @@ static func has(what: String) -> bool: return what.get_slice("_", 0) in KINDS
 # ---------------------------------------------------------------- tools
 
 static func box(rec: Dictionary, at: Vector3, s: Vector3, rot := Vector3.ZERO) -> void: Wild._cube(rec, at, s, rot)
+static func veil(rec: Dictionary, at: Vector3, s: Vector3) -> void: var b := BoxShape3D.new(); b.size = s; rec.veils.append([b, Transform3D(Basis(), at)]) # there to look at, in nobody's way: only a camera keeps out of it
 static func drum(rec: Dictionary, at: Vector3, r: float, h: float) -> void: Wild._cyl(rec, at + Vector3.UP * h * 0.5, r, h) # `at` is the middle of its foot
 static func mesh(rec: Dictionary, b: Parts.Builder) -> void: var s := ConcavePolygonShape3D.new(); s.backface_collision = true; s.set_faces(b.v); rec.boxes.append([s, I])
 

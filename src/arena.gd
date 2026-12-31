@@ -26,6 +26,8 @@ var sun: DirectionalLight3D
 var grid_n := 0
 var grid_step := 6.0
 var _solid: StaticBody3D
+const SEEN := 32 # the layer of what is there to look at and stops nobody: the heads of doors, the ribs of a ceiling. A camera behind a robot keeps out of it
+var _seen: StaticBody3D
 var _loose: Kit             # one-off blocks that aren't part of a structure
 var _cache: Dictionary = {} # structure design -> {boxes, spots, heavy, base, det, dec, vine, lamps}
 var _rec: Variant = null    # design being recorded
@@ -59,6 +61,7 @@ func setup(c: Dictionary) -> void:
 	_solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0
 	_solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_solid)
+	_seen = StaticBody3D.new(); _seen.collision_layer = SEEN; _seen.collision_mask = 0; _seen.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_seen)
 	_loose = Kit.new(cfg, c.seed)
 	_environment()
 	match kind:
@@ -372,7 +375,7 @@ func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void
 func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
-		var d := {boxes = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
+		var d := {boxes = [], veils = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
 		d.kit.loose = kind in ["terrain", "belt", "isles"]
 		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
 		if not city: _blocks(what, Transform3D.IDENTITY)
@@ -391,6 +394,7 @@ func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> voi
 	var d := _design(what, rng.randi() % variants, theme)
 	_show(d.kit, f, theme, d)
 	for b: Array in d.boxes: _hit(b[0], f * b[1])
+	for b: Array in d.veils: var cs := CollisionShape3D.new(); cs.shape = b[0]; cs.transform = f * b[1]; _seen.add_child(cs)
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
 	if d.has("trails"): Built.trail(self, f, d)
@@ -473,7 +477,7 @@ func _blocks(what: String, f: Transform3D) -> void:
 			for s in [-1, 1]: _box(f, Vector3(s * 2.0, 4.0, 2.6), Vector3(0.35, 0.8, 9.0))
 			_spot(f, Vector3(0, 3.8, -6)); _spot(f, Vector3(0, 0.3, 3.8))
 		"lid_floor": _wallbox(Vector3(6, 0.6, 6), Vector3(0, -0.3, 0))
-		"lid_roof": _wallbox(Vector3(6, 0.6, 6), Vector3(0, 0.3, 0))
+		"lid_roof": _wallbox(Vector3(6, 0.6, 6), Vector3(0, 0.3, 0)); Built.veil(_rec, Vector3(0, -0.30, 0), Vector3(6, 0.60, 6))
 		"wall_48", "wall_90", "wall_108", "wall_top_42", "wall_top_60", "wall_top_18": var h := float(what.get_slice("_", what.get_slice_count("_") - 1)) / 10.0; _wallbox(Vector3(6, h, 0.6), Vector3(0, h / 2, -0.3))
 		"crates":
 			_box(f, Vector3(-0.7, 0.7, 0), Vector3(1.7, 1.4, 1.7)); _box(f, Vector3(1.1, 0.5, 0.3), Vector3(1.4, 1.0, 1.4), 1); _box(f, Vector3(-0.6, 1.85, 0.1), Vector3(1.2, 0.9, 1.2), 1, Vector3(0, 0.3, 0))

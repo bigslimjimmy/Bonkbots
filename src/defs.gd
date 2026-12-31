@@ -142,7 +142,7 @@ const TRAITS := {
 	"speed": {name = "Speed", note = "Faster run, slide and acceleration"},
 	"perception": {name = "Perception", note = "Wider radar, tighter aim, longer Light-Sight"},
 	"agility": {name = "Agility", note = "Higher jumps, longer wall-runs, quicker reloads"},
-	"strength": {name = "Strength", note = "Bigger punches that send robots flying. More hull, less recoil"},
+	"strength": {name = "Strength", note = "Bigger punches that send robots flying. More hull and poise, less recoil"},
 	"software": {name = "Software", note = "More bandwidth and new tactics"},
 }
 const TRAIT_MAX := 5
