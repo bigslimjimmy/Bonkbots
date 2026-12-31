@@ -55,7 +55,7 @@ func _physics_process(dt: float) -> void:
 		if (n + r.idx * 37) % 150 == 0: _torture(r)
 		if r.get_meta("jet", 0) > n: r.jump_t = 1.0; r.jump_held = true; r.jump = true
 		if r.get_meta("run", 0) > n:
-			var out: Vector3 = r.get_meta("out"); r.mv = Vector2(0, 1); r.sprint = true; var flat: Vector3 = out - r.up * out.dot(r.up)
+			var out: Vector3 = r.get_meta("out"); r.mv = Vector2(0, 1); var flat: Vector3 = out - r.up * out.dot(r.up)
 			if flat.length() > 0.1: var f: Vector3 = flat.normalized(); r.aim_basis = Basis(f.cross(r.up), r.up, -f).orthonormalized()
 			var h: Vector3 = r.velocity - r.up * r.velocity.dot(r.up); if h.length() < 20.0 and n % 20 == 0: r.velocity += f_or(flat) * 24.0
 

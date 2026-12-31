@@ -466,7 +466,7 @@ func _feel(m: Node) -> void:
 			for i in 24: var o := p.eye() + p.view_dir() * 4.0; var h := p._ray(o, o - p.up * 3.0); if h.is_empty() or absf(h.position.y - p.global_position.y) > 0.3 or not p._ray(p.eye() - p.up * 0.6, o - p.up * 0.6).is_empty(): p.aim_basis = p.aim_basis.rotated(p.up, 0.26)
 			v.spawn({pos = p.global_position + p.view_dir() * (4.0 if how == "finish" else 34.0) + p.up * 0.3, up = p.up}); v.set_physics_process(true); await ticks(20); v.protect_t = 0.0; v.shield = 0.0; v.hurt_t = 0.0
 			give.call("sniper" if how == "scope" else "rifle", 5); if how == "scope": p.slots.main.sight = "scope"; p.arm(); p.pilot.show_gun(); p.pilot._zoom = true
-			if how == "run": p.reload(); Input.action_press("fwd"); await ticks(3); Input.action_press("sprint"); await ticks(2); Input.action_release("sprint")
+			if how == "run": p.reload(); Input.action_press("fwd"); await ticks(3)
 			await ticks(24); await _pic("feel_" + how); Input.action_release("fwd"); p.pilot._zoom = false
 	give.call("lmg", 80); p.set_physics_process(true); m.to_menu(); await ticks(3)
 
@@ -486,7 +486,7 @@ func _stairs(m: Node) -> void:
 				if jobs.is_empty(): break
 				var j: Array = jobs.pop_back(); r.alive = true; r.spawn({pos = j[1] + Vector3.UP * 0.2, up = Vector3.UP}); r.protect_t = 999.0; r.traits = {}; var d: Vector3 = j[2] - j[1]; d.y = 0.0; r.aim_basis = Basis.looking_at(d.normalized(), Vector3.UP); now.append([r, j, d.normalized(), false])
 			for i in 260:
-				for n: Array in now: n[0].mv = Vector2.ZERO if n[3] else Vector2(0, 1); n[0].sprint = false
+				for n: Array in now: n[0].mv = Vector2.ZERO if n[3] else Vector2(0, 1)
 				await get_tree().physics_frame
 				for n: Array in now: var e: Vector3 = n[1][2] - n[0].global_position; if absf(e.y) < 0.5 and e.dot(n[2]) < 0.6: n[3] = true
 			for n: Array in now: if not n[3]: stuck.append("%s %s %s lane %d stopped at %s" % [n[1][0][0], n[1][0][1], n[1][3], n[1][4], n[0].global_position.snapped(Vector3.ONE * 0.1)])
@@ -531,6 +531,7 @@ func _ready() -> void:
 	if "--isles" in OS.get_cmdline_user_args(): await _isles(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	if "--probe" in OS.get_cmdline_user_args(): await load("res://dev/probe.gd").new().run(self, m); get_tree().quit(); return
 	if "--play" in OS.get_cmdline_user_args(): await _play(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--planets" in OS.get_cmdline_user_args(): await _planets(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): await _feel(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
@@ -653,15 +654,16 @@ func _ready() -> void:
 	ok("shield 100 over hull 70", p.shield_max == 100.0 and p.hull_max == 82.0, p.hull_max) # strength 5 in this test
 	var tr0: Dictionary = p.traits; p.traits = {}; var foot := p.global_position; var top := 0.0; p.jump = true
 	for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
-	if top > 1.85: print("RESULT note: a jump of %.2f m from %s, something lent a hand, once more" % [top, foot]); p.velocity = Vector3.ZERO; p.global_position = foot + p.up * 0.05; await ticks(60); await clear.call(); foot = p.global_position; top = 0.0; p.jump = true; for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
-	ok("jump is about 1.6 m", top > 1.35 and top < 1.85, top)
-	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 1.5 and early < full * 0.9 and full > 6.3, [early, full]); stick.call(1, 0.0); await ticks(5); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
+	if top > 1.95: print("RESULT note: a jump of %.2f m from %s, something lent a hand, once more" % [top, foot]); p.velocity = Vector3.ZERO; p.global_position = foot + p.up * 0.05; await ticks(60); await clear.call(); foot = p.global_position; top = 0.0; p.jump = true; for i in 90: await get_tree().physics_frame; top = maxf(top, (p.global_position - foot).dot(p.up))
+	ok("jump is about 1.85 m", top > 1.6 and top < 1.95, top)
+	stick.call(1, -1.0); await ticks(5); var early := p.velocity.length(); await ticks(30); var full := p.velocity.length(); ok("picks up speed fast, not instantly", early > 3.0 and early < full * 0.98 and full > 8.0, [early, full]); stick.call(1, 0.0); await ticks(5); ok("stops crisply", p.velocity.length() < full * 0.7, p.velocity.length()); await ticks(20); ok("then stands still", p.velocity.length() < 0.8, p.velocity.length())
 	await clear.call()
 	var kerb := StaticBody3D.new(); var kc := CollisionShape3D.new(); var kb := BoxShape3D.new(); kb.size = Vector3(6, 0.4, 1.0); kc.shape = kb; kerb.add_child(kc); g.add_child(kerb); kerb.global_transform = Transform3D(p.aim_basis, p.global_position + p.up * 0.2 - p.aim_basis.z * 3.0)
 	var k0 := p.global_position; stick.call(1, -1.0); await ticks(60); stick.call(1, 0.0); ok("a 40 cm kerb doesn't stop a run", k0.distance_to(p.global_position) > 5.0, k0.distance_to(p.global_position)); kerb.queue_free(); await clear.call()
-	# L3 sprints, L3 again slides, firing or letting go ends it
-	stick.call(1, -1.0); await ticks(20); btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(25); await frames(1); ok("L3 sprints", p.sprinting and p.velocity.length() > full * 1.2, [p.velocity.length(), full])
-	btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(2); await frames(1); ok("L3 again slides", p.sliding > 0.0); await ticks(60); ax.call(5, 1.0); await ticks(5); ok("firing ends the sprint", not p.sprinting and p.slots.main.mag < 32, p.slots.main.mag); ax.call(5, 0.0); stick.call(1, 0.0); await ticks(30); p.slots.main.mag = 32
+	# full speed is all there is, and firing costs none of it; L3 slides at a run and kneels when standing
+	stick.call(1, -1.0); await ticks(30); ax.call(5, 1.0); await ticks(8); ok("firing takes nothing off the speed", p.velocity.length() > full * 0.97 and p.slots.main.mag < 32, [p.velocity.length(), full, p.slots.main.mag]); ax.call(5, 0.0); await ticks(5)
+	btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(2); await frames(1); ok("L3 at a run slides", p.sliding > 0.0); stick.call(1, 0.0); await ticks(60)
+	await clear.call(); btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(12); ok("L3 standing still kneels", p.duck_k > 0.9, p.duck_k); btn.call(JOY_BUTTON_LEFT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_LEFT_STICK, false); await ticks(14); ok("and stands up again", p.duck_k < 0.1, p.duck_k); p.slots.main.mag = 32
 	await clear.call(); btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(10); await frames(1); ok("R3 zooms and stays zoomed", p.ads); stick.call(1, -1.0); await ticks(25); ok("zoom keeps full run speed", p.velocity.length() > full * 0.93, [p.velocity.length(), full]); stick.call(1, 0.0)
 	btn.call(JOY_BUTTON_RIGHT_STICK, true); await ticks(3); await frames(2); btn.call(JOY_BUTTON_RIGHT_STICK, false); await ticks(3); await frames(1); ok("R3 again zooms out", not p.ads); p.traits = tr0
 	# the lit mark is painted on the middle of the glass, so that middle has to stay on the line of fire

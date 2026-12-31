@@ -81,7 +81,7 @@ func _pack(to: int) -> PackedByteArray:
 	var b := PackedByteArray(); b.resize(6 + l.size() * SIZE); b[0] = 83; b.encode_u32(1, Time.get_ticks_msec()); b[5] = l.size(); var o := 6
 	for r: Robot in l:
 		b[o] = r.idx; b[o + 1] = r.life; var f := 0; var k := 0
-		for on: bool in [r.on_floor, r.sliding > 0.0, r.sprinting, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
+		for on: bool in [r.on_floor, r.sliding > 0.0, r.striding, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
 		if r.slow_t > 0.0: f |= SLOWED
 		if r.reload_t > 0.0: f |= RELOADS
 		b.encode_u16(o + 2, f); var p := r.global_position; b.encode_float(o + 4, p.x); b.encode_float(o + 8, p.y); b.encode_float(o + 12, p.z)
@@ -116,7 +116,7 @@ func follow(r: Robot, dt: float) -> void:
 	if late > 0.0: pos = b.p + b.v * minf(late, 0.12) # nothing newer yet: carry on the same way for a moment
 	var old := r.global_position; r.aim_basis = Basis((a.q as Quaternion).slerp(b.q, k)).orthonormalized(); r.up = r.aim_basis.y; r.pitch = lerpf(a.pitch, b.pitch, k); r.velocity = a.v.lerp(b.v, k) if late < 0.4 else Vector3.ZERO
 	r.global_transform = Transform3D(r.aim_basis, pos); if old.distance_to(pos) > 6.0: r.reset_physics_interpolation()
-	var s: Dictionary = b if k > 0.5 else a; var f: int = s.f; r.on_floor = f & 1; r.sliding = 0.2 if f & 2 else 0.0; r.sprinting = f & 4; r.fire = f & 8; r.ads = f & 16
+	var s: Dictionary = b if k > 0.5 else a; var f: int = s.f; r.on_floor = f & 1; r.sliding = 0.2 if f & 2 else 0.0; r.striding = f & 4; r.fire = f & 8; r.ads = f & 16
 	r._legs(dt); r.report_leg(mini(s.limbs & 7, 4)); r.report_arm(mini(s.limbs >> 3 & 3, 2)); r.kit_t = 0.1 if s.limbs & 32 else 0.0
 	if s.limbs & 64 or r.duck_k > 0.0: r.duck_k = move_toward(r.duck_k, 1.0 if s.limbs & 64 else 0.0, dt / float(Defs.DUCK.time)); r._kneel()
 	if f & 32: r.light_t = 0.2

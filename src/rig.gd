@@ -205,7 +205,7 @@ var _face := PackedVector3Array([Vector3.FORWARD, Vector3.FORWARD])
 var _stept := PackedFloat32Array([-1, -1])
 
 # ---- what the upper body is busy with. The robot sets these too.
-var rush := false         # sprinting: the gun comes across the chest and the shoulders work
+var rush := false         # striding along with nobody to shoot at: the gun comes across the chest and the shoulders work
 var easy := false         # nobody about: the gun is carried low
 var loading := -1.0       # how far through a reload, 0 to 1
 var dry := false          # that reload began with an empty gun

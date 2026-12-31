@@ -24,7 +24,7 @@ func _ready() -> void:
 		for i in 20: await get_tree().physics_frame
 		var still := {}
 		for i in 70:
-			for n: Array in now: n[0].mv = Vector2(0, 1); n[0].sprint = true
+			for n: Array in now: n[0].mv = Vector2(0, 1)
 			await get_tree().physics_frame
 			for n: Array in now:
 				var r: Robot = n[0]

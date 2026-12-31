@@ -57,7 +57,7 @@ func _ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
 # ---- grenades. They skip off everything, robots too, and roll out; the first touch starts a short fuse. So one can be put round a corner.
 const FUSE := 0.95         # s from the first touch to the bang
 const SOONEST := 1.35      # s after the throw it goes off at the earliest
-const HOP := 0.52          # what a wall or floor gives back of the speed into it
+const HOP := [0.60, 0.42]  # what a wall or floor gives back of the speed into it: at a touch, and at full tilt
 const KEEP := 0.84         # and of the speed along it
 const SOFT := 0.30         # a robot swallows more
 const LIE := 0.09          # how high its middle is when it lies there
@@ -82,7 +82,7 @@ func _toss(dt: float) -> void:
 		var go := maxf(0.0, global_position.distance_to(h.position) - LIE / maxf(-n.dot(d), 0.2)); if go >= far: global_position += d * far; break
 		global_position += d * go; left *= 1.0 - go / far; var into := -vel.dot(n); var along := vel + n * into; hops += 1; _touch(into)
 		if h.collider is Robot: vel = along * 0.55 + n * maxf(into * SOFT, 0.8); game.tell("knock", [who.idx if is_instance_valid(who) else 0, id, global_position, vel])
-		else: vel = along * KEEP + n * (into * HOP if into > 1.2 else 0.0)
+		else: vel = along * KEEP + n * (into * lerpf(HOP[0], HOP[1], clampf(into / 16.0, 0.0, 1.0)) if into > 1.2 else 0.0)
 		_spin = (n.cross(along) / LIE).limit_length(26.0)
 	var w := minf(_spin.length(), 26.0); if w > 0.05: global_basis = (Basis(_spin.normalized(), w * dt) * global_basis).orthonormalized()
 

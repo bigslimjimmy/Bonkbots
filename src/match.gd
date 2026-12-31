@@ -359,9 +359,12 @@ func explode(p: Vector3, radius: float, dmg: float, who: Robot, with: String, se
 		var to := r.chest() - p; var d := to.length()
 		if d > radius or (d > 1.0 and r._ray(r.chest(), p + to.normalized() * 0.4, 1)): continue
 		var k := 1.0 - (d / radius) * 0.75; var dir := to.normalized() if d > 0.05 else r.up
-		var up_there := not r.on_floor; r.shove((dir * 8.5 * push + r.up * 4.0) * k * (juggle if up_there and r != who else 1.0)); if juggle > 1.0 and r != who: _keep_up(r, who, up_there)
+		var up_there := not r.on_floor; r.shove((dir * float(Defs.BLAST.out) * push + r.up * float(Defs.BLAST.up)) * thrown(d / radius) * (juggle if up_there and r != who else 1.0)); if juggle > 1.0 and r != who: _keep_up(r, who, up_there)
 		var amt := dmg * k * (self_mul if r == who else 1.0) * (who.dmg_mul if who and r != who else 1.0)
 		if amt > 0.5: r.hurt(amt, who, with, "leg" if r.at_feet(p) else "limb", dir)
+
+## How much of a blast's push arrives that far out, 0 in the middle and 1 at the edge: all of it close by, next to nothing where it ends.
+static func thrown(x: float) -> float: return 1.0 - 0.88 * smoothstep(0.10, 1.0, x)
 
 ## Rocket Bonk: how often in a row somebody was hit without touching the ground in between.
 var _aloft := {}

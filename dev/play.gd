@@ -14,7 +14,7 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "limbs", "blows", "pay", "looks"]:
+	for part: String in ["moves", "ground", "limbs", "blows", "pay", "looks"]:
 		if (only == "" and part == "looks") or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
@@ -35,24 +35,76 @@ func _moves(m: Node) -> void:
 	# from standing
 	put(p, Vector3(0, 0.02, 30)); await ticks(6); var full := {t = 0.0, at = []}
 	await go.call(Vector2(0, 1), 60, func(i: int) -> bool: full.at.append(snappedf(-p.velocity.z, 0.1)); full.t = (i + 1) * dt; return -p.velocity.z > top * 0.97)
-	note("a run-up takes", [snappedf(full.t, 0.01), full.at]); ok("getting to full speed takes a short moment", full.t > 0.18 and full.t < 0.40, full)
+	note("a run-up takes", [snappedf(full.t, 0.01), full.at]); ok("getting to full speed takes a short moment", full.t > 0.08 and full.t < 0.20, full)
 	await go.call(Vector2(0, 1), 20, func(_i: int) -> bool: return false); var z := p.global_position.z; var stop := {t = 0.0}
 	await go.call(Vector2.ZERO, 60, func(i: int) -> bool: stop.t = (i + 1) * dt; return p.velocity.length() < 0.3); note("and stopping", [snappedf(stop.t, 0.01), snappedf(z - p.global_position.z, 0.01)]); ok("it stops within a metre", z - p.global_position.z < 1.0 and stop.t < 0.3, [stop.t, z - p.global_position.z])
 	# there and back
 	await go.call(Vector2(1, 0), 40, func(_i: int) -> bool: return false); var x0 := p.global_position.x; var back := {t = 0.0, far = 0.0, turn = 0.0}
 	await go.call(Vector2(-1, 0), 90, func(i: int) -> bool: back.t = (i + 1) * dt; back.far = maxf(back.far, p.global_position.x - x0); back.turn += dt * float(p.velocity.x > 0.0); return p.velocity.x < -top * 0.97)
-	note("turning round", [snappedf(back.turn, 0.01), snappedf(back.t, 0.01), snappedf(back.far, 0.01)]); ok("turning round at a run it slides on for a moment", back.far > 0.5 and back.far < 1.4 and back.t < 0.6, back)
+	note("turning round", [snappedf(back.turn, 0.01), snappedf(back.t, 0.01), snappedf(back.far, 0.01)]); ok("turning round at a run it slides on for a moment", back.far > 0.4 and back.far < 1.2 and back.t < 0.45, back)
 	# up
 	put(p, Vector3(0, 0.02, 0)); await ticks(10); var y0 := p.global_position.y; var j := {top = 0.0, t = 0.0, hang = 0.0, y = []}; p.jump = true
 	for i in 120: await ticks(1); var y := p.global_position.y - y0; j.y.append(y); j.top = maxf(j.top, y); if i > 4 and p.on_floor: j.t = (i + 1) * dt; break
 	j.hang = j.y.filter(func(y: float) -> bool: return y > j.top * 0.85).size() * dt; var plain := 2.0 * sqrt(2.0 * j.top / g.arena.grav)
 	note("a jump: height, seconds, of those near the top, and without the float", [snappedf(j.top, 0.01), snappedf(j.t, 0.01), snappedf(j.hang, 0.01), snappedf(plain, 0.01)]); ok("a jump gets as high as it says", absf(j.top - float(Defs.MOVE.jump)) < 0.12, j.top); ok("and hangs up there", j.t > plain * 1.08 and j.hang > 0.36, j)
-	for run_: bool in [false, true]:
-		put(p, Vector3(0, 0.02, 38)); p.sprint = run_; await go.call(Vector2(0, 1), 60, func(_i: int) -> bool: p.sprint = run_; return false); var from := p.global_position; p.jump = true; await go.call(Vector2(0, 1), 100, func(i: int) -> bool: p.sprint = run_; return i > 6 and p.on_floor); note("a jump at a %s goes" % ("sprint" if run_ else "run"), snappedf(from.distance_to(p.global_position), 0.1))
-	put(p, Vector3(0, 0.02, 0)); await ticks(10); p.jump = true; await go.call(Vector2(1, 0), 100, func(i: int) -> bool: return i > 6 and p.on_floor); var drift := p.global_position.x - at.x; note("steering in the air from standing", snappedf(drift, 0.01)); ok("the air can be steered in, a little", drift > 1.2 and drift < 3.8, drift)
+	put(p, Vector3(0, 0.02, 38)); await go.call(Vector2(0, 1), 60, func(_i: int) -> bool: return false); var from := p.global_position; p.jump = true; await go.call(Vector2(0, 1), 100, func(i: int) -> bool: return i > 6 and p.on_floor); note("a jump at a run goes", snappedf(from.distance_to(p.global_position), 0.1))
+	for way: Vector2 in [Vector2(0, -1), Vector2(1, 0), Vector2(-0.7071, -0.7071)]: put(p, Vector3(0, 0.02, 0)); await go.call(way, 30, func(_i: int) -> bool: return false); ok("full speed that way too: %s" % way, p.velocity.length() > top * 0.97, p.velocity.length())
+	put(p, Vector3(0, 0.02, 0)); await ticks(10); p.jump = true; await go.call(Vector2(1, 0), 100, func(i: int) -> bool: return i > 6 and p.on_floor); var drift := p.global_position.x - at.x; note("steering in the air from standing", snappedf(drift, 0.01)); ok("the air can be steered in, a little", drift > 3.0 and drift < 7.5, drift)
 	# off an edge
-	put(p, Vector3(0, 0.02, 43.0), PI); p.sprint = false; await go.call(Vector2(0, 1), 120, func(_i: int) -> bool: return not p.on_floor); await go.call(Vector2(0, 1), 7, func(_i: int) -> bool: return false); p.jump = true; await ticks(2); ok("a jump a tenth of a second after the edge still counts", p.velocity.y > 4.0, p.velocity.y)
+	put(p, Vector3(0, 0.02, 43.0), PI); await go.call(Vector2(0, 1), 120, func(_i: int) -> bool: return not p.on_floor); await go.call(Vector2(0, 1), 7, func(_i: int) -> bool: return false); p.jump = true; await ticks(2); ok("a jump a tenth of a second after the edge still counts", p.velocity.y > 4.0, p.velocity.y)
 	L.set_process(true)
+
+## What lies underfoot: ramps, stairs, seams between tiles, panels along a wall. And how far a blast throws somebody.
+func slab(size: Vector3, xf: Transform3D) -> CollisionShape3D: var c := box(size, Vector3.ZERO); c.transform = xf; return c
+func _ground(m: Node) -> void:
+	await floor_(m); var L := p.pilot; L.set_process(false); put(v, Vector3(40, 0, 40)); p.traits = {}; p.boost_t = 0.0; var top := float(Defs.MOVE.run) * float(p.weapon().move); var dt := 1.0 / 60.0; var bits := []
+	var drive := func(from: Vector3, face: float, stick: Vector2, k: int) -> Dictionary: # runs and notes the speed over the ground, how often the feet left it, and how the height jerks
+		put(p, from, face); await ticks(4); var o := {v = [], air = 0, jerk = 0.0, end = Vector3.ZERO, y = []}; var vy := 0.0; var was := p.global_position
+		for i in k:
+			p.mv = stick; await ticks(1); var d := p.global_position - was; was = p.global_position; o.v.append(d.length() / dt); o.y.append(p.global_position.y - at.y); if i > 20: o.air += int(not p.on_floor); o.jerk = maxf(o.jerk, absf(d.y - vy));
+			vy = d.y
+		o.end = p.global_position - at; p.mv = Vector2.ZERO; return o
+	# ramps, up and over the crest, and down again
+	for deg: float in [15.0, 25.0, 35.0, 45.0]:
+		var a := deg_to_rad(deg); var len_ := 9.0; var h := len_ * sin(a); var run := len_ * cos(a)
+		var c := slab(Vector3(6, 1, len_), Transform3D(Basis(Vector3.RIGHT, a), Vector3(0, h * 0.5, -run * 0.5) - Basis(Vector3.RIGHT, a).y * 0.5)); var f := slab(Vector3(6, 1, 12), Transform3D(Basis(), Vector3(0, h - 0.5, -run - 6.0)))
+		await ticks(2); var o: Dictionary = await drive.call(Vector3(0, 0.02, 6.0), 0.0, Vector2(0, 1), 150); var on: Array = o.v.slice(int(o.y.find_custom(func(y: float) -> bool: return y > h * 0.3)), int(o.y.find_custom(func(y: float) -> bool: return y > h * 0.8)))
+		var up_v: float = on.reduce(func(x: float, y: float) -> float: return x + y, 0.0) / maxi(1, on.size())
+		var q: Dictionary = await drive.call(Vector3(0, h + 0.02, -run - 5.0), PI, Vector2(0, 1), 110); bits.append([deg, "up %.1f, off the floor %d" % [up_v, o.air], "down off the floor %d of %d" % [q.air, 90]]); ok("a ramp of %d degrees is run up at full speed" % deg, up_v > top * 0.93, up_v)
+		c.free(); f.free()
+	note("ramps", bits); bits = []
+	# tiles that don't quite meet
+	var tiles := []; for i in 24: tiles.append(slab(Vector3(5, 0.5, 1.0), Transform3D(Basis(Vector3.RIGHT, 0.02 * float(i % 3 - 1)), Vector3(0, -0.23 + 0.05 * float(i % 2) + 0.015 * float(i % 3), 20.0 - i * 1.02))))
+	await ticks(2); var s: Dictionary = await drive.call(Vector3(0, 0.1, 27.0), 0.0, Vector2(0, 1), 200); var tail: Array = s.v.slice(25, 170); note("uneven tiles: slowest, off the floor, worst jerk in mm a tick", [snappedf(tail.min(), 0.1), s.air, snappedf(s.jerk * 1000.0, 1.0)]); ok("seams between tiles cost no speed", tail.min() > top * 0.85, tail.min()); for c: Node in tiles: c.free()
+	# along a wall of panels, pushing into it
+	var wall := []; for i in 20: wall.append(slab(Vector3(1, 4, 1.98), Transform3D(Basis(), Vector3(-1.2 - 0.04 * float(i % 2), 2, 20.0 - i * 2.0))))
+	await ticks(2); s = await drive.call(Vector3(0, 0.02, 20.0), 0.0, Vector2(-0.5, 0.866), 150); tail = s.v.slice(40, 140); note("along panels, thirty degrees into them: mean and slowest, of %.1f" % (top * 0.866), [snappedf(tail.reduce(func(x: float, y: float) -> float: return x + y, 0.0) / tail.size(), 0.1), snappedf(tail.min(), 0.1)]); ok("the edges of panels don't catch", tail.min() > top * 0.6, tail.min()); for c: Node in wall: c.free()
+	# stairs
+	var steps := []; for i in 14: steps.append(slab(Vector3(4, 0.25 * (i + 1), 0.42), Transform3D(Basis(), Vector3(0, 0.125 * (i + 1), -0.42 * i))))
+	steps.append(slab(Vector3(4, 3.5, 12), Transform3D(Basis(), Vector3(0, 1.75, -0.42 * 13.5 - 6.0)))); await ticks(2); s = await drive.call(Vector3(0, 0.02, 8.0), 0.0, Vector2(0, 1), 170); var a0 := int(s.y.find_custom(func(y: float) -> bool: return y > 0.1)); var a1 := int(s.y.find_custom(func(y: float) -> bool: return y > 3.4))
+	var d2: Dictionary = await drive.call(Vector3(0, 3.52, -14.0), PI, Vector2(0, 1), 130); note("14 steps: ticks up (at full speed %d), off the floor, down off the floor" % int(0.42 * 13 / top * 60.0), [a1 - a0, s.air, d2.air]); if "--trace" in OS.get_cmdline_user_args(): print("RESULT trace ", s.v.slice(a0 - 3, a0 + 40).map(func(x: float) -> float: return snappedf(x, 0.1)), s.y.slice(a0 - 3, a0 + 40).map(func(x: float) -> float: return snappedf(x, 0.01)))
+	ok("stairs are run up without losing much", a0 >= 0 and a1 > a0 and a1 - a0 < 0.42 * 13 / top * 60.0 * 1.25, [a0, a1]); for c: Node in steps: c.free()
+	# in the air
+	put(p, Vector3(0, 0.02, 30)); for i in 40: p.mv = Vector2(0, 1); await ticks(1)
+	var x0 := p.global_position.x; p.jump = true; var air := 0
+	for i in 100:
+		p.mv = Vector2(1, 0); await ticks(1); air += 1
+		if i > 4 and p.on_floor: break
+	note("a running jump, then hard to the side: metres across, forward speed left, seconds up", [snappedf(p.global_position.x - x0, 0.1), snappedf(-p.velocity.z, 0.1), snappedf(air * dt, 0.01)])
+	put(p, Vector3(0, 0.02, 30)); for i in 40: p.mv = Vector2(1, 0); await ticks(1)
+	p.jump = true; var cancel := 0
+	for i in 100: p.mv = Vector2(-1, 0); await ticks(1); if p.velocity.x <= 0.0: cancel = i; break
+	note("in the air, seconds until a strafe is turned round", snappedf(cancel * dt, 0.01)); await ticks(60)
+	# blasts
+	bits = []
+	for flying: bool in [false, true]:
+		for d: float in [1.0, 2.5, 4.0, 5.5]:
+			put(p, Vector3(0, 0.02, 0)); await ticks(6); p.hull = 1e6; p.hull_max = 1e6; if flying: p.global_position.y += 2.0; p.on_floor = false; await ticks(1)
+			g.explode(p.global_position + Vector3(d, 0.1, 0), 7.0, 1.0, v, "explosive", 0.45); var hi := 0.0; var vel := p.velocity
+			for i in 150: await ticks(1); hi = maxf(hi, p.global_position.y - at.y); if i > 4 and p.on_floor: break
+			await ticks(30); bits.append("%s %.1f m off: speed %.1f, up %.1f, lands %.1f m away" % ["flying" if flying else "standing", d, vel.length(), hi, (p.global_position - at).length()])
+	for b: String in bits: note("blast", b)
+	p.hull_max = p.tough(); p.hull = p.hull_max; L.set_process(true)
 
 ## Only photographs, in a real arena with a window: --only=looks --pics=DIR
 func _looks(m: Node) -> void:
@@ -84,7 +136,7 @@ func _limbs(m: Node) -> void:
 	var hull := p.hull; p.use_kit(); await ticks(54); ok("both arms are back, for one kit", not p.armless and not p.handless and p.kits == 0, [p.armless, p.kits]); ok("and it mended nothing else", p.hull <= hull + 0.5, [hull, p.hull]); p.use_kit(); ok("no kit, no nothing", p.kit_t <= 0.0)
 	# legs
 	put(p, Vector3(0, 0.02, 30)); p.kits = 2; await ticks(4); p.shield = 0.0; p.hull = p.hull_max * 0.55 + 24.0; p.leg_dmg = 0.0; p.hurt(24.0, v, "rifle", "leg", Vector3.BACK); await ticks(3); ok("a leg goes and it still stands", p.limp >= 0 and p.lost < 0 and p.alive and p.low_k <= 0.0, [p.limp, p.lost, p.hull])
-	for i in 60: p.mv = Vector2(0, 1); p.sprint = true; await ticks(1)
+	for i in 60: p.mv = Vector2(0, 1); await ticks(1)
 	var sp := -p.velocity.z; note("hopping, metres a second", snappedf(sp, 0.1)); ok("it hops along, slowly", sp > 3.0 and sp < 5.0, sp); p.shield = 0.0; p.hull = 20.0; p.hurt(30.0, v, "rifle", "leg", Vector3.BACK); await ticks(40)
 	ok("what would have finished it takes the other one", p.lost >= 0 and p.alive and p.low_k >= 1.0, [p.lost, p.alive, p.low_k]); p.hurt_t = 9.0; p.use_kit(); await ticks(56); await ticks(50); ok("and a kit has it back on its feet", p.lost < 0 and p.limp < 0 and p.low_k <= 0.0 and p.kits == 1, [p.lost, p.limp, p.low_k, p.kits])
 	put(p, Vector3(0, 0.02, 0)); p.shield = 0.0; p.hull = 36.0; p.hurt(46.0, v, "rifle", "leg", Vector3.BACK); ok("so does one that is lethal straight away", p.lost >= 0 and p.alive); p.regrow(); await ticks(50)

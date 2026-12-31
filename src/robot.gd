@@ -23,7 +23,7 @@ var jump_held := false
 var slide := false
 var fire := false
 var ads := false            # looking through the optic
-var sprint := false
+var haste := false          # nobody to shoot at and somewhere to be: a bot may dash there
 var interact := false
 var self_destruct := false
 var crouch := false         # down on one knee: steadier, quieter, smaller, slower
@@ -36,7 +36,7 @@ var hull_max := Defs.HULL
 var shield := Defs.SHIELD
 var shield_max := Defs.SHIELD
 var near := {}              # weapon lying within reach
-var sprinting := false
+var striding := false       # at full speed, with the gun across its chest: only to look at
 var lunge_t := 0.0
 var throw_t := 0.0
 var lunge_at: Robot
@@ -133,7 +133,7 @@ var slow_k := 1.0
 
 func _ready() -> void:
 	collision_layer = 2; collision_mask = 3 | Dolls.LAYER
-	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; safe_margin = 0.02
+	floor_snap_length = 0.55; floor_max_angle = deg_to_rad(56); floor_block_on_wall = false; floor_constant_speed = true; safe_margin = 0.02
 	build = Models.frame(look_def); _col = CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.42; c.height = build.height; _col.shape = c; _col.position.y = c.height * 0.5
 	add_child(_col); add_child(rig); rig.thin = 1.0 if pilot else 0.68; rig.build(look_def); rig.tread = trod
 
@@ -178,7 +178,7 @@ func spawn(spot: Dictionary) -> void:
 	if mine: life = (life + 1) & 255; game.tell("spawn", [idx, spot.pos, spot.up, yaw, life])
 	_hitter = null; up = spot.up; aim_basis = Arena.frame(Vector3.ZERO, up, yaw).basis.orthonormalized(); pitch = 0.0
 	global_transform = Transform3D(aim_basis, spot.pos); velocity = Vector3.ZERO; reset_physics_interpolation(); _good = global_transform; _slips = 0.0
-	hull_max = tough(); hull = hull_max; band_max = 100.0 + gain("software", "band"); band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; sprinting = false; lunge_at = null
+	hull_max = tough(); hull = hull_max; band_max = 100.0 + gain("software", "band"); band = band_max; shield_max = Defs.SHIELD; shield = shield_max; near = {}; striding = false; lunge_at = null
 	slots = {}
 	for s: String in ["main", "side"]:
 		slots[s] = issue(s)
@@ -306,7 +306,7 @@ func _process(dt: float) -> void:
 	if not alive: return
 	if lost >= 0: _trail(dt)
 	if rig.visible:
-		rig.crawl = flat(); rig.haul = _pull_t > 0.0; rig.duck = duck_k; rig.beat = beat; rig.rush = sprinting and on_floor and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
+		rig.crawl = flat(); rig.haul = _pull_t > 0.0; rig.duck = duck_k; rig.beat = beat; rig.rush = striding and reload_t <= 0.0; rig.easy = alert == 0 and fired_t > 1.6 and hurt_t > 1.6 and not fire and not ads and sd_fuse <= 0.0
 		var full: float = maxf(0.1, float(weapon().get("reload", 1.0))) if cur != "mallet" else 1.0
 		if reload_t > 0.0:
 			if rig.loading < 0.0: rig.dry = cur != "mallet" and slots[cur].mag == 0
@@ -343,9 +343,6 @@ func _move(dt: float) -> void:
 	var speed := (float(M.run) + gain("speed", "run")) * float(weapon().move)
 	var melee_ := duel.on(); if melee_: speed *= duel.pace()
 	if boost_t > 0.0: speed *= 1.35
-	sprinting = sprint and mv.y > 0.45 and limp < 0 and kit_t <= 0.0 and (not melee_ or duel.act == Duel.IDLE) and stun_t <= 0.0 and sliding <= 0.0 and not fire and not ads and sd_fuse <= 0.0
-	if sprinting and duck_k > 0.0 and not _headroom(): sprinting = false
-	if sprinting: speed *= float(M.sprint)
 	if fire and on_floor and weapon().has("brace") and (slots[cur].mag > 0 if cur != "mallet" else false): speed *= float(weapon().brace) # some guns want both feet on the ground
 	if limp >= 0: speed *= float(Defs.LEG.hop); slide = false; wallrun = 0.0
 	if jump and duck_k > 0.0 and not _headroom(): jump = false
@@ -354,8 +351,7 @@ func _move(dt: float) -> void:
 	if slow_t > 0.0: speed *= slow_k
 	if kit_t > 0.0: speed *= float(Defs.KIT.pace)
 	if _heavy > 0.0: speed *= 1.0 - 0.3 * minf(1.0, _heavy / 0.2)
-	if on_floor and mv.y < -0.1: speed *= 0.9 # backing up is slower
-	if down(): speed = _haul(dt); sprinting = false; slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
+	if down(): speed = _haul(dt); slide = false; jump = false; _jbuf = 0.0; jump_held = false; wallrun = 0.0; _climb = 0.2; _wall_t = 0.0; sliding = 0.0
 	var wish := (aim_basis.x * mv.x - aim_basis.z * mv.y).limit_length(1.0)
 	var vup := velocity.dot(up); var hv := velocity - up * vup
 	if dash_t > 0.0: # nothing on the ground gets in its way
@@ -375,14 +371,14 @@ func _move(dt: float) -> void:
 			var goal := wish * speed; var acc: float = M.accel + gain("speed", "accel"); var left := goal.distance_to(hv) / maxf(speed, 0.1); var run := hv.length()
 			if goal.length() < 0.2: acc = M.brake
 			elif run > 1.5 and hv.dot(goal) < -0.35 * run * goal.length(): acc = M.skid; _skid(hv, run)
-			elif run > speed + 0.1: acc = 24.0
+			elif run > speed + 0.1: acc = M.over
 			elif left < 1.05: acc *= lerpf(float(M.push), 1.0, sin(clampf(left, 0.0, 1.0) * PI)) # it leans into it, and eases into full speed
 			hv = hv.move_toward(goal, acc * dt) if not melee_ or duel.act in [Duel.IDLE, Duel.GUARD, Duel.WIND, Duel.PARRY] else duel.steer(hv, dt)
 		vup = minf(vup, 0.0) - 0.5
 	else:
 		sliding = 0.0
 		var cap := maxf(hv.length(), speed)
-		hv = (hv + wish * (float(M.air) + gain("agility", "air")) * dt).limit_length(cap)
+		hv = (hv + wish * (float(M.flung if _flung else M.air) + gain("agility", "air")) * dt).limit_length(cap)
 		vup += g.dot(up) * (1.0 if _flung or jump_t > 0.0 or _climb > 0.0 else floats(vup)) * dt; hv += (g - up * g.dot(up)) * dt
 		if is_on_wall(): _wall_n = get_wall_normal(); _wall_t = 0.16
 		for s: float in [-1.0, 1.0]:
@@ -428,16 +424,18 @@ func _move(dt: float) -> void:
 	if not velocity.is_finite(): Game.note("%s: broken speed %s %s" % [callsign, hv, vup]); velocity = Vector3.ZERO; vup = 0.0
 	_vdown = vup
 	floor_snap_length = 0.55 if vup <= 0.0 else 0.0
-	if (on_floor and vup <= 0.0) or dash_t > 0.0: _step_up(dt)
+	var run_ := velocity; var climbed := ((on_floor and vup <= 0.0) or dash_t > 0.0) and _step_up(dt); if climbed: velocity = up * vup # that much of the way is done
 	move_and_slide()
+	if climbed: velocity = run_
 	var was := on_floor
-	on_floor = is_on_floor() and vup <= 0.5 and dash_t <= 0.0
+	on_floor = (is_on_floor() or climbed) and vup <= 0.5 and dash_t <= 0.0
 	if on_floor: _flung = false
+	striding = on_floor and mv.y > 0.6 and sliding <= 0.0 and duck_k <= 0.0 and fired_t > 0.9 and not fire and not ads and hv.length() > speed * 0.8 and limp < 0 and lost < 0 and kit_t <= 0.0 and stun_t <= 0.0 and sd_fuse <= 0.0 and (not melee_ or duel.act == Duel.IDLE)
 	if on_floor and not was and _padcool > 0.6: _padcool = 0.6
 	if on_floor and not was and _vdown < -5.0:
 		_mark_landing()
 		_say("land", global_position, clampf(-_vdown * 0.9 - 26.0, -22.0, -8.0), clampf(1.1 + _vdown * 0.03, 0.55, 1.0))
-		var k := clampf((-_vdown - 6.0) / 14.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
+		var k := clampf((-_vdown - float(Defs.MOVE.hard)) / 12.0, 0.0, 1.0); _heavy = maxf(_heavy, k * 0.2); velocity -= (velocity - up * velocity.dot(up)) * k * 0.2
 		if pilot: pilot.landed(-_vdown)
 	if _padcool <= 0.0:
 		if arena.hot(global_position): # wading through lava
@@ -463,19 +461,25 @@ func _skid(hv: Vector3, run: float) -> void:
 	_skid_t = 0.45; var on: String = arena.surface(global_position, up)[0]; Sfx.skids(on, global_position, pilot != null, run); game.fx.wrecks.scuff(global_position + hv * 0.03, up, hv, clampf(run / 10.0, 0.4, 1.0))
 	if pilot: pilot.skid(aim_basis.inverse() * hv / maxf(run, 0.1))
 
-func _step_up(dt: float) -> void: # kerbs, plinths and rubble up to knee height don't stop a run
+## Kerbs, stairs, plinths and rubble up to knee height don't stop a run. Goes up and on in one, so that nothing of the speed is lost against the riser.
+func _step_up(dt: float) -> bool:
 	var run := velocity - up * velocity.dot(up)
-	if run.length() < 0.3: return
+	if run.length() < 0.3: return false
 	var go := run * dt; var k := KinematicCollision3D.new(); var steep := cos(floor_max_angle)
-	if not test_move(global_transform, go, k) or k.get_normal().dot(up) > steep or k.get_normal().dot(up) < -0.1: return
-	var t := global_transform.translated(up * STEP)
-	go = run.normalized() * maxf(go.length(), 0.14)
-	if test_move(global_transform, up * STEP) or test_move(t, go): return
-	if not test_move(t.translated(go), -up * STEP, k) or k.get_normal().dot(up) < steep: return
-	var rise := STEP - k.get_travel().length()
-	if rise > 0.02:
-		global_position += up * (rise + 0.01)
-		if pilot: pilot.stepped(rise)
+	if not test_move(global_transform, go, k): return false
+	if k.get_normal().dot(up) > steep: # it grazes the tread it stands on first: is there a riser behind that?
+		if not test_move(global_transform.translated(up * 0.03), go, k) or k.get_normal().dot(up) > steep: return false
+	if k.get_normal().dot(up) < -0.1: return false
+	var t := global_transform.translated(up * STEP); var rise := 0.0
+	if test_move(global_transform, up * STEP): return false
+	for more: float in [0.0, 0.12]: # only just touching the edge says nothing yet about what lies on top of it
+		var ahead := run.normalized() * (maxf(go.length(), 0.14) + more)
+		if test_move(t, ahead): return false
+		if test_move(t.translated(ahead), -up * STEP, k) and k.get_normal().dot(up) >= steep: rise = STEP - k.get_travel().length(); break
+	if rise <= 0.02: return false
+	global_position += up * (rise + 0.01) + go
+	if pilot: pilot.stepped(rise)
+	return true
 
 func shove(v: Vector3) -> void:
 	if not v.is_finite(): return
@@ -904,7 +908,7 @@ func _legs(dt: float) -> void:
 ## Down on one knee, or up again if there is room to.
 func _duck(dt: float) -> void:
 	var want := crouch and on_floor and not down() and sliding <= 0.0 and dash_t <= 0.0 and not duel.on() and limp < 0
-	if jump or sprinting: crouch = false; want = false
+	if jump: crouch = false; want = false
 	if not want and duck_k <= 0.0: return
 	if want or _headroom(): duck_k = move_toward(duck_k, 1.0 if want else 0.0, dt / float(Defs.DUCK.time))
 	_kneel()

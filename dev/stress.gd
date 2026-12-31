@@ -83,7 +83,7 @@ func _physics_process(_dt: float) -> void:
 		for q: Dictionary in g.arena.spawns: var d: float = q.pos.distance_to(r.global_position); if d > far and d < 160.0: far = d; goal = q.pos
 	if not r.alive: return
 	if u < 0.8: r.aim_basis = r.aim_basis.rotated(r.up, TAU / 48.0).orthonormalized()
-	elif u < 5.0 and hop > 0: r.brain._scan = 0.5; r.brain.target = null; r.brain.visible_ = false; r.brain._lost = 99.0; r.brain.goal = goal; r.brain.goal_t = 5.0; r.sprint = true
+	elif u < 5.0 and hop > 0: r.brain._scan = 0.5; r.brain.target = null; r.brain.visible_ = false; r.brain._lost = 99.0; r.brain.goal = goal; r.brain.goal_t = 5.0
 
 func _q(i: int, k: float, L: Array) -> float: var v := L.map(func(x: Array) -> float: return x[i]); v.sort(); return v[mini(v.size() - 1, int(v.size() * k))]
 func _tell() -> void:

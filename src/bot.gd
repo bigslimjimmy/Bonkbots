@@ -75,7 +75,7 @@ func hit_by(who: Robot) -> void:
 	target = who; seen_t = 0.0; _seen_at = who.global_position; _lost = 0.0; _wait = maxf(_wait, _pick("notice") * 0.6)
 
 func think(dt: float) -> void:
-	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.sprint = false; r.crouch = false; firing = false
+	r.fire = r.fire and r.duel.on(); r.duel.guard = false; keen = false; r.ads = false; r.mv = Vector2.ZERO; r.self_destruct = false; r.haste = false; r.crouch = false; firing = false
 	_scan -= dt; goal_t -= dt; _strafet -= dt; _turnt -= dt; _act -= dt; _wait -= dt; _back -= dt; _push -= dt; _brawl -= dt; _lost += dt
 	if _scan <= 0.0: _scan = randf_range(0.10, 0.20); _look_around(); _mend()
 	var fight := target != null and visible_ and _wait <= 0.0
@@ -114,7 +114,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 		_strafet = randf_range(0.5, 1.4) / maxf(0.4, dodge); _strafe = -_strafe if randf() < 0.75 else _strafe
 		if randf() < T.hop: r.jump = true
 	out.dir = up.cross(flat) * _strafe * dodge
-	if _push > 0.0: out.dir += r.arena.nav_dir(r.global_position, target.global_position, up, memo) * 2.0; r.sprint = dist > 9.0 and not firing
+	if _push > 0.0: out.dir += r.arena.nav_dir(r.global_position, target.global_position, up, memo) * 2.0; r.haste = dist > 9.0 and not firing
 	elif dist > near * 1.35: out.dir += r.arena.nav_dir(r.global_position, _way_round(target.global_position, dist), up, memo) * 1.2
 	elif dist < near * 0.6 and T.grit > 0.3: out.dir -= flat
 	if held: out.dir *= 0.4 # standing up straight and pointing: the moment to shoot first
@@ -130,7 +130,7 @@ func _fight(dt: float, out: Dictionary) -> void:
 func _spar(dt: float, dist: float, flat: Vector3, off: float, out: Dictionary) -> void:
 	var S: Dictionary = T.spar; var D := r.duel; var him := target.duel; var up := r.up; var w := D.table(); var reach := float(w.reach); D.foe = target; _idle -= dt; _hold -= dt; _plan_t -= dt
 	if dist > 6.5: # not there yet
-		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo); out.face = out.dir if dist > 14.0 else out.face; r.sprint = dist > 9.0; r.fire = false; _blows = 0
+		out.dir = r.arena.nav_dir(r.global_position, target.global_position, up, memo); out.face = out.dir if dist > 14.0 else out.face; r.haste = dist > 9.0; r.fire = false; _blows = 0
 		if dist < 16.0 and dist > 8.0 and _act <= 0.0: _act = randf_range(4.0, 9.0); if randf() < T.hop: r.jump = true
 		return
 	if D.act == Duel.REEL: _blows = 0; _idle = maxf(_idle, _pause(S)) # thrown back: takes its time before it tries that again
@@ -266,15 +266,15 @@ func _roam(out: Dictionary) -> void:
 		if s.mag == 0 and s.res > 0: r.reload()
 		elif s.mag < r.weapon().mag * 0.5 and s.res > 0 and not visible_ and randf() < T.reload * 0.02: r.reload()
 		elif s.res <= 0 and s.mag <= 0: r.swap()
-	r.sprint = (pos.distance_to(goal) > 9.0 or _back > 0.0) and _turnt <= 0.0
+	r.haste = (pos.distance_to(goal) > 9.0 or _back > 0.0) and _turnt <= 0.0
 	if r.on_floor and randf() < 0.004: r.slide = true
-	if _act <= 0.0 and r.sprint and r.band >= 60.0: _act = randf_range(3.0, 9.0); if randf() < T.tricks * 0.6 and _runway(out.dir, 9.0): _go_by(out.dir); r.dash()
+	if _act <= 0.0 and r.haste and r.band >= 60.0: _act = randf_range(3.0, 9.0); if randf() < T.tricks * 0.6 and _runway(out.dir, 9.0): _go_by(out.dir); r.dash()
 
 ## Out of a hole: back to the wall, up, off it, and over the edge across the way.
 func _leap(dt: float, out: Dictionary) -> void:
 	var l := _way_up; var pos := r.global_position; var gap: Vector3 = l.foot - pos; gap.y = 0.0; var over: Vector3 = l.to - pos; over.y = 0.0
 	if l.has("gap"): _hop_over(l, gap, over, out); return
-	memo.until = maxi(memo.until, Time.get_ticks_msec() + 600); _markt = maxf(0.0, _markt - dt * 0.7); r.sprint = false; r.fire = false; r.ads = false; r.slide = false; _turnt = 0.0
+	memo.until = maxi(memo.until, Time.get_ticks_msec() + 600); _markt = maxf(0.0, _markt - dt * 0.7); r.haste = false; r.fire = false; r.ads = false; r.slide = false; _turnt = 0.0
 	if r.on_floor:
 		if gap.length() > 0.55: out.dir = gap; out.face = gap if gap.length() > 1.6 else l.n
 		else:
@@ -289,7 +289,7 @@ func _leap(dt: float, out: Dictionary) -> void:
 
 ## The jump from one isle to the next: at a run, off the very edge.
 func _hop_over(l: Dictionary, gap: Vector3, over: Vector3, out: Dictionary) -> void:
-	memo.until = maxi(int(memo.get("until", 0)), Time.get_ticks_msec() + 600); r.fire = false; r.ads = false; r.slide = false; out.face = over if over.length() > 0.5 else out.face; out.dir = over.limit_length(1.0); r.sprint = true
+	memo.until = maxi(int(memo.get("until", 0)), Time.get_ticks_msec() + 600); r.fire = false; r.ads = false; r.slide = false; out.face = over if over.length() > 0.5 else out.face; out.dir = over.limit_length(1.0); r.haste = true
 	if not r.on_floor: return
 	if over.length() < gap.length() or over.length() < 1.2: _way_up = {}; memo = {}; return # across
 	if gap.length() > 2.4 and gap.dot(over) > 0.0: out.dir = gap; return
@@ -299,7 +299,7 @@ func _act_gap() -> bool: var l: Dictionary = memo.get("leap", {}); return l.has(
 ## Over the edge, with nothing below: back to whatever is nearest, with everything it has.
 func _save(pos: Vector3) -> void:
 	var I := r.arena.isles; var k := I.nearest(pos); var w := I.rim(k, I.bearing(k, pos), 1.3); var to := (w - pos).slide(r.up); if to.length() < 0.3: to = -r.aim_basis.z
-	r.fire = false; r.ads = false; r.slide = false; r.duel.guard = false; var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf((0.5 - r.pitch) * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.sprint = true
+	r.fire = false; r.ads = false; r.slide = false; r.duel.guard = false; var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf((0.5 - r.pitch) * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.haste = true
 	if r._wall_t > 0.0 and r.velocity.y < 1.5 and r._climb <= 0.0: r.jump = true
 	elif skill > 0 and r.velocity.y < -1.0 and to.length() < 9.0 and pos.y > w.y - 3.5 and -l.z > 0.8: r.dash()
 
@@ -392,7 +392,7 @@ func _mind_the_gap(d: Vector3) -> Vector3:
 	var p := r.global_position + r.up * 0.6; var ahead := 1.2 + r.velocity.length() * 0.28
 	for a: float in ([0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI] if r.arena.isles == null else [0.0, 0.2, -0.2, 0.45, -0.45, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]):
 		var q := d.rotated(r.up, a); if not _drop(p + q * ahead) and (absf(a) > 2.0 or not _drop(p + q * 1.0)):
-			if absf(a) > 0.5: _strafe = -_strafe; _strafet = 0.6; r.sprint = false; r.slide = false; r.jump = false
+			if absf(a) > 0.5: _strafe = -_strafe; _strafet = 0.6; r.haste = false; r.slide = false; r.jump = false
 			return q
 	return (_dry - r.global_position).slide(r.up).normalized() if _dry.is_finite() and r.arena.deadly else d
 var _asked := Vector3.ZERO; var _went := Vector3.ZERO; var _fresh := false # which way it wanted to go last, and which way it found
@@ -412,7 +412,7 @@ func _wade(pos: Vector3) -> void:
 				if d < best and t and absf(t.position.y - c.T) < 0.3: best = d; _shore.via = from; _shore.at = h.position
 	var roof := not r._ray(pos + up * 0.4, pos + up * (r.arena.city.T + 1.0 - pos.y)).is_empty() if c else false
 	var to: Vector3 = ((_shore.via if roof else _shore.at) as Vector3) - pos if c else (_dry - pos if _dry.is_finite() else -r.aim_basis.z); to = to.slide(r.up); var gap := to.length(); to = to / gap if gap > 0.05 else -r.aim_basis.z
-	var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf(-r.pitch * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.sprint = gap > 3.0
+	var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf(-r.pitch * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.haste = gap > 3.0
 	if r.on_floor: r.jump = gap < 2.2 or gap > 6.5
 	elif r._wall_t > 0.0 and r.velocity.y < 0.5 and r._climb <= 0.0: r.jump = true # off the wall for another go
 func _drop(p: Vector3) -> bool:

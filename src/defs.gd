@@ -38,10 +38,12 @@ const BLOWS := {reach = 2.65, carry = 4.4, guard = 0.15, full = 0.85, # how far 
 		riposte = {up = 0.34, down = 0.55, dmg = 140.0, cost = 0.0, push = 19.0, lift = 10.0, weight = 0.0, arc = 0.40, reach = 3.1, zone = "head"}}
 ## On one knee: how far the eyes come down, how long that takes, how fast one still gets about and how much closer the shots lie.
 const DUCK := {eye = 0.44, time = 0.16, pace = 0.45, spread = 0.62}
+## What a blast does to where somebody is, in metres a second right beside it: away from it, and off the ground.
+const BLAST := {out = 9.5, up = 4.6}
 ## Rocket Bonk: the one weapon of that mode. The same launcher, but it never runs dry; its rockets fly straight and are slow enough to be seen coming,
 ## and what they do to where somebody is counts for more than what they do to the plating.
 const ROCKET := {name = "Comet Launcher", slot = "rocket", endless = true, shout = "BONK", dmg = 40.0, rpm = 72.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.6, falloff = 900.0, auto = true, pellets = 1, head = 1.0, zoom = 1.4, move = 1.0, note = "Rocket Bonk",
-	speed = 36.0, wide = 5.5, direct = 34.0, own = 0.12, push = 2.0, juggle = 1.25}
+	speed = 36.0, wide = 5.5, direct = 34.0, own = 0.12, push = 1.8, juggle = 1.25}
 const HAMMER := {name = "H-12 Maul", say = {swing = "swing", hit = "slam", block = "clank"}, verb = "BONKED", shout = "BONK", bounce = 0.8, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Lock on, parry, bonk", duel = BLOWS}
 const MALLET := {name = "Rubber Mallet", say = {swing = "swing", hit = "bonk", block = "block"}, verb = "BONKED", shout = "BONK", bounce = 1.0, slot = "mallet", dmg = 38.0, rpm = 120.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 2.0, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Out of service", duel = BLOWS} # the first of them, put away
 const SWORD := {name = "S-40 Brand", slot = "mallet", dmg = 33.0, rpm = 156.0, mag = 1, reserve = 0, reload = 1.0, spread = 0.0, ads = 0.0, kick = 1.6, falloff = 3.0, auto = true, pellets = 1, head = 1.3, zoom = 1.0, move = 1.12, note = "Quick and light on the servos. A guard shrugs it off",
@@ -75,22 +77,24 @@ const HULL_RATE := 10.0
 const FIST := 90.0        # a punch finishes anyone whose shield is down, whatever the hull is made of
 const BRAWN := {fist = 0.06, mallet = 0.07, throw = 0.22, heave = 0.08} # what a level of Strength adds: to a punch, to a mallet blow, and to how far either sends somebody
 const MOVE := {
-	run = 7.7,          # metres a second
-	sprint = 1.36,      # times run speed
-	accel = 39.0,       # at its best, halfway up to full speed. It takes a quarter of a second to get there
-	push = 0.55,        # how much of that the first step has, and the last bit before full speed
-	brake = 44.0,       # letting go of the stick
-	skid = 32.0,        # turning round at a run: the feet slide before they push
-	air = 7.5,          # steering while airborne: enough to reach a ledge, not to fly
-	jump = 1.75,        # jump height in metres, whatever the gravity
-	rise = 0.92, fall = 1.06, hang = 0.55, # how much of the pull counts in a jump: going up, coming down, and floating over the top of it
+	run = 9.0,          # metres a second, whichever way it runs. There is no sprint: this is what it always has
+	accel = 88.0,       # at its best, halfway up to full speed. It takes an eighth of a second to get there
+	push = 0.72,        # how much of that the first step has, and the last bit before full speed
+	brake = 60.0,       # letting go of the stick
+	skid = 50.0,        # turning round at a run: the feet slide before they push
+	over = 15.0,        # faster than it can run, out of a slide, a dash or a blast: how quickly that wears off on the ground
+	air = 15.0,         # steering while airborne: half a second to stop a strafe, a whole jump to turn it round
+	flung = 7.5,        # and on the way from a launch pad, or through open space, where a little has to do
+	jump = 1.85,        # jump height in metres, whatever the gravity
+	rise = 0.90, fall = 1.04, hang = 0.46, # how much of the pull counts in a jump: going up, coming down, and floating over the top of it
+	hard = 9.5,         # metres a second downwards that the knees take without slowing it down: any jump of its own
 	coyote = 0.16,      # seconds after running off an edge in which a jump still counts
 	climb = 2.3,        # highest ledge a robot can haul itself onto
 }
 ## Legs come off below the knee. With one of them gone a robot hops. With both gone, which is what a hit there does that would have finished it, it drops
 ## to its belly and crawls until somebody does finish it, it runs dry, or a Part Kit puts new ones on.
 const LEG := {
-	first = 0.60, hop = 0.56, spring = 0.6, # hull left when the first one goes, as a share of a full one; how fast it hops, times run speed, and how high it jumps, times what it could
+	first = 0.60, hop = 0.48, spring = 0.6, # hull left when the first one goes, as a share of a full one; how fast it hops, times run speed, and how high it jumps, times what it could
 	pool = 22.0,        # hull damage below the knees before one can give way
 	share = 0.5,        # and it has to be at least this much of all the hull damage taken
 	at = 0.40,          # hull left when it happens, as a share of a full one
