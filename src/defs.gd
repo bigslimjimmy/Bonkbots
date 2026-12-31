@@ -435,11 +435,11 @@ const MAPS := [
 		meadow = {high = "9cb488", straw = "e4c8b4", tall = 0.22, dry = 0.08, bloom = 0.55}, grass = {n = 3200, low = "22361a", high = "c4d4ac", dry = 0.10}, trees = {n = 30, low = "8a3c64", high = "ffe0ee", bark = "c8b8b0", vines = 0.0, big = 1.25, dye = 1.0}, motes = {col = "ffd8ec", size = 0.045, n = 130, drift = 1.1, fall = 0.35},
 		backs = [["islet", 0.6, 150.0, 26.0, 2.6, 0.08, 0.05], ["islet", 1.9, 190.0, -24.0, 3.6, -0.06, 0.0], ["islet", 3.0, 175.0, 44.0, 2.4, 0.0, 0.08], ["islet", 4.4, 210.0, 6.0, 4.4, 0.05, -0.05], ["islet", 5.4, 260.0, 60.0, 5.0, 0.05, 0.1], ["islet", 2.5, 340.0, -70.0, 8.0, -0.1, 0.05]]},
 	{id = "meridian", tones = ["2a6ac0", "ffe2b4"], flare = 0.6, name = "MERIDIAN", kind = "stack", plan = "meridian", mirror = true, style = "human", note = "Two keeps, one middle, and a very long way down.", grav = 18.0, seed = 113, coyote = 0.24, sun_az = 62.0,
-		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "7fdcff", build = ["9aa0a6", "3a4048", "dcecff"], third = "8a7a5a", face = 12, flush = 1.0, dirt = "6a6e74", path_col = "a4a8ac", barren = true, finish = "alloy",
-		themes = {"alloy": {finish = "alloy"}, "azure": {finish = "alloy", build = ["929ca8", "384250", "38c0ff"]}, "amber": {finish = "alloy", build = ["a69c90", "463e36", "ffa838"]}},
-		far = {under = "7aa0c8", air = "a8bcd4"},
-		sky = ["2f62a8", "d8dce0", "3a6a98", "8aa4c0"], rise = 0.46, stars = 0.15, clouds = 0.34, cloud_col = "fff4e6", air = 0.9, bounce = "7a8ca4", hud = "tech", arc = [150.0, 52.0, 0.0, 0.055, "f0ece4"], moon = [38.0, 24.0, 0.16, "f0ece6", "ANTIPODE"], moonlet = [70.0, 40.0, 0.022, "e8eef4", "SECOND HAND"], body = 1.0, veil_amt = 0.2, tilt = 0.45, fog = 0.0016, fog_col = "b4c8de", aerial = 0.35, scatter_sun = 0.16, mist = [-26.0, 0.05],
-		sun = "ffdcb0", sun_e = 2.9, sun_up = 30.0, shade = 120.0, amb = "a4b8d4", amb_e = 1.35, amb_sky = 0.5, agx = 1.25, ssao = false, grade = [1.0, 1.12, 1.10], scatter = "rock", pad = "octa", pad_col = "7fdcff",
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "7fdcff", build = ["97a2b0", "3a4048", "8fe4ff"], third = "8a7a5a", face = 12, flush = 1.0, dirt = "6a6e74", path_col = "a4a8ac", barren = true, finish = "alloy",
+		themes = {"alloy": {finish = "alloy"}, "azure": {finish = "alloy", build = ["8898ae", "384250", "26b8ff"]}, "amber": {finish = "alloy", build = ["aaa29a", "463e36", "ff9a24"]}},
+		far = {under = "20303c", air = "a9bcd4", thick = 0.00062, snow = 330.0, shade = "7488a8"},
+		sky = ["2f62a8", "d8dce0", "3a6a98", "8aa4c0"], rise = 0.46, stars = 0.15, clouds = 0.34, cloud_col = "fff4e6", air = 0.9, bounce = "8c9098", hud = "tech", moon = [38.0, 24.0, 0.16, "f0ece6", "ANTIPODE"], moonlet = [70.0, 40.0, 0.022, "e8eef4", "SECOND HAND"], body = 1.0, veil_amt = 0.2, tilt = 0.45, fog = 0.0008, fog_col = "b4c4d8", aerial = 0.2, scatter_sun = 0.12, mist = [-60.0, 0.008],
+		sun = "ffe2bc", sun_e = 3.0, sun_up = 26.0, shade = 120.0, amb = "bcc4d0", amb_e = 1.45, amb_sky = 0.18, agx = 1.24, ssao = false, grade = [1.0, 1.20, 1.08], scatter = "rock", pad = "octa", pad_col = "7fdcff",
 		motes = {col = "f4f0e4", size = 0.028, n = 70, drift = 1.6, fall = 0.05}, backs = []},
 ]
 

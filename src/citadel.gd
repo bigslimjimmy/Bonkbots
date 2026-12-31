@@ -2,7 +2,7 @@ class_name Citadel
 ## Meridian: a fortress somebody hung over a gorge and never came back for. City lays it out from its plan; the pieces are drawn here: big
 ## slabs with cut corners, panels set back between them, and one thin line of light that says whose side this is.
 
-const T := 4.5; const I := Transform3D.IDENTITY; const ON := Vector2(29, 0.0); const ALLOY := Kit.CONC; const DARK := Kit.STEEL
+const T := 4.5; const I := Transform3D.IDENTITY; const ON := Vector2(29, 0.0); const ALLOY := Vector2(33, 0.0); const DARK := Kit.STEEL
 const WARD := 16 # the layer of the barriers of light: they stop robots, and nothing that is fired
 const UP := Transform3D(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP, Vector3.ZERO) # a plate laid flat, facing up
 
@@ -184,22 +184,44 @@ static func _pylon(y: City, b: Parts.Builder, k: Kit, e: Array) -> void:
 	var face := -w * 0.80; b.loft([[6.0, 0.16, 0.05, 0.0, 0.0, face], [h * 0.70, 0.16, 0.05, 0.0, 0.0, -w * 0.66 + h * 0.048]], glow, ON, f) # a line of light, all the way up
 	var s := BoxShape3D.new(); s.size = Vector3(w * 2.6, h + 30.0, w * 1.9); y.a._hit(s, f * Transform3D(Basis(), Vector3(0, h * 0.5 - 15.0, 0)), false)
 
-## A long way off: a ring of mountains, and what else those builders left standing.
+## A long way off: the valley under it all, the mountains round that, and what else those builders left standing.
 static func _world(y: City) -> void:
-	var a := y.a; var r := RandomNumberGenerator.new(); r.seed = a.cfg.seed + 3; var far := Parts.Builder.new(); var base := -70.0
-	for q in 15:
-		var u := (q + r.randf_range(-0.25, 0.25)) / 15.0 * TAU; var d := r.randf_range(380.0, 900.0); var h := r.randf_range(0.34, 0.56) * d; _peak(far, Vector3(sin(u) * d, base, cos(u) * d), h, h * r.randf_range(0.85, 1.25), Parts.solid(["5a6270", "6a6c74", "74706c"][q % 3]), r)
+	var a := y.a; var far := Parts.Builder.new(); var base := -210.0
 	for e: Array in y.P.get("spires", []): # bearing in degrees, distance, height, half width
-		var u := deg_to_rad(e[0]); var f := Transform3D(Basis(Vector3.UP, u), Vector3(sin(u) * e[1], base, cos(u) * e[1])); var h: float = e[2]; var w: float = e[3]; var c := Parts.solid("8a929c")
+		var u := deg_to_rad(e[0]); var f := Transform3D(Basis(Vector3.UP, u), Vector3(sin(u) * e[1], base, cos(u) * e[1])); var h: float = e[2] - base * 0.6; var w: float = e[3]; var c := Parts.solid("8a929c")
 		far.loft([[0.0, w * 1.5, w, w * 0.3], [h * 0.12, w, w * 0.7, w * 0.25], [h * 0.70, w * 0.72, w * 0.5, w * 0.2, w * 0.10], [h, w * 0.10, w * 0.2, w * 0.04, w * 0.60]], c, DARK, f); far.loft([[0.0, w * 0.5, w * 0.8, w * 0.15, w * 1.5], [h * 0.46, w * 0.34, w * 0.5, w * 0.12, w * 1.12], [h * 0.52, w * 0.06, w * 0.2, w * 0.02, w * 0.95]], Kit.new(a._theme("alloy"), 1).shade(c, 0.85), DARK, f)
 		far.loft([[h * 0.10, w * 0.035, 0.4, 0.0, 0.0, -w * 0.76], [h * 0.66, w * 0.035, 0.4, 0.0, w * 0.08, -w * 0.56]], Parts.glow("7fdcff", 1.6), ON, f)
-	Plant.ridge(a, far, base)
-## A jagged peak: rows of points round it, pushed in and out by folded noise.
-static func _peak(b: Parts.Builder, at: Vector3, h: float, R: float, c: Color, r: RandomNumberGenerator) -> void:
-	var n := FastNoiseLite.new(); n.seed = r.randi() % 9999; n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; n.frequency = 1.0; n.fractal_type = FastNoiseLite.FRACTAL_RIDGED; n.fractal_octaves = 4; var rows := []; var N := 72; var M := 16; var lean := Vector3(r.randf_range(-0.2, 0.2), 0, r.randf_range(-0.2, 0.2)) * R
+	var o: Dictionary = y.P.get("orbit", {}); if o: _orbit(far, o)
+	var m := Plant.ridge(a, far, base); var mi := MeshInstance3D.new(); mi.mesh = _land(a, base); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
+
+## What is left of a ring that once went all the way round: ribs outside, a line of light inside, and pieces that have come loose at either end.
+static func _orbit(b: Parts.Builder, o: Dictionary) -> void:
+	var u := deg_to_rad(float(o.at)); var mid := Vector3(sin(u) * o.far, o.y, cos(u) * o.far); var turn := Basis(Vector3.UP, u + float(o.turn)) * Basis(Vector3.RIGHT, float(o.lean)); var R: float = o.r; var w: float = o.w; var n := 150; var c := Parts.solid("a4abb4"); var d := Parts.solid("6e7680"); var r := RandomNumberGenerator.new(); r.seed = 5
+	var put := func(t0: float, t1: float, r0: float, r1: float, half: float, col: Color, mat: Vector2, slip: Vector3) -> void:
+		var P := []; for t: float in [t0, t1]: for q: Vector2 in [Vector2(r0, -half), Vector2(r0, half), Vector2(r1, half), Vector2(r1, -half)]: P.append(mid + turn * (Vector3(cos(t) * q.x, sin(t) * q.x, q.y) + slip))
+		var core := Vector3.ZERO; for p: Vector3 in P: core += p / 8.0
+		for q in 4: var e := (q + 1) % 4; Built.quad(b, P[q], P[e], P[e + 4], P[q + 4], core, col, mat)
+		Built.quad(b, P[0], P[1], P[2], P[3], core, col, mat); Built.quad(b, P[4], P[5], P[6], P[7], core, col, mat)
+	for i in n:
+		var t := i / float(n); var a0 := lerpf(o.from, o.to, t); var a1 := lerpf(o.from, o.to, (i + 1) / float(n)); var end := minf(t, 1.0 - t); var slip := Vector3.ZERO
+		if end < 0.09: if r.randf() < 0.45: continue
+		if end < 0.09: slip = Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)) * w * (0.09 - end) * 9.0; a1 = lerpf(a0, a1, 0.7)
+		put.call(a0, a1, R, R + w * 0.30, w * 0.5, c, DARK, slip); if i % 5 == 0: put.call(a0, lerpf(a0, a1, 0.7), R - w * 0.10, R + w * 0.52, w * 0.58, d, DARK, slip)
+		elif i % 5 != 4 and end > 0.09: put.call(a0, a1, R - w * 0.03, R, w * 0.05, Parts.glow(o.get("glow", "9fe6ff"), 1.4), ON, slip)
+		if i % 15 < 6: put.call(a0, a1, R + w * 0.30, R + w * 0.44, w * 0.26, d, DARK, slip)
+
+## The land itself: rings of points about the middle, further apart the further out.
+static func _land(a: Arena, base: float) -> ArrayMesh:
+	var fold := FastNoiseLite.new(); fold.seed = a.cfg.seed; fold.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; fold.frequency = 0.00125; fold.fractal_type = FastNoiseLite.FRACTAL_RIDGED; fold.fractal_octaves = 4; fold.fractal_gain = 0.42
+	var soft := FastNoiseLite.new(); soft.seed = fold.seed + 1; soft.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; soft.frequency = 0.0032; soft.fractal_octaves = 3
+	var high := func(x: float, z: float) -> float:
+		var d := Vector2(x, z).length(); var up := smoothstep(230.0, 900.0, d + 170.0 * soft.get_noise_2d(x, z)); var k := fold.get_noise_2d(x, z) * 0.5 + 0.5; var river := absf(x + 90.0 * sin(z * 0.006) + 40.0) # it runs from north to south
+		return base + 34.0 * soft.get_noise_2d(x * 2.0, z * 2.0) * smoothstep(10.0, 90.0, river) + 46.0 * pow(k, 2.0) * smoothstep(20.0, 160.0, river) + up * (60.0 + 560.0 * pow(k, 1.7)) * lerpf(0.42, 1.0, smoothstep(30.0, 420.0, river))
+	var N := 256; var M := 64; var V := PackedVector3Array(); var O := PackedVector3Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var X := PackedInt32Array(); var c := Parts.solid("737a86"); c.a = 0.0
 	for m in M + 1:
-		var row := PackedVector3Array(); var w := m / float(M)
-		for i in N:
-			var e := i * TAU / N; var g := n.get_noise_3d(sin(e) * 1.5, w * 0.8, cos(e) * 1.5); var rad := R * pow(1.0 - w, 0.86) * (1.0 + 0.42 * g) + 0.5; row.append(at + lean * w * w + Vector3(sin(e) * rad, h * (w + 0.10 * g * w * (1.0 - w) * 4.0), cos(e) * rad))
-		rows.append(row)
-	b.skin(rows, c, Kit.ROCK, I, false)
+		var d := lerpf(24.0, 1420.0, pow(m / float(M), 1.55))
+		for i in N + 1:
+			var e := i * TAU / N; var x := sin(e) * d; var z := cos(e) * d; var q := maxf(d * 0.012, 3.0); V.append(Vector3(x, high.call(x, z), z)); O.append(Vector3(high.call(x - q, z) - high.call(x + q, z), 2.0 * q, high.call(x, z - q) - high.call(x, z + q)).normalized()); C.append(c); U.append(Kit.ROCK)
+	for m in M:
+		for i in N: var p := m * (N + 1) + i; var q := p + N + 1; X.append_array([p, p + 1, q, p + 1, q + 1, q])
+	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = V; A[Mesh.ARRAY_NORMAL] = O; A[Mesh.ARRAY_COLOR] = C; A[Mesh.ARRAY_TEX_UV] = U; A[Mesh.ARRAY_INDEX] = X; var mesh := ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A); return mesh

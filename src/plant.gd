@@ -482,9 +482,9 @@ static func clear_of(peaks: Array, u: float, d: float, near: float) -> float:
 	return near
 
 ## Something far out, lit flat, with the air in front of it.
-static func ridge(a: Arena, far: Parts.Builder, base: float) -> void:
-	var g: Dictionary = a.cfg.get("magma", a.cfg.get("far", {})); var m := ShaderMaterial.new(); m.shader = load("res://shaders/ridge.gdshader"); m.set_shader_parameter("sun_dir", a.sun.global_basis.z); m.set_shader_parameter("sun", Color(a.cfg.sun) * 0.9); m.set_shader_parameter("under", Color(g.get("under", "ff5a1a"))); m.set_shader_parameter("air", Color(g.get("air", "5a3630"))); m.set_shader_parameter("foot", base)
-	var mi := MeshInstance3D.new(); mi.mesh = far.done(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi)
+static func ridge(a: Arena, far: Parts.Builder, base: float) -> ShaderMaterial:
+	var g: Dictionary = a.cfg.get("magma", a.cfg.get("far", {})); var m := ShaderMaterial.new(); m.shader = load("res://shaders/ridge.gdshader"); m.set_shader_parameter("sun_dir", a.sun.global_basis.z); m.set_shader_parameter("sun", Color(a.cfg.sun) * 0.9); m.set_shader_parameter("under", Color(g.get("under", "ff5a1a"))); m.set_shader_parameter("air", Color(g.get("air", "5a3630"))); m.set_shader_parameter("foot", base); m.set_shader_parameter("thick", float(g.get("thick", 0.0016))); m.set_shader_parameter("alpine", float(g.get("snow", 0.0))); if g.has("shade"): m.set_shader_parameter("shade", Color(g.shade))
+	var mi := MeshInstance3D.new(); mi.mesh = far.done(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi); return m
 
 static func mountain(b: Parts.Builder, at: Vector3, h: float, R: float, c: Color, r: RandomNumberGenerator, _crust: Color, a: Arena) -> void:
 	var N := 112; var M := 20; var rows := []; var ph := [r.randf() * TAU, r.randf() * TAU, r.randf() * TAU, r.randf() * TAU]; var tilt := r.randf() * TAU; var rim := r.randf_range(0.13, 0.20)

@@ -9,7 +9,7 @@ uniform sampler2D land : filter_linear, repeat_disable; uniform float land_size 
 varying vec3 mp; varying vec3 mn; varying vec3 sh; varying flat float big_; varying vec3 wn; varying flat vec3 org;
 void vertex() { wn = mat3(MODEL_MATRIX) * NORMAL; mp = VERTEX; mn = NORMAL; sh = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; big_ = length(MODEL_MATRIX[0].xyz); mp *= big_; UV2 *= big_ > 3.0 ? big_ * 0.45 : 1.0; org = MODEL_MATRIX[3].xyz;
 	if (fract(UV.x + 0.5) > 0.515) { vec3 w = normalize(wn), a = abs(w); float m = max(a.x, max(a.y, a.z)); if (m < 0.8) { wn = a.x > m - 0.1 ? vec3(sign(w.x), 0.0, 0.0) : a.y > m - 0.1 ? vec3(0.0, sign(w.y), 0.0) : vec3(0.0, 0.0, sign(w.z)); NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * wn); } }
-	if (flush > 0.0 && UV.x < 27.5 && floor(UV.x + 0.5) != 11.0) { vec3 w = normalize(wn); UV2 = abs(w.y) > 0.7 ? sh.xz : vec2(dot(sh.xz, normalize(vec2(w.z, -w.x) + 0.00001)), sh.y); } } // walls in pieces: courses run on from one to the next
+	if (flush > 0.0 && (UV.x < 27.5 || UV.x > 32.5) && floor(UV.x + 0.5) != 11.0) { vec3 w = normalize(wn); UV2 = abs(w.y) > 0.7 ? sh.xz : vec2(dot(sh.xz, normalize(vec2(w.z, -w.x) + 0.00001)), sh.y); } } // walls in pieces: courses run on from one to the next
 float rnd(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // A room behind a window: four metres wide, a storey high, drawn by following the eye through the glass. at: metres in the room's front; id: which room.
 vec3 room(vec3 at, vec3 d, float id, vec3 lamp) {
@@ -25,7 +25,8 @@ void fragment() {
 	int K = int(UV.x + 0.5); int L = K == 31 ? 11 : K == 32 ? 17 : K == 26 ? 5 : K > 21 ? 18 : K > 11 ? K - 3 : (K > 8 ? (K == 9 ? 3 : (K == 10 ? 2 : 0)) : K); vec2 uv = K == 10 ? UV2 / 9.0 + vec2(fract(floor(COLOR.r * 97.0) * 0.37), 0.0) : UV2 / TILE[L];
 	float thin = (UV.x - float(K)) / 3.5; if (thin > 0.004) { float px = -VERTEX.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); vec3 g = normalize(cross(dFdx(VERTEX), dFdy(VERTEX))); g *= dot(g, NORMAL) < 0.0 ? -1.0 : 1.0; NORMAL = normalize(mix(NORMAL, g, smoothstep(1.8, 4.2, thin / px))); } // see Builder.fine()
 	vec4 c, n; vec3 dn = vec3(0.0), W = normalize(wn);
-	if (K == 4 || K > 30) { // natural rock is wrapped in its picture from three sides, so it never smears
+	bool stony = K == 4 || K == 31 || K == 32;
+	if (stony) { // natural rock is wrapped in its picture from three sides, so it never smears
 		vec3 w = max(pow(abs(W), vec3(6.0)) - 0.02, 0.0); w /= w.x + w.y + w.z; float LL = float(L); vec3 p = sh / TILE[L], px = dFdx(p), py = dFdy(p); c = vec4(0.0); n = vec4(0.0); vec4 q;
 		if (w.x > 0.0) { vec3 u = vec3(p.z, -p.y, LL); c += textureGrad(tex_c, u, vec2(px.z, -px.y), vec2(py.z, -py.y)) * w.x; q = textureGrad(tex_n, u, vec2(px.z, -px.y), vec2(py.z, -py.y)); n += q * w.x; q.xy = q.xy * 2.0 - 1.0; dn += vec3(0.0, -q.y, q.x) * w.x; }
 		if (w.y > 0.0) { vec3 u = vec3(p.x, p.z, LL); c += textureGrad(tex_c, u, px.xz, py.xz) * w.y; q = textureGrad(tex_n, u, px.xz, py.xz); n += q * w.y; q.xy = q.xy * 2.0 - 1.0; dn += vec3(q.x, 0.0, q.y) * w.y; }
@@ -67,6 +68,18 @@ void fragment() {
 		float lum = dot(c.rgb, vec3(0.34)), w1 = tnoise(sh * 0.33 + 3.0), run = tnoise(sh * vec3(1.9, 0.10, 1.9)), wall = step(abs(mn.y), 0.7); col = COLOR.rgb * clamp(0.34 + 2.5 * lum, 0.0, 1.22) * mix(vec3(1.06, 0.99, 0.95), vec3(0.90, 0.95, 1.02), w1) * (0.84 + 0.30 * tnoise(sh * 2.3)); col *= 1.0 - 0.34 * smoothstep(0.50, 0.76, run) * wall; r = 0.86; met = 0.0; dn *= 0.9; }
 	if (K == 32) { // dust, trodden here and drifted there
 		float lum = dot(mix(c.rgb, textureLod(tex_c, vec3(0.5, 0.5, 17.0), 9.0).rgb, smoothstep(14.0, 70.0, -VERTEX.z)), vec3(0.34)), w1 = tnoise(sh * 0.055 + 3.0), w2 = tnoise(sh * 0.31), w3 = tnoise(sh * vec3(0.9, 0.9, 0.35)); col = COLOR.rgb * clamp(0.62 + 1.35 * lum, 0.0, 1.2) * mix(vec3(0.94, 0.95, 1.05), vec3(1.05, 1.0, 0.94), w1) * (0.80 + 0.26 * w2 + 0.14 * w3); r = 0.94; met = 0.0; dn *= 0.7; }
+	if (K == 33) { // the works' own metal: cast in plates, brushed one way, cut with lines nobody can read. The weather took its shine and left its edges. Everything finer than a pixel fades out before it can flicker
+		float px = fwidth(UV2.x) + fwidth(UV2.y), wall = step(abs(mn.y), 0.7), fine = 1.0 - smoothstep(0.004, 0.020, px), mid_ = 1.0 - smoothstep(0.020, 0.085, px);
+		float w1 = tnoise(sh * 0.13 + 3.0), w2 = tnoise(sh * 0.9), run = tnoise(sh * vec3(2.4, 0.11, 2.4) + 9.0), brush = 0.5; if (fine > 0.0) brush = mix(0.5, tnoise(vec3(UV2.x * 1.1, UV2.y * 38.0, 3.0)) * 0.55 + tnoise(vec3(UV2.x * 2.7, UV2.y * 97.0, 9.0)) * 0.45, fine);
+		vec2 S = wall > 0.5 ? vec2(4.0, 2.25) : vec2(4.0, 4.0), g = UV2 / S, id = floor(g), p = (fract(g) - 0.5) * S; float h = rnd(id + 3.7), h2 = fract(h * 17.3), line = 0.0, edge = 0.0;
+		if (mid_ > 0.0 && h > 0.30) { // which figure a plate carries: a frame with its corners cut, or a line that steps aside
+			float d, e; if (h > 0.62) { vec2 b = S * 0.5 - 0.20 - 0.34 * h2, v = abs(p) - b, u = abs(p + vec2(0.0, 0.017)) - b; float cut = 0.26 + 0.3 * h2; d = max(max(v.x, v.y), (v.x + v.y + cut) * 0.7071); e = max(max(u.x, u.y), (u.x + u.y + cut) * 0.7071); }
+			else { float o = (h2 - 0.5) * 2.0, t = clamp(p.x + o, -0.35, 0.35) * (h2 > 0.5 ? 1.0 : -1.0); d = (p.y + t) * (abs(p.x + o) < 0.35 ? 0.7071 : 1.0); e = d + 0.017; }
+			line = smoothstep(0.012 + px * 0.5, 0.005, abs(d)) * mid_; edge = smoothstep(0.012 + px * 0.5, 0.002, abs(e)) * mid_ * (1.0 - line); }
+		col = COLOR.rgb * (0.50 + 0.10 * h) * mix(vec3(0.95, 0.99, 1.05), vec3(1.04, 1.00, 0.95), w1) * (0.90 + 0.20 * w2) * (0.84 + 0.32 * brush) * (0.90 + 0.35 * (dot(c.rgb, vec3(0.34)) - 0.30) * mid_);
+		float worn = smoothstep(0.48, 0.76, run * 0.64 + w2 * 0.36) * wall; col *= mix(vec3(1.0), vec3(0.66, 0.71, 0.74), worn * 0.75); col *= 1.0 - 0.50 * line; col += COLOR.rgb * 0.18 * edge;
+		r = 0.44 + 0.16 * w2 + 0.16 * worn - 0.12 * (brush - 0.5) + 0.2 * line; if (wall < 0.5) { r += 0.20; float dust = smoothstep(0.45, 0.80, w2 * 0.55 + w1 * 0.45); col = mix(col, vec3(0.42, 0.41, 0.39) * (0.7 + 0.5 * w2), dust * 0.22); r = mix(r + 0.06, 0.86, dust * 0.5); }
+		met = 0.42; nn = nn * 0.22 * mid_ + vec2(0.0, (brush - 0.5) * 0.30 * fine); c.a = mix(1.0, c.a, 0.4) * (1.0 - 0.5 * line); col += vec3(0.055, 0.068, 0.088) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0); }
 	float open_ = 0.0;
 	if (K == 27) { // hull of the spires: one skin of dull lilac metal, long seams that follow the sweep, rubbed pink where the dust blows; UV2 = metres to the open side, angle round the blade
 		float near = smoothstep(150.0, 30.0, -VERTEX.z), fine = tnoise(sh * 2.1), w1 = tnoise(vec3(mp.x * 0.10, mp.y * 0.035, mp.z * 0.10)), str = tnoise(vec3(mp.x * 0.9 + mp.y * 0.12, mp.y * 0.11, mp.z * 0.9)), grain = tnoise(vec3(mp.x * 4.0 + mp.y * 0.6, mp.y * 0.16, mp.z * 4.0)), rub = tnoise(vec3(mp.x * 1.5 + mp.y * 0.22, mp.y * 0.040, mp.z * 1.5 + 9.0));
@@ -97,7 +110,7 @@ void fragment() {
 	if (rain > 0.0 && up > 0.7 && VERTEX.z > -30.0) { // drops land in the puddles
 		vec2 g = sh.xz * 5.2, i = floor(g); float one = rnd(i), t = fract(TIME * (0.9 + 0.4 * one) + one * 7.0); vec2 o = fract(g) - 0.3 - 0.4 * vec2(rnd(i + 3.0), rnd(i + 9.0)); float R = length(o), w = smoothstep(0.09, 0.0, abs(R - t * 0.36)) * (1.0 - t) * step(0.45, rnd(i + floor(TIME * (0.9 + 0.4 * one) + one * 7.0))); nn += (R > 0.001 ? o / R : vec2(0.0)) * w * 0.30 * rain * pud * smoothstep(16.0, 6.0, -VERTEX.z);
 		r = mix(r, 0.30, rain * 0.75 * (1.0 - pud)); col *= mix(1.0, 0.62, rain * (1.0 - pud)); nn *= 1.0 - 0.35 * rain; }
-	float lit = step(0.01, COLOR.a); vec3 calm = COLOR.rgb * COLOR.a * 2.0;
+	float lit = step(0.01, COLOR.a); vec3 calm = COLOR.rgb * COLOR.a * (K == 29 ? 2.6 : 2.0);
 	if (K == 29 && UV.y > 0.0) { float t = fract(TIME * 0.11 + UV.y); calm *= 1.0 - 0.55 * smoothstep(0.70, 0.80, t) * smoothstep(1.0, 0.88, t); } // a tired tube sags now and then; it used to strobe, which looked like a broken picture
 	if (K == 28) { // glass with a room behind it; COLOR.a = how likely somebody left the light on
 		vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), W)), D = normalize(sh - CAMERA_POSITION_WORLD); vec2 cell = floor((org.xz - W.xz * 0.5) * 1.7) + floor(org.y); float id = rnd(cell + UV.y * 17.0), on_ = step(1.0 - COLOR.a, fract(id * 5.7)); lit = 0.0;
@@ -109,7 +122,7 @@ void fragment() {
 		float glass = smoothstep(0.36 + px * 0.4, 0.34, f.x) * smoothstep(0.32 + px * 0.4, 0.30, f.y) * step(abs(up), 0.5); glass = mix(glass, 0.40 * step(abs(up), 0.5), smoothstep(0.4, 1.0, px)); col = COLOR.rgb * mix(1.0, 0.25, glass); r = mix(0.8, 0.15, glass); met = 0.0; nn = vec2(0.0);
 		calm = glass * mix(on_, 0.22, smoothstep(0.5, 1.0, px)) * mix(vec3(1.0, 0.70, 0.40), vec3(0.55, 0.85, 1.0), step(0.72, fract(one * 9.7))) * COLOR.a * (0.4 + 0.9 * fract(one * 31.0)); }
 	ALBEDO = mix(col, COLOR.rgb * 0.3, lit); METALLIC = met * (1.0 - lit); ROUGHNESS = clamp(r, 0.05, 1.0); SPECULAR = 0.55;
-	NORMAL = K == 4 || K > 30 ? normalize((VIEW_MATRIX * vec4(normalize(W + dn * 1.1), 0.0)).xyz) : bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
+	NORMAL = stony ? normalize((VIEW_MATRIX * vec4(normalize(W + dn * 1.1), 0.0)).xyz) : bump(NORMAL, VERTEX, uv, nn * (1.0 - lit)); AO = mix(1.0, 0.55 + 0.45 * c.a, 0.8); AO_LIGHT_AFFECT = 0.35;
 	vec3 lamps = vec3(0.0); if (open_ > 0.0) { vec2 g = vec2(mp.x * 0.95, mp.y * 1.35); vec2 id = floor(g), f = fract(g) - 0.5; float one = fract(sin(dot(id, vec2(41.3, 17.7))) * 9341.7), px = fwidth(g.y); lamps = open_ * mix(vec3(0.40, 0.75, 1.0), vec3(0.80, 0.72, 1.0), fract(one * 7.0)) * step(0.93, one) * smoothstep(0.07 + px, 0.05, abs(f.y)) * smoothstep(0.30, 0.24, abs(f.x)) * 1.3 / (1.0 + px * 4.0); }
 	EMISSION = K > 27 ? calm : lamps + COLOR.rgb * COLOR.a * (2.0 + 0.7 * sin(TIME * 2.5 - (UV2.x + UV2.y) * 2.5));
 	if (under_h > 0.0) EMISSION += ALBEDO * under * exp(-max(sh.y - under_y, 0.0) / under_h) * clamp(0.5 - 0.6 * W.y, 0.0, 1.0);

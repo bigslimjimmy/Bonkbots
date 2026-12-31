@@ -739,11 +739,16 @@ func _haze() -> void:
 		for k in n: for e: Array in [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]: at.call(e[0], e[1])
 		var m := MeshInstance3D.new(); m.mesh = b.done(); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/haze.gdshader"); sm.set_shader_parameter("col", Color(q[3])); sm.set_shader_parameter("warm", Color(q[4])); sm.set_shader_parameter("power", q[5]); m.material_override = sm; add_child(m)
 
+const UNLIT := 1 << 11
 func _backdrop() -> void:
 	_aurora(); _haze()
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
-		if e[0] == "islet" and kind in ["belt", "isles"]: Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])); continue
+		if e[0] == "islet" and kind in ["belt", "isles"]:
+			var was := get_children() + _solid.get_children(); Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5]))
+			if kind == "isles" and Vector3(sin(a), 0, cos(a)).dot(Vector3(sun.global_basis.z.x, 0, sun.global_basis.z.z).normalized()) > 0.5: # it hangs in front of the sun, and shadows don't reach that far: the light would come out on this side in patches
+				sun.light_cull_mask &= ~UNLIT; for m: Node in get_children() + _solid.get_children(): if m is GeometryInstance3D and not m in was: m.layers = UNLIT
+			continue
 		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
 		if kind == "terrain" and e[0] == "spire":
 			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)

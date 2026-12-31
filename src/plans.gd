@@ -110,6 +110,7 @@ const ALL := {
 		["heavy", 3, 10, 8], ["heavy", 2, 2, 12], ["heavy", 2, 19, 11], ["heavy", 1, 12, 10], ["heavy", 1, 9, 17], ["heavy", 1, 9, 3]]},
 	"meridian": {size = [26, 18, 4], tall = 4.5, sea = 1, abyss = -22.0, room = 14.0, coats = ["alloy"], root = [10, 8], sky = 16.0, floors = 6, lamp_e = 2.0, lamp_r = 9.0, lamp_gap = 11.0, lamps = ["dcecff"], gaps = 45,
 		pylons = [[-2.8, -0.8, 46.0, 3.0, "azure"], [-3.6, 8.5, 64.0, 3.8, "azure"], [-2.8, 17.8, 46.0, 3.0, "azure"], [7.5, -3.2, 36.0, 2.6, "azure"], [7.5, 20.2, 36.0, 2.6, "azure"], [27.8, 17.8, 46.0, 3.0, "amber"], [28.6, 8.5, 64.0, 3.8, "amber"], [27.8, -0.8, 46.0, 3.0, "amber"], [17.5, 20.2, 36.0, 2.6, "amber"], [17.5, -3.2, 36.0, 2.6, "amber"]],
+		orbit = {at = 205.0, far = 760.0, y = -240.0, r = 760.0, w = 58.0, turn = 0.5, lean = -0.22, from = 0.5, to = 2.35},
 		spires = [[8.0, 640.0, 620.0, 46.0], [64.0, 520.0, 330.0, 26.0], [118.0, 760.0, 560.0, 40.0], [171.0, 560.0, 380.0, 30.0], [232.0, 700.0, 700.0, 52.0], [300.0, 600.0, 360.0, 28.0]], ops = [
 		# what everybody stands on: a base at either end, a lane along either side, and the middle. The two openings between them make it an eight
 		["block", 1, 1, 2, 6, 15, "azure"], ["block", 1, 19, 2, 24, 15, "amber"], ["block", 1, 7, 2, 9, 4, "azure"], ["block", 1, 16, 13, 18, 15, "amber"], ["block", 1, 7, 13, 9, 15, "azure"], ["block", 1, 16, 2, 18, 4, "amber"], ["block", 1, 10, 2, 15, 15, "alloy"],
