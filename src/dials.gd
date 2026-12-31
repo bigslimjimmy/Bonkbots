@@ -29,8 +29,8 @@ static func arcs(h: Hud, r: Robot, k: float, kc: Color, sk: float, up: bool, bli
 	_gauge(h, -1.0, k, BLUE if k > 0.3 else kc, AMBER if k > 0.3 else kc); _gauge(h, 1.0, sk, Color("4aa0f0"), Color("9ce4ff"))
 	h.text(Vector2(88, H * 0.285 + 22), "HEALTH:", 16, DIM, 0, h.bold); h.text(Vector2(88, H * 0.285 + 43), "%d%%" % ceili(k * 100.0), 21, INK if k > 0.3 else kc, 0, h.bold)
 	h.text(Vector2(W - 82, H * 0.47), "SHIELDS:", 16, DIM, 2, h.bold); h.text(Vector2(W - 82, H * 0.47 + 21), "%d%%" % roundi(sk * 100.0) if up else "DOWN", 21, INK if up else (h.P.hot if blink else DIM), 2, h.bold)
-	var y := H * 0.725 - 34.0; var w := h.text(Vector2(84, y), "[%s]" % h.key("tactic"), 15, h.P.pop if ok else DIM, 0, h.bold); h.text(Vector2(91 + w, y), String(t.name).to_upper(), 15, INK if ok else DIM, 0, h.bold)
-	h.text(Vector2(84, y + 20), "%d%%" % roundi(r.band / r.band_max * 100.0), 19, INK if ok else DIM, 0, h.bold); Style.cells(h, Vector2(130, y + 9), Vector2(96, 8), r.band / r.band_max, h.P.line, 8); h._extras(r, Vector2(84, y + 43), 15)
+	var y := H * 0.725 - 49.0; var w := h.text(Vector2(84, y), "[%s]" % h.key("tactic"), 15, h.P.pop if ok else DIM, 0, h.bold); h.text(Vector2(91 + w, y), String(t.name).to_upper(), 15, INK if ok else DIM, 0, h.bold)
+	h.text(Vector2(84, y + 20), "%d%%" % roundi(r.band / r.band_max * 100.0), 19, INK if ok else DIM, 0, h.bold); Style.cells(h, Vector2(130, y + 9), Vector2(96, 8), r.band / r.band_max, h.P.line, 8); h._extras(r, Vector2(84, y + 40), 15) # clear of the letters round the radar
 
 ## Lower right: how it is doing in one word, the gun, and what is left in it.
 static func arcs_gun(h: Hud, r: Robot, g: Dictionary) -> void:

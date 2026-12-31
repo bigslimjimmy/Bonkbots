@@ -246,7 +246,7 @@ func _top(W: float, r: Robot) -> void:
 	if fmod(_age, 1.2) < 0.8: draw_circle(Vector2(X - (10.0 if xeno else -10.0), Y - 5), 3.0, FOE)
 	var other := "FIRST PERSON" if r.pilot.third() else "THIRD PERSON"
 	var goal := String(Defs.MELEE[r.bat()].shout) + " EVERYONE" if game.mallet else ("BONK EVERYONE OFF THE EDGE" if game.rockets else "SCRAP THE MOST ROBOTS" if game.ffa else "SCRAP %s TEAM" % String(Defs.TEAM_NAME[1 - r.team]).to_upper())
-	if game.state == "live" and _age < 14.0: text(Vector2(x, size.y - 40.0), "[%s] %s" % [key("view").to_upper(), other], 15, Style.soft(INK, 0.85), 1, bold)
+	if game.state == "live" and _age < 14.0: text(Vector2(x, size.y - (62.0 if look == "tube" else 40.0)), "[%s] %s" % [key("view").to_upper(), other], 15, Style.soft(INK, 0.85), 1, bold)
 	text(Vector2(x, size.y - {"grown": 18.0, "arcs": 9.0, "tube": 36.0}.get(look, 11.0)), goal if game.state == "live" and _age < 14.0 else ("HUD V1.0 // " if look == "tube" else "") + "[%s] %s // [%s] SCORES" % [key("view").to_upper(), other, Game.label("board", true).to_upper()], 13 if look == "arcs" else 15, Style.soft(INK, 0.9), 1, bold)
 
 func _force() -> String: # what one is up against
