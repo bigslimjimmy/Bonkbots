@@ -159,6 +159,12 @@ func _clear(i: int, S: Vector3, w: Vector3, along: Vector3, u: Vector3, h: float
 		if was.length_squared() > 0.02: was = was.normalized(); var turn := was.signed_angle_to(best, n); if absf(turn) > _dt * QUICK: best = was.rotated(n, signf(turn) * _dt * QUICK)
 	_side[i] = T.basis * best; return best
 
+## Which way an elbow points of its own accord, for a wrist at w: down, a little out and back while the hands are before the chest; straight back when they hang;
+## forward and out when they are over the head. Never out to the side like a wing.
+func _lazy(i: int, w: Vector3) -> Vector3:
+	var T := aim.basis.orthonormalized(); var s := i * 2.0 - 1.0; var d := (T * (w - (arms[i][0].position as Vector3))).normalized()
+	var to := Vector3(s * 0.26, -1.0, 0.30).lerp(Vector3(s * 0.10, -0.2, 1.0), smoothstep(0.45, 0.95, -d.y)); return T.inverse() * to.lerp(Vector3(s * 0.80, -0.25, -0.60), smoothstep(0.10, 0.85, d.y))
+
 ## A hand round the handle of something for hand to hand. The hand stays on the handle, at `at` in its space, and may turn about it as it likes: so it turns until the
 ## forearm comes straight into it. What is left the wrist bends, and past STIFF the elbow gives way. off: how far it has let go, to `there` instead.
 const WRIST := 0.703      # of the way from the elbow to the middle of a fist
@@ -525,7 +531,6 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		gun.position += Vector3(sin(beat_ - 0.5) * 0.020, late * lerpf(0.010, -0.022, runs), absf(sin(beat_)) * 0.010) * free_; gun.rotation += Vector3(-late * lerpf(0.012, -0.035, runs), sin(beat_ - 0.7) * 0.030, sin(beat_ - 0.4) * 0.045) * free_
 	var home := aim.basis.orthonormalized().inverse(); for i in 2: arms[i][0].position = home * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0) # the joints belong to the chest, wherever the gun points
 	var apart := mv.wide if duel else 1.0; var fore := _along(gun.transform, G.fore) if not both else gun.transform * Moves.on_handle(1, apart, gun_key); var grip: Vector3 = gun.transform * (G.grip if not both else Moves.on_handle(0, apart, gun_key)); var out := Vector3(-0.60, -1.0, 0.10); var elbow := Vector3(0.55, -1.0, 0.35)
-	if both: out = Vector3(-1.0, -0.9, 0.1); elbow = Vector3(1.0, -0.8, 0.25)
 	if calm > 0.0 and not both: var down := aim.basis.inverse(); elbow = elbow.lerp(down * (rest.elbow as Vector3), calm); out = out.lerp(down * (rest.out as Vector3), calm) # standing easy, the elbows hang
 	if live and not both:
 		fore = _carry(G, sin(beat_) * amp if _rush > 0.0 else s_, amp)
@@ -550,11 +555,11 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
 	if both:
 		var on: Array[Vector3] = [Moves.on_handle(1, apart, gun_key), Moves.on_handle(0, apart, gun_key)]; var off := smoothstep(0.0, 1.0, mv.free) if duel else 0.0; var there := Vector3(-0.44, -0.16 + 0.05 * sin(_t * 9.0), 0.02)
-		if off > 0.0 and fight.act != Duel.REEL: # the sword trails in one hand, and the free arm swings with the stride
-			var f := 0.5 + 0.5 * sin(beat_) * amp; there = Vector3(-0.36, -0.42, -0.03).lerp(Vector3(-0.33, -0.36, 0.20).lerp(Vector3(-0.17, -0.20, -0.36), f) + Vector3(-0.03, -0.05, 0.0) * sin(f * PI), amp); gun.position.z += (0.5 - f) * 0.16 * off * amp
+		if off > 0.0 and fight.act != Duel.REEL: # the sword is carried in one hand, and the free arm swings with the stride
+			var f := 0.5 + 0.5 * sin(beat_) * amp; there = Vector3(-0.345, -0.46, -0.05).lerp(Vector3(-0.31, -0.36, 0.14).lerp(Vector3(-0.19, -0.18, -0.34), f) + Vector3(-0.02, -0.06, 0.0) * sin(f * PI), amp); gun.position += Vector3(0.0, 0.02, 0.07) * (0.5 - f) * off * amp
 		_within(on, off)
-		if armless < 2: _clasp(1, on[1], elbow, dt)
-		if armless < 1: _clasp(0, on[0], out, dt, off, there)
+		if armless < 2: _clasp(1, on[1], _lazy(1, gun.transform * on[1]), dt)
+		if armless < 1: _clasp(0, on[0], _lazy(0, (gun.transform * on[0]).lerp(there, off)), dt, off, there)
 	else: _reach(1, grip, elbow); _reach(0, fore, out)
 	for i in armless: _reach(i, _dangle(i, s_), Vector3(i * 2.0 - 1.0, -0.6, 0.8))
 	for i in pads.size(): pads[i].basis = lie((aim.basis * arms[i][0].basis * Vector3.DOWN).normalized(), lerpf(0.45, 0.10, calm)) # at ease the plates sit level

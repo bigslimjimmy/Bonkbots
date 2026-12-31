@@ -33,39 +33,50 @@ static var BALL := span(Vector3(0.30, -0.34, -0.22), Vector3(-0.30, -0.34, -0.22
 static var THROWN := span(Vector3(0.27, 0.02, -0.32), Vector3(-0.18, -0.28, -0.29), Vector3(-0.3, 0.2, -1.0), -0.34, -0.08, 0.04, -0.04)   # its own blow bounced off
 
 ## What each blow goes through: [when, pose]. 0 it begins, 1 it lands, 2 it is over. rest: where it starts from and comes back to. The hands stay in front of the
-## chest: it is the shoulders that bring the weapon round.
+## chest: it is the shoulders that bring the weapon round. A handle
+## held off to the side with both hands breaks the wrists and lifts an elbow over the chest: dev/ease.gd shows what is easy to hold.
 static func blows(rest: Array) -> Dictionary: return {
 	Duel.SLASH: [[0.0, rest], [0.52, [Vector3(0.06, -0.10, -0.36), Vector3(0.50, 0.82, 0.26), Vector3(0.50, 0.0, -0.86), -1.10, 0.02, 0.08, -0.05]],
-		[1.0, [Vector3(0.02, -0.15, -0.38), Vector3(0.46, 0.06, -0.88), Vector3(-0.88, 0.0, -0.46), 0.34, 0.20, 0.11, 0.10]],
-		[1.32, [Vector3(0.02, -0.21, -0.37), Vector3(-0.78, -0.08, -0.62), Vector3(-0.62, 0.0, 0.78), 1.12, 0.22, 0.12, 0.09]], [1.55, [Vector3(0.02, -0.21, -0.36), Vector3(-0.80, 0.08, -0.58), Vector3(-0.58, 0.0, 0.80), 1.0, 0.18, 0.10, 0.05]], [2.0, rest]],
-	Duel.BACKSLASH: [[0.0, rest], [0.50, [Vector3(-0.04, -0.10, -0.37), Vector3(-0.52, 0.84, 0.08), Vector3(-0.4, 0.0, -0.9), 1.12, 0.04, 0.08, -0.04]],
-		[1.0, [Vector3(0.03, -0.15, -0.37), Vector3(-0.40, 0.02, -0.91), Vector3(0.91, 0.0, -0.40), -0.14, 0.20, 0.11, 0.10]],
-		[1.32, [Vector3(0.03, -0.15, -0.35), Vector3(0.84, -0.04, -0.44), Vector3(0.44, 0.0, 0.84), -1.04, 0.20, 0.12, 0.08]], [1.55, [Vector3(0.03, -0.15, -0.35), Vector3(0.84, 0.14, -0.34), Vector3(0.38, 0.0, 0.92), -0.92, 0.16, 0.10, 0.04]], [2.0, rest]],
+		[1.0, [Vector3(0.03, -0.15, -0.38), Vector3(0.32, 0.15, -0.93), Vector3(-0.93, 0.0, -0.32), 0.34, 0.20, 0.11, 0.10]],
+		[1.32, [Vector3(0.04, -0.19, -0.37), Vector3(-0.11, 0.12, -0.99), Vector3(-0.95, 0.0, 0.2), 1.24, 0.24, 0.12, 0.09]], [1.55, [Vector3(0.03, -0.20, -0.36), Vector3(-0.28, 0.30, -0.91), Vector3(-0.92, 0.0, 0.3), 1.10, 0.18, 0.10, 0.05]], [2.0, rest]],
+	Duel.BACKSLASH: [[0.0, rest], [0.50, [Vector3(-0.04, -0.09, -0.37), Vector3(-0.42, 0.90, 0.04), Vector3(-0.4, 0.0, -0.9), 1.16, 0.04, 0.08, -0.04]],
+		[1.0, [Vector3(0.03, -0.16, -0.38), Vector3(-0.11, 0.18, -0.98), Vector3(0.98, 0.0, -0.1), -0.10, 0.20, 0.11, 0.10]],
+		[1.32, [Vector3(0.07, -0.16, -0.36), Vector3(0.36, 0.18, -0.92), Vector3(0.92, 0.0, 0.36), -1.16, 0.18, 0.12, 0.08]], [1.55, [Vector3(0.08, -0.15, -0.36), Vector3(0.45, 0.36, -0.82), Vector3(0.88, 0.0, 0.45), -1.00, 0.14, 0.10, 0.04]], [2.0, rest]],
 	Duel.SMASH: [[0.0, rest], [0.60, COCK], [1.0, [Vector3(0.02, -0.11, -0.40), Vector3(0.0, 0.14, -0.99), Vector3(0.0, -1.0, -0.14), 0.16, 0.30, 0.12, 0.14]],
 		[1.22, [Vector3(0.02, -0.26, -0.34), Vector3(0.0, -0.44, -0.90), Vector3(0.0, -0.90, 0.44), 0.24, 0.58, 0.22, 0.14]], [1.50, [Vector3(0.02, -0.26, -0.33), Vector3(0.04, -0.36, -0.93), Vector3(0.0, -0.93, 0.36), 0.20, 0.48, 0.18, 0.10]], [2.0, rest]],
 	Duel.HEAVY: [[0.0, COCK], [1.0, [Vector3(0.02, -0.11, -0.40), Vector3(0.0, 0.14, -0.99), Vector3(0.0, -1.0, -0.14), 0.16, 0.34, 0.14, 0.16]],
 		[1.18, [Vector3(0.02, -0.27, -0.34), Vector3(0.0, -0.50, -0.87), Vector3(0.0, -0.87, 0.50), 0.26, 0.68, 0.27, 0.16]], [1.55, [Vector3(0.02, -0.27, -0.33), Vector3(0.04, -0.42, -0.90), Vector3(0.0, -0.90, 0.42), 0.22, 0.56, 0.22, 0.12]], [2.0, rest]],
-	Duel.SWEEP: [[0.0, rest], [0.55, [Vector3(0.06, -0.18, -0.36), Vector3(0.72, 0.58, 0.32), Vector3(0.50, 0.0, -0.86), -1.10, 0.38, 0.27, -0.06]], # down on its haunches, and round just over the ground
-		[1.0, [Vector3(0.03, -0.27, -0.35), Vector3(0.40, -0.52, -0.75), Vector3(-0.9, 0.0, -0.4), 0.32, 0.54, 0.33, 0.12]],
-		[1.30, [Vector3(0.0, -0.20, -0.35), Vector3(-0.76, -0.36, -0.52), Vector3(-0.55, 0.0, 0.8), 1.12, 0.50, 0.30, 0.10]], [1.60, [Vector3(0.0, -0.19, -0.35), Vector3(-0.78, -0.22, -0.50), Vector3(-0.5, 0.0, 0.85), 1.02, 0.40, 0.24, 0.05]], [2.0, rest]],
-	Duel.RIPOSTE: [[0.0, rest], [0.55, [Vector3(0.05, -0.18, -0.35), Vector3(0.68, -0.38, 0.60), Vector3(0.3, -0.8, -0.5), -1.02, 0.26, 0.24, -0.08]], # low, round and up: off the tee
+	Duel.SWEEP: [[0.0, rest], [0.55, [Vector3(0.08, -0.17, -0.36), Vector3(0.70, 0.66, 0.02), Vector3(0.40, 0.0, -0.90), -1.18, 0.34, 0.27, -0.06]], # down on its haunches, and round just over the ground
+		[1.0, [Vector3(0.04, -0.26, -0.36), Vector3(0.28, -0.56, -0.78), Vector3(-0.94, 0.0, -0.3), 0.32, 0.52, 0.33, 0.12]],
+		[1.30, [Vector3(0.02, -0.22, -0.35), Vector3(-0.04, -0.12, -0.99), Vector3(-0.98, 0.0, 0.1), 1.22, 0.48, 0.30, 0.10]], [1.60, [Vector3(0.02, -0.20, -0.35), Vector3(-0.26, 0.24, -0.94), Vector3(-0.95, 0.0, 0.3), 1.06, 0.36, 0.24, 0.05]], [2.0, rest]],
+	Duel.RIPOSTE: [[0.0, rest], [0.55, [Vector3(0.08, -0.18, -0.36), Vector3(0.40, -0.24, -0.88), Vector3(0.3, -0.9, -0.3), -1.16, 0.24, 0.24, -0.08]], # low, round and up: off the tee
 		[0.84, [Vector3(0.06, -0.26, -0.35), Vector3(0.26, -0.66, -0.70), Vector3(-0.5, 0.5, -0.7), -0.10, 0.34, 0.20, 0.10]],
-		[1.0, [Vector3(0.01, -0.15, -0.39), Vector3(-0.12, 0.16, -0.98), Vector3(-0.35, 0.92, 0.15), 0.34, 0.06, 0.08, 0.18]],
-		[1.24, [Vector3(-0.05, 0.04, -0.36), Vector3(-0.48, 0.80, 0.28), Vector3(-0.3, 0.2, 0.93), 0.94, -0.18, 0.0, 0.10]], [1.70, [Vector3(-0.05, 0.04, -0.34), Vector3(-0.50, 0.68, 0.44), Vector3(-0.3, 0.4, 0.86), 0.90, -0.14, 0.02, 0.06]], [2.0, rest]],
+		[1.0, [Vector3(0.01, -0.15, -0.38), Vector3(-0.08, 0.17, -0.98), Vector3(-0.35, 0.92, 0.15), 0.34, 0.06, 0.08, 0.18]],
+		[1.24, [Vector3(-0.05, 0.04, -0.36), Vector3(-0.48, 0.80, 0.28), Vector3(-0.3, 0.2, 0.93), 0.94, -0.18, 0.0, 0.10]], [1.70, [Vector3(-0.05, 0.05, -0.34), Vector3(-0.47, 0.78, 0.40), Vector3(-0.3, 0.4, 0.86), 0.90, -0.14, 0.02, 0.06]], [2.0, rest]],
 }
 
-## A sword is carried and swung another way: both hands low on it, the point up, and it never comes down as far, being half as long again.
-## With nobody about it trails behind, in one hand.
+## A sword is carried and swung another way, much as people do it: hilt by the right hip and the point at the other's face, left foot ahead. It is cut from one
+## shoulder to the other hip and back, over the head, or run straight in. Nobody can hold the hilt far off to the side with both hands: it is the shoulders that turn.
+## With nobody about it is in the right hand alone: the arm hangs, the elbow is bent and the point looks up and ahead.
 static func _sword() -> Dictionary:
-	var ready := [Vector3(0.02, -0.21, -0.38), Vector3(-0.14, 0.62, -0.77), Vector3(0.0, -0.8, -0.6), -0.20, 0.12, 0.09, 0.02]; var cock := [Vector3(0.06, 0.20, -0.30), Vector3(0.30, 0.74, 0.60), Vector3(0.0, 0.63, -0.78), -0.32, -0.10, 0.07, -0.05]
-	var b := blows(ready); b[Duel.SMASH] = [[0.0, ready], [0.60, cock], [1.0, [Vector3(0.02, -0.10, -0.40), Vector3(0.0, 0.16, -0.99), Vector3(0.0, -1.0, -0.16), 0.14, 0.24, 0.12, 0.14]],
-		[1.22, [Vector3(0.0, -0.25, -0.35), Vector3(-0.05, -0.28, -0.96), Vector3(0.0, -0.96, 0.28), 0.22, 0.38, 0.18, 0.14]], [1.50, [Vector3(0.0, -0.25, -0.34), Vector3(-0.06, -0.20, -0.98), Vector3(0.0, -0.98, 0.20), 0.18, 0.31, 0.15, 0.10]], [2.0, ready]]
-	b[Duel.HEAVY] = [[0.0, cock], [1.0, [Vector3(0.03, -0.11, -0.39), Vector3(0.18, 0.14, -0.97), Vector3(-0.35, -0.95, -0.1), 0.18, 0.28, 0.14, 0.16]], # down across the body, from the right shoulder to the left knee
-		[1.18, [Vector3(0.0, -0.18, -0.35), Vector3(-0.54, -0.36, -0.76), Vector3(-0.6, -0.4, 0.68), 0.82, 0.42, 0.22, 0.16]], [1.55, [Vector3(0.0, -0.18, -0.35), Vector3(-0.58, -0.28, -0.76), Vector3(-0.6, -0.4, 0.66), 0.74, 0.34, 0.19, 0.12]], [2.0, ready]]
-	return {carry = [Vector3(0.02, -0.25, -0.34), Vector3(-0.30, 0.88, -0.36), Vector3(-0.2, -0.2, -1.0), -0.10, 0.03, 0.0, 0.0], trail = [Vector3(0.36, -0.37, -0.06), Vector3(0.20, -0.36, 0.91), Vector3(0.0, -0.9, -0.36), 0.0, 0.05, 0.0, 0.0], ready = ready, cock = cock, blows = b,
-		guard = [Vector3(0.0, -0.15, -0.39), Vector3(0.60, 0.76, -0.22), Vector3(0.0, 0.0, -1.0), -0.04, 0.14, 0.10, 0.0], pushed = [Vector3(0.0, -0.15, -0.31), Vector3(0.54, 0.83, -0.08), Vector3(0.0, 0.0, -1.0), -0.10, -0.06, 0.14, -0.09],
-		flung = [Vector3(0.05, 0.0, -0.42), Vector3(0.62, 0.74, -0.26), Vector3(0.5, -0.5, -0.7), 0.42, -0.06, 0.03, 0.10], hurt = [Vector3(0.03, -0.26, -0.32), Vector3(-0.32, 0.34, -0.88), Vector3(0.0, -0.9, -0.2), -0.26, 0.22, 0.10, -0.08],
-		thrown = [Vector3(0.12, -0.06, -0.31), Vector3(0.36, 0.88, 0.30), Vector3(0.0, 0.3, -0.95), -0.34, -0.08, 0.04, -0.04]}
+	var ready := [Vector3(0.05, -0.23, -0.36), Vector3(-0.18, 0.56, -0.81), Vector3(0.0, -0.8, -0.6), -0.34, 0.12, 0.09, 0.02]; var cock := [Vector3(0.11, 0.15, -0.27), Vector3(0.20, 0.74, 0.64), Vector3(0.1, 0.65, -0.75), -0.56, -0.08, 0.08, -0.05]
+	var b := blows(ready)
+	b[Duel.SLASH] = [[0.0, ready], [0.52, [Vector3(0.14, 0.04, -0.33), Vector3(0.24, 0.95, 0.18), Vector3(0.35, 0.2, -0.9), -0.94, 0.0, 0.08, -0.05]], [1.0, [Vector3(0.02, -0.12, -0.40), Vector3(0.14, 0.10, -0.98), Vector3(-0.9, -0.4, -0.1), 0.18, 0.20, 0.11, 0.12]],
+		[1.32, [Vector3(0.04, -0.24, -0.35), Vector3(-0.20, 0.00, -0.98), Vector3(-0.9, -0.2, 0.33), 1.20, 0.26, 0.14, 0.10]], [1.55, [Vector3(0.03, -0.24, -0.34), Vector3(-0.25, 0.18, -0.95), Vector3(-0.9, -0.1, 0.33), 1.06, 0.20, 0.12, 0.06]], [2.0, ready]]
+	b[Duel.BACKSLASH] = [[0.0, ready], [0.50, [Vector3(0.0, -0.06, -0.35), Vector3(-0.34, 0.94, 0.02), Vector3(-0.4, 0.0, -0.9), 1.10, 0.04, 0.09, -0.04]], [1.0, [Vector3(0.01, -0.13, -0.40), Vector3(-0.02, 0.08, -1.0), Vector3(0.95, 0.1, 0.0), -0.04, 0.18, 0.11, 0.12]],
+		[1.32, [Vector3(0.08, -0.16, -0.35), Vector3(0.36, 0.18, -0.92), Vector3(0.9, 0.1, 0.4), -1.08, 0.14, 0.11, 0.08]], [1.55, [Vector3(0.08, -0.15, -0.36), Vector3(0.45, 0.38, -0.81), Vector3(0.85, 0.2, 0.5), -0.96, 0.10, 0.10, 0.04]], [2.0, ready]]
+	b[Duel.SMASH] = [[0.0, ready], [0.60, [Vector3(0.03, 0.29, -0.33), Vector3(0.08, 0.72, 0.69), Vector3(0.0, 0.69, -0.72), -0.20, -0.12, 0.05, -0.05]], [1.0, [Vector3(0.01, -0.09, -0.41), Vector3(0.02, 0.16, -0.99), Vector3(0.0, -1.0, -0.14), 0.08, 0.24, 0.12, 0.14]],
+		[1.22, [Vector3(0.01, -0.26, -0.35), Vector3(0.02, -0.21, -0.98), Vector3(0.0, -0.98, 0.2), 0.12, 0.40, 0.18, 0.14]], [1.50, [Vector3(0.01, -0.26, -0.34), Vector3(-0.02, -0.15, -0.99), Vector3(0.0, -0.99, 0.15), 0.10, 0.31, 0.15, 0.10]], [2.0, ready]]
+	b[Duel.HEAVY] = [[0.0, cock], [1.0, [Vector3(0.02, -0.11, -0.40), Vector3(0.14, 0.14, -0.98), Vector3(-0.45, -0.88, -0.1), 0.18, 0.28, 0.14, 0.16]], # from the right shoulder to the left knee
+		[1.18, [Vector3(0.02, -0.24, -0.34), Vector3(-0.04, -0.42, -0.91), Vector3(-0.6, -0.7, 0.4), 0.98, 0.46, 0.22, 0.16]], [1.55, [Vector3(0.03, -0.26, -0.33), Vector3(-0.12, -0.09, -0.99), Vector3(-0.6, -0.7, 0.3), 0.90, 0.36, 0.19, 0.12]], [2.0, ready]]
+	b[Duel.SWEEP] = [[0.0, ready], [0.55, [Vector3(0.10, -0.14, -0.35), Vector3(0.58, 0.76, -0.24), Vector3(0.4, 0.0, -0.9), -1.15, 0.30, 0.25, -0.06]], [1.0, [Vector3(0.03, -0.26, -0.35), Vector3(0.19, -0.51, -0.84), Vector3(-0.9, 0.0, -0.3), 0.20, 0.48, 0.32, 0.12]],
+		[1.30, [Vector3(0.03, -0.22, -0.34), Vector3(-0.09, -0.18, -0.98), Vector3(-0.9, 0.0, 0.3), 1.20, 0.44, 0.29, 0.10]], [1.60, [Vector3(0.03, -0.21, -0.34), Vector3(-0.26, 0.18, -0.95), Vector3(-0.9, 0.0, 0.3), 1.06, 0.34, 0.23, 0.05]], [2.0, ready]]
+	b[Duel.RIPOSTE] = [[0.0, ready], [0.60, [Vector3(0.03, -0.26, -0.33), Vector3(-0.33, 0.18, -0.93), Vector3(0.0, -1.0, -0.1), -0.56, 0.10, 0.18, -0.10]], [1.0, [Vector3(0.02, -0.12, -0.40), Vector3(-0.01, 0.08, -1.0), Vector3(0.0, -1.0, -0.08), 0.08, 0.22, 0.17, 0.22]], # drawn back to the hip, and in with the whole body behind it
+		[1.30, [Vector3(0.01, -0.11, -0.40), Vector3(-0.02, 0.15, -0.99), Vector3(0.0, -1.0, -0.13), 0.16, 0.24, 0.19, 0.24]], [1.62, [Vector3(0.05, -0.20, -0.36), Vector3(-0.10, 0.22, -0.97), Vector3(0.0, -0.97, -0.2), -0.12, 0.14, 0.12, 0.10]], [2.0, ready]]
+	return {carry = ready, easy = [Vector3(0.300, -0.37, -0.17), Vector3(0.03, 0.83, -0.56), Vector3(0.0, -0.75, -0.66), 0.0, 0.03, 0.0, 0.0], ready = ready, cock = cock, blows = b, dazed = [Vector3(0.30, -0.41, -0.02), Vector3(0.24, -0.52, -0.82), Vector3(0.0, -0.8, 0.5), -0.40, -0.20, 0.17, -0.12],
+		guard = [Vector3(0.04, -0.13, -0.37), Vector3(-0.30, 0.92, -0.26), Vector3(0.0, -0.2, -1.0), -0.20, 0.12, 0.10, 0.0], pushed = [Vector3(0.03, -0.12, -0.32), Vector3(-0.28, 0.96, -0.02), Vector3(0.0, 0.0, -1.0), -0.26, -0.06, 0.14, -0.09],
+		flung = [Vector3(0.06, -0.02, -0.39), Vector3(0.41, 0.85, -0.34), Vector3(0.8, -0.2, -0.5), -0.50, -0.04, 0.05, 0.10], hurt = [Vector3(0.04, -0.23, -0.33), Vector3(-0.21, 0.37, -0.91), Vector3(0.0, -0.9, -0.2), -0.36, 0.22, 0.10, -0.08],
+		thrown = [Vector3(0.09, -0.02, -0.33), Vector3(0.26, 0.92, 0.30), Vector3(0.0, 0.3, -0.95), -0.42, -0.08, 0.04, -0.04]}
 static var WAYS := {"sword": _sword(), "": {carry = CARRY, ready = READY, cock = COCK, guard = ON_GUARD, pushed = PUSHED, flung = FLUNG, hurt = HURT, thrown = THROWN, blows = blows(READY)}}
 static func way(id: String) -> Dictionary: return WAYS["sword" if id == "sword" else ""]
 
@@ -86,8 +97,12 @@ var _p := Vector3(0.13, -0.33, -0.30)
 static func turned(d: Vector3, f: Vector3) -> Quaternion: # handle along -z, striking face along y
 	var z := -d.normalized(); var y := f - z * f.dot(z); y = y.normalized() if y.length() > 0.05 else Vector3.UP.cross(z).normalized(); return Basis(y.cross(z), y, z).orthonormalized().get_rotation_quaternion()
 
-## The pose at k along a blow, and its quaternion.
+## The pose at k along a blow, and its quaternion. A blow comes out of the ground: the hips and the shoulders are ahead of the hands, and the weapon is last.
+const LEAD := 0.13; const HANDS := 0.04
 static func along(keys: Array, k: float, start: Array) -> Array: # start: where it was when the blow began. One blow flows out of the other
+	var on := smoothstep(0.15, 0.70, k) * (1.0 - smoothstep(1.25, 1.90, k)); var last := _at(keys, k, start); var body := _at(keys, k + LEAD * on, start)
+	return [_at(keys, k + HANDS * on, start)[0], last[1], body[2], body[3], body[4], body[5], last[6]]
+static func _at(keys: Array, k: float, start: Array) -> Array:
 	var i := 1; while i < keys.size() - 1 and k > float(keys[i][0]): i += 1
 	var a: Array = keys[i - 1]; var b: Array = keys[i]; var u := clampf((k - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
 	u = u * u if float(b[0]) == 1.0 else (1.0 - (1.0 - u) * (1.0 - u) if float(b[0]) < 1.0 or float(a[0]) == 1.0 else u * u * (3.0 - 2.0 * u)) # gathers speed until it lands
@@ -118,13 +133,13 @@ func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> voi
 		Duel.CLASH: got = mix(W.thrown, W.ready, smoothstep(0.12, 0.40, t)); fast = 40.0
 		Duel.FLINCH: got = mix(W.hurt, W.ready, smoothstep(0.10, 0.34, t)); fast = 34.0
 		Duel.TRIP: got = mix(W.hurt, W.ready, smoothstep(0.70, 1.0, t)); fast = 20.0
-		Duel.REEL: got = mix(DAZED, DAZED, 0.0); var w := sin(t * 7.0) * 0.10; got[2] += w; got[3] += 0.12 * sin(t * 4.6 + 1.0); want_free = 1.0; fast = 13.0
+		Duel.REEL: got = mix(W.get("dazed", DAZED), W.get("dazed", DAZED), 0.0); var w := sin(t * 7.0) * 0.10; got[2] += w; got[3] += 0.12 * sin(t * 4.6 + 1.0); want_free = 1.0; fast = 13.0
 		Duel.DODGE:
 			var len_: float = d.rolls().t; got = mix(W.ready, BALL, 1.0); want_tuck = 1.0 if t < len_ * 0.72 else 0.0; fast = 26.0
 			var v := to_local * d.way; v.y = 0.0; v = v.normalized() if v.length() > 0.1 else Vector3.FORWARD
 			var ax := Vector3.UP.cross(v).normalized(); roll = Basis(ax, TAU * smoothstep(0.04, 0.86, t / len_)); var lie := ax if ax.x > 0.0 or (absf(ax.x) < 0.3 and ax.z < 0.0) else -ax
 			got[1] = turned(Basis(Vector3.RIGHT, bend + 0.3) * lie, Vector3.UP); got[0] = Vector3(0.0, -0.34, -0.22)
-		Duel.IDLE: got = mix(W.get("trail", W.carry), W.ready, smoothstep(0.0, 1.0, heat)); want_free = 1.0 if W.has("trail") and heat < 0.45 else 0.0; fast = 14.0 if _up > 0.35 else 32.0 # a guard comes down as fast as it went up
+		Duel.IDLE: got = mix(W.get("easy", W.carry), W.ready, smoothstep(0.0, 1.0, heat)); want_free = 1.0 if W.has("easy") and heat < 0.45 else 0.0; fast = 14.0 if _up > 0.35 else 32.0 # a guard comes down as fast as it went up
 		_: var m := Duel.row(d.table(), a); var up := float(m.up); got = along(W.blows[a], t / up if t < up else 1.0 + (t - up) / float(m.down), _start); fast = 70.0
 	if a != Duel.DODGE: roll = Basis()
 	var u := 1.0 - exp(-dt * fast); _p = _p.lerp(got[0], u); var q: Quaternion = got[1]; if q.dot(_q) < 0.0: q = -q

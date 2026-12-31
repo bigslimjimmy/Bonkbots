@@ -10,6 +10,8 @@ const P := {
 	"stand": {gun = true}, "easy": {gun = true, easy = true}, "run": {gun = true, v = Vector3(0, 0, -7)}, "rush": {gun = true, v = Vector3(0, 0, -7), rush = true}, "walk": {gun = true, v = Vector3(0, 0, -3)}, "right": {gun = true, v = Vector3(7, 0, 0)}, "left": {gun = true, v = Vector3(-7, 0, 0)}, "slowright": {gun = true, v = Vector3(3, 0, 0)}, "slowleft": {gun = true, v = Vector3(-3, 0, 0)}, "foreright": {gun = true, v = Vector3(5, 0, -5)}, "foreleft": {gun = true, v = Vector3(-5, 0, -5)}, "backright": {gun = true, v = Vector3(4, 0, 4)}, "backleft": {gun = true, v = Vector3(-4, 0, 4)}, "back": {gun = true, v = Vector3(0, 0, 6)},
 	"wallleft": {gun = true, v = Vector3(0, 0, -7), wall = -1.0}, "wallright": {gun = true, v = Vector3(0, 0, -7), wall = 1.0}, "meleewallleft": {v = Vector3(0, 0, -7), wall = -1.0, foe = true}, "meleewallright": {v = Vector3(0, 0, -7), wall = 1.0, foe = true},
 	"jump": {gun = true, v = Vector3(0, 3, -7), air = true}, "fall": {gun = true, v = Vector3(0, -5, -7), air = true}, "crouch": {gun = true, duck = 1.0}, "crouchwalk": {gun = true, duck = 1.0, v = Vector3(0, 0, -3)}, "crouchright": {gun = true, duck = 1.0, v = Vector3(3, 0, 0)}, "slide": {gun = true, v = Vector3(0, 0, -9), slide = true}}
+const VIEWS := {"front": Vector3(1.9, 1.5, -4.3), "back": Vector3(0.7, 2.0, 4.6), "right": Vector3(4.7, 1.3, -0.5), "left": Vector3(-4.7, 1.3, -0.5), "top": Vector3(0.0, 5.0, 0.6), "ahead": Vector3(0.0, 1.3, -4.7)}
+var many := 8; var views: Array[Vector3] = [] # MANY=<pictures in a row> VIEWS=front,back,right,left,top,ahead
 var w := Node3D.new(); var r := RandomNumberGenerator.new(); var D: GDScript; var Df: GDScript; var cam: Camera3D; var pics := ""
 var DIR: Array[Vector3] = []
 func _initialize() -> void: go.call_deferred()
@@ -38,6 +40,7 @@ func deepest(pts: PackedVector3Array, m: MeshInstance3D, S: Dictionary) -> float
 	for p in pts: worst = maxf(worst, depth(S, X * p))
 	return worst
 func go() -> void:
+	many = int(env("MANY", "8")); for v: String in env("VIEWS", "front,back").split(","): views.append(VIEWS[v])
 	r.seed = 3; for i in 14: var y := 1.0 - 2.0 * (i + 0.5) / 14.0; var q := sqrt(1.0 - y * y); DIR.append(Vector3(cos(i * 2.39996) * q, y, sin(i * 2.39996) * q))
 	D = load("res://src/duel.gd"); Df = load("res://src/defs.gd"); root.add_child(w); pics = env("PICS", ""); var A := OS.get_cmdline_user_args(); var bodies := (A[0] if A.size() > 0 else "anthro:base,xeno:base").split(","); var want := A[1] if A.size() > 1 else "all"; var arms := (A[2] if A.size() > 2 else "sword,hammer").split(",")
 	var names: Array = P.keys(); if want == "melee": names = names.filter(func(n: String) -> bool: return not P[n].has("gun"))
@@ -62,7 +65,7 @@ func one(body: String, name_: String, arm: String) -> void:
 		L.append([solid(rig.legs[i][0]), solid(rig.legs[i][1]), solid(rig.legs[i][2])]); Lp.append([[rig.legs[i][0], strew(rig.legs[i][0], 160, -INF, -float(R.thigh) * 0.45)], [rig.legs[i][1], strew(rig.legs[i][1], 200)], [rig.legs[i][2], strew(rig.legs[i][2], 120)]])
 		if rig.hocks.size(): L[i].append(solid(rig.hocks[i])); Lp[i].append([rig.hocks[i], strew(rig.hocks[i], 120)])
 		Ap.append([["upper arm", rig.arms[i][0], strew(rig.arms[i][0], 160, -INF, -float(R.armu) * 0.50)], ["forearm", rig.arms[i][1], strew(rig.arms[i][1], 240)]]); if fists: Ap[i].append(["hand", rig.hands[i], strew(rig.hands[i], 160)])
-	var gun: PackedVector3Array = strew(rig.gun, 500); var worst := {}; var v: Vector3 = q.get("v", Vector3.ZERO); var sp := Vector2(v.x, v.z).length(); var jump := {}; var last := {}; var F := 120.0; var act := int(D[q.act]) if q.has("act") else int(D.IDLE); var row: Dictionary = D.row(d.table(), act) if fists else {}
+	var gun: PackedVector3Array = strew(rig.gun, 500); var worst := {}; var v: Vector3 = q.get("v", Vector3.ZERO); var sp := Vector2(v.x, v.z).length(); var jump := {}; var joint := {}; var last := {}; var F := 120.0; var act := int(D[q.act]) if q.has("act") else int(D.IDLE); var row: Dictionary = D.row(d.table(), act) if fists else {}
 	var step := func(dt: float) -> void: rig._closet = 1.0; rig._close = true; rig._skip = 0.0; if q.has("turning"): o.rotation.y += float(q.turning) * dt
 	var pose := func(dt: float) -> void: step.call(dt); rig.animate(dt, v, not q.get("air", false) and not q.has("wall"), q.get("pitch", 0.0), q.get("slide", false), q.get("wall", 0.0))
 	for i in 90: await physics_frame; pose.call(1.0 / 60.0)
@@ -77,6 +80,13 @@ func one(body: String, name_: String, arm: String) -> void:
 			var s: String = "lr"[i]; var at := {"elbow " + s: rig.torso.global_transform.affine_inverse() * rig.arms[i][1].global_position, "knee " + s: rig.hips.global_transform.affine_inverse() * rig.legs[i][1].global_position, "ankle " + s: rig.global_transform.affine_inverse() * rig.legs[i][2].global_position}
 			for k: String in at: if last.has(k): var m: float = (at[k] - last[k]).length() * F; if m > float(jump.get(k, [0.0])[0]): jump[k] = [m, n / F]
 			last.merge(at, true)
+			var up_: Vector3 = (rig.torso.global_basis.orthonormalized().inverse() * (rig.arms[i][1].global_position - rig.arms[i][0].global_position)).normalized(); var low: Vector3 = (rig.arms[i][1].global_position - rig.hands[i].global_position).normalized(); var top_: Vector3 = (rig.arms[i][0].global_position - rig.arms[i][1].global_position).normalized()
+			var now := {flare = rad_to_deg(asin(clampf(up_.x * (i * 2 - 1), -1, 1))), high = rad_to_deg(asin(clampf(up_.y, -1, 1))), open = 180.0 - rad_to_deg(top_.angle_to(low)), wrist = rad_to_deg((rig.hands[i].global_basis.y as Vector3).angle_to(rig.arms[i][1].global_basis.y))}
+			for k: String in now:
+				var c: String = k + " " + s
+				if not joint.has(c): joint[c] = [now[k], n / F, now[k], n / F]
+				if now[k] < joint[c][0]: joint[c][0] = now[k]; joint[c][1] = n / F
+				if now[k] > joint[c][2]: joint[c][2] = now[k]; joint[c][3] = n / F
 		if n % every == 0:
 			for i in 2:
 				for a: Array in Ap[i]:
@@ -87,13 +97,15 @@ func one(body: String, name_: String, arm: String) -> void:
 					note.call("leg > torso", deepest(a[1], a[0], body_.torso))
 			for k: String in body_: note.call("weapon > " + k, deepest(gun, rig.gun, body_[k]))
 			for j in 2: for z in 2: note.call("weapon > leg", deepest(gun, rig.gun, L[j][z]))
-		if pics != "" and n / F >= due and shots.size() < 16:
-			due += len_ / 8.0; for view: Vector3 in [Vector3(1.9, 1.5, -4.3), Vector3(0.7, 2.0, 4.6)]: cam.position = o.basis * view; cam.look_at(Vector3(0, 0.92, 0)); await process_frame; await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
+		if pics != "" and n / F >= due and shots.size() < many * views.size():
+			due += len_ / many; for view: Vector3 in views: cam.position = o.basis * view; cam.look_at(Vector3(0, 0.92, 0)); await process_frame; await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
 	var bad := worst.keys().filter(func(k: String) -> bool: return worst[k][0] > 0.004); bad.sort_custom(func(a: String, b: String) -> bool: return worst[a][0] > worst[b][0]); var j := jump.keys(); j.sort_custom(func(a: String, b: String) -> bool: return jump[a][0] > jump[b][0])
 	var total := 0.0; for k: String in bad: total = maxf(total, worst[k][0])
 	print("LIMBS %-8s %-14s %-7s deepest %3d mm  | %s | quickest %s" % [body.get_slice(":", 0) + (":" + body.get_slice(":", 1) if not body.ends_with(":base") else ""), name_, arm, roundi(total * 1000), ", ".join(bad.slice(0, 5).map(func(k: String) -> String: return "%s %d (%.2f s)" % [k, roundi(worst[k][0] * 1000), worst[k][1]])), ", ".join(j.slice(0, 2).map(func(k: String) -> String: return "%s %.1f m/s (%.2f)" % [k, jump[k][0], jump[k][1]]))])
+	if fists and env("JOINTS", "") != "": # flare: how far the upper arm stands out to its side. high: over (+) or under the shoulder. open: 180 is a straight arm. wrist: how far that is bent
+		print("LIMBS   joints " + "  ".join(joint.keys().map(func(k: String) -> String: var q_: Array = joint[k]; return "%s %d..%d (%.2f, %.2f)" % [k, roundi(q_[0]), roundi(q_[2]), q_[1], q_[3]])))
 	if pics != "":
-		var a := shots[0].get_width(); var h := shots[0].get_height(); var c := shots.size() / 2; var im := Image.create(a * c, h * 2, false, Image.FORMAT_RGB8)
-		for i in shots.size(): shots[i].convert(Image.FORMAT_RGB8); im.blit_rect(shots[i], Rect2i(0, 0, a, h), Vector2i(i / 2 * a, (i % 2) * h))
+		var a := shots[0].get_width(); var h := shots[0].get_height(); var c := shots.size() / views.size(); var im := Image.create(a * c, h * views.size(), false, Image.FORMAT_RGB8)
+		for i in shots.size(): shots[i].convert(Image.FORMAT_RGB8); im.blit_rect(shots[i], Rect2i(0, 0, a, h), Vector2i(i / views.size() * a, (i % views.size()) * h))
 		im.save_png("%s/%s_%s_%s.png" % [pics, body.replace(":", "-").replace("/", "-"), name_, arm])
 	o.queue_free(); await process_frame
