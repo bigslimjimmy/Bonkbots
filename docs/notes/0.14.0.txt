@@ -1,0 +1,24 @@
+The polish update: faster feet, fairer fights, arenas that let you find your bearings, and two fortresses facing each other across a gorge.
+
+# New
+- Meridian: a new mirrored arena high in the mountains. A silver and blue base, an amber one, two yards joined in a figure of eight, and a gorge between them that you can knock people into. Barriers of light at the edges stop robots, not bullets.
+- Poise. Every blow you take wears it down, and when it's gone you stagger. Two and a half seconds without a blow and it comes back. Strength adds more. It's the thin amber line under your servo or sinew bar.
+- Hits tell you what they did: blue on a shield, a ring when the shield breaks, white on metal, and a colour of their own for the head.
+- Heavy weapon spots light up ten seconds before the weapon comes back, with a beam you can see from afar. Half of them stay empty for the first thirty seconds.
+
+# Better
+- There is no sprint any more. There is one running speed, faster than before, and you're at it almost at once, forwards, backwards and sideways. Turning round is quick, you can steer more in the air, and jumps go a little higher.
+- Left stick click is slide, or crouch when you stand still. On a keyboard, Shift is Packet Dash (E still works).
+- Stairs, kerbs and ramps no longer slow you down.
+- Punch, throw and dodge follow one another without a gap, and a button pressed slightly early still counts.
+- Servo and sinew power come back slowly at first and then fast: one real pause is worth more than two short ones.
+- Blows bite for a moment when they land, longer for heavy ones.
+- You come back where nobody is looking if there is such a place, facing open ground, and not next to where someone just died.
+- With a hammer or sword the camera stands higher and more central, so you see your whole robot and your opponent above it. It ducks under low ceilings and mostly stays out of door frames.
+- The short freezes the first time an effect showed up are gone, and the Fabrication Plant runs more evenly.
+
+# Fixed
+- The pause page has its buttons in mallet rounds again.
+- White streaks across Cloudbreak's distant rocks are gone.
+
+Friends who play together all need 0.14.0.
