@@ -8,11 +8,11 @@ const P := {
 	"ready": {foe = true}, "carry": {}, "readyup": {foe = true, pitch = 0.5}, "readydown": {foe = true, pitch = -0.6}, "readyturn": {foe = true, turning = 3.0}, "readyrun": {foe = true, v = Vector3(0, 0, -6)}, "readyright": {foe = true, v = Vector3(5, 0, 0)}, "readyleft": {foe = true, v = Vector3(-5, 0, 0)}, "readyback": {foe = true, v = Vector3(0, 0, 4.5)},
 	"runaway": {v = Vector3(0, 0, -7)}, "strollaway": {v = Vector3(0, 0, -3)}, "awayright": {v = Vector3(6, 0, 0)}, "awayleft": {v = Vector3(-6, 0, 0)}, "awayback": {v = Vector3(0, 0, 4.5)}, "awaywallleft": {v = Vector3(0, 0, -7), wall = -1.0}, "awaywallright": {v = Vector3(0, 0, -7), wall = 1.0}, "awayslide": {v = Vector3(0, 0, -9), slide = true}, "awaycrouch": {duck = 1.0}, "awayjump": {v = Vector3(0, 3, -7), air = true}, "slash": {act = "SLASH"}, "backslash": {act = "BACKSLASH"}, "smash": {act = "SMASH"}, "heavy": {act = "HEAVY"}, "sweep": {act = "SWEEP"}, "riposte": {act = "RIPOSTE"}, "guard": {act = "GUARD"}, "block": {act = "BLOCK"}, "parry": {act = "PARRY"}, "clash": {act = "CLASH"}, "flinch": {act = "FLINCH"}, "wind": {act = "WIND"},
 	"standhigh": {foe = true, line = 1}, "standlow": {foe = true, line = 2}, "standleft": {foe = true, line = 3}, "standright": {foe = true, line = 4}, "wardhigh": {act = "GUARD", line = 1}, "wardlow": {act = "GUARD", line = 2}, "wardleft": {act = "GUARD", line = 3}, "wardright": {act = "GUARD", line = 4}, "windhigh": {act = "WIND", line = 1}, "windlow": {act = "WIND", line = 2}, "windleft": {act = "WIND", line = 3}, "windright": {act = "WIND", line = 4},
-	"chop": {act = "CHOP", line = 1}, "poke": {act = "POKE"}, "hew": {act = "HEW", line = 4}, "hewback": {act = "HEWBACK", line = 3}, "rise": {act = "RISE", line = 2}, "cuthigh": {act = "SLASH", line = 4, to = 1}, "cutlow": {act = "SLASH", line = 4, to = 2}, "backhigh": {act = "BACKSLASH", line = 3, to = 1}, "backlow": {act = "BACKSLASH", line = 3, to = 2}, "drawing": {foe = true, drawn = true},
+	"chop": {act = "CHOP", line = 1}, "poke": {act = "POKE"}, "hew": {act = "HEW", line = 4}, "hewback": {act = "HEWBACK", line = 3}, "rise": {act = "RISE", line = 2}, "cuthigh": {act = "SLASH", line = 4, to = 1}, "cutlow": {act = "SLASH", line = 4, to = 2}, "backhigh": {act = "BACKSLASH", line = 3, to = 1}, "backlow": {act = "BACKSLASH", line = 3, to = 2}, "drawing": {foe = true, drawn = true}, "setoff": {starts = true},
 	"stand": {gun = true}, "easy": {gun = true, easy = true}, "run": {gun = true, v = Vector3(0, 0, -7)}, "rush": {gun = true, v = Vector3(0, 0, -7), rush = true}, "walk": {gun = true, v = Vector3(0, 0, -3)}, "right": {gun = true, v = Vector3(7, 0, 0)}, "left": {gun = true, v = Vector3(-7, 0, 0)}, "slowright": {gun = true, v = Vector3(3, 0, 0)}, "slowleft": {gun = true, v = Vector3(-3, 0, 0)}, "foreright": {gun = true, v = Vector3(5, 0, -5)}, "foreleft": {gun = true, v = Vector3(-5, 0, -5)}, "backright": {gun = true, v = Vector3(4, 0, 4)}, "backleft": {gun = true, v = Vector3(-4, 0, 4)}, "back": {gun = true, v = Vector3(0, 0, 6)},
 	"wallleft": {gun = true, v = Vector3(0, 0, -7), wall = -1.0}, "wallright": {gun = true, v = Vector3(0, 0, -7), wall = 1.0}, "meleewallleft": {v = Vector3(0, 0, -7), wall = -1.0, foe = true}, "meleewallright": {v = Vector3(0, 0, -7), wall = 1.0, foe = true},
 	"jump": {gun = true, v = Vector3(0, 3, -7), air = true}, "fall": {gun = true, v = Vector3(0, -5, -7), air = true}, "crouch": {gun = true, duck = 1.0}, "crouchwalk": {gun = true, duck = 1.0, v = Vector3(0, 0, -3)}, "crouchright": {gun = true, duck = 1.0, v = Vector3(3, 0, 0)}, "slide": {gun = true, v = Vector3(0, 0, -9), slide = true}}
-const VIEWS := {"front": Vector3(1.9, 1.5, -4.3), "back": Vector3(0.7, 2.0, 4.6), "right": Vector3(4.7, 1.3, -0.5), "left": Vector3(-4.7, 1.3, -0.5), "top": Vector3(0.0, 5.0, 0.6), "ahead": Vector3(0.0, 1.3, -4.7)}
+const VIEWS := {"front": Vector3(1.9, 1.5, -4.3), "back": Vector3(0.7, 2.0, 4.6), "right": Vector3(4.7, 1.3, -0.5), "left": Vector3(-4.7, 1.3, -0.5), "top": Vector3(0.0, 5.0, 0.6), "ahead": Vector3(0.0, 1.3, -4.7), "wideright": Vector3(6.6, 1.5, -0.4), "wideahead": Vector3(0.5, 1.6, -6.4)} # the wide ones keep a whole blade in the picture
 var many := 8; var views: Array[Vector3] = [] # MANY=<pictures in a row> VIEWS=front,back,right,left,top,ahead
 var w := Node3D.new(); var r := RandomNumberGenerator.new(); var D: GDScript; var Df: GDScript; var cam: Camera3D; var pics := ""
 var DIR: Array[Vector3] = []
@@ -55,6 +55,7 @@ func go() -> void:
 		var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color("8d9297"); e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color("c4ccd6"); e.ambient_light_energy = 0.8; e.tonemap_mode = Environment.TONE_MAPPER_ACES; var we := WorldEnvironment.new(); we.environment = e; w.add_child(we)
 		var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-46, 60, 0); s.light_energy = 1.8; s.shadow_enabled = true; s.directional_shadow_max_distance = 14.0; w.add_child(s); cam = Camera3D.new(); cam.fov = 26; w.add_child(cam); root.msaa_3d = Viewport.MSAA_4X
 	for i in 10: await physics_frame
+	for n in root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false # no song titles in the pictures
 	for body: String in bodies:
 		for n: String in names:
 			for arm: String in (["rifle"] if P[n].has("gun") else arms): await one(body, n, arm)
@@ -69,15 +70,17 @@ func one(body: String, name_: String, arm: String) -> void:
 		Ap.append([["upper arm", rig.arms[i][0], strew(rig.arms[i][0], 160, -INF, -float(R.armu) * 0.50)], ["forearm", rig.arms[i][1], strew(rig.arms[i][1], 240)]]); if fists: Ap[i].append(["hand", rig.hands[i], strew(rig.hands[i], 160)])
 	var gun: PackedVector3Array = strew(rig.gun, 500); var worst := {}; var v: Vector3 = q.get("v", Vector3.ZERO); var sp := Vector2(v.x, v.z).length(); var jump := {}; var joint := {}; var last := {}; var low_ := 9.0; var F := 120.0; var act := int(D[q.act]) if q.has("act") else int(D.IDLE); var row: Dictionary = D.row(d.table(), act) if fists else {}
 	var step := func(dt: float) -> void: rig._closet = 1.0; rig._close = true; rig._skip = 0.0; if q.has("turning"): o.rotation.y += float(q.turning) * dt
-	var pose := func(dt: float) -> void: step.call(dt); rig.animate(dt, v, not q.get("air", false) and not q.has("wall"), q.get("pitch", 0.0), q.get("slide", false), q.get("wall", 0.0))
+	var going := [v] # as it is now: a pose that sets off changes it
+	var pose := func(dt: float) -> void: step.call(dt); rig.animate(dt, going[0], not q.get("air", false) and not q.has("wall"), q.get("pitch", 0.0), q.get("slide", false), q.get("wall", 0.0))
 	for i in 90: await physics_frame; pose.call(1.0 / 60.0)
 	if name_ in ["backslash", "smash"]: d.act = D.SLASH; d.t = 0.0; for i in 24: d.t += 1.0 / 60.0; pose.call(1.0 / 60.0)
 	if act in D.HEAVIES: d.act = D.WIND; for i in 50: o.wind = i / 50.0; pose.call(1.0 / 60.0)
 	d.act = act; d.t = 0.0; d.tall = float(D.level(act)); if q.has("to"): d.line = q.to
-	var len_: float = 1.6 if q.has("drawn") else float(row.up) + float(row.down) + 0.25 if row.size() else (maxf(rig.stride_at(sp) / maxf(sp, 1.0), 0.4) if not q.has("act") else 0.5); var every := maxi(1, int(len_ * F / 26.0)); var n := 0; var shots: Array[Image] = []; var due := 0.0; var note := func(k: String, x: float) -> void: if x > float(worst.get(k, [0.0])[0]): worst[k] = [x, d.t]
+	var len_: float = 1.6 if q.has("drawn") else 3.0 if q.has("starts") else float(row.up) + float(row.down) + 0.25 if row.size() else (maxf(rig.stride_at(sp) / maxf(sp, 1.0), 0.4) if not q.has("act") else 0.5); var every := maxi(1, int(len_ * F / 26.0)); var n := 0; var shots: Array[Image] = []; var due := 0.0; var note := func(k: String, x: float) -> void: if x > float(worst.get(k, [0.0])[0]): worst[k] = [x, d.t]
 	while n / F < len_:
 		n += 1; d.t = n / F; if d.act != D.IDLE and row.size() and d.t > float(row.up) + float(row.down): d.act = D.IDLE
 		if act in D.STRIKES and d.act == act and d.t < float(row.up): d._bend(1.0 / F)
+		if q.has("starts"): going[0] = Vector3(0, 0, -2.4 * smoothstep(0.3, 0.6, d.t) - 4.6 * smoothstep(1.5, 1.8, d.t)) # stands, walks, runs
 		if q.has("drawn"): d.line = [1, 2, 3, 4, 1, 3, 2, 4][int(d.t / 0.2) % 8] # from one to the next
 		if act == D.WIND: o.wind = minf(1.0, n / F / 0.45)
 		pose.call(1.0 / F)
@@ -104,7 +107,7 @@ func one(body: String, name_: String, arm: String) -> void:
 			for k: String in body_: note.call("weapon > " + k, deepest(gun, rig.gun, body_[k]))
 			for j in 2: for z in 2: note.call("weapon > leg", deepest(gun, rig.gun, L[j][z]))
 		if pics != "" and n / F >= due and shots.size() < many * views.size():
-			due += len_ / many; for view: Vector3 in views: cam.position = o.basis * view; cam.look_at(Vector3(0, 0.92, 0)); await process_frame; await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
+			due += len_ / many; for view: Vector3 in views: cam.position = o.basis * view; cam.look_at(Vector3(0, 1.22 if view.length() > 6.0 else 0.92, 0)); await process_frame; await process_frame; await RenderingServer.frame_post_draw; shots.append(root.get_texture().get_image())
 	var bad := worst.keys().filter(func(k: String) -> bool: return worst[k][0] > 0.004); bad.sort_custom(func(a: String, b: String) -> bool: return worst[a][0] > worst[b][0]); var j := jump.keys(); j.sort_custom(func(a: String, b: String) -> bool: return jump[a][0] > jump[b][0])
 	var total := 0.0; for k: String in bad: total = maxf(total, worst[k][0])
 	print("LIMBS %-8s %-14s %-7s deepest %3d mm  | %s | quickest %s" % [body.get_slice(":", 0) + (":" + body.get_slice(":", 1) if not body.ends_with(":base") else ""), name_, arm, roundi(total * 1000), ", ".join(bad.slice(0, 5).map(func(k: String) -> String: return "%s %d (%.2f s)" % [k, roundi(worst[k][0] * 1000), worst[k][1]])), ", ".join(j.slice(0, 2).map(func(k: String) -> String: return "%s %.1f m/s (%.2f)" % [k, jump[k][0], jump[k][1]]))])
