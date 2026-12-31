@@ -1,0 +1,10 @@
+A small patch for the sword.
+
+# Better
+- A sword stays in both hands, also when nobody is near and on the run. The hilt sits by the right hip, the shoulders turn a little toward it, and the blade trails low to the side. Anthrobots and Xenobots carry it the same way.
+- Along a wall, in a slide or ducking, the blade comes up in front, clear of the wall and the floor.
+
+# Fixed
+- An elbow could twitch while a robot stood still with a sword.
+
+0.15.0 and 0.15.1 play together.

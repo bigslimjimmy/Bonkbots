@@ -57,7 +57,8 @@ static func blows(rest: Array) -> Dictionary: return {
 
 ## A sword is carried and swung another way, much as people do it: hilt by the right hip and the point at the other's face, left foot ahead. It is cut from one
 ## shoulder to the other hip and back, over the head, or run straight in. Nobody can hold the hilt far off to the side with both hands: it is the shoulders that turn.
-## With nobody about it is in the right hand alone: the arm hangs, the elbow is bent and the point looks up and ahead.
+## With nobody about both hands stay on the hilt: it hangs low by the right hip, the left arm lies across the belly and the shoulders are turned a little toward it.
+## On the run the blade trails out to the side and down.
 static func _sword() -> Dictionary:
 	var ready := [Vector3(0.05, -0.23, -0.36), Vector3(-0.18, 0.56, -0.81), Vector3(0.0, -0.8, -0.6), -0.34, 0.12, 0.09, 0.02]; var cock := [Vector3(0.11, 0.15, -0.27), Vector3(0.20, 0.74, 0.64), Vector3(0.1, 0.65, -0.75), -0.56, -0.08, 0.08, -0.05]
 	var b := blows(ready)
@@ -73,7 +74,8 @@ static func _sword() -> Dictionary:
 		[1.30, [Vector3(0.03, -0.22, -0.34), Vector3(-0.09, -0.18, -0.98), Vector3(-0.9, 0.0, 0.3), 1.20, 0.44, 0.29, 0.10]], [1.60, [Vector3(0.03, -0.21, -0.34), Vector3(-0.26, 0.18, -0.95), Vector3(-0.9, 0.0, 0.3), 1.06, 0.34, 0.23, 0.05]], [2.0, ready]]
 	b[Duel.RIPOSTE] = [[0.0, ready], [0.60, [Vector3(0.03, -0.26, -0.33), Vector3(-0.33, 0.18, -0.93), Vector3(0.0, -1.0, -0.1), -0.56, 0.10, 0.18, -0.10]], [1.0, [Vector3(0.02, -0.12, -0.40), Vector3(-0.01, 0.08, -1.0), Vector3(0.0, -1.0, -0.08), 0.08, 0.22, 0.17, 0.22]], # drawn back to the hip, and in with the whole body behind it
 		[1.30, [Vector3(0.01, -0.11, -0.40), Vector3(-0.02, 0.15, -0.99), Vector3(0.0, -1.0, -0.13), 0.16, 0.24, 0.19, 0.24]], [1.62, [Vector3(0.05, -0.20, -0.36), Vector3(-0.10, 0.22, -0.97), Vector3(0.0, -0.97, -0.2), -0.12, 0.14, 0.12, 0.10]], [2.0, ready]]
-	return {carry = ready, easy = [Vector3(0.300, -0.37, -0.17), Vector3(0.03, 0.83, -0.56), Vector3(0.0, -0.75, -0.66), 0.0, 0.03, 0.0, 0.0], ready = ready, cock = cock, blows = b, dazed = [Vector3(0.30, -0.41, -0.02), Vector3(0.24, -0.52, -0.82), Vector3(0.0, -0.8, 0.5), -0.40, -0.20, 0.17, -0.12],
+	return {carry = ready, easy = [Vector3(0.04, -0.30, -0.42), Vector3(0.80, -0.60, 0.0), Vector3(-0.4, -0.85, 0.1), -0.36, 0.03, 0.0, 0.0],
+		run = [Vector3(0.03, -0.30, -0.40), Vector3(0.82, -0.57, 0.0), Vector3(-0.4, -0.85, 0.1), -0.50, 0.05, 0.0, 0.0], low = [Vector3(0.05, -0.07, -0.41), Vector3(-0.24, 0.66, -0.71), Vector3(0.0, -0.7, -0.7), -0.30, 0.10, 0.09, 0.02], ready = ready, cock = cock, blows = b, dazed = [Vector3(0.30, -0.41, -0.02), Vector3(0.24, -0.52, -0.82), Vector3(0.0, -0.8, 0.5), -0.40, -0.20, 0.17, -0.12],
 		guard = [Vector3(0.04, -0.13, -0.37), Vector3(-0.30, 0.92, -0.26), Vector3(0.0, -0.2, -1.0), -0.20, 0.12, 0.10, 0.0], pushed = [Vector3(0.03, -0.12, -0.32), Vector3(-0.28, 0.96, -0.02), Vector3(0.0, 0.0, -1.0), -0.26, -0.06, 0.14, -0.09],
 		flung = [Vector3(0.06, -0.02, -0.39), Vector3(0.41, 0.85, -0.34), Vector3(0.8, -0.2, -0.5), -0.50, -0.04, 0.05, 0.10], hurt = [Vector3(0.04, -0.23, -0.33), Vector3(-0.21, 0.37, -0.91), Vector3(0.0, -0.9, -0.2), -0.36, 0.22, 0.10, -0.08],
 		thrown = [Vector3(0.09, -0.02, -0.33), Vector3(0.26, 0.92, 0.30), Vector3(0.0, 0.3, -0.95), -0.42, -0.08, 0.04, -0.04]}
@@ -88,6 +90,7 @@ var sink := 0.0
 var step := 0.0
 var free := 0.0            # how far the left hand has let go
 var tuck := 0.0            # how far it is rolled up
+var loose := 0.0           # how much a blade that trails along swings with the stride
 var roll := Basis()        # and how far round
 var heat := 0.0            # 1 while it means business: the weapon comes up and the knees bend
 var wide := 1.0            # how far the hands are apart
@@ -109,8 +112,9 @@ static func _at(keys: Array, k: float, start: Array) -> Array:
 	return mix(start if i == 1 and start.size() else a[1], b[1], u)
 
 static func mix(a: Array, b: Array, u: float) -> Array:
-	var qa: Quaternion = a[1] if a[1] is Quaternion else turned(a[1], a[2]); if a[1] is Quaternion: a = [a[0], a[1], null] + a.slice(2)
-	var qb := turned(b[1], b[2]); if qa.dot(qb) < 0.0: qb = -qb
+	var qa: Quaternion = a[1] if a[1] is Quaternion else turned(a[1], a[2]); if a[1] is Quaternion: a = [a[0], a[1], null] + a.slice(2) # what is mixed already may be mixed again
+	var qb: Quaternion = b[1] if b[1] is Quaternion else turned(b[1], b[2]); if b[1] is Quaternion: b = [b[0], b[1], null] + b.slice(2)
+	if qa.dot(qb) < 0.0: qb = -qb
 	return [(a[0] as Vector3).lerp(b[0], u), qa.slerp(qb, u), lerpf(a[3], b[3], u), lerpf(a[4], b[4], u), lerpf(a[5], b[5], u), lerpf(a[6], b[6], u), lerpf(_apart(a), _apart(b), u)]
 static func _apart(a: Array) -> float: return a[7] if a.size() > 7 else 0.0
 
@@ -118,9 +122,10 @@ var _up := 9.0             # seconds since the guard was up
 var _act := 0
 var _was := 0.0
 var _start: Array = []     # how it stood when what it does now began
-## d: the robot's duel. easy: nobody about. fwd: which way ahead is, in the world, for the roll.
-func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> void:
-	var a := d.act; var t := d.t; var W := way(d.r.bat()); var got: Array; var fast := 30.0; var want_free := 0.0; var want_tuck := 0.0
+## d: the robot's duel. easy: nobody about. run: how fast it runs ahead, going: any way at all. to_local: which way ahead is, in the world, for the roll.
+## close: how far there is a wall where a blade that hangs out to the side would be. ducked: how far it is down on its haunches, or sliding.
+func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis, going := 0.0, close := 0.0, ducked := 0.0) -> void:
+	var a := d.act; var t := d.t; var W := way(d.r.bat()); var got: Array; var fast := 30.0; var want_free := 0.0; var want_tuck := 0.0; var want_loose := 0.0
 	_up = 0.0 if a in [Duel.GUARD, Duel.BLOCK, Duel.PARRY] else _up + dt
 	if a != _act or t < _was: _start = [_p, _q, twist, bend, sink, step, wide]
 	_act = a; _was = t
@@ -139,13 +144,17 @@ func step_on(dt: float, d: Duel, easy: bool, run: float, to_local: Basis) -> voi
 			var v := to_local * d.way; v.y = 0.0; v = v.normalized() if v.length() > 0.1 else Vector3.FORWARD
 			var ax := Vector3.UP.cross(v).normalized(); roll = Basis(ax, TAU * smoothstep(0.04, 0.86, t / len_)); var lie := ax if ax.x > 0.0 or (absf(ax.x) < 0.3 and ax.z < 0.0) else -ax
 			got[1] = turned(Basis(Vector3.RIGHT, bend + 0.3) * lie, Vector3.UP); got[0] = Vector3(0.0, -0.34, -0.22)
-		Duel.IDLE: got = mix(W.get("easy", W.carry), W.ready, smoothstep(0.0, 1.0, heat)); want_free = 1.0 if W.has("easy") and heat < 0.45 else 0.0; fast = 14.0 if _up > 0.35 else 32.0 # a guard comes down as fast as it went up
+		Duel.IDLE: # a guard comes down as fast as it went up
+			var up_: Array = mix(W.ready, W.low, ducked) if ducked > 0.0 and W.has("low") else W.ready
+			var rest: Array = mix(mix(W.easy, W.run, smoothstep(0.15, 0.70, going)), up_, maxf(ducked, close)) if W.has("easy") else W.carry
+			got = mix(rest, up_, smoothstep(0.0, 1.0, heat)); fast = 14.0 if _up > 0.35 else 32.0
+			if W.has("easy"): want_loose = going * (1.0 - maxf(ducked, close)) * (1.0 - heat)
 		_: var m := Duel.row(d.table(), a); var up := float(m.up); got = along(W.blows[a], t / up if t < up else 1.0 + (t - up) / float(m.down), _start); fast = 70.0
 	if a != Duel.DODGE: roll = Basis()
 	var u := 1.0 - exp(-dt * fast); _p = _p.lerp(got[0], u); var q: Quaternion = got[1]; if q.dot(_q) < 0.0: q = -q
 	_q = _q.slerp(q, u).normalized()
 	twist = lerpf(twist, got[2], u); bend = lerpf(bend, got[3] + 0.05 * run, u); sink = lerpf(sink, got[4], u); step = lerpf(step, got[5], u); wide = lerpf(wide, got[6], u)
-	X = put(_p, _q, wide, key); free = move_toward(free, want_free, dt * 7.0); tuck = move_toward(tuck, want_tuck, dt / 0.09)
+	X = put(_p, _q, wide, key); free = move_toward(free, want_free, dt * 7.0); tuck = move_toward(tuck, want_tuck, dt / 0.09); loose = move_toward(loose, want_loose, dt * 5.0)
 
 ## Where along the handle a hand is: 0 the right, 1 the left.
 static func along_handle(hand: int, apart: float, key := "") -> Vector3: var z: float = GRIP[key][hand] if GRIP.has(key) else lerpf(CLOSE[hand], NEAR.get(key, WIDE[hand]) if hand == 0 else WIDE[hand], apart); return Vector3(0, middle(key, z), z)

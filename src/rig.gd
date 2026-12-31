@@ -161,13 +161,15 @@ func _press(T: Transform3D, S: Vector3, e: Vector3, w: Vector3, A: Array) -> flo
 func _clear(i: int, S: Vector3, w: Vector3, along: Vector3, u: Vector3, h: float, a := Vector3.ZERO, c := 0.0) -> Vector3: # a, c: as for _elbow, so that no wrist breaks over it
 	if live and not _close: _side[i] = aim.basis * u; return u # from that far off nobody sees an elbow in a chest
 	var T := aim.transform; var A: Array = ARM[R.kind]; var m := S + along; var n := (w - S).normalized(); var best := u; var least := _press(T, S, m + u * h, w, A)
-	if least <= 0.004: _aside[i] = 0.0
+	var held := live and both and fight != null and fight.act == Duel.IDLE # a weapon that is only carried: the elbows keep still and low. In a blow they go where they must
+	if least <= (0.001 if held and _aside[i] != 0.0 else 0.004): _aside[i] = 0.0 # once aside it stays there until there is room to spare: else an elbow on the brink twitches
 	elif live and _even == bool(i) and _aside[i] != 0.0: best = u.rotated(n, _aside[i]) # looks for a better way with one arm at a time, the other stays with what it has found
 	else:
-		var v := n.cross(u); _aside[i] = 0.0
+		var v := n.cross(u); var had := _aside[i]; var stay := 0.004 if held and had != 0.0 else 0.0; var rise := h * 0.08 if held else 0.0; least += absf(had) * stay; _aside[i] = 0.0 # it would rather stay where it is than swap between two ways that are as good
 		for q in 14:
 			var th := (q / 2 + 1) * (0.25 if q % 2 else -0.25); if least <= absf(th) * 0.006: break # nothing further round can be better
-			var d := u * cos(th) + v * sin(th); var b := _press(T, S, m + d * h, w, A) + absf(th) * 0.006; if a != Vector3.ZERO: b += maxf(0.0, absf((m + d * h - w).angle_to(a) - acos(c)) - STIFF) * 0.05
+			var d := u * cos(th) + v * sin(th); var b := _press(T, S, m + d * h, w, A) + absf(th) * 0.006 + absf(th - had) * stay + maxf(0.0, (T.basis * (d - u)).y) * rise; # an elbow goes up only for a good reason
+			if a != Vector3.ZERO: b += maxf(0.0, absf((m + d * h - w).angle_to(a) - acos(c)) - STIFF) * 0.05
 			if b < least: least = b; best = d; _aside[i] = th
 	if live and _side[i] != Vector3.ZERO:
 		var was := T.basis.inverse() * _side[i]; was -= n * was.dot(n)
@@ -429,7 +431,7 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		dt = _skip; _skip = 0.0
 	dt = minf(dt, 0.05); _dt = dt; _even = not _even; _t += dt; if live: _acts(dt)
 	var duel := fight != null and fight.on() and crawl <= 0.0; var mv := moves; var ball := 0.0
-	mv.key = gun_key; if duel: mv.step_on(dt, fight, easy or rush, clampf(-vel.z / 8.0, 0.0, 1.0), global_basis.orthonormalized().inverse() * transform.basis.orthonormalized()); ball = smoothstep(0.0, 1.0, mv.tuck); _twist = 0.0
+	mv.key = gun_key; if duel: mv.step_on(dt, fight, easy or rush, clampf(-vel.z / 8.0, 0.0, 1.0), global_basis.orthonormalized().inverse() * transform.basis.orthonormalized(), clampf(Vector2(vel.x, vel.z).length() / 7.0, 0.0, 1.0), smoothstep(0.0, 1.0, absf(_wl)), smoothstep(0.0, 1.0, maxf(_slid, _dk))); ball = smoothstep(0.0, 1.0, mv.tuck); _twist = 0.0
 	if ball <= 0.0 and _balled: transform = Transform3D(); _balled = false # only after a roll: in the menu the robots stand where they were put
 	var sp := Vector2(vel.x, vel.z).length(); var size := float(R.hips) / 0.96; var toes := not hocks.is_empty(); var A: float = R.sole if toes else R.hips - R.thigh - R.shin
 	_wl = move_toward(_wl, wall if ball <= 0.0 else 0.0, dt * 8.0); _hl = move_toward(_hl, 1.0 if haul and crawl <= 0.0 else 0.0, dt * 8.0); _dk = move_toward(_dk, duck if floor_ and ball <= 0.0 else 0.0, dt * 7.0); leapt = maxf(0.0, leapt - dt); _hop = move_toward(_hop, 1.0 if limp >= 0 and crawl <= 0.0 else 0.0, dt * 5.0)
@@ -536,7 +538,9 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		stem.rotation = Vector3(clampf(nod * 0.34, -0.42, 0.34) - 0.13 * (1.0 - 0.5 * calm) + 0.035 * sin(_t * 1.15) * still + 0.055 * sin((_ph - duty * 0.5) * TAU * 2.0) * minf(1.0, sp / 3.0) * ground - 0.10 * rl, clampf(level * 0.45 * (1.0 - calm), -0.35, 0.35) + 0.05 * sin(_t * 0.62) * still, clampf(up_ * 0.5, -0.2, 0.2))
 	if both:
 		aim.rotation = Vector3(clampf(tilt, -0.6, 0.6) * 0.5 * (1.0 - ball) if duel else tilt * 0.6, 0, 0)
-		if duel: gun.transform = mv.X; head.rotation *= 1.0 - ball * 0.6; head.rotation.x -= 0.5 * ball - 0.35 * mv.free
+		if duel:
+			gun.transform = mv.X; head.rotation *= 1.0 - ball * 0.6; head.rotation.x -= 0.5 * ball - 0.35 * mv.free
+			if mv.loose > 0.0: var late := cos((_ph - duty * 0.5) * TAU * 2.0 - 0.9); gun.position.y -= late * 0.014 * mv.loose; gun.basis = Basis(Vector3.BACK, (late * 0.030 + maxf(0.0, -_lean.y) * 1.1) * mv.loose) * Basis(Vector3.UP, sin(beat_ - 0.7) * 0.040 * mv.loose) * gun.basis # its weight comes a little after every step; and leaning over to the right it stays off the ground
 		else: var W: Array = Moves.way(holding).carry; gun.transform = Moves.put(W[0], Moves.turned(W[1], W[2]), Moves._apart(W), gun_key) # on show
 	else:
 		aim.basis = (back * Basis.from_euler(Vector3(pitch, _twist * 0.55, up_side * TILT * 0.45))).slerp(Basis.from_euler(Vector3(tilt * 0.25, level * 0.2 + _twist * 0.55, 0.0)), _rush)
@@ -573,8 +577,6 @@ func animate(dt: float, vel: Vector3, floor_: bool, pitch: float, sliding: bool,
 		for i in 2: arms[i][0].position = aim.basis.orthonormalized().inverse() * Vector3((i * 2 - 1) * float(R.shoulder), 0, 0)
 	if both:
 		var on: Array[Vector3] = [Moves.on_handle(1, apart, gun_key), Moves.on_handle(0, apart, gun_key)]; var off := smoothstep(0.0, 1.0, mv.free) if duel else 0.0; var there := Vector3(-0.44, -0.16 + 0.05 * sin(_t * 9.0), 0.02)
-		if off > 0.0 and fight.act != Duel.REEL: # the sword is carried in one hand, and the free arm swings with the stride
-			var f := 0.5 + 0.5 * sin(beat_) * amp; there = Vector3(-0.345, -0.46, -0.05).lerp(Vector3(-0.31, -0.36, 0.14).lerp(Vector3(-0.19, -0.18, -0.34), f) + Vector3(-0.02, -0.06, 0.0) * sin(f * PI), amp); gun.position += Vector3(0.0, 0.02, 0.07) * (0.5 - f) * off * amp
 		_within(on, off)
 		if armless < 2: _clasp(1, on[1], _lazy(1, gun.transform * on[1]), dt)
 		if armless < 1: _clasp(0, on[0], _lazy(0, (gun.transform * on[0]).lerp(there, off)), dt, off, there)

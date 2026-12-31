@@ -14,7 +14,7 @@ func note(what: String, x: Variant) -> void: print("RESULT note  %s %s" % [what,
 
 func run(t: Node, m: Node) -> void:
 	T = t; var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for part: String in ["moves", "ground", "limbs", "blows", "hands", "pay", "notes", "looks", "frames"]:
+	for part: String in ["moves", "ground", "limbs", "blows", "carry", "hands", "pay", "notes", "looks", "frames"]:
 		if (only == "" and part in ["looks", "frames"]) or (only != "" and not part in only.split(",")): continue
 		await call("_" + part, m); m.to_menu(); await ticks(3)
 
@@ -276,6 +276,25 @@ func _blows(m: Node) -> void:
 	var far := {}
 	for id: String in ["hammer", "sword"]: dress.call(p, id); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far[id] = p.global_position.x - at.x; p.mv = Vector2.ZERO; await ticks(10)
 	p.traits = {agility = 5}; dress.call(p, "sword"); await face.call(12.0); await ticks(10); p.mv = Vector2(1, 0); p.duel.dodge = true; await ticks(50); far["light"] = p.global_position.x - at.x; p.mv = Vector2.ZERO; note("how far a dodge goes", far); ok("the heavier, the shorter", far.hammer < far.sword and far.sword < far.light, far); L.set_process(true)
+
+## A sword is carried in both hands, whatever its robot does with nobody about, and looks the same on both kinds.
+func _carry(m: Node) -> void:
+	await floor_(m); var how := {}
+	for kind: String in ["anthro:base", "xeno:base"]:
+		var o := Robot.new(); o.look_def = preload("res://dev/look.gd").full(kind); o.cur = "mallet"; o.loadout = {melee = "sword", blade = "works"}; o.set_process(false); o.set_physics_process(false); g.add_child(o); o.set_process(false); o.set_physics_process(false); o.global_position = at + Vector3(0, 0.02, 0); o.alive = true; o.duel.foe = null
+		var rig := o.rig; rig.hold(o.weapon_id(), {}, o.gear()); rig.live = true; rig.fight = o.duel; rig.easy = true; var far := {}; var low := {}; var still := 0.0; var turned := {}
+		for q: Array in [["standing", Vector3.ZERO], ["running", Vector3(0, 0, -7)], ["dashing", Vector3(0, 0, -9)], ["to the right", Vector3(6, 0, 0)], ["to the left", Vector3(-6, 0, 0)], ["back", Vector3(0, 0, 4.5)], ["along a wall", Vector3(0, 0, -7)], ["sliding", Vector3(0, 0, -9)], ["ducking", Vector3.ZERO]]:
+			var n: String = q[0]; rig.rush = n == "dashing"; rig.duck = 1.0 if n == "ducking" else 0.0; far[n] = 0.0; low[n] = 9.0; var was := Vector3.ZERO
+			for i in 150:
+				rig._closet = 1.0; rig._close = true; rig._skip = 0.0; rig.animate(1.0 / 60.0, q[1], n != "along a wall", 0.0, n == "sliding", 1.0 if n == "along a wall" else 0.0); if i < 60: continue
+				var X := rig.gun.global_transform; for k in 2: far[n] = maxf(far[n], (rig.hands[k] as Node3D).global_position.distance_to(X * Moves.on_handle(1 - k, 0.0, rig.gun_key)))
+				low[n] = minf(low[n], (X * Vector3(0, 0, -1.40)).y - at.y); var e: Vector3 = (rig.arms[1][1] as Node3D).global_position; if n == "standing" and was != Vector3.ZERO: still = maxf(still, e.distance_to(was))
+				was = e
+			turned[n] = snappedf(rad_to_deg(rig.moves.twist), 0.1)
+		how[kind] = turned; note("%s: hands off the hilt, the point over the ground, shoulders" % kind, [far, low, turned])
+		ok("%s: both hands stay on the hilt of a sword" % kind, far.values().max() < 0.13, far); ok("%s: its point stays off the ground" % kind, low.values().min() > 0.02, low); ok("%s: standing, the elbow keeps still" % kind, still < 0.002, still)
+		ok("%s: on the run the shoulders are turned a little toward it" % kind, turned.running < -12.0 and turned.running > -35.0, turned.running); o.free()
+	ok("both kinds carry it alike", how["anthro:base"] == how["xeno:base"], how)
 
 ## From the gun to the throw to the fist and back, as fast as a thumb goes.
 func _hands(m: Node) -> void:

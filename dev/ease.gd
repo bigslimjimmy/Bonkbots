@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev only: takes every pose of the sword (or the hammer) as it is drawn in moves.gd and looks near it for one that a body holds with ease: elbows low and by the
 ## side, wrists nearly straight, arms clear of the chest. Prints how each does now and what it would rather be. Nothing is changed: copy what looks right.
-## $G --headless --path . --script dev/ease.gd -- [sword|hammer] [names, or all] [how many tries]
+## $G --headless --path . --script dev/ease.gd -- [sword|hammer] [names, or all] [how many tries]        POSE="x,y,z,..." tries out others
 const Look := preload("res://dev/look.gd")
 var rigs: Array[Node3D] = []; var way: Dictionary; var D: GDScript
 func _initialize() -> void: go.call_deferred()
@@ -11,9 +11,10 @@ func go() -> void:
 	for body: String in ["anthro:base", "xeno:base", "anthro:heavy"]:
 		var o: Node3D = load("res://src/robot.gd").new(); o.look_def = Look.full(body); o.cur = "mallet"; o.loadout = {melee = arm, blade = "works"}; o.set_process(false); o.set_physics_process(false); w.add_child(o); o.set_process(false); o.set_physics_process(false); o.alive = true; var rig: Node3D = o.rig; rig.clean = true; rig.hold(o.weapon_id(), {}, o.gear()); rig.live = true; rig.fight = o.duel; o.duel.foe = o; rig.easy = false; rigs.append(rig); o.position.x = rigs.size() * 4.0
 	var keep: Array = way.ready; var all := {}
-	for k: String in way: if way[k] is Array and k not in ["easy", "dazed", "carry"]: all[k] = way[k]
+	for k: String in way: if way[k] is Array and k not in ["dazed", "carry"]: all[k] = way[k]
 	for a: int in way.blows: for i in (way.blows[a] as Array).size(): if i > 0 and i < (way.blows[a] as Array).size() - 1: all["%s.%s" % [["", "SLASH", "BACKSLASH", "SMASH", "HEAVY", "SWEEP", "RIPOSTE"][[-1, D.SLASH, D.BACKSLASH, D.SMASH, D.HEAVY, D.SWEEP, D.RIPOSTE].find(a)], way.blows[a][i][0]]] = way.blows[a][i][1]
-	if arm == "hammer": all.erase("easy")
+	if OS.has_environment("POSE"): # some of one's own instead: thirteen numbers each, a ; between them
+		all.clear(); want = "all"; for one: String in OS.get_environment("POSE").split(";", false): var f := one.split_floats(","); all["(%d)" % all.size()] = [Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]).normalized(), Vector3(f[6], f[7], f[8]), f[9], f[10], f[11], f[12]]
 	var r := RandomNumberGenerator.new(); r.seed = 5
 	for n: String in all:
 		if want != "all" and not Array(want.split(",")).any(func(x: String) -> bool: return n.begins_with(x)): continue
