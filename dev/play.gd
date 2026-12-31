@@ -126,6 +126,7 @@ func _looks(m: Node) -> void:
 ## Only photographs: how the two views from outside frame the robot. --only=frames --pics=DIR
 func _frames(m: Node) -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): T._dir = a.substr(7)
+	if "--xeno" in OS.get_cmdline_user_args(): Game.data.kind = "xeno"
 	m.start({mode = 1, bots = 3, minutes = 60, rounds = 1, cap = 0, diff = 1, map = 15, mallet = 0}); await T.ready_(m); g = m.game; p = g.player; v = g.robots[1]; var L := p.pilot
 	for r: Robot in g.robots: if r != p: r.brain = null
 	g._sky = 1e9; if g.state != "live": g.begin_play()
@@ -137,6 +138,10 @@ func _frames(m: Node) -> void:
 	for q: Array in [["free", 9.0, false], ["near", 2.6, true], ["mid", 5.5, true], ["far", 8.6, true]]:
 		stand.call(p, 0.0, 0.0, 0.0); stand.call(v, q[1], 0.0, PI); for o: Robot in [p, v]: o.cur = "mallet"; o.arm()
 		L.view = p.aim_basis; p.duel.foe = v if q[2] else null; await pic.call("frame_" + q[0], 80)
+	p.duel.foe = null # a heavy weapon that is about to come back, and one that lies there
+	for q: Dictionary in g.pickups:
+		if not q.kind in Defs.HEAVIES: continue
+		q.on = false; q.t = 5.0; var B := Arena.frame(Vector3.ZERO, q.up, 0.0).basis; p.spawn({pos = q.pos + B.z * 7.0, up = q.up, yaw = 0.0}); p.protect_t = 0.0; L.view = p.aim_basis; L.tilt = -0.1; await pic.call("heavy_soon", 60); break
 
 ## Arms and legs that come off, one after the other, and the kit that puts them back.
 func _limbs(m: Node) -> void:
