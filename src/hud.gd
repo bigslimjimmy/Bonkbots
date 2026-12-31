@@ -545,7 +545,7 @@ func _names(r: Robot, slot: int) -> void:
 	var cam := r.pilot.cam; var on := Rect2(-50, -50, size.x + 100, size.y + 100)
 	for o: Robot in game.robots:
 		var mate: bool = not game.ffa and o.team == r.team; var person := o.pid != 0
-		if o == r or not o.alive or not (mate or (person and _sighted(r, o, cam))): continue
+		if o == r or not o.alive or r.duel.foe == o or not (mate or (person and _sighted(r, o, cam))): continue # whoever one is locked on to has a name over the bars already
 		var at := o.global_position + o.up * 2.25; if cam.is_position_behind(at): continue
 		var q := cam.unproject_position(at); if on.has_point(q): _carry("tag", o.idx, q, [o.team if not game.ffa else -1, team_col(o.team) if mate else FOE if game.ffa else team_col(o.team).lerp(INK, 0.25), o.callsign.to_upper() if person or at.distance_to(r.global_position) < 45.0 else "", slot, 21 if person else 17])
 var _spotted := {} # who was in sight, and until when that holds: a name doesn't flicker behind every lamp post
