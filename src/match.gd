@@ -95,7 +95,7 @@ func begin_round(n := 0, m := false) -> void:
 	for r: Robot in robots: if r.is_inside_tree(): remove_child(r)
 	if arena: arena.queue_free(); fx.queue_free()
 	for p in pickups: p.node.queue_free()
-	pickups.clear(); feed.clear(); _sky = randf_range(20.0, 32.0)
+	pickups.clear(); feed.clear(); _fell.clear(); _sky = randf_range(20.0, 32.0)
 	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
 	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
@@ -128,18 +128,53 @@ func begin_play() -> void:
 	state = "live"; clock = rules.minutes * 60.0; Sfx.play("start"); toast(String(Defs.MELEE[player.bat()].shout) + "!" if mallet else ("ROCKET BONK!" if rockets else "FIGHT!"), "" if pays() or round_no > 1 else "Practice against rookies: no tokens", 1.4 if pays() or round_no > 1 else 2.6)
 	if host: tell("live", [])
 
+## Where a robot comes in: where nobody is looking if there is such a place, not on top of a fight and not a long walk from one, and not where somebody
+## has just gone down. It then faces open ground, on the side the others are.
+const COMING := {foes = 120.0, seen = 46.0, far = 12.0, faced = 1.4, hot = 16.0, cools = 8.0, gift = 11.0, tries = 14}
+var _fell: Array = []        # where robots went down just now: [place, when]
 func _spawn_for(r: Robot) -> Dictionary:
-	var best := {}; var bs := -1e9
-	for i in 14:
-		var s: Dictionary = arena.spawns.pick_random(); var near := 1e9; var friend := 1e9; if pickups.any(func(p: Dictionary) -> bool: return p.kind == "drop" and p.pos.distance_squared_to(s.pos) < 6.0): continue
-		for o: Robot in robots:
-			if o == r or not o.alive: continue
-			var d: float = o.global_position.distance_to(s.pos)
-			if r.enemy_of(o): near = minf(near, d)
-			else: friend = minf(friend, d)
-		var score := -absf(minf(near, 200.0) - 62.0) - (0.0 if friend > 1e8 else minf(friend, 90.0) * 0.5) - (200.0 if friend < 3.0 or near < 14.0 else 0.0) + randf() * 10.0
-		if score > bs: bs = score; best = s
-	return best
+	var foes: Array[Robot] = []; var mates: Array[Robot] = []; var now := Time.get_ticks_msec() * 0.001
+	for o: Robot in robots:
+		if o == r or not o.alive: continue
+		if r.enemy_of(o): foes.append(o)
+		else: mates.append(o)
+	_fell = _fell.filter(func(f: Array) -> bool: return now - float(f[1]) < COMING.cools)
+	var want := clampf(minf(arena.half.x, arena.half.y) * 0.9, 26.0, 62.0) if arena.flat() else 62.0; var crates := pickups.filter(func(p: Dictionary) -> bool: return p.kind == "drop"); var l: Array = []
+	for s: Dictionary in arena.spawns:
+		if crates.any(func(p: Dictionary) -> bool: return p.pos.distance_squared_to(s.pos) < 6.0): continue
+		var near := 200.0; var friend := 1e9
+		for o in foes: near = minf(near, o.global_position.distance_to(s.pos))
+		for o in mates: friend = minf(friend, o.global_position.distance_to(s.pos))
+		var score := -absf(near - want) - (0.0 if friend > 1e8 else minf(friend, 90.0) * 0.5) + randf() * 10.0
+		if friend < 3.0 or near < 14.0: score -= 200.0
+		elif near < 22.0: score -= 40.0
+		for f: Array in _fell: if (f[0] as Vector3).distance_to(s.pos) < COMING.hot: score -= 25.0; break
+		for h: Dictionary in arena.heavy_spots: if (h.pos as Vector3).distance_to(s.pos) < COMING.gift: score -= 50.0; break # nobody finds one at their feet
+		l.append([score, s])
+	l.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0]); l.resize(mini(l.size(), COMING.tries))
+	for e: Array in l:
+		var at: Vector3 = e[1].pos + e[1].up * 1.1; var seen := 0.0
+		for o in foes:
+			var d := o.global_position.distance_to(at); if d > COMING.foes or not _sees(o.eye(), at): continue
+			seen += lerpf(COMING.seen, COMING.far, d / COMING.foes) * (COMING.faced if o.view_dir().dot((at - o.eye()).normalized()) > 0.6 else 1.0)
+		e[0] -= minf(seen, 110.0)
+	l.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for e: Array in l:
+		var way := _facing(e[1], foes); if way.room < 0.5 and e != l[-1]: continue # against a wall
+		return {pos = e[1].pos, up = e[1].up, yaw = way.yaw}
+	return arena.spawns.pick_random()
+
+func _sees(a: Vector3, b: Vector3) -> bool: return arena.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()
+
+## Which way to look on coming in, and how close the nearest wall is.
+func _facing(s: Dictionary, foes: Array[Robot]) -> Dictionary:
+	var at: Vector3 = s.pos + s.up * 1.3; var to: Vector3 = Vector3.ZERO if arena.flat() else at + s.up; var least := 1e9; var best := -1e9; var yaw := 0.0; var room := 1e9
+	for o in foes: var d := o.global_position.distance_to(at); if d < least: least = d; to = o.global_position
+	to = (to - at).slide(s.up).normalized(); var turn := randf() * TAU; var S := arena.get_world_3d().direct_space_state
+	for i in 12:
+		var w := turn + i * TAU / 12.0; var d := -Arena.frame(Vector3.ZERO, s.up, w).basis.z; var h := S.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + d * 26.0, 1)); var free: float = (h.position as Vector3).distance_to(at) if h else 26.0
+		room = minf(room, free); var k := free + 9.0 * d.dot(to); if k > best: best = k; yaw = w
+	return {yaw = yaw, room = room}
 
 func _pickups() -> void:
 	var kinds := ["ammo", "munition", "light", "kit", "ammo", "booster", "jump"] # nothing that mends a robot: that happens by itself
@@ -152,7 +187,9 @@ func _pickups() -> void:
 	if mallet or rockets: return
 	var i := 0
 	var heavies := Defs.HEAVIES.duplicate(); heavies.shuffle()
-	for h: Dictionary in arena.heavy_spots: _add_pickup(heavies[i % heavies.size()], h.pos, h.up); i += 1
+	for h: Dictionary in arena.heavy_spots: # the middle first, then pairs: the two sides of a mirrored arena get the same. Every second pair is there from the start, the others and the middle a little later: something to be there for
+		var k := (i + 1) >> 1; var p := _add_pickup(heavies[k % heavies.size()] if arena.cfg.get("mirror", false) else heavies[i % heavies.size()], h.pos, h.up); i += 1
+		if k % 2 == 0: p.on = false; p.t = Defs.HEAVY.first; _look_of(p)
 
 func get_heavies() -> Array:
 	var l := []
@@ -180,14 +217,31 @@ func _add_pickup(kind: String, pos: Vector3, up: Vector3, gun := {}, by := 0, id
 	if kind in ["scrap", "gun"]: m.position.y = 0.4 if kind == "scrap" else 0.22
 	else:
 		var c := CylinderMesh.new(); c.top_radius = 0.75; c.bottom_radius = 0.6; c.height = 0.7; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 14; c.rings = 1
-		var ring := MeshInstance3D.new(); ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
+		var ring := MeshInstance3D.new(); ring.name = "ring"; ring.mesh = c; ring.material_override = Fx.mat(2); ring.set_instance_shader_parameter("tint", col); ring.position.y = 0.35; ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(ring)
 	m.visibility_range_end = 160.0; n.add_child(m)
 	if Energy.is_one(gun.get("id", kind)): Energy.dress(m, gun.get("id", kind), robots[clampi(by, 0, robots.size() - 1)].skin if kind == "gun" and robots.size() else Defs.NEUTRAL)
+	if kind in Defs.HEAVIES: # seen from across the arena
+		var c := CylinderMesh.new(); c.top_radius = 0.07; c.bottom_radius = 0.07; c.height = 18.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 8; c.rings = 1
+		var beam := MeshInstance3D.new(); beam.name = "beam"; beam.mesh = c; beam.material_override = Fx.mat(5); beam.set_instance_shader_parameter("tint", col); beam.position.y = 11.0; beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(beam)
 	var p := {kind = kind, pos = pos, up = up, on = true, t = 0.0, node = n, gun = gun, by = by, id = id}; pickups.append(p); return p
+
+## A heavy weapon that is away leaves its ring behind. In the last seconds the ring fills, its beam comes up and it can be heard: time to be there.
+func _look_of(p: Dictionary) -> void:
+	if not p.kind in Defs.HEAVIES: p.node.visible = p.on; return
+	var item: Node3D = p.node.get_node("item"); var ring: MeshInstance3D = p.node.get_node("ring"); var beam: MeshInstance3D = p.node.get_node("beam"); var col: Color = Defs.PICKUPS[p.kind].col
+	var k: float = 1.0 if p.on else clampf(1.0 - p.t / Defs.HEAVY.call, 0.0, 1.0); var beat := 1.0 if p.on or k <= 0.0 else 0.75 + 0.25 * sin(p.t * TAU * (1.0 if p.t > 3.0 else 2.0))
+	item.visible = p.on; beam.visible = k > 0.0; ring.scale.y = lerpf(0.25, 1.0, k); ring.position.y = 0.35 * ring.scale.y
+	ring.set_instance_shader_parameter("tint", Color(col, lerpf(0.35, 1.0, k) * beat)); beam.set_instance_shader_parameter("tint", Color(col, k * beat))
+
+func back(p: Dictionary) -> void:
+	p.on = true; _look_of(p); if p.kind in Defs.HEAVIES: Sfx.play("start", p.pos, -5.0, 1.25)
 
 func _process(dt: float) -> void:
 	for p: Dictionary in pickups:
 		if p.on and p.kind not in ["gun", "drop"]: p.node.rotate_object_local(Vector3.UP, dt * 1.6)
+		elif not p.on and p.kind in Defs.HEAVIES and state == "live":
+			var was: float = p.t; if not host: p.t = maxf(p.t - dt, 0.0) # the host's count is kept where it hands things out
+			if p.t < Defs.HEAVY.call + 0.1: _look_of(p); var n := ceili(p.t); if n != p.get("n", 0): p.n = n; if n in [10, 3, 2, 1] and was > 0.0: Sfx.play("beep", p.pos, -3.0 if n < 10 else 0.0, 0.8 if n < 10 else 0.6)
 	for l: Array in [feed, toasts]:
 		for i in range(l.size() - 1, -1, -1): l[i].t -= dt; if l[i].t <= 0.0: l.remove_at(i)
 	watching = maxf(30000.0, watching - watching * dt * 0.006 + randf_range(-300, 330) * dt * 20.0)
@@ -234,7 +288,7 @@ func _physics_process(dt: float) -> void:
 		if not p.on:
 			p.t -= 0.06
 			if p.kind in ["scrap", "gun", "drop"]: gone(p); pickups.remove_at(i); tell("off", [p.id])
-			elif p.t <= 0.0: p.on = true; p.node.visible = true; tell("on", [p.id])
+			elif p.t <= 0.0: back(p); tell("on", [p.id])
 			continue
 		if p.kind in ["scrap", "gun"]: p.t -= 0.06; if p.t < -18.0: p.on = false; continue
 		if p.kind == "drop":
@@ -300,7 +354,7 @@ func give(r: Robot, p: Dictionary) -> void:
 		if p.used.has(r.idx): return
 		p.used[r.idx] = true; p.node.serve(r); if r.mine: _take(r, "drop"); if r == player: toast("RESUPPLIED", "", 1.3, Defs.PICKUPS.drop.col)
 		return
-	p.on = false; p.t = Defs.PICKUPS[p.kind].wait; p.node.visible = false; r.near = {}
+	p.on = false; p.t = Defs.PICKUPS[p.kind].wait; _look_of(p); r.near = {}
 	var gun: bool = (p.kind == "gun" or p.kind in Defs.HEAVIES); Sfx.play("pickup", p.pos, -10.0, 0.7 if gun else 1.0)
 	if not r.mine: return
 	if gun: _equip(r, p)
@@ -380,6 +434,7 @@ func firewall(xf: Transform3D, echo := false) -> void:
 	add_child(b); b.global_transform = xf; b.reset_physics_interpolation(); get_tree().create_timer(6.0, false).timeout.connect(func(): if is_instance_valid(b): b.queue_free())
 
 func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
+	_fell.append([v.global_position, Time.get_ticks_msec() * 0.001])
 	var own := who == null or who == v
 	if state == "live" and not own:
 		who.kills += 1; who.total += 1; who.streak += 1; team_kills[who.team] += 1
@@ -387,7 +442,7 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	if Defs.MELEE.has(with): verb = Defs.MELEE[with].verb
 	elif with == "riposte": verb = "LAUNCHED"
 	elif with == "the river": verb = "cooked"
-	elif with == "the void": verb = "BONKED OFF:" if rockets else ("knocked off" if arena.kind == "isles" else "saw off")
+	elif with == "the void": verb = "BONKED OFF:" if rockets else ("knocked off" if arena.deadly else "saw off")
 	elif rockets and with == "missile": verb = "BONKED"
 	elif zone == "head": verb = "popped"
 	elif zone == "core": verb = "cored"
@@ -395,7 +450,7 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	elif with == "bled dry": verb = "left to leak:"
 	elif v.lost >= 0: verb = "finished off"
 	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
-	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else (("missed the island" if arena.kind == "isles" else "got lost in space") if with == "the void" else "went for a swim" if with == "the river" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
+	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else (("missed the island" if arena.kind == "isles" else ("took the short way down" if arena.deadly else "got lost in space")) if with == "the void" else "went for a swim" if with == "the river" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
 	if not mallet and not rockets and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left

@@ -298,10 +298,12 @@ func _hop_over(l: Dictionary, gap: Vector3, over: Vector3, out: Dictionary) -> v
 func _act_gap() -> bool: var l: Dictionary = memo.get("leap", {}); return l.has("gap") and _push <= 0.0 and (l.foot as Vector3).distance_to(r.global_position) < 2.6 and target.global_position.distance_to(r.global_position) > float(WANT.get(r.weapon_id(), 20.0)) * 1.35
 ## Over the edge, with nothing below: back to whatever is nearest, with everything it has.
 func _save(pos: Vector3) -> void:
-	var I := r.arena.isles; var k := I.nearest(pos); var w := I.rim(k, I.bearing(k, pos), 1.3); var to := (w - pos).slide(r.up); if to.length() < 0.3: to = -r.aim_basis.z
+	var I := r.arena.isles; var k := I.nearest(pos); var w := I.rim(k, I.bearing(k, pos), 1.3); _reach(pos, w - pos, w.y)
+func _reach(pos: Vector3, to: Vector3, edge: float) -> void:
+	to = to.slide(r.up); if to.length() < 0.3: to = -r.aim_basis.z
 	r.fire = false; r.ads = false; r.slide = false; r.duel.guard = false; var l := (r.aim_basis.inverse() * to).normalized(); r.look(clampf(atan2(-l.x, -l.z) * 0.4, -0.2, 0.2), clampf((0.5 - r.pitch) * 0.3, -0.1, 0.1)); r.mv = Vector2(l.x, -l.z).limit_length(1.0); r.haste = true
 	if r._wall_t > 0.0 and r.velocity.y < 1.5 and r._climb <= 0.0: r.jump = true
-	elif skill > 0 and r.velocity.y < -1.0 and to.length() < 9.0 and pos.y > w.y - 3.5 and -l.z > 0.8: r.dash()
+	elif skill > 0 and r.velocity.y < -1.0 and to.length() < 9.0 and pos.y > edge - 3.5 and -l.z > 0.8: r.dash()
 
 func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	var pos := r.global_position
@@ -311,6 +313,9 @@ func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 	if r.arena.cfg.has("burn"):
 		if r.arena.hot(pos) or (r.arena.city and not r.on_floor and pos.y < r.arena.city.T - 0.4 and _drop(pos + r.up * 0.5)): _wade(pos); return # out, out, out
 		if r.on_floor: _dry = pos
+	elif r.arena.deadly and r.arena.city: # over a gorge
+		if r.on_floor: _dry = pos
+		elif pos.y < r.arena.city.T - 0.4 and _dry.is_finite() and _drop(pos + r.up * 0.5): _reach(pos, _dry - pos, _dry.y); return
 	if dir.length() > 0.05:
 		var k := minf(1.0, dir.length()); dir = dir.normalized()
 		if _way_up.is_empty():
@@ -321,6 +326,7 @@ func _drive(dt: float, dir: Vector3, face: Vector3) -> void:
 		var l := r.aim_basis.inverse() * dir; r.mv = Vector2(l.x, -l.z).limit_length(1.0) * k
 	r.jump_held = r.jump_t > 0.0 and not r.on_floor and fmod(r.jump_t, 1.2) > 0.5
 	if r.jump and r.arena.isles and r.on_floor and _way_up.is_empty(): r.jump = r.arena.isles.lands(pos, (r.velocity + (r.aim_basis.x * r.mv.x - r.aim_basis.z * r.mv.y) * 5.0).slide(r.up) * 0.75 + r.up * 7.0) # not off the edge
+	elif r.jump and r.arena.deadly and r.arena.city and r.on_floor and _way_up.is_empty(): r.jump = _runway(r.velocity, r.velocity.length() * 0.9)
 	if face.length() > 0.05:
 		var l := (r.aim_basis.inverse() * face).normalized(); var rate: float = T.turn * dt; var ease_ := minf(0.5, dt * (6.0 + float(T.turn) * 2.0))
 		if not r.duel.on() or r.duel.loose(): r.look(clampf(atan2(-l.x, -l.z) * ease_, -rate, rate), clampf((asin(clampf(l.y, -1, 1)) - r.pitch) * ease_, -rate, rate))

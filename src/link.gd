@@ -164,7 +164,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"items":
 			for p: Dictionary in g.pickups: p.node.queue_free()
 			g.pickups.clear()
-			for e: Variant in a[0]: if e is Array and e.size() == 7 and Net._types(e, [TYPE_INT, TYPE_STRING, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_DICTIONARY, TYPE_INT, TYPE_BOOL]): _add(e); if g.pickups.size(): g.pickups[-1].on = e[6]; g.pickups[-1].node.visible = e[6]
+			for e: Variant in a[0]: if e is Array and e.size() == 7 and Net._types(e, [TYPE_INT, TYPE_STRING, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_DICTIONARY, TYPE_INT, TYPE_BOOL]): _add(e); if g.pickups.size(): g.pickups[-1].on = e[6]; g.pickups[-1].t = 0.0 if e[6] else Defs.HEAVY.first; g._look_of(g.pickups[-1])
 		"go": g.go(); if a[0] != "intro": g.state = "live" if a[0] == "live" else "over"; g.clock = a[1]; Dolls.start(g.rules.minutes * 60.0 - g.clock)
 		"live": if g.state == "intro": g.begin_play()
 		"over": g.apply_round(a[0], a[1], a[2], a[3])
@@ -206,7 +206,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"drop": if g.host and _gun_ok(a[3]): g._add_pickup("gun", a[1], a[2], a[3], a[0])
 		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])
 		"took": for p: Dictionary in g.pickups: if p.id == a[0]: if bot(a[1]): g.give(bot(a[1]), p); break
-		"on": for p: Dictionary in g.pickups: if p.id == a[0]: p.on = true; p.node.visible = true
+		"on": for p: Dictionary in g.pickups: if p.id == a[0]: g.back(p); break
 		"off": for p: Dictionary in g.pickups.filter(func(q: Dictionary) -> bool: return q.id == a[0]): Match.gone(p); g.pickups.erase(p)
 		"gone": if g.host: _left(from)
 		"says": g.toast(String(a[0]).left(80), "", 3.0)

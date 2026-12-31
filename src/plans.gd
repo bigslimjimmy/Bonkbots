@@ -6,6 +6,7 @@ class_name Plans
 ## x, z of a chimney through a room's floor. hook: height in storeys, x, z, the cell it throws you to, side its crane stands on. mark, lantern: height, x, z, side.
 ## thing: what, storey, x, z, quarter turns. heavy: storey, x, z. sign: words, storey, x, z, side of the cell it hangs on, shape, colour.
 ## sea: the lowest storey is a sea of molten rock, and this is the storey people walk on. line: x0, x1, z, the way it runs, what it does. Plant reads those.
+## abyss: there is nothing under the lowest storey, and whoever is lower than this is out. room: how far beyond the plan one can still fly. Citadel reads those, pylons and spires.
 ## Later lines overrule earlier ones.
 
 const ALL := {
@@ -107,4 +108,26 @@ const ALL := {
 		["thing", "basin", 1, 8.3, 8.4, 0], ["thing", "basin", 1, 19.0, 18.0, 0], ["thing", "gill", 2, 2, 9, 0], ["thing", "gill", 2, 19, 9, 0], ["thing", "gill", 2, 10, 2, 0], ["thing", "gill", 2, 11, 19, 0],
 		["pad", 1, 9, 5, 2, 10, 3], ["pad", 1, 12, 16, 2, 11, 18], ["pad", 1, 2, 6, 3, 3, 9], ["pad", 1, 19, 15, 2, 19, 12], ["pad", 1, 5, 12, 2, 7, 13], ["pad", 1, 16, 9, 3, 14, 8],
 		["heavy", 3, 10, 8], ["heavy", 2, 2, 12], ["heavy", 2, 19, 11], ["heavy", 1, 12, 10], ["heavy", 1, 9, 17], ["heavy", 1, 9, 3]]},
+	"meridian": {size = [26, 18, 4], tall = 4.5, sea = 1, abyss = -22.0, room = 14.0, coats = ["alloy"], root = [10, 8], sky = 16.0, floors = 6, lamp_e = 2.0, lamp_r = 9.0, lamp_gap = 11.0, lamps = ["dcecff"], gaps = 45,
+		pylons = [[-2.8, -0.8, 46.0, 3.0, "azure"], [-3.6, 8.5, 64.0, 3.8, "azure"], [-2.8, 17.8, 46.0, 3.0, "azure"], [7.5, -3.2, 36.0, 2.6, "azure"], [7.5, 20.2, 36.0, 2.6, "azure"], [27.8, 17.8, 46.0, 3.0, "amber"], [28.6, 8.5, 64.0, 3.8, "amber"], [27.8, -0.8, 46.0, 3.0, "amber"], [17.5, 20.2, 36.0, 2.6, "amber"], [17.5, -3.2, 36.0, 2.6, "amber"]],
+		spires = [[8.0, 640.0, 620.0, 46.0], [64.0, 520.0, 330.0, 26.0], [118.0, 760.0, 560.0, 40.0], [171.0, 560.0, 380.0, 30.0], [232.0, 700.0, 700.0, 52.0], [300.0, 600.0, 360.0, 28.0]], ops = [
+		# what everybody stands on: a base at either end, a lane along either side, and the middle. The two openings between them make it an eight
+		["block", 1, 1, 2, 6, 15, "azure"], ["block", 1, 19, 2, 24, 15, "amber"], ["block", 1, 7, 2, 9, 4, "azure"], ["block", 1, 16, 13, 18, 15, "amber"], ["block", 1, 7, 13, 9, 15, "azure"], ["block", 1, 16, 2, 18, 4, "amber"], ["block", 1, 10, 2, 15, 15, "alloy"],
+		# the keeps: a hall open to the yard, a gun room above it, and the roof
+		["block", 3, 1, 6, 3, 11, "azure"], ["block", 3, 22, 6, 24, 11, "amber"], ["room", 1, 2, 6, 2, 11], ["room", 1, 23, 6, 23, 11], ["room", 1, 3, 7, 3, 10], ["room", 1, 22, 7, 22, 10], ["room", 2, 2, 7, 3, 10], ["room", 2, 22, 7, 23, 10],
+		# a gallery from each keep along its own lane to the middle; a flight of steps up to it from the yard, and round the corner a perch over the other lane
+		["deck", 2, 4, 2, 4, 12, "azure"], ["deck", 2, 21, 5, 21, 15, "amber"], ["deck", 2, 5, 2, 12, 2, "azure"], ["deck", 2, 13, 15, 20, 15, "amber"], ["deck", 2, 12, 3, 12, 6, "azure"], ["deck", 2, 13, 11, 13, 14, "amber"], ["stair", 1, 4, 14, "n"], ["stair", 1, 21, 3, "s"], ["block", 2, 1, 13, 2, 15, "azure"], ["block", 2, 23, 2, 24, 4, "amber"], ["deck", 2, 3, 12, 3, 13, "azure"], ["deck", 2, 22, 4, 22, 5, "amber"],
+		# the middle: a platform everybody can see, a passage under it, and steps up to it from either lane
+		["block", 2, 11, 7, 14, 10, "alloy"], ["room", 1, 11, 8, 14, 9], ["stair", 1, 11, 5, "s"], ["stair", 1, 14, 12, "n"],
+		# bridges over the openings, from yard to passage. Nothing at their sides
+		["deck", 1, 7, 8, 9, 9, "azure"], ["deck", 1, 16, 8, 18, 9, "amber"], ["bare", 1, 7, 8], ["bare", 1, 18, 9], ["bare", 1, 8, 8], ["bare", 1, 17, 9], ["bare", 1, 9, 8], ["bare", 1, 16, 9], ["bare", 1, 7, 9], ["bare", 1, 18, 8], ["bare", 1, 8, 9], ["bare", 1, 17, 8], ["bare", 1, 9, 9], ["bare", 1, 16, 8], ["bare", 2, 12, 4], ["bare", 2, 13, 13], ["bare", 2, 8, 2], ["bare", 2, 17, 15], ["bare", 2, 9, 2], ["bare", 2, 16, 15],
+		# what stops the eye: a pair of towers either side of each bridgehead, and in every lane one thing on the left and one on the right, so that nobody sees down the whole of it
+		["block", 4, 6, 6, 6, 6, "azure"], ["block", 4, 6, 11, 6, 11, "azure"], ["block", 4, 19, 11, 19, 11, "amber"], ["block", 4, 19, 6, 19, 6, "amber"], ["block", 2, 7, 3, 7, 4, "azure"], ["block", 2, 18, 13, 18, 14, "amber"], ["block", 2, 10, 2, 10, 3, "alloy"], ["block", 2, 15, 14, 15, 15, "alloy"], ["block", 4, 16, 3, 16, 4, "amber"], ["block", 4, 9, 13, 9, 14, "azure"],
+		["hole", 4, 4, 6, 6], ["hole", 4, 4, 6, 11], ["hole", 4, 4, 19, 11], ["hole", 4, 4, 19, 6], ["hole", 4, 4, 16, 3], ["hole", 4, 4, 16, 4], ["hole", 4, 4, 9, 13], ["hole", 4, 4, 9, 14],
+		# cover
+		["thing", "m_fin", 1, 18.0, 2.2, 1, "amber"], ["thing", "m_fin", 1, 7.0, 14.8, 3, "azure"], ["thing", "m_slab", 1, 12.5, 3.4, 0, "alloy"], ["thing", "m_slab", 1, 12.5, 13.6, 2, "alloy"], ["thing", "m_slab", 1, 5.6, 7.0, 1, "azure"], ["thing", "m_slab", 1, 19.4, 10, 3, "amber"], ["thing", "m_slab", 1, 5.2, 10.2, 1, "azure"], ["thing", "m_slab", 1, 19.8, 6.8, 3, "amber"], ["thing", "m_fin", 1, 5.4, 4.4, 0, "azure"], ["thing", "m_fin", 1, 19.6, 12.6, 2, "amber"], ["thing", "m_slab", 1, 8.0, 8.5, 1, "azure"], ["thing", "m_slab", 1, 17, 8.5, 3, "amber"], ["thing", "m_slab", 2, 13.7, 7.5, 1, "alloy"], ["thing", "m_slab", 2, 11.3, 9.5, 3, "alloy"], ["thing", "m_slab", 1, 10.0, 11.4, 0, "alloy"], ["thing", "m_slab", 1, 15, 5.6, 2, "alloy"], ["thing", "m_slab", 3, 2.6, 8.5, 1, "azure"], ["thing", "m_slab", 3, 22.4, 8.5, 3, "amber"],
+		# lifts: up to the keep's roof, over the opening to the other side's perch, and out of the lane up to the middle
+		["pad", 1, 6, 13, 3, 2, 10], ["pad", 1, 19, 4, 3, 23, 7], ["pad", 1, 10, 6, 2, 4, 3], ["pad", 1, 15, 11, 2, 21, 14], ["pad", 1, 10, 15, 2, 2, 15], ["pad", 1, 15, 2, 2, 23, 2],
+		["ward", 2, 24, 2, 24, 4, "e"], ["ward", 2, 1, 13, 1, 15, "w"], ["ward", 3, 1, 6, 1, 11, "w"], ["ward", 3, 24, 6, 24, 11, "e"],
+		["heavy", 2, 12.5, 8.5], ["heavy", 2, 1, 13], ["heavy", 2, 24, 4], ["heavy", 1, 14.2, 3.4], ["heavy", 1, 10.8, 13.6], ["heavy", 3, 1, 7], ["heavy", 3, 24, 10]]},
 }

@@ -45,7 +45,7 @@ func _physics_process(dt: float) -> void:
 		var p: Vector3 = r.global_position
 		if not p.is_finite() or not r.velocity.is_finite() or not r.aim_basis.is_finite(): say("%s is not a number: at %s going %s" % [r.callsign, p, r.velocity]); r.global_position = Vector3(0, 20, 0); r.velocity = Vector3.ZERO; r.aim_basis = Basis(); r.up = Vector3.UP; continue
 		if r.alive: top = maxf(top, p.y); far = maxf(far, maxf(absf(p.x), absf(p.z)))
-		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1
+		if was_dead.get(r, true) == false and not r.alive and r.nemesis == null: voids += 1; if OS.get_cmdline_user_args().has("--where"): print("SOAK   gone from %s going %s, at %s (%s)" % [r._good.origin.snapped(Vector3.ONE * 0.1), r.velocity.snapped(Vector3.ONE * 0.1), (r.brain._dry if r.brain else Vector3.ZERO).snapped(Vector3.ONE * 0.1), r.brain.goal_what if r.brain and "goal_what" in r.brain else ""])
 		was_dead[r] = not r.alive
 		if r.alive and g.arena.hot(r.global_position): swims += 1
 		if opt.calm: _dive(r)

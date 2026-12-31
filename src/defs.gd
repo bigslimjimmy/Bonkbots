@@ -163,6 +163,7 @@ const TACTICS := {
 }
 const TACTIC_ORDER := ["firewall", "overclock", "shock"]
 
+const HEAVY := {first = 30.0, call = 10.0} # seconds: when the ones that are not there from the start come, and how long before it comes one shows and can be heard
 const PICKUPS := {
 	"ammo": {name = "Ammo Crate", col = Color("ffd166"), wait = 14.0},
 	"munition": {name = "Munition", col = Color("ff9f43"), wait = 18.0},
@@ -170,13 +171,13 @@ const PICKUPS := {
 	"light": {name = "Light-Sight", col = Color("63e6ff"), wait = 40.0},
 	"booster": {name = "Booster Pack", col = Color("ff5edb"), wait = 32.0},
 	"jump": {name = "Jump Pack", col = Color("a78bff"), wait = 32.0},
-	"missile": {name = "Comet Launcher", col = Color("ff4d2e"), wait = 60.0},
+	"missile": {name = "Comet Launcher", col = Color("ff4d2e"), wait = 75.0},
 	"minigun": {name = "Tempest Minigun", col = Color("ff4d2e"), wait = 60.0},
-	"coil": {name = "Solaris Coil-Lance", col = Color("b8ff5a"), wait = 60.0},
+	"coil": {name = "Solaris Coil-Lance", col = Color("b8ff5a"), wait = 75.0},
 	"pulse": {name = "Pulse-Arc Resonator", col = Color("5ab8ff"), wait = 60.0},
 	"thermal": {name = "Thermal Beam Rupturer", col = Color("ff7a3a"), wait = 60.0},
-	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 60.0},
-	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 60.0},
+	"chrono": {name = "Chrono-Plasma Cannon", col = Color("c88aff"), wait = 75.0},
+	"gravity": {name = "Gravity-Arc Projector", col = Color("8a7aff"), wait = 75.0},
 	"drop": {name = "Supplies", col = Color("ffb35a"), wait = 0.0}, # out of the sky, see crate.gd
 	"gun": {name = "Weapon", col = Color("c8d2dc"), wait = 0.0},
 	"scrap": {name = "Scrap", col = Color("c8d2dc"), wait = 0.0},
@@ -329,7 +330,7 @@ static func coat(kind: String, paint: String, look: Dictionary) -> Array:
 	return [a, b]
 
 ## The story the default playlist tells: the green valley, the city, a garden adrift over the clouds, the plant where your robot was put together and the one where theirs was grown, the spires by night, the jungle, the canyon town, the laboratories the plants took back, the burning worlds, and gardens above the clouds.
-const JOURNEY := [5, 9, 13, 11, 12, 8, 7, 10, 6, 1, 4, 0]
+const JOURNEY := [5, 9, 14, 13, 11, 12, 8, 7, 10, 6, 1, 4, 0]
 ## style: who built it. soil/ground: material layer and tint for flat ground, worn patches and cliffs. See kit.gd and arena.gd.
 const MAPS := [
 	{id = "shatterbelt", flare = 0.6, rays = 0.26, tones = ["3f78b4", "ffecc8"], bank = 0.16, name = "SHATTERBELT", kind = "belt", style = "stone", note = "Gardens on what is left of a moon. The clouds are a long way down.", grav = 17.0, seed = 11, sizes = [30, 24, 20, 26, 16, 22, 14, 19, 25, 15, 21], amp = 0.07,
@@ -433,6 +434,13 @@ const MAPS := [
 		plants = [["fern", 260, 0.7, 1.4, "1d3018", "d4e2c4"], ["shrub", 230, 0.6, 1.5, "1d3018", "dce8c8"], ["thorn", 60, 0.6, 1.0, "5a4038", "e8c8c4"], ["flower", 520, 0.8, 1.5, "b04a80", "ffffff"], ["broad", 90, 0.5, 1.0, "2a1028", "a85a88"]],
 		meadow = {high = "9cb488", straw = "e4c8b4", tall = 0.22, dry = 0.08, bloom = 0.55}, grass = {n = 3200, low = "22361a", high = "c4d4ac", dry = 0.10}, trees = {n = 30, low = "8a3c64", high = "ffe0ee", bark = "c8b8b0", vines = 0.0, big = 1.25, dye = 1.0}, motes = {col = "ffd8ec", size = 0.045, n = 130, drift = 1.1, fall = 0.35},
 		backs = [["islet", 0.6, 150.0, 26.0, 2.6, 0.08, 0.05], ["islet", 1.9, 190.0, -24.0, 3.6, -0.06, 0.0], ["islet", 3.0, 175.0, 44.0, 2.4, 0.0, 0.08], ["islet", 4.4, 210.0, 6.0, 4.4, 0.05, -0.05], ["islet", 5.4, 260.0, 60.0, 5.0, 0.05, 0.1], ["islet", 2.5, 340.0, -70.0, 8.0, -0.1, 0.05]]},
+	{id = "meridian", tones = ["2a6ac0", "ffe2b4"], flare = 0.6, name = "MERIDIAN", kind = "stack", plan = "meridian", mirror = true, style = "human", note = "Two keeps, one middle, and a very long way down.", grav = 18.0, seed = 113, coyote = 0.24, sun_az = 62.0,
+		soil = [7, 7, 4], ground = ["808080", "808080", "808080"], vein = "7fdcff", build = ["9aa0a6", "3a4048", "dcecff"], third = "8a7a5a", face = 12, flush = 1.0, dirt = "6a6e74", path_col = "a4a8ac", barren = true, finish = "alloy",
+		themes = {"alloy": {finish = "alloy"}, "azure": {finish = "alloy", build = ["929ca8", "384250", "38c0ff"]}, "amber": {finish = "alloy", build = ["a69c90", "463e36", "ffa838"]}},
+		far = {under = "7aa0c8", air = "a8bcd4"},
+		sky = ["2f62a8", "d8dce0", "3a6a98", "8aa4c0"], rise = 0.46, stars = 0.15, clouds = 0.34, cloud_col = "fff4e6", air = 0.9, bounce = "7a8ca4", hud = "tech", arc = [150.0, 52.0, 0.0, 0.055, "f0ece4"], moon = [38.0, 24.0, 0.16, "f0ece6", "ANTIPODE"], moonlet = [70.0, 40.0, 0.022, "e8eef4", "SECOND HAND"], body = 1.0, veil_amt = 0.2, tilt = 0.45, fog = 0.0016, fog_col = "b4c8de", aerial = 0.35, scatter_sun = 0.16, mist = [-26.0, 0.05],
+		sun = "ffdcb0", sun_e = 2.9, sun_up = 30.0, shade = 120.0, amb = "a4b8d4", amb_e = 1.35, amb_sky = 0.5, agx = 1.25, ssao = false, grade = [1.0, 1.12, 1.10], scatter = "rock", pad = "octa", pad_col = "7fdcff",
+		motes = {col = "f4f0e4", size = 0.028, n = 70, drift = 1.6, fall = 0.05}, backs = []},
 ]
 
 const BOT_NAMES := ["Null_Pointer", "Dial_Tone", "MrToaster", "Kernel Panic", "Lag Wizard", "GrandmaBot", "404_Aim", "Sudo", "Overfit", "Buttons", "Capslock", "Ping 900", "Firmware", "Rustbucket", "Segfault", "Beep Beep", "Hex", "Tin Opener"]

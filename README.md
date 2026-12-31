@@ -51,8 +51,9 @@ The Narrows: a rainy canyon of a city, seven storeys from the street to the roof
 Fabrication Plant and Brood Forge: where Anthrobots are built and Xenobots are grown, over a melt that burns (`src/plant.gd`, `src/brood.gd`). `src/overhead.gd` and `src/assembly.gd` move the half-built robots, `src/dolls.gd` lets them be shot to pieces, `dev/line.gd` bakes them.
 Cloudbreak: a garden in pieces over an open drop (`src/isles.gd`: a plan of islands, bridges, jump pads and ruins; `roads()` finds the ways and the jumps between them for the bots). Whoever goes over the edge is out at once, and whoever pushed them gets the point.
 Rocket Bonk (Mode on the match page): everyone for themselves on the islands, nothing but rocket launchers that never run dry (`Defs.ROCKET`), no mallet round, no limbs lost. Blasts push twice as hard, and harder still on somebody already in the air.
-Those four are kind `stack`: `src/plans.gd` is the plan (4 m cells, 4.5 m storeys), `src/city.gd` lays it out and finds the ways, `src/facade.gd` draws the walls and what stands on them. `dev/plan.gd` prints whether every place can be reached.
-Arena "Journey" plays nine of them in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
+Meridian: two keeps facing each other over a gorge, one half the other turned round (`src/citadel.gd`), blue at one end and amber at the other. Mirrored places get the same heavy weapon (`mirror`); the one in the middle comes last. The gorge is deadly, like the drop on Cloudbreak.
+The Narrows, Longdrop, both factories and Meridian are kind `stack`: `src/plans.gd` is the plan (4 m cells, 4.5 m storeys), `src/city.gd` lays it out and finds the ways, `src/facade.gd` draws the walls and what stands on them. `dev/plan.gd` prints whether every place can be reached.
+Arena "Journey" plays most of them in the order of `JOURNEY` in `defs.gd` (indexes into `MAPS`); "Shuffle" is random.
 
 ## Checks
 Checks: `dev/check.sh` (scripts parse); gameplay tests: `XDG_DATA_HOME=$(mktemp -d) ~/.local/share/godot-4.8/godot --headless --path . -- --test` (only some of them: `--menus`, `--dolls`, `--dash`, `--mallets`, `--energy`);

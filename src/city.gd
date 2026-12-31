@@ -30,6 +30,7 @@ func _init(arena: Arena) -> void: a = arena
 func ix(c: Vector2i) -> int: return c.y * W + c.x
 func inside(c: Vector2i) -> bool: return c.x >= 0 and c.y >= 0 and c.x < W and c.y < H
 func coat_at(l: int, i: int) -> String: return P.coats[0] if l < int(P.get("rim", P.get("sea", 0))) else coat[i] # below ground every house is rock, and a pier in the melt is a pier
+func hue(i: int) -> String: return coat[i] if P.has("abyss") else "" # walkways are one colour everywhere, except where a colour says whose they are
 func solid(l: int, c: Vector2i) -> bool: return not inside(c) or (l >= 0 and l < L and rock[l][ix(c)] == 1) or l < 0
 func stands(l: int, c: Vector2i) -> int: return on[l][ix(c)] if inside(c) and l >= 0 and l <= L else AIR
 func at(l: float, x: float, z: float) -> Vector3: return Vector3((x - W * 0.5 + 0.5) * C, l * T, (z - H * 0.5 + 0.5) * C)
@@ -48,10 +49,11 @@ func build() -> void:
 		var q := Vector2i(c % W, c / W)
 		if rock[0][c] == 0 and on[0][c] == AIR: on[0][c] = LAVA if P.has("sea") else STREET
 		for l in range(1, L + 1): if (rock[l - 1][c] == 1 or on[l - 1][c] == ROOM) and (l == L or rock[l][c] == 0) and on[l][c] == AIR and not holes.has([l, q]) and not q.x in [0, W - 1] and not q.y in [0, H - 1]: on[l][c] = ROOF
-	a.half = Vector2(W, H) * C * 0.5; a.limit = maxf(W, H) * C; a.roof = L * T + float(P.get("sky", 12.0))
+	a.half = Vector2(W, H) * C * 0.5; a.limit = maxf(W, H) * C; a.roof = L * T + float(P.get("sky", 12.0)); if P.has("abyss"): a.half += Vector2.ONE * float(P.room); a.bottom = P.abyss; a.deadly = true
 	_shapes(); _faces(); _floors(); _paths(); _launchers(); _climbs(); if P.has("sea"): Plant.site(self)
 	_things(); _spots(); _lamps(); _rain()
-	if P.has("sea"): Plant.furnish(self)
+	if P.has("abyss"): Citadel.furnish(self)
+	elif P.has("sea"): Plant.furnish(self)
 	else: Facade.lines(self)
 	if R > 0: Facade.shaft(self)
 	Facade.skyline(self); Facade.plain(self)
@@ -65,7 +67,7 @@ func _op(op: Array) -> void:
 			coat[c] = op[6])
 		"dig": for l in range(op[1], op[2] + 1): _each(op, 3, func(c: int) -> void: rock[l][c] = 0; on[l][c] = AIR)
 		"room": _each(op, 2, func(c: int) -> void: rock[op[1]][c] = 0; on[op[1]][c] = ROOM)
-		"deck": _each(op, 2, func(c: int) -> void: rock[op[1]][c] = 0; on[op[1]][c] = DECK)
+		"deck": _each(op, 2, func(c: int) -> void: rock[op[1]][c] = 0; on[op[1]][c] = DECK; if op.size() > 6: coat[c] = op[6])
 		"stair":
 			var w: Vector2i = SIDES[op[4]]; var c := Vector2i(op[2], op[3]); flights.append([op[1], c, w])
 			for q: Vector2i in [c, c + w]: on[op[1]][ix(q)] = STAIR; rock[op[1]][ix(q)] = 0; on[op[1] + 1][ix(q)] = AIR; rock[op[1] + 1][ix(q)] = 0
@@ -97,7 +99,7 @@ func _hitbox(r: Rect2i, y0: float, y1: float, shrink := 0.0) -> void:
 var _shade := Parts.Builder.new() # plain boxes that throw the shadows of all the walls
 func _dark(r: Rect2i, y0: float, y1: float, in_: float) -> void: Built.cube(_shade, Built.I, Vector3((r.position.x + r.size.x * 0.5 - W * 0.5) * C, (y0 + y1) * 0.5, (r.position.y + r.size.y * 0.5 - H * 0.5) * C), Vector3(r.size.x * C - in_, y1 - y0, r.size.y * C - in_), Color.WHITE, Vector2.ZERO)
 func _shapes() -> void:
-	_hitbox(Rect2i(-1, -1, W + 2, H + 2), -3.0, 0.0 if not P.has("sea") else float(a.cfg.lava) - 0.42) # wading depth: from there a jump and a haul reach the edge
+	if not P.has("abyss"): _hitbox(Rect2i(-1, -1, W + 2, H + 2), -3.0, 0.0 if not P.has("sea") else float(a.cfg.lava) - 0.42) # wading depth: from there a jump and a haul reach the edge
 	var up := {} # blocks that are the same on several storeys make one tall box
 	for l in L + 1:
 		var now := {}
@@ -169,19 +171,19 @@ func _floors() -> void:
 				STREET: put("city_road", l, c, turn, Vector3.ZERO, "", 3)
 				ROOM: put("city_tile", l, c, turn, Vector3.ZERO, th, 2)
 				ROOF: put("city_roof", l, c, turn, Vector3.ZERO, th, P.get("floors", 3))
-				DECK: put("city_deck", l, c, Basis(Vector3.UP, PI * 0.5) if solid(l, c + Vector2i(1, 0)) or solid(l, c + Vector2i(-1, 0)) else Basis(), Vector3.ZERO, "", 3)
+				DECK: put("city_deck", l, c, Basis(Vector3.UP, PI * 0.5) if solid(l, c + Vector2i(1, 0)) or solid(l, c + Vector2i(-1, 0)) else Basis(), Vector3.ZERO, hue(i), 3)
 			if k == ROOM and (l + 1 > L or solid(l + 1, c) or on[l + 1][i] != AIR): put("city_lid", l + 1, c, Basis() if hash(c) % 2 else Basis(Vector3.UP, PI * 0.5), Vector3.ZERO, th, 2)
 			for w: Vector2i in WAYS:
 				var n := c + w; var b := turned(w); var off := Vector3(0, 0, C * 0.5)
-				if k == DECK and l > 0 and solid(l - 1, n): put("city_brace", l, c, turned(-w), Vector3(0, 0, -C * 0.5), "", 1)
+				if k == DECK and l > 0 and solid(l - 1, n): put("city_brace", l, c, turned(-w), Vector3(0, 0, -C * 0.5), hue(i), 1)
 				if not edge_open(l, c, w) or perch.has([l, n, -w]): continue
 				if landing(l, c, w): # the stairs come up here
-					if k == DECK: put("city_lip", l, c, b, off, "", 2)
+					if k == DECK: put("city_lip", l, c, b, off, hue(i), 2)
 					elif k == ROOF: a.rng.randi()
 					continue
-				if k == DECK: put("city_rail" if railed(l, c, w) else "city_lip", l, c, b, off, "", 2)
+				if k == DECK: put("city_rail" if railed(l, c, w) else "city_lip", l, c, b, off, hue(i), 2)
 				elif k == ROOF: put("city_curb", l, c, b, off, th, 1)
-	for f: Array in flights: put("city_stair", f[0], f[1], turned(f[2]), Vector3(0, 0, -C * 0.5), "", 1)
+	for f: Array in flights: put("city_stair", f[0], f[1], turned(f[2]), Vector3(0, 0, -C * 0.5), hue(ix(f[1])), 1)
 	for e: Array in perch: put("city_ledge", e[0], e[1], turned(-e[2]), Vector3(0, 0, -C * 0.5), "", 3)
 
 ## Something as wide as a post stands where four cells meet, so nobody cuts that corner.
