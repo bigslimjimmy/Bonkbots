@@ -53,7 +53,7 @@ quiet bash "$work/project/dev/check.sh" > "$work/log" 2>&1 || true; grep -qx "al
 for f in "$work"/project/launcher/*.gd; do bad=$(quiet timeout 60 "$godot" --headless --path "$work/project/launcher" --check-only --script "res://$(basename "$f")" 2>&1 | grep -A 1 "Parse Error" || true); [ -z "$bad" ] || stop "launcher/$(basename "$f"): $bad"; done
 for f in "$work/project/bonk-bots.sh" "$work/project/install.sh" "$work/project/launcher/run.sh"; do bash -n "$f" || stop "$(basename "$f") has a mistake."; done
 echo "Running the game's tests, this takes a minute or two"
-quiet timeout 1500 "$godot" --headless --path "$work/project" -- --test > "$work/log" 2>&1 || true
+quiet timeout 1500 "$godot" --headless --fixed-fps 120 --path "$work/project" -- --test > "$work/log" 2>&1 || true
 grep -qE "^RESULT [0-9]+ checks, 0 failed" "$work/log" || { grep -iE "fail|error" "$work/log" | head -n 30; tail -n 3 "$work/log"; stop "The game's own tests don't all pass. No release."; }
 ! grep -A 1 "SHADER ERROR" "$work/log" || stop "A shader has a mistake (above). No release."
 grep -E "^RESULT [0-9]+ checks" "$work/log"

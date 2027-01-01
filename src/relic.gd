@@ -298,9 +298,11 @@ static func _grown(k: Kit, tubes: Array, col: Color, m: Vector2, rough: float, s
 			var girth := (hi - c).length(); var o := (rows[r + 1][0] as Vector3 - row[0]).cross(Vector3.UP).normalized() * (1.0 if k.rng.randf() < 0.5 else -1.0)
 			if k.rng.randf() < 0.55 * hairy: Wild.creeper(k, c + o * girth * 1.02 + Vector3.UP * girth * 0.2, k.rng.randf_range(1.2, 4.5), o, k.rng.randf_range(0.6, 1.1))
 
-static func _tubes_solid(rec: Dictionary, tubes: Array) -> void:
-	var b := Parts.Builder.new(); for e: Array in tubes: b.skin(_tube_rows(e[0], e[1], 7, 2), Color.WHITE, STEEL)
-	Built.mesh(rec, b)
+static func _tubes_solid(rec: Dictionary, tubes: Callable) -> void: # many small faces: another core works them out
+	var s := ConcavePolygonShape3D.new(); s.backface_collision = true; rec.boxes.append([s, I]); rec.soon.append([s, Arena.begin(1, _tube_faces.bind(tubes))])
+static func _tube_faces(_from: int, _to: int, tubes: Callable) -> PackedVector3Array:
+	var b := Parts.Builder.new(); for e: Array in tubes.call(): b.skin(_tube_rows(e[0], e[1], 7, 2), Color.WHITE, STEEL)
+	return b.v
 
 ## An open sheet of points, [row][column], smooth. `way` 1 or -1 turns its face.
 static func sheet(b: Parts.Builder, rows: Array, col: Color, m: Vector2, way := 1.0) -> void:
@@ -351,7 +353,7 @@ static func _fin_solid(rec: Dictionary, what: String) -> void:
 	var H := float(num(what, 1, 40)); var lean := [0.16, -0.12, 0.26][num(what, 2) % 3] as float; var b := Parts.Builder.new(); var rows := []
 	for r in 9: rows.append(_fin_ring(H, lean, r / 8.0 * 0.98, 0.0, 14))
 	sheet(b, rows, Color.WHITE, STEEL); var o := []; for q in _fin_ring(H, lean, 0.01, 0.3, 14): o.append(Vector2(q.x, -q.z))
-	prism(b, o, H * 0.10, H * 0.10 + 0.4, Color.WHITE, STEEL, FLAT, 0.0); Built.mesh(rec, b); _tubes_solid(rec, _fin_feet(H)); rec.spots.append(Vector3(0, 0.4, 0))
+	prism(b, o, H * 0.10, H * 0.10 + 0.4, Color.WHITE, STEEL, FLAT, 0.0); Built.mesh(rec, b); _tubes_solid(rec, _fin_feet.bind(H)); rec.spots.append(Vector3(0, 0.4, 0))
 
 ## A low house under a shallow dome, a row of lamps all round, and a ramp up onto the roof.
 const SAUCER := [[2.35, 8.0], [2.7, 9.6], [3.0, 9.9], [3.3, 9.7], [4.1, 7.6], [4.7, 5.2], [5.05, 2.4], [5.1, 0.02]]
@@ -436,8 +438,8 @@ static func solid(rec: Dictionary, what: String) -> void:
 			var L := num(what, 1, 200) * 0.1; var slim := what.begins_with("slim"); var P := _bow(L, L * 0.035 if slim else -L * 0.055, 8); var way := [Vector3(-L * 0.5 - 1.5, 0, 0)]; way.append_array(P); way.append(Vector3(L * 0.5 + 1.5, 0, 0)); rec.trails = [way]
 			for i in 8: var a: Vector3 = P[i]; var c: Vector3 = P[i + 1]; var d := c - a; var rot := Vector3(0, 0, atan2(d.y, d.x)); var w := 1.45 if slim else 1.0; Built.box(rec, (a + c) * 0.5 - Vector3.UP * 0.15, Vector3(d.length() + 0.05, 0.30, w * 2.0), rot); for s: float in [-1.0, 1.0]: Built.box(rec, (a + c) * 0.5 + Vector3(0, 0.5, s * (w + 0.18)), Vector3(d.length(), 1.1, 0.10), rot)
 			if slim: for s: float in [-1.0, 1.0]: for e: float in [-1.0, 1.0]: Built.box(rec, Vector3(e * (L * 0.5 + 0.55), -0.8, s * 1.75), Vector3(1.0, 5.2, 0.44))
-		"tendril": _tubes_solid(rec, _tendril_tubes(what))
-		"root": _tubes_solid(rec, _root_tubes(what))
+		"tendril": _tubes_solid(rec, _tendril_tubes.bind(what))
+		"root": _tubes_solid(rec, _root_tubes.bind(what))
 		"flare": _solid_parts(rec, _flare_parts(float(num(what, 1, 34)))); rec.spots.append(Vector3(0, 0.8, 4.6))
 		"fin": _fin_solid(rec, what)
 		"saucer":

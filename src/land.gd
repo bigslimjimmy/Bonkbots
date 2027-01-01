@@ -130,10 +130,15 @@ func _init(arena: Arena) -> void:
 	a = arena; p = PLANS.get(a.cfg.get("plan", ""), {}).duplicate(true); if p.has("mirror"): p = _mirrored(p)
 	step = 1.5 if p.size() else 2.0; half = float(a.cfg.size) * 0.5; n = int(a.cfg.size / step); W = n + 3
 	g.resize(W * W); track.resize(W * W)
-	for z in range(-1, n + 2):
-		var wz := z * step - half; var c := river(wz) if p.size() else Vector2.ZERO
-		for x in range(-1, n + 2): var wx := x * step - half; g[(z + 1) * W + x + 1] = Vector3(wx, _valley(wx, wz, c) if p.size() else _mesas(wx, wz), wz)
+	g.clear(); for r: PackedVector3Array in Arena.share(W, _rows, 4): g.append_array(r)
 	if p.size(): _plots(); _brooks(); _roads()
+
+func _rows(z0: int, z1: int) -> PackedVector3Array:
+	var o := PackedVector3Array()
+	for z in range(z0 - 1, z1 - 1):
+		var wz := z * step - half; var c := river(wz) if p.size() else Vector2.ZERO
+		for x in range(-1, n + 2): var wx := x * step - half; o.append(Vector3(wx, _valley(wx, wz, c) if p.size() else _mesas(wx, wz), wz))
+	return o
 
 ## Height of the ground, exactly as drawn.
 func at(x: float, z: float) -> float:
@@ -141,6 +146,12 @@ func at(x: float, z: float) -> float:
 	var i := (iz + 1) * W + ix + 1; var A := g[i].y; var B := g[i + 1].y; var D := g[i + W].y; var C := g[i + W + 1].y
 	if (ix + iz) & 1: return A + fx * (B - A) + fz * (C - B) if fx >= fz else A + fx * (C - D) + fz * (D - A)
 	return A + fx * (B - A) + fz * (D - A) if fx + fz <= 1.0 else C + (1.0 - fx) * (D - C) + (1.0 - fz) * (B - C)
+
+## The same for rows z0 to z1 of a square of m by m places, each `st` metres wide.
+func strip(z0: int, z1: int, m: int, st: float, size: float) -> Array:
+	var Y := PackedFloat32Array(); Y.resize((z1 - z0) * m); var k := 0
+	for z in range(z0, z1): for x in m: Y[k] = at((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5); k += 1
+	return [Y]
 
 func worn(x: float, z: float) -> float:
 	var ix := clampi(roundi((x + half) / step), -1, n + 1); var iz := clampi(roundi((z + half) / step), -1, n + 1); return track[(iz + 1) * W + ix + 1]

@@ -63,7 +63,7 @@ static func design(what: String, v: int) -> Array:
 
 static func hull(what: String, v: int, s: float) -> ConvexPolygonShape3D:
 	var d := design(what, v)
-	if not d[2].has(s): var h := ConvexPolygonShape3D.new(); var P := PackedVector3Array(); for p: Vector3 in d[1]: P.append(p * s); h.points = P; d[2][s] = h
+	if not d[2].has(s): var h := ConvexPolygonShape3D.new(); h.points = Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3.ZERO) * (d[1] as PackedVector3Array); d[2][s] = h
 	return d[2][s]
 
 ## Rocks where rocks would be: at the foot of cliffs, breaking out of the faces, along the banks and beside the tracks.
@@ -168,7 +168,25 @@ static func terrace(a: Arena) -> void:
 	if OS.has_environment("SLABS"): push_warning("SLABS %d %s" % [sum, piles.keys()])
 
 ## A natural arch: [kind, x, z, bearing, scale, height of the ground].
-static func arch(a: Arena, q: Array, solid := true) -> void:
+static func arch(a: Arena, q: Array, solid := true, ready := Callable()) -> void: # ready: the same arch, begun earlier with arch_job
+	if not ready.is_valid(): ready = arch_job(a, q)
+	var mat := a._ground_mat(); a._later(a._solid, func() -> Array[Node]: return [_big(ready.call()[0][0], mat)])
+	if not solid: return
+	var s: float = q[4]; var b: Parts.Builder = ready.call()[0][0]; var f: Transform3D = ready.call()[0][1]; var rows: Array = ready.call()[0][2]; var C: int = rows[0].size()
+	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY)
+	for e: float in [-1.0, 1.0]: a._taken.append([f * Vector3(e * 9.6 * s, 0, 0), 4.6 * s])
+	a._taken.append([f.origin, 3.0])
+	if float(a.cfg.get("leafy", 0.0)) < 0.5: return
+	var l := []
+	for k in 22: var i := 6 + (k * 7) % 19; var row: PackedVector3Array = rows[i]; var side := 1.0 if k % 2 else -1.0; var u: Vector3 = f * row[(int(C * 0.25) if side > 0.0 else int(C * 0.75))]; l.append([u, 1.8 + 4.4 * fmod(k * 0.41, 1.0), f.basis.z.normalized() * side])
+	hang(a, l); for k in 3: a.perches.append(f * (rows[11 + k * 4] as PackedVector3Array)[0] - Vector3.UP * 0.5)
+
+static func _big(b: Parts.Builder, mat: Material, shadow := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = mat; if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+static func arch_job(a: Arena, q: Array) -> Callable: return Arena.begin(1, _arch_at.bind(a, q))
+static func _arch_at(_from: int, _to: int, a: Arena, q: Array) -> Array:
 	var s: float = q[4]; var low: float = q[5] if a.land == null else maxf(q[5], a.height(q[1], q[2]) - 1.5 * s) # never swallowed by the slope it stands on
 	var f := Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])), Vector3(q[1], low, q[2])); var rows := []; var n := 30; var C := 26; var nz := a.noise
 	for i in n + 1:
@@ -182,18 +200,20 @@ static func arch(a: Arena, q: Array, solid := true) -> void:
 		rows.append(row)
 	var b := Parts.Builder.new(); b.skin(rows, Color(1, 0, 1, 0), Vector2.ZERO, f, false)
 	for i in b.v.size(): b.c[i] = Color(1.0 + 0.2 * nz.get_noise_3dv(b.v[i] * 6.0), 0.0, clampf(0.75 + 0.35 * b.n[i].y, 0.35, 1.0), 0.0)
-	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); a._solid.add_child(mi)
-	if not solid: return
-	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY)
-	for e: float in [-1.0, 1.0]: a._taken.append([f * Vector3(e * 9.6 * s, 0, 0), 4.6 * s])
-	a._taken.append([f.origin, 3.0])
-	if float(a.cfg.get("leafy", 0.0)) < 0.5: return
-	var l := []
-	for k in 22: var i := 6 + (k * 7) % 19; var row: PackedVector3Array = rows[i]; var side := 1.0 if k % 2 else -1.0; var u: Vector3 = f * row[(int(C * 0.25) if side > 0.0 else int(C * 0.75))]; l.append([u, 1.8 + 4.4 * fmod(k * 0.41, 1.0), f.basis.z.normalized() * side])
-	hang(a, l); for k in 3: a.perches.append(f * (rows[11 + k * 4] as PackedVector3Array)[0] - Vector3.UP * 0.5)
+	return [b, f, rows]
 
 ## A tall stack of rock left standing far out in the valley, for the view only: foot, height, thickness.
-static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, head := 0.0) -> void: # head > 0: near enough to touch, and top-heavy
+static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, head := 0.0, ready := Callable()) -> void: # head > 0: near enough to touch, and top-heavy. ready: the same rock, begun earlier with stack_job
+	if not ready.is_valid(): ready = stack_job(a, foot, H, R, seed_, head)
+	var mat := a._ground_mat(); a._later(a._solid, func() -> Array[Node]: return [_big(ready.call()[0][0], mat, head > 0.0)])
+	if head <= 0.0: return
+	var b: Parts.Builder = ready.call()[0][0]; var rows: Array = ready.call()[0][1]; var lean: Vector3 = ready.call()[0][2]; var n := rows.size() - 1; var C: int = rows[0].size()
+	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY); a._taken.append([Vector3(foot.x, a.height(foot.x, foot.z), foot.z), R * 1.35]); var l := []
+	for k in 16: var an := k * 2.4; var t := 0.62 + 0.30 * fmod(k * 0.37, 1.0); var c: PackedVector3Array = rows[int(t * n)]; var q := foot + c[int(an / TAU * C) % C]; l.append([q, 2.0 + 5.0 * fmod(k * 0.61, 1.0), Vector3(cos(an), 0, sin(an))])
+	hang(a, l); for k in 5: var an := k * 1.9; a.perches.append(foot + lean + Vector3(cos(an) * R * 0.34, H * 0.985 - 0.6, sin(an) * R * 0.34))
+
+static func stack_job(a: Arena, foot: Vector3, H: float, R: float, seed_: float, head: float) -> Callable: return Arena.begin(1, _stack_at.bind(a, foot, H, R, seed_, head))
+static func _stack_at(_from: int, _to: int, a: Arena, foot: Vector3, H: float, R: float, seed_: float, head: float) -> Array:
 	var rows := []; var n := 46; var C := 30; var nz := a.noise; var lean := Vector3(nz.get_noise_1d(seed_ * 90.0), 0, nz.get_noise_1d(seed_ * 90.0 + 50.0)) * R
 	for i in n + 1:
 		var t := i / float(n); var r := R * (lerpf(1.25, 0.46, pow(t, 0.6)) if head <= 0.0 else 1.30 - 0.62 * smoothstep(0.0, 0.34, t) + head * smoothstep(0.34, 0.74, t)) * (1.0 + 0.22 * nz.get_noise_2d(t * 160.0, seed_ * 70.0)) * sqrt(maxf(0.0, 1.0 - pow(t, 14.0))); var row := PackedVector3Array()
@@ -203,11 +223,7 @@ static func stack(a: Arena, foot: Vector3, H: float, R: float, seed_: float, hea
 		rows.append(row)
 	var b := Parts.Builder.new(); b.skin(rows, Color(1, 0, 1, 0), Vector2.ZERO, Transform3D(Basis(), foot), false)
 	for i in b.v.size(): b.c[i] = Color(1.0 + 0.2 * nz.get_noise_3dv(b.v[i] * 3.0), 0.0, clampf(0.75 + 0.35 * b.n[i].y, 0.35, 1.0), 0.0)
-	var mi := MeshInstance3D.new(); mi.mesh = b.done_lod(); mi.material_override = a._ground_mat(); a._solid.add_child(mi)
-	if head <= 0.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return
-	var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(b.v); a._hit(sh, Transform3D.IDENTITY); a._taken.append([Vector3(foot.x, a.height(foot.x, foot.z), foot.z), R * 1.35]); var l := []
-	for k in 16: var an := k * 2.4; var t := 0.62 + 0.30 * fmod(k * 0.37, 1.0); var c: PackedVector3Array = rows[int(t * n)]; var q := foot + c[int(an / TAU * C) % C]; l.append([q, 2.0 + 5.0 * fmod(k * 0.61, 1.0), Vector3(cos(an), 0, sin(an))])
-	hang(a, l); for k in 5: var an := k * 1.9; a.perches.append(foot + lean + Vector3(cos(an) * R * 0.34, H * 0.985 - 0.6, sin(an) * R * 0.34))
+	return [b, rows, lean]
 
 ## A flat-topped rock from dev/forge_spires.gd, its top at a given height.
 static func table(a: Arena, q: Array) -> void:
@@ -286,7 +302,7 @@ static func shard(a: Arena, at: Vector3, R: float, seed_: float, turn: Basis) ->
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _crown(); mm.instance_count = trees.size(); for i in trees.size(): mm.set_instance_transform(i, trees[i])
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = mm; tm.material_override = a._leaf_mat(true, t0.low, t0.high, 0.0, 2000.0); tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(tm)
 	for k in 2: # what somebody built there
-		var an := r.randf() * TAU; var p: Vector3 = top.call(an, r.randf_range(0.2, 0.6)); var d := a._design(["tower", "ruin", "arch", "obelisk"][int(seed_ * 7.0 + k) % 4], 0, ""); a._show(d.kit, f * Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * (0.7 + R * 0.016)), p), "", d, true)
+		var an := r.randf() * TAU; var p: Vector3 = top.call(an, r.randf_range(0.2, 0.6)); var d := a._design(["tower", "ruin", "arch", "obelisk"][int(seed_ * 7.0 + k) % 4], 0, ""); a._show_design(d, f * Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * (0.7 + R * 0.016)), p), "", true)
 	if int(seed_ * 10.0) % 3 != 2: # the river
 		var an := seed_ * 2.0; var wide := R * 0.13; var b := Parts.Builder.new(); var rows := []; var side := Vector3(-sin(an), 0, cos(an)); var lip: Vector3 = top.call(an, 1.0); var out := Vector3(cos(an), 0, sin(an))
 		for i in 22:

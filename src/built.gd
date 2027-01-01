@@ -375,9 +375,12 @@ static func mat_for(a: Arena, part: String) -> Material: return a._build_mat("")
 ## Many copies of one small design. xs: [transform to draw it with, transform for its solid parts].
 static func lot(a: Arena, what: String, variant: int, xs: Array, reach: float, shadow := true) -> void:
 	if xs.is_empty(): return
-	var d := a._design(what, variant, ""); var T := xs.map(func(x: Array) -> Transform3D: return x[0])
-	if not d.has("lod"): d.lod = d.kit.base.done_far(d.kit.far, 0.075) if d.kit.far.v.size() else (d.kit.base.done() if what == "slabs" else d.kit.base.done_lod()) # thinned out by machine, a wall comes apart: walls bring their own far version
-	a._multi(d.lod, mat_for(a, "base"), T, reach, shadow); if d.det: a._multi(d.det, mat_for(a, "det"), T, 38.0)
+	var d := a._design(what, variant, ""); var T := xs.map(func(x: Array) -> Transform3D: return x[0]); var mat := mat_for(a, "base")
+	a._later(a, func() -> Array[Node]:
+		a._drawn(d)
+		if not d.has("lod"): d.lod = d.kit.base.done_far(d.kit.far, 0.075) if d.kit.far.v.size() else (d.kit.base.done() if what == "slabs" else d.kit.base.done_lod()) # thinned out by machine, a wall comes apart: walls bring their own far version
+		var out := a._many(d.lod, mat, T, reach, shadow); if d.det: out.append_array(a._many(d.det, mat, T, 38.0))
+		return out)
 	for x: Array in xs: for s: Array in d.boxes: a._hit(s[0], x[1] * s[1])
 
 static func trail(a: Arena, f: Transform3D, d: Dictionary) -> void:
@@ -418,7 +421,7 @@ static func lay_out(a: Arena) -> void:
 			xs.append([Transform3D(Basis(Vector3.UP, yaw), at), Transform3D(Basis(Vector3.UP, yaw), at)]); a._taken.append([at, 1.9])
 		lot(a, "solar", 0, xs, 230.0)
 	for q: Array in p.get("far", []): # [design, x, z, bearing, height, scale]
-		var d := a._design(q[0], 0, ""); a._show(d.kit, Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])).scaled(Vector3.ONE * float(q[5])), Vector3(q[1], q[4], q[2])), "", d, true)
+		var d := a._design(q[0], 0, ""); a._show_design(d, Transform3D(Basis(Vector3.UP, deg_to_rad(q[3])).scaled(Vector3.ONE * float(q[5])), Vector3(q[1], q[4], q[2])), "", true)
 
 ## Runs of wall modules along a line, following the ground.
 static func _run(a: Arena, P: PackedVector3Array, ends := true) -> Array: # [drawn, solid] every three metres

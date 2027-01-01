@@ -20,7 +20,10 @@ Everything is generated in code: no editor scenes, no art files except the scann
     G=~/.local/share/godot-4.8/godot
     timeout 170 $G --headless --path . --import            # once, and after adding a class_name file, shader or image
     bash dev/check.sh                                      # parse check of every script; must print "all scripts parse"
-    timeout 170 $G --headless --path . -- --test           # the game's own checks; must end with 0 failed
+    timeout 600 $G --headless --fixed-fps 120 --path . -- --test     # the game's own checks; must end with 0 failed. About two minutes:
+                                                           # every picture is 1/120 s of game time and nobody waits for the clock. Two to a tick, so that
+                                                           # a button counts in the tick it is pressed in; with 60 it comes one later, and a check notices
+    dev/twin.sh DIR [OLD]                                  # all arenas bit for bit, held against an earlier DIR: for work on how they are built
     $G --headless --fixed-fps 60 --path . -- --sandbox --soak --secs=30 [--map=N] [--cruel]     # nothing may freeze or escape
     T=60 /home/deck/Projects/bonk-bots-work/tool/gs.sh 1600x1000 dev/studio.gd                  # any dev script on the GPU, no window
     /home/deck/Projects/bonk-bots-work/tool/gpu.sh dev/shoot.sh OUTDIR NAME --map=N --secs=14   # the real match on the GPU, with stills and fps

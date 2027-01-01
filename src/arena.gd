@@ -55,14 +55,13 @@ func fit() -> void:
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc
 
 func setup(c: Dictionary) -> void:
-	cfg = c; kind = c.kind; grav = c.grav; deadly = cfg.has("burn")
+	cfg = c; kind = c.kind; grav = c.grav; _worn = 0.0 if kind == "halls" else float(cfg.get("paths", 1.0)); deadly = cfg.has("burn")
 	get_viewport().use_occlusion_culling = false; get_viewport().fsr_sharpness = 0.25; fit(); get_window().size_changed.connect(fit)
 	rng.seed = c.seed
 	noise.seed = c.seed; noise.frequency = 0.012; noise.fractal_octaves = 3
 	_solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0
 	_solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_solid)
-	_seen = StaticBody3D.new(); _seen.collision_layer = SEEN; _seen.collision_mask = 0; _seen.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_seen)
+	_seen = StaticBody3D.new(); _seen.collision_layer = SEEN; _seen.collision_mask = 0; _seen.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # both are put together before the world sees them: many times quicker
 	_loose = Kit.new(cfg, c.seed)
 	_environment()
 	match kind:
@@ -74,14 +73,60 @@ func setup(c: Dictionary) -> void:
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
 	if not kind in ["halls", "stack"]: _backdrop(); Footing.lay(self)
-	Archon.build(self); if kind == "terrain" and cfg.has("vista") and not heavy_spots.is_empty(): lull = Lull.new(self); add_child(lull)
+	Archon.build(self)
 	_motes()
 	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
+	_gather()
+	if kind == "terrain" and cfg.has("vista") and not heavy_spots.is_empty(): lull = Lull.new(self); add_child(lull) # it asks what stands where
+
+## Work for all of the processor's cores at once: f(from, to) for each stretch of 0..n, and what they return, in order.
+## Only for what looks things up and changes nothing that others can see. Never dice: they have to fall in the same order on every Deck.
+static func share(n: int, f: Callable, least := 16) -> Array:
+	var k := clampi(n / least, 1, OS.get_processor_count() * 3); var out := []; out.resize(k)
+	if k == 1: out[0] = f.call(0, n); return out
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = f.call(n * i / k, n * (i + 1) / k), k, -1, true)); return out
+## The same without waiting: what it returns has to be called to get the results.
+static func begin(n: int, f: Callable, least := 16) -> Callable:
+	var k := clampi(n / least, 1, OS.get_processor_count() * 3); var out := []; out.resize(k)
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = f.call(n * i / k, n * (i + 1) / k), k, -1, true)
+	var open := [true]; return func() -> Array:
+		if open[0]: open[0] = false; WorkerThreadPool.wait_for_group_task_completion(job)
+		return out
+
+var _late: Array = [] # what is still being worked on: [whose children they will be, before which of them, what hands over the finished nodes]
+var _banks: Array = []; var _banked := 0 # banks of soil being worked out, and how many feet they cover
+var _laid := func() -> void: pass # the banks of soil, which are also stood on
+var _soon: Array = [] # solid shapes whose faces are still being worked out: [shape, what hands them over]
+var _heaps: Array = [] # bodies with so many shapes that the world takes its time over them
+## For what other cores are working on: the nodes that `make` returns go where they would have gone if they had been ready by now.
+func _later(home: Node, make: Callable) -> void: _late.append([home, home.get_child_count(), make])
+
+func _faces() -> void:
+	for e: Array in _soon: e[0].set_faces(e[1].call()[0])
+	_soon.clear()
+
+## The last step: the world takes in the big heaps of shapes while the others finish, then everything gets its place.
+func _gather() -> void:
+	_faces()
+	for b: Node in _heaps: add_child(b)
+	_laid.call()
+	var homes := [_solid, self]; for e: Array in _late: if not e[0] in homes: homes.push_front(e[0])
+	for home: Node in homes:
+		var more := 0
+		for e: Array in _late:
+			if e[0] != home: continue
+			for n: Node in e[2].call():
+				if n.get_parent() == null: home.add_child(n)
+				home.move_child(n, e[1] + more); more += 1
+	add_child(_solid); move_child(_solid, 0); add_child(_seen); move_child(_seen, 1); _late.clear(); _heaps.clear(); _banks.clear(); _laid = func() -> void: pass
 
 # ---------------------------------------------------------------- questions
 
 func body_at(p: Vector3) -> int:
 	var best := 0; var bd := INF
+	if _ball.size():
+		for i in _ball.size(): var d := p.distance_to(_ball[i]) - _ball_r[i]; if d < bd: bd = d; best = i
+		return best
 	for i in bodies.size():
 		var d: float = p.distance_to(bodies[i].c) - bodies[i].r
 		if d < bd: bd = d; best = i
@@ -240,26 +285,37 @@ func _environment() -> void:
 	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
-## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
-func _sheet(st: Dictionary, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> void:
-	var W := nx + 3; var at: int = st.v.size()
-	var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var F := PackedVector3Array()
-	for y in ny + 1:
+const ROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+static func _sheet_rows(y0: int, y1: int, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> Array:
+	var W := nx + 3; var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var sg := -1.0 if flip else 1.0
+	for y in range(y0, y1):
 		for x in nx + 1:
-			var i := (y + 1) * W + x + 1; var n := (P[i + W] - P[i - W]).cross(P[i + 1] - P[i - 1]).normalized() * (-1.0 if flip else 1.0)
-			V.append(P[i]); N.append(n); var c: Color = shade.call(P[i], n); var open := 0.0 # how much sky this point can see past its neighbours
-			for o: Vector2i in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]:
-				var worst := 0.0
-				for r: int in [1, 3, 6]: var d := P[(clampi(y + o.y * r, -1, ny + 1) + 1) * W + clampi(x + o.x * r, -1, nx + 1) + 1] - P[i]; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+			var i := (y + 1) * W + x + 1; var p := P[i]; var n := (P[i + W] - P[i - W]).cross(P[i + 1] - P[i - 1]).normalized() * sg
+			V.append(p); N.append(n); var c: Color = shade.call(p, n); var open := 0.0 # how much sky this point can see past its neighbours
+			for o in ROUND:
+				var worst := 0.0; var d := P[(clampi(y + o.y, -1, ny + 1) + 1) * W + clampi(x + o.x, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+				d = P[(clampi(y + o.y * 3, -1, ny + 1) + 1) * W + clampi(x + o.x * 3, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+				d = P[(clampi(y + o.y * 6, -1, ny + 1) + 1) * W + clampi(x + o.x * 6, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
 				open += (1.0 - worst) * 0.125
 			c.b = clampf(open * 1.15 - 0.10, 0.0, 1.0); C.append(c)
-	for y in ny:
+	return [V, N, C]
+
+## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
+func _sheet(st: Dictionary, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> void:
+	var W := nx + 3; var at: int = st.v.size(); var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var F := PackedVector3Array()
+	for r: Array in share(ny + 1, _sheet_rows.bind(P, nx, ny, flip, shade), maxi(1, 1500 / (nx + 1))): V.append_array(r[0]); N.append_array(r[1]); C.append_array(r[2])
+	for r: Array in share(ny, _sheet_faces.bind(at, V, nx, flip), maxi(1, 1500 / (nx + 1))): I.append_array(r[0]); F.append_array(r[1])
+	st.v.append_array(V); st.n.append_array(N); st.c.append_array(C); st.i.append_array(I); st.f.append_array(F)
+
+static func _sheet_faces(y0: int, y1: int, at: int, V: PackedVector3Array, nx: int, flip: bool) -> Array:
+	var I := PackedInt32Array(); var F := PackedVector3Array(); I.resize(nx * (y1 - y0) * 6); F.resize(nx * (y1 - y0) * 6); var j := 0
+	for y in range(y0, y1):
 		for x in nx:
 			var a := y * (nx + 1) + x; var b := a + 1; var d := a + nx + 1; var c := d + 1
 			var q := [a, b, c, a, c, d] if (x + y) % 2 else [a, b, d, b, c, d]
 			if flip: q = [a, c, b, a, d, c] if (x + y) % 2 else [a, d, b, b, d, c]
-			for k: int in q: I.append(at + k); F.append(V[k])
-	st.v.append_array(V); st.n.append_array(N); st.c.append_array(C); st.i.append_array(I); st.f.append_array(F)
+			for k: int in q: I[j] = at + k; F[j] = V[k]; j += 1
+	return [I, F]
 
 func _land(st: Dictionary, twosided := false, core := Vector3.ZERO) -> void:
 	var a := []; a.resize(Mesh.ARRAY_MAX)
@@ -304,10 +360,12 @@ func _decal_mat() -> ShaderMaterial:
 	return _mats.decal
 
 ## Trodden ground: a web of tracks, 1 in the middle of one.
+var _worn := 1.0 # how much there is of paths
 func path_at(p: Vector3) -> float:
-	if kind == "halls" or cfg.get("paths", 1.0) <= 0.0: return 0.0
+	if _worn <= 0.0: return 0.0
+	if _track.size(): return _track[(clampi(roundi((p.z + _reach) / _step), -1, _wide - 2) + 1) * _wide + clampi(roundi((p.x + _reach) / _step), -1, _wide - 2) + 1] # see Land.worn
 	if land and land.p.size(): return land.worn(p.x, p.z)
-	var q := p * 0.5 if not _level() else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if _level() else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
+	var q := p * 0.5 if not _level() else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if _level() else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * _worn
 
 func _shade(p: Vector3, _n: Vector3) -> Color:
 	return Color(1.0 + 0.16 * noise.get_noise_3dv(p * 9.0), path_at(p), 1.0)
@@ -343,7 +401,7 @@ static func frame(pos: Vector3, up: Vector3, yaw := 0.0) -> Transform3D:
 func _box(f: Transform3D, at: Vector3, size: Vector3, col := 0, rot := Vector3.ZERO, solid := true) -> void:
 	var xf := f * Transform3D(Basis.from_euler(rot), at)
 	if _rec != null:
-		_rec.kit.block(xf, size, col, -at.y if rot == Vector3.ZERO else -99.0)
+		_rec.blocks.append([xf, size, col, -at.y if rot == Vector3.ZERO else -99.0])
 		if solid: var s := BoxShape3D.new(); s.size = size; _rec.boxes.append([s, xf])
 		return
 	_loose.block(xf, size, col)
@@ -360,7 +418,11 @@ func _spot(f: Transform3D, at: Vector3) -> void:
 	if _rec != null: _rec.spots.append(at)
 	else: item_spots.append({pos = f * at, up = f.basis.y})
 
-func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void:
+func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void: for n in _shown(k, f, theme, d, far): _solid.add_child(n)
+## The same for a design that may still be on the drawing board.
+func _show_design(d: Dictionary, f: Transform3D, theme: String, far := false) -> void: _build_mat(theme); _later(_solid, func() -> Array[Node]: return _shown(d.kit, f, theme, d, far))
+func _shown(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> Array[Node]:
+	var out: Array[Node] = []; _drawn(d)
 	if d.is_empty():
 		for part: String in ["base", "det", "dec", "vine"]: d[part] = k.get(part).done() if k.get(part).v.size() else null
 	for part: String in ["base", "det", "dec", "vine"]:
@@ -372,39 +434,52 @@ func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void
 		if part != "base" or far or d.get("plain", false): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part == "det": mi.visibility_range_end = 42.0; mi.visibility_range_end_margin = 2.0 # so nothing blinks for somebody who stands right at the edge
 		elif part != "base": mi.visibility_range_end = 75.0; mi.visibility_range_end_margin = 2.0
-		_solid.add_child(mi)
+		out.append(mi)
+	return out
 
 func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
-		var d := {boxes = [], veils = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
+		var d := {blocks = [], boxes = [], veils = [], spots = [], heavy = [], soon = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
 		d.kit.loose = kind in ["terrain", "belt", "isles"]
 		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
 		if not city: _blocks(what, Transform3D.IDENTITY)
-		_rec = null
-		if city: Facade.draw(d.kit, what, variant)
-		elif not what.begins_with("wall_") and not what.begins_with("lid_"): d.kit.dress(what)
-		else: d.kit.panel(what, variant)
-		d.lamps = d.kit.lamps; d.plain = what in Facade.FLUSH
-		for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
-		if d.kit.whole: d.base = d.kit.whole
-		_cache[key] = d
+		_rec = null; _soon.append_array(d.soon); d.plain = what in Facade.FLUSH; _cache[key] = d
+		if city or what.begins_with("horn"): _draw(d.kit, d.blocks, what, variant); d.job = -1 # these bring finished meshes, which is nothing for another core
+		else: d.job = WorkerThreadPool.add_task(_draw.bind(d.kit, d.blocks, what, variant), true)
 	return _cache[key]
+
+## What a design looks like. It has dice of its own and touches nothing but its kit, so any core can do it.
+static func _draw(k: Kit, blocks: Array, what: String, variant: int) -> void:
+	for b: Array in blocks: k.block(b[0], b[1], b[2], b[3])
+	if Facade.has(what): Facade.draw(k, what, variant)
+	elif not what.begins_with("wall_") and not what.begins_with("lid_"): k.dress(what)
+	else: k.panel(what, variant)
+
+## Waits for the drawing of a design, if need be, and makes its meshes.
+func _drawn(d: Dictionary) -> void:
+	if not d.has("job"): return
+	if d.job >= 0: WorkerThreadPool.wait_for_task_completion(d.job)
+	d.erase("job"); d.lamps = d.kit.lamps
+	for part: String in ["base", "det", "dec", "vine"]: d[part] = d.kit.get(part).done() if d.kit.get(part).v.size() else null
+	if d.kit.whole: d.base = d.kit.whole
 
 ## Places one structure. Its design is drawn the first time and shared after that.
 func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> void:
-	var d := _design(what, rng.randi() % variants, theme)
-	_show(d.kit, f, theme, d)
+	var d := _design(what, rng.randi() % variants, theme); _show_design(d, f, theme)
 	for b: Array in d.boxes: _hit(b[0], f * b[1])
 	for b: Array in d.veils: var cs := CollisionShape3D.new(); cs.shape = b[0]; cs.transform = f * b[1]; _seen.add_child(cs)
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
 	for p: Vector3 in d.heavy: heavy_spots.append({pos = f * p, up = f.basis.y})
 	if d.has("trails"): Built.trail(self, f, d)
-	if d.kit.strewn.size(): _settle(d.kit, f, theme)
-	for l: Array in d.lamps: _lamp(f * l[0], Color(l[2] if l.size() > 2 else _theme(theme).build[2]), l[1], 11.0 if kind != "stack" else 8.0)
+	_later(_solid, func() -> Array[Node]: return _settle(d.kit, f, theme) if d.kit.strewn.size() else ([] as Array[Node]))
+	_later(self, func() -> Array[Node]:
+		var out: Array[Node] = []
+		for l: Array in d.lamps: out.append(_light(f * l[0], Color(l[2] if l.size() > 2 else _theme(theme).build[2]), l[1], 11.0 if kind != "stack" else 8.0))
+		return out)
 
 ## Loose stones round a structure, each one a little way into the ground that is really under it.
-func _settle(k: Kit, f: Transform3D, theme: String) -> void:
+func _settle(k: Kit, f: Transform3D, theme: String) -> Array[Node]:
 	var b := Parts.Builder.new(); var inv := f.affine_inverse()
 	for e: Array in k.strewn:
 		var p: Vector3 = f * (e[0] as Vector3); var up := Vector3.UP; var s: Vector3 = e[1]
@@ -416,11 +491,12 @@ func _settle(k: Kit, f: Transform3D, theme: String) -> void:
 			up = Vector3(height(p.x - 0.5, p.z) - height(p.x + 0.5, p.z), 1.0, height(p.x, p.z - 0.5) - height(p.x, p.z + 0.5)).normalized()
 		if up.dot(f.basis.y.normalized()) < 0.8: continue # nothing lies on the face of a cliff
 		k.bx(b, Transform3D(Basis(Quaternion(Vector3.UP, inv.basis * up)), inv * p), Vector3(0, s.y * 0.2, 0), s, e[2], e[3], 0.06, e[4])
-	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.transform = f; mi.material_override = _build_mat(theme); mi.visibility_range_end = 110.0; mi.visibility_range_end_margin = 3.0; _solid.add_child(mi)
+	var mi := MeshInstance3D.new(); mi.mesh = b.done(); mi.transform = f; mi.material_override = _build_mat(theme); mi.visibility_range_end = 110.0; mi.visibility_range_end_margin = 3.0; return [mi]
 
-func _lamp(p: Vector3, c: Color, e: float, r: float) -> void:
+func _lamp(p: Vector3, c: Color, e: float, r: float) -> void: add_child(_light(p, c, e, r))
+func _light(p: Vector3, c: Color, e: float, r: float) -> OmniLight3D:
 	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e * 1.6; l.omni_range = r; l.omni_attenuation = 1.2; l.light_specular = 1.2 if kind != "halls" else 0.35
-	l.distance_fade_enabled = true; l.distance_fade_begin = cfg.get("lamp_far", 38.0); l.distance_fade_length = l.distance_fade_begin * 0.37; add_child(l)
+	l.distance_fade_enabled = true; l.distance_fade_begin = cfg.get("lamp_far", 38.0); l.distance_fade_length = l.distance_fade_begin * 0.37; return l
 
 func _blocks(what: String, f: Transform3D) -> void:
 	match what:
@@ -560,8 +636,9 @@ static func _pad_shape(how: String) -> Array: # [frame, lit face with UV -1..1]
 ## Is this knee-deep in lava?
 func hot(p: Vector3) -> bool: return p.y < float(cfg.get("lava", -99.0)) + 0.25 if city else cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
 
-func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void:
-	if xs.is_empty(): return
+func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void: for n in _many(mesh, mat, xs, reach, shadow): add_child(n)
+func _many(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> Array[Node]:
+	var out: Array[Node] = []
 	var cells := {} # split by area so whole patches can be skipped
 	for x: Transform3D in xs: cells.get_or_add(Vector3i((x.origin / 24.0).floor()), []).append(x)
 	for c: Vector3i in cells:
@@ -570,7 +647,8 @@ func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false)
 		for i in l.size(): mm.set_instance_transform(i, Transform3D(l[i].basis, l[i].origin - mid))
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = reach; mi.visibility_range_end_margin = 2.0
 		if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		out.append(mi)
+	return out
 
 func _place_at(s: Dictionary, k0: float, k1: float) -> Transform3D:
 	var f := frame(s.pos, s.up, rng.randf() * TAU); return Transform3D(f.basis.scaled(Vector3.ONE * rng.randf_range(k0, k1)), f.origin)
@@ -620,37 +698,51 @@ func _grass(spots: Array) -> void:
 		for k in 3: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 3 + 0.2 + v) * Basis(Vector3.RIGHT, 0.14 * (k - 1)), Vector3(cos(k * 2.1 + v), -0.07, sin(k * 2.1 + v)) * 0.17), 0.80 + 0.10 * k, [0.66, 0.50, 0.74][v] + k * 0.06, 0.8 + k * 0.1, 1.0, 1.0, CARD.hay if v == 2 else CARD.grass)
 		_multi(b.done(), mat, piles[v], 62.0)
 
+func _meadow_rows(z0: int, z1: int, n: int, st: float, size: float, wet: float, y: PackedFloat32Array, lush: PackedFloat64Array, full: Array) -> PackedFloat32Array:
+	var d := PackedFloat32Array(); d.resize((z1 - z0) * n * 2); var k := 0; var last := n * n - 1; var green := lush.size() > 0
+	for z in range(z0, z1):
+		for x in n:
+			var i := z * n + x; var h := y[i]; d[k] = h; k += 2
+			if green and lush[i] == 0.0 or h <= wet + 0.25: continue # nothing grows here, whatever else is true of it
+			var gx := (y[mini(i + 1, last)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, last)] - y[maxi(i - n, 0)]) / (2.0 * st); var flat_ := smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz))
+			if flat_ == 0.0: continue
+			d[k - 1] = clampf(1.0 - path_at(Vector3((x + 0.5) * st - size * 0.5, h, (z + 0.5) * st - size * 0.5)) * 1.5, 0.0, 1.0) * flat_ * smoothstep(wet + 0.25, wet + 0.7, h) * (lush[i] if green else 1.0)
+	for t: Array in full: # nothing grows through a floor
+		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
+		if r < 2.2 and t.size() < 3: continue
+		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
+		for z in range(maxi(z0, int(a.z - r / st)), mini(z1, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[((z - z0) * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
+	return d
+
 ## Dense low cover around the camera (terrain only): see shaders/meadow.gdshader.
 func _meadow() -> void:
 	if not cfg.has("meadow"): return
 	var g: Dictionary = cfg.meadow; var n := 384; var size: float = half.x * 2.0 + 5.0; var d := PackedFloat32Array(); d.resize(n * n * 2); var st := size / n; var wet: float = cfg.get("water", -99.0); var y := PackedFloat32Array(); y.resize(n * n)
-	for z in n: for x in n: y[z * n + x] = height((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5) if isles == null else isles.wide((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5)
-	for z in n:
-		for x in n:
-			var i := z * n + x; var px := (x + 0.5) * st - size * 0.5; var pz := (z + 0.5) * st - size * 0.5; var gx := (y[mini(i + 1, n * n - 1)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, n * n - 1)] - y[maxi(i - n, 0)]) / (2.0 * st)
-			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i]) * (1.0 if isles == null else isles.lush(px, pz))
-	for t: Array in _taken: # nothing grows through a floor
-		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
-		if r < 2.2 and t.size() < 3: continue
-		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
-		for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
-	var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
-	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): _mats[k].set_shader_parameter("land", tx); _mats[k].set_shader_parameter("land_size", size); _mats[k].set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
-	_meadow_show(tx, size)
+	var lush := PackedFloat64Array(); y.clear()
+	for r: Array in share(n, (isles.strip if isles else land.strip).bind(n, st, size)): y.append_array(r[0]); if isles: lush.append_array(r[1])
+	var rows := begin(n, _meadow_rows.bind(n, st, size, wet, y, lush, _taken.duplicate())); var walls := []
+	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): walls.append(_mats[k])
+	_later(self, func() -> Array[Node]:
+		d.clear(); for r: PackedFloat32Array in rows.call(): d.append_array(r)
+		var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
+		for m: ShaderMaterial in walls: m.set_shader_parameter("land", tx); m.set_shader_parameter("land_size", size); m.set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
+		return [_meadow_show(tx, size)])
 
 ## The same on the inside of a cylinder: around it, and along it.
 func _meadow_round() -> void:
 	var R: float = cfg.radius; var L: float = cfg.length; var na := 512; var nz := 320; var d := PackedFloat32Array(); d.resize(na * nz * 2)
-	for z in nz:
-		for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := (z * na + x) * 2; d[i] = R - Vector2(p.x, p.y).length(); d[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+	d.clear(); for r: PackedFloat32Array in share(nz, func(z0: int, z1: int) -> PackedFloat32Array:
+		var d_ := PackedFloat32Array(); d_.resize((z1 - z0) * na * 2)
+		for z in range(z0, z1): for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := ((z - z0) * na + x) * 2; d_[i] = R - Vector2(p.x, p.y).length(); d_[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+		return d_): d.append_array(r)
 	for t: Array in _taken:
 		var r: float = float(t[1]) * 0.72; if r < 2.2: continue
 		var q: Vector3 = t[0]; var ax := (q.z / L + 0.5) * nz; var cx := fposmod(atan2(q.y, q.x), TAU) / TAU * na; var sx := TAU * R / na; var sz := L / nz
 		for z in range(maxi(0, int(ax - r / sz)), mini(nz, int(ax + r / sz) + 2)): for x in range(int(cx - r / sx) - 1, int(cx + r / sx) + 2): d[(z * na + posmod(x, na)) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2((x + 0.5 - cx) * sx, (z + 0.5 - ax) * sz).length())
-	var m := _meadow_show(ImageTexture.create_from_image(Image.create_from_data(na, nz, false, Image.FORMAT_RGF, d.to_byte_array())), L * 2.0); var c: float = cfg.meadow.get("cell", 0.40)
+	var mi := _meadow_show(ImageTexture.create_from_image(Image.create_from_data(na, nz, false, Image.FORMAT_RGF, d.to_byte_array())), L * 2.0); var c: float = cfg.meadow.get("cell", 0.40); var m: ShaderMaterial = mi.material_override; add_child(mi)
 	m.set_shader_parameter("round_r", R); m.set_shader_parameter("long_", L); m.set_shader_parameter("cell", TAU * R / roundf(TAU * R / c))
 
-func _meadow_show(tx: Texture2D, size: float) -> ShaderMaterial:
+func _meadow_show(tx: Texture2D, size: float) -> MultiMeshInstance3D:
 	var g: Dictionary = cfg.meadow
 	var side: int = 84 if Game.data.set.get("detail", 1) == 0 else int(g.get("side", 124))
 	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -660,7 +752,7 @@ func _meadow_show(tx: Texture2D, size: float) -> ShaderMaterial:
 	for k: String in ["tall", "dry", "bloom", "lay", "much", "desert", "sere"]: if g.has(k): m.set_shader_parameter(k, float(g[k]))
 	for k: String in ["high", "straw"]: if g.has(k): m.set_shader_parameter(k, Color(g[k]))
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st2.commit(); mm.instance_count = side * side; var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.custom_aabb = AABB(Vector3(-size, -60, -size), Vector3(size * 2, 160, size * 2)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(mi); return m
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; return mi
 
 ## Two kinds of tree: a round broadleaf hung with creepers, and a flat-topped feathery one.
 func _trees(spots: Array) -> void:
@@ -751,16 +843,21 @@ func _backdrop() -> void:
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
 		if e[0] == "islet" and kind in ["belt", "isles"]:
-			var was := get_children() + _solid.get_children(); Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5]))
+			var was := get_children() + _solid.get_children(); var late := _late.size(); Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5]))
 			if kind == "isles" and Vector3(sin(a), 0, cos(a)).dot(Vector3(sun.global_basis.z.x, 0, sun.global_basis.z.z).normalized()) > 0.5: # it hangs in front of the sun, and shadows don't reach that far: the light would come out on this side in patches
 				sun.light_cull_mask &= ~UNLIT; for m: Node in get_children() + _solid.get_children(): if m is GeometryInstance3D and not m in was: m.layers = UNLIT
+				for l: Array in _late.slice(late): var make: Callable = l[2]; l[2] = func() -> Array[Node]: return _unlit(make.call())
 			continue
 		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
 		if kind == "terrain" and e[0] == "spire":
 			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)
 			continue
 		var d := _design(e[0], 0, ""); var at := Vector3(sin(a) * e[2], e[3], cos(a) * e[2])
-		_show(d.kit, Transform3D((Basis(Vector3.UP, a + PI + float(e[7] if e.size() > 7 else 0.0)) * Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])).scaled_local(Vector3.ONE * float(e[4])), at), "", d, true)
+		_show_design(d, Transform3D((Basis(Vector3.UP, a + PI + float(e[7] if e.size() > 7 else 0.0)) * Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])).scaled_local(Vector3.ONE * float(e[4])), at), "", true)
+
+func _unlit(l: Array[Node]) -> Array[Node]:
+	for m: GeometryInstance3D in l: m.layers = UNLIT
+	return l
 
 func _motes() -> void: # pollen, snow, embers: whatever is in the air
 	if not cfg.has("motes"): return
@@ -781,6 +878,10 @@ func _process(_dt: float) -> void:
 # ---------------------------------------------------------------- belt
 
 func _surf(i: int, dir: Vector3) -> Vector3:
+	if _ball.size(): # the same from tables, see height
+		var R := _ball_r[i]; var even := 1.0; var c := _ball[i]
+		for k in range(_even[i], _even[i + 1]): even = minf(even, smoothstep(3.0, 9.0, dir.angle_to(_evens[k]) * R))
+		return c + dir * (R + noise.get_noise_3dv(dir * R * 2.6 + c) * R * _amp * 2.4 * even)
 	var b: Dictionary = bodies[i]; var r: float = b.r
 	var flat := 1.0
 	for q: Vector3 in b.flats: flat = minf(flat, smoothstep(3.0, 9.0, dir.angle_to(q) * r))
@@ -830,6 +931,7 @@ func _make_belt() -> void:
 				var up_: Vector3 = e[2].rotated(ax, 5.0 / e[3].r); var p: Vector3 = e[3].c + up_ * (e[3].r + 0.1)
 				var land: Vector3 = e[4].c + (-e[2]).rotated(ax, -5.0 / e[4].r) * e[4].r
 				e[3].flats.append(up_); links[e[0]][e[1]] = p; _pad(p, up_, _lob(p + up_ * 1.25, land, e[1]))
+	_take_bodies()
 	for i in n: # hop table by breadth-first search
 		var from := []; from.resize(n); from.fill(-1); from[i] = i
 		var q := [i]
@@ -856,7 +958,7 @@ func _make_belt() -> void:
 		for k in int(r * 2.2):
 			var d := _rand_dir(); var p := _surf(i, d)
 			if _free(p, 0.5): scatter.append({pos = p, up = d})
-	_scatter(scatter); _flora(func():
+	Footing.start(self); _scatter(scatter); _flora(func():
 		var i := rng.randi() % n; if rng.randf() > pow(float(bodies[i].r) / float(bodies[0].r), 2.0): return {}
 		var d := _rand_dir(); return {pos = _surf(i, d), up = d})
 	if cfg.has("turf"): _turf()
@@ -867,19 +969,29 @@ func _turf() -> void:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/turf.gdshader"); mat.set_shader_parameter("tex", _tex("leaves"))
 	for k: String in ["tall", "dry", "bloom", "sere", "reach"]: if g.has(k): mat.set_shader_parameter(k, float(g[k]))
 	for k: String in ["high", "straw"]: if g.has(k): mat.set_shader_parameter(k, Color(g[k]))
-	var tuft := _tuft(); var cell := 11.0
+	var tuft := _tuft(); var cell := 11.0; var rows := begin(1, _turf_at.bind(r, per, cell, _taken.duplicate()))
+	_later(self, func() -> Array[Node]:
+		var out: Array[Node] = []
+		for e: Array in rows.call()[0]:
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tuft; mm.instance_count = e[1].size() / 12; mm.buffer = e[1]
+			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = e[0]; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.visibility_range_end_margin = 2.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; out.append(mi)
+		return out)
+
+## Where it stands: [middle of a patch, its tufts] each. One throw of the dice hangs on the one before, so a single core does it all.
+func _turf_at(_from: int, _to: int, r: RandomNumberGenerator, per: float, cell: float, full: Array) -> Array:
+	var out := []
 	for i in bodies.size():
-		var c: Vector3 = bodies[i].c; var R: float = bodies[i].r; var n := int(12.566 * R * R * per); var near := _taken.filter(func(t): return float(t[1]) > 2.0 and (t[0] as Vector3).distance_to(c) < R * 1.4); var cells := {}; var loose := 0.8 / (R * sqrt(per))
+		var c: Vector3 = bodies[i].c; var R: float = bodies[i].r; var n := int(12.566 * R * R * per); var near := full.filter(func(t): return float(t[1]) > 2.0 and (t[0] as Vector3).distance_to(c) < R * 1.4); var cells := {}; var loose := 0.8 / (R * sqrt(per))
 		for k in n:
 			var y := 1.0 - 2.0 * (k + 0.5) / n; var q := sqrt(1.0 - y * y); var th := k * 2.39996323; var d := (Vector3(cos(th) * q, y, sin(th) * q) + Vector3(r.randf() - 0.5, r.randf() - 0.5, r.randf() - 0.5) * loose).normalized(); var p := _surf(i, d); var grow := 1.0 - path_at(p) * 1.5
 			if grow < 0.3 or noise.get_noise_3dv(p * 1.7) + r.randf() * 0.5 < 0.02: continue
 			var ok := true
 			for t: Array in near: if p.distance_squared_to(t[0]) < float(t[1]) * float(t[1]) * 0.42: ok = false; break
-			if ok: cells.get_or_add(Vector3i(((p - c) / cell).floor()), []).append([p, d, r.randf() * TAU])
-		for w: Vector3i in cells:
-			var l: Array = cells[w]; var mid := c + (Vector3(w) + Vector3.ONE * 0.5) * cell; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tuft; mm.instance_count = l.size()
-			for k in l.size(): var f := frame(l[k][0] - mid, l[k][1], l[k][2]); mm.set_instance_transform(k, f)
-			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = float(g.get("reach", 46.0)) + cell; mi.visibility_range_end_margin = 2.0; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+			if not ok: continue
+			var w := Vector3i(((p - c) / cell).floor()); if not cells.has(w): cells[w] = [c + (Vector3(w) + Vector3.ONE * 0.5) * cell, PackedFloat32Array()]
+			var f := frame(p - (cells[w][0] as Vector3), d, r.randf() * TAU); var x := f.basis.x; var u := f.basis.y; var z := f.basis.z; cells[w][1].append_array(PackedFloat32Array([x.x, u.x, z.x, f.origin.x, x.y, u.y, z.y, f.origin.y, x.z, u.z, z.z, f.origin.z]))
+		out.append_array(cells.values())
+	return out
 
 func _tuft() -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -934,20 +1046,38 @@ func _sphere(i: int, n: int) -> void:
 	var st := _fresh()
 	for ax: Basis in [Basis(), Basis(Vector3.UP, PI / 2), Basis(Vector3.UP, PI), Basis(Vector3.UP, -PI / 2), Basis(Vector3.RIGHT, PI / 2), Basis(Vector3.RIGHT, -PI / 2)]:
 		var g := PackedVector3Array()
-		for y in range(-1, n + 2):
-			for x in range(-1, n + 2):
-				g.append(_surf(i, (ax * Vector3(tan((x * 2.0 / n - 1.0) * PI / 4), tan((y * 2.0 / n - 1.0) * PI / 4), 1.0)).normalized()))
+		for r: PackedVector3Array in share(n + 3, func(from: int, to: int) -> PackedVector3Array:
+			var o := PackedVector3Array()
+			for y in range(from - 1, to - 1):
+				for x in range(-1, n + 2):
+					o.append(_surf(i, (ax * Vector3(tan((x * 2.0 / n - 1.0) * PI / 4), tan((y * 2.0 / n - 1.0) * PI / 4), 1.0)).normalized()))
+			return o, 6): g.append_array(r)
 		_sheet(st, g, n, n, true, _shade)
 	_land(st, false, bodies[i].c)
 
 # ---------------------------------------------------------------- terrain
 
-func height(x: float, z: float) -> float: return land.at(x, z) if land else (isles.at(x, z) if isles else 0.0)
+func height(x: float, z: float) -> float:
+	if _wide == 0: return land.at(x, z) if land else (isles.at(x, z) if isles else 0.0)
+	var n := _wide - 3; var fx := clampf((x + _reach) / _step, -1.0, n + 0.999); var fz := clampf((z + _reach) / _step, -1.0, n + 0.999); var ix := floori(fx); var iz := floori(fz); fx -= ix; fz -= iz # see Land.at
+	var i := (iz + 1) * _wide + ix + 1; var A := _high[i].y; var B := _high[i + 1].y; var D := _high[i + _wide].y; var C := _high[i + _wide + 1].y
+	if (ix + iz) & 1: return A + fx * (B - A) + fz * (C - B) if fx >= fz else A + fx * (C - D) + fz * (D - A)
+	return A + fx * (B - A) + fz * (D - A) if fx + fz <= 1.0 else C + (1.0 - fx) * (D - C) + (1.0 - fz) * (B - C)
+
+## The landscape's own tables, kept here as well. Everything that is asked of a RefCounted object, of a dictionary or of a small array made on the spot
+## counts references in memory that all cores share, and then four of them are slower than one. A node, and packed arrays of its own, are free of that.
+var _high := PackedVector3Array(); var _track := PackedFloat32Array(); var _tone := PackedColorArray(); var _wide := 0; var _step := 1.0; var _reach := 0.0
+var _ball := PackedVector3Array(); var _ball_r := PackedFloat64Array(); var _even := PackedInt32Array(); var _evens := PackedVector3Array(); var _amp := 0.0 # the same for the bodies of a belt
+func _take_bodies() -> void:
+	_amp = cfg.amp; _even.append(0)
+	for b: Dictionary in bodies: _ball_r.append(b.r); _evens.append_array(PackedVector3Array(b.flats)); _even.append(_evens.size())
+	for b: Dictionary in bodies: _ball.append(b.c)
+func _take_land() -> void: _high = land.g; _wide = land.W; _step = land.step; _reach = land.half; if land.p.size(): _track = land.track
 
 func _make_terrain() -> void:
 	var size: float = cfg.size; var half := size * 0.5; var m: float = cfg.mesa
 	limit = half + 30.0; self.half = Vector2.ONE * (half - 2.5); roof = 46.0 + float(cfg.mesa) + 24.0
-	land = Land.new(self); land.show()
+	land = Land.new(self); _take_land(); land.show(); _tone = land.tone
 	var pt := func(r: float) -> Vector3:
 		var x := rng.randf_range(-half * r, half * r); var z := rng.randf_range(-half * r, half * r)
 		return Vector3(x, height(x, z), z)
@@ -957,12 +1087,14 @@ func _make_terrain() -> void:
 		for k in 6: if absf(height(p.x + cos(k * TAU / 6) * r, p.z + sin(k * TAU / 6) * r) - p.y) > 1.6: return false
 		return true
 	if land.p.size():
-		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		var big := []; for q: Array in land.p.get("arches", []): big.append(Rock.arch_job(self, q))
+		var tall := land.p.get("stacks", []).map(func(q: Array) -> Array: return [Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4]]) as Array; var far := tall.map(func(q: Array) -> Callable: return Rock.stack_job(self, q[0], q[1], q[2], q[3], q[4]))
+		for k in big.size(): Rock.arch(self, land.p.arches[k], true, big[k])
 		for q: Array in land.p.get("tables", []): Rock.table(self, q)
-		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
+		for k in tall.size(): var q: Array = tall[k]; Rock.stack(self, q[0], q[1], q[2], q[3], q[4], far[k])
 		Built.lay_out(self); Rock.water(self)
 		var firm := _solid; _solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0; _solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a body of their own, put together before the world sees it: many times quicker
-		Rock.terrace(self); Rock.strew(self, float(cfg.get("rocks", 1.0))); add_child(_solid); _solid = firm
+		Rock.terrace(self); Rock.strew(self, float(cfg.get("rocks", 1.0))); var heap := _solid; _solid = firm; _heaps.append(heap); _later(self, func() -> Array[Node]: return [heap])
 	var made := 0
 	for t in 900: # launchers that throw you up to the high ground
 		if made >= int(land.p.get("pads", 12)): break
@@ -986,7 +1118,7 @@ func _make_terrain() -> void:
 		var p: Vector3 = pt.call(0.8)
 		if _free(p, 2.0) and level.call(p, 1.5):
 			spawns.append({pos = p + Vector3.UP * 0.4, up = Vector3.UP}); if t % 3 == 0: item_spots.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
-	_water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
+	Footing.start(self); _water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
 	for k in 420:
 		var p: Vector3 = pt.call(0.9)
 		if _free(p, 0.5): sc.append({pos = p, up = Vector3.UP})
@@ -997,20 +1129,38 @@ func _make_terrain() -> void:
 		var y := height(x, z); return {} if y < wet_y + 0.05 or (cfg.has("lava") and y < float(cfg.lava) + 0.5) else {pos = Vector3(x, y, z), up = Vector3.UP})
 	_meadow()
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
-	for z in grid_n:
+	var at := PackedVector3Array(); var cost := PackedFloat32Array()
+	for r: Array in share(grid_n, _grid_points, 4):
+		at.append_array(r[0]); cost.append_array(r[1])
+	for t: Array in _taken: # whoever walks there has to go round something
+		var c: Vector3 = t[0]; var r: float = t[1]; var x0 := c.x / grid_step + grid_n * 0.5; var z0 := c.z / grid_step + grid_n * 0.5; var w := r / grid_step
+		for z in range(maxi(0, floori(z0 - w)), mini(grid_n, ceili(z0 + w) + 1)):
+			for x in range(maxi(0, floori(x0 - w)), mini(grid_n, ceili(x0 + w) + 1)): var i := z * grid_n + x; if cost[i] == 1.0 and at[i].distance_to(c) < r: cost[i] = 4.0
+	for i in at.size(): grid.add_point(i, at[i], cost[i])
+	for r: PackedInt32Array in share(grid_n, _grid_ways.bind(at), 4): for k in range(0, r.size(), 2): grid.connect_points(r[k], r[k + 1], false)
+	for p: Dictionary in pads: _link(p) # let paths use launchers
+	_join_up(level)
+
+## Some rows of the path grid: [where, how unwelcome the ground itself is].
+func _grid_points(from: int, to: int) -> Array:
+	var at := PackedVector3Array(); var cost := PackedFloat32Array(); var lava: bool = cfg.has("lava")
+	for z in range(from, to):
 		for x in grid_n:
 			var wx := (x - grid_n * 0.5) * grid_step; var wz := (z - grid_n * 0.5) * grid_step
-			var p := Vector3(wx, height(wx, wz), wz)
-			grid.add_point(z * grid_n + x, p, 45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
-	for z in grid_n:
+			var p := Vector3(wx, height(wx, wz), wz); at.append(p); cost.append(45.0 if lava and hot(p) else 1.0)
+	return [at, cost]
+
+## Which neighbours can be walked to from there: from, to, from, to.
+func _grid_ways(from: int, to: int, at: PackedVector3Array) -> PackedInt32Array:
+	var out := PackedInt32Array(); var ways := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
+	for z in range(from, to):
 		for x in grid_n:
-			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			for o: Vector2i in ways:
 				var q := Vector2i(x, z) + o
 				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_n: continue
 				var i := z * grid_n + x; var j := q.y * grid_n + q.x
-				if _walkable(grid.get_point_position(i), grid.get_point_position(j)): grid.connect_points(i, j, false)
-	for p: Dictionary in pads: _link(p) # let paths use launchers
-	_join_up(level)
+				if _walkable(at[i], at[j]): out.append(i); out.append(j)
+	return out
 
 ## Launch pad at a that lands exactly on b, clearing whatever is in between.
 func _throw(a: Vector3, b: Vector3) -> void:
@@ -1020,9 +1170,9 @@ func _throw(a: Vector3, b: Vector3) -> void:
 	var vy := sqrt(2.0 * grav * (top - from.y)); var t := vy / grav + sqrt(2.0 * (top - b.y) / grav); var flat := b - from; flat.y = 0.0
 	_pad(a + Vector3.UP * 0.1, Vector3.UP, flat / t + Vector3.UP * vy, b)
 
-func _link(p: Dictionary) -> void:
-	var i := grid.get_closest_point(p.pos); var j := grid.get_closest_point(p.land)
-	if i != j: grid.connect_points(i, j, false)
+func _link(p: Dictionary) -> Array: # [from, to], or nothing if it is the same point
+	var i := grid.get_closest_point(p.pos); var j := grid.get_closest_point(p.land); if i == j: return []
+	grid.connect_points(i, j, false); return [i, j]
 
 func _flood(root: int, reverse: Array) -> Dictionary:
 	var seen := {root: true}; var q := [root]
@@ -1035,13 +1185,12 @@ func _flood(root: int, reverse: Array) -> Dictionary:
 ## Every place robots can end up must be reachable, and must have a way out. Adds launch pads where walking won't do.
 func _join_up(level: Callable) -> void:
 	var root := -1; var most := 0
-	for k in 8:
-		var c := grid.get_closest_point(spawns[k * spawns.size() / 8].pos); var n := _flood(c, []).size()
-		if n > most: most = n; root = c
+	for l: Array in share(8, func(from: int, to: int) -> Array: return range(from, to).map(func(k: int) -> Array: var c := grid.get_closest_point(spawns[k * spawns.size() / 8].pos); return [c, _flood(c, []).size()]), 1):
+		for e: Array in l: if e[1] > most: most = e[1]; root = e[0]
+	var rev := []; for i in grid.get_point_count(): rev.append([])
+	for i in grid.get_point_count(): for j in grid.get_point_connections(i): rev[j].append(i)
 	for attempt in 40:
-		var rev := []; for i in grid.get_point_count(): rev.append([])
-		for i in grid.get_point_count(): for j in grid.get_point_connections(i): rev[j].append(i)
-		var into := _flood(root, []); var out := _flood(root, rev); var fixed := false
+		var both := share(2, func(from: int, _to: int) -> Dictionary: return _flood(root, rev if from else []), 1); var into: Dictionary = both[0]; var out: Dictionary = both[1]; var fixed := false
 		for s: Dictionary in spawns + item_spots + heavy_spots:
 			var c := grid.get_closest_point(s.pos); var cut: bool = not into.has(c)
 			if not cut and out.has(c): continue
@@ -1055,7 +1204,9 @@ func _join_up(level: Callable) -> void:
 					var d := a.distance_to(grid.get_point_position(j))
 					if d > 16.0 and d < bd: bd = d; best = [i, j]
 			if best.is_empty(): continue
-			_throw(grid.get_point_position(best[0]), grid.get_point_position(best[1])); _link(pads[-1]); fixed = true; break
+			_throw(grid.get_point_position(best[0]), grid.get_point_position(best[1])); var way := _link(pads[-1]); fixed = true
+			if way.size() and not rev[way[1]].has(way[0]): rev[way[1]].append(way[0]); rev[way[1]].sort()
+			break
 		if not fixed: # nothing left to join: don't use the spots that are still cut off
 			var joined := func(s): var c := grid.get_closest_point(s.pos); return into.has(c) and out.has(c)
 			spawns = spawns.filter(joined); item_spots = item_spots.filter(joined); heavy_spots = heavy_spots.filter(joined); return
@@ -1084,7 +1235,7 @@ func _make_isles() -> void:
 			var w := isles.spot(k, rng.randf() * TAU, rng.randf_range(0.0, 0.55)); if not _free(w, 1.2): continue
 			item_spots.append({pos = w + Vector3.UP * 0.3, up = Vector3.UP}); _taken.append([w, 1.4]); break
 	var sc := []; for k in 260: var s := isles.any(rng, 0.7, true); if s.size() and _free(s.pos, 0.5): sc.append(s)
-	_scatter(sc); _flora(func() -> Dictionary: return isles.any(rng, 1.0)); _meadow(); isles.roads(); isles.dress()
+	Footing.start(self); _scatter(sc); _flora(func() -> Dictionary: return isles.any(rng, 1.0)); _meadow(); isles.roads(); isles.dress()
 
 # ---------------------------------------------------------------- cylinder
 
@@ -1153,7 +1304,7 @@ func _make_cyl() -> void:
 		if k < 60:
 			spawns.append({pos = p + up * 0.4, up = up}); if k % 3 == 0: item_spots.append({pos = p + up * 0.3, up = up})
 		elif k > 160: sc.append({pos = p, up = up})
-	_scatter(sc)
+	Footing.start(self); _scatter(sc)
 	_flora(func():
 		var a := rng.randf() * TAU; var z := rng.randf_range(-0.48, 0.48) * L; return {pos = _cyl(a, z), up = -Vector3(cos(a), sin(a), 0)})
 	if cfg.has("meadow"): _meadow_round()
