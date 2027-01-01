@@ -42,6 +42,7 @@ static func flip(t: Transform3D) -> Transform3D:
 
 var left := false
 var mesh := MeshInstance3D.new()
+var upper := MeshInstance3D.new() # only hand to hand: raised arms would show where the forearm ends
 var now := {}
 var want := {}
 
@@ -51,19 +52,26 @@ func _init(is_left: bool) -> void:
 	for i in 17: add_bone(str(i)); sk.add_bind(i, Transform3D.IDENTITY)
 	for i in range(2, 17): set_bone_parent(i, 1 if (i - 2) % 3 == 0 else i - 1)
 	add_child(mesh); mesh.skin = sk; mesh.skeleton = NodePath(".."); mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mesh.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); mesh.lod_bias = 8.0
+	add_child(upper); upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; upper.visible = false
 
 func wear(look: Dictionary) -> void:
 	var R := Models.frame(look); mesh.mesh = Models.part(R.kind, look.get("arms", "base"), "view_" + ("l" if left else "r")); if mesh.mesh == null: mesh.mesh = Models.part("anthro", "base", "view_" + ("l" if left else "r"))
 	Models.dress(mesh, look.a[2], look.b[2], look.glow, true); mesh.set_instance_shader_parameter("finish", R.finish[2])
+	upper.mesh = Models.part(R.kind, look.get("arms", "base"), "armu_" + ("l" if left else "r")); if upper.mesh == null: upper.mesh = Models.part("anthro", "base", "armu_" + ("l" if left else "r"))
+	Models.dress(upper, look.a[2], look.b[2], look.glow, true); upper.set_instance_shader_parameter("finish", R.finish[2])
 
 ## Which way the forearm goes from the wrist, for a wrist at w.
 static func fore_dir(w: Vector3, shoulder: Vector3, pole: Vector3) -> Vector3:
 	var to := shoulder - w; var d := clampf(to.length(), 0.06, FORE + UPPER - 0.004); to = to.normalized(); var a := (FORE * FORE + d * d - UPPER * UPPER) / (2.0 * d); return (to * a + (pole - to * pole.dot(to)).normalized() * sqrt(maxf(0.0, FORE * FORE - a * a))).normalized()
 ## Puts the wrist at `hand`, both in this node's space, with the elbow hanging between it and the shoulder. stiff: no wrist bends further
-## than this; the elbow gives way instead, for the upper arm is never seen.
-func place(hand: Transform3D, shoulder: Vector3, pole: Vector3, dt: float, quick := 18.0, stiff := PI) -> void:
+## than this; the elbow gives way instead. whole: with the upper arm, which hangs on the elbow and points at the shoulder.
+func place(hand: Transform3D, shoulder: Vector3, pole: Vector3, dt: float, quick := 18.0, stiff := PI, whole := false) -> void:
 	now = blend(now, want, 1.0 - exp(-dt * quick)) if dt > 0.0 else want
 	var w := hand.origin; var y := fore_dir(w, shoulder, pole); var by := hand.basis.y.normalized(); var off := by.angle_to(y); if off > stiff: y = by.slerp(y, stiff / off)
 	var x := hand.basis.x - y * hand.basis.x.dot(y); x = (x if x.length() > 0.05 else hand.basis.z.cross(y)).normalized()
+	upper.visible = whole
+	if whole:
+		var e := w + y * FORE; var u := (shoulder - e).normalized(); var r := Vector3.RIGHT - u * u.x; if r.length() < 0.1: r = u.cross(Vector3.BACK)
+		r = r.normalized(); upper.transform = Transform3D(Basis(r, u, r.cross(u)), e + u * UPPER)
 	set_bone_pose(0, Transform3D(Basis(x, y, x.cross(y)), w)); set_bone_pose(1, hand); var j := joints(now)
 	for i in 15: set_bone_pose(i + 2, flip(j[i]) if left else j[i])

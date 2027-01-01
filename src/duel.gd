@@ -30,6 +30,7 @@ var tired := 0.0           # just ran dry: for the read-out
 var raised := 9.0          # how long the guard has been up
 var lowered := 9.0         # how long it was down before that
 var line := MID            # which way the weapon is drawn
+var freely := false        # drawn without being locked on to anybody: behind a guard, for somebody who looks out of its eyes
 var tall := 0.0            # how high the blow under way comes in: -1 at the feet, 0 at the body, 1 at the head. Drawing up or down meanwhile steers it
 # intent
 var light := false
@@ -54,7 +55,7 @@ var _due: Array = []       # blows from other Decks, waiting until they are seen
 var _locked := false       # on another Deck: is it locked on to somebody
 
 func _init(robot: Robot) -> void: r = robot
-func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.0; poise = steady(); raised = 9.0; lowered = 9.0; light = false; guard = false; dodge = false; sweep = false; poke = false; line = MID; tall = 0.0; _want = IDLE; _fire = false; _hit = false; _rest = 0.0; _chain_t = 9.0; _at = null; _due.clear(); tired = 0.0
+func reset() -> void: act = IDLE; t = 0.0; servo = most(); foe = null; stop = 0.0; poise = steady(); raised = 9.0; lowered = 9.0; light = false; guard = false; dodge = false; sweep = false; poke = false; line = MID; freely = false; tall = 0.0; _want = IDLE; _fire = false; _hit = false; _rest = 0.0; _chain_t = 9.0; _at = null; _due.clear(); tired = 0.0
 
 ## Is it holding something to duel with?
 func on() -> bool: return r.cur == "mallet" or (r.slots.has(r.cur) and r.weapon().has("duel")) # before its first spawn a robot has nothing at all
@@ -110,7 +111,7 @@ func tick(dt: float) -> void:
 		_due.erase(q); if is_instance_valid(q[1]): struck(q[1], q[2], q[3], q[4], q[5], q[6])
 	if not r.alive: return
 	var D := Defs.DUEL; var w := table(); var edge := r.fire and not _fire; _fire = r.fire; tired = maxf(0.0, tired - dt)
-	if foe == null: line = MID
+	if foe == null and not freely: line = MID
 	if r.handless: light = false; edge = false; sweep = false; poke = false; guard = false; r.wind = 0.0
 	if light or edge or dodge or sweep or poke: _want = DODGE if dodge else (POKE if poke else (SWEEP if sweep else (SLASH if light else WIND))); _want_t = D.buffer; r.kit_t = 0.0
 	light = false; dodge = false; sweep = false; poke = false; _want_t -= dt; if _want_t <= 0.0: _want = IDLE

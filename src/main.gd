@@ -34,6 +34,7 @@ func _ready() -> void:
 	if "--opening" in OS.get_cmdline_user_args(): add_child(load("res://dev/opening.gd").new()); return
 	if "--again" in OS.get_cmdline_user_args(): add_child(load("res://dev/again.gd").new()); return
 	if "--lull" in OS.get_cmdline_user_args(): add_child(load("res://dev/lull.gd").new()); return
+	if "--eyes" in OS.get_cmdline_user_args(): add_child(load("res://dev/eyes.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return
 	to_menu()
 

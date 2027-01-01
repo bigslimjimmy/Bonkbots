@@ -1,0 +1,7 @@
+Sword and hammer through the robot's own eyes
+- Lock on in first person: click the right stick. Your eyes stay on that opponent while you move around them.
+- Locked on, the right stick aims your weapon: up, down, left or right. That is where the next blow comes from.
+- Hold guard and aim it with the right stick, locked on or not.
+- The sword is held upright, just off the middle of the screen. Every stance, guard and blow can be seen.
+- Your robot has upper arms in first person now, and changing the view keeps the lock.
+- Plays online with 0.17.0.

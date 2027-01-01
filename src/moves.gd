@@ -226,6 +226,8 @@ static func on_handle(hand: int, apart: float, key := "") -> Vector3:
 	var l: Array = HOLD.get(key, HOLD[""]); var z: float = l[hand] if HOLD.has(key) else lerpf(l[hand], NEAR.get(key, WIDE[hand]) if hand == 0 else WIDE[hand], apart); return Vector3(0, middle(key, z), z)
 ## The weapon, when the point midway between the hands is at p.
 static func put(p: Vector3, q: Quaternion, apart: float, key: String) -> Transform3D: var B := Basis(q); return Transform3D(B, p - B * ((on_handle(0, apart, key) + on_handle(1, apart, key)) * 0.5))
+## And seen out of its own eyes, where the hands are further up.
+static func put_by(p: Vector3, q: Quaternion, apart: float, key: String) -> Transform3D: var B := Basis(q); return Transform3D(B, p - B * ((along_handle(0, apart, key) + along_handle(1, apart, key)) * 0.5))
 static func middle(key: String, z: float) -> float:
 	var l: Array = BENT.get(key, []); if l.is_empty(): return 0.0
 	var i := 1; while i < l.size() - 1 and z > float(l[i][0]): i += 1

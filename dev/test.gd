@@ -306,6 +306,23 @@ func _nades(g: Match, at: Vector3, box: Callable) -> void:
 	await ticks(3); ok("it knocks against a robot and goes off at its feet", hit > 0 and still == full and (not foe.alive or foe.hull + foe.shield < full - 40.0), [hit, still, full, foe.hull + foe.shield])
 
 func _play(m: Node) -> void: var q: RefCounted = load("res://dev/play.gd").new(); await q.run(self, m) # --test --play
+## The same duel out of one's own eyes: lock on, aim the weapon, hold it against what comes.
+func _inside(p: Robot, v: Robot, set_up: Callable, put: Callable, lt: Callable) -> void:
+	var L := p.pilot; var d := p.duel; var pads := [Game.pad_dev, Game.pad]; Game.pad_dev = 6; Game.pad = true; Game.bind()
+	var rs := func(x: float, y: float) -> void: for q: Array in [[JOY_AXIS_RIGHT_X, x], [JOY_AXIS_RIGHT_Y, y]]: var e := InputEventJoypadMotion.new(); e.device = 6; e.axis = q[0]; e.axis_value = q[1]; Input.parse_input_event(e)
+	var ahead := func() -> float: return (-L.cam.global_basis.z).dot((v.chest() - L.cam.global_position).normalized())
+	await set_up.call(5.0); L._lock(null); await ticks(4); var a0 := -L.cam.global_basis.z; rs.call(0.9, 0.0); await ticks(20); rs.call(0.0, 0.0); await ticks(3); ok("first person, not locked on: the right stick looks round", a0.angle_to(-L.cam.global_basis.z) > 0.15 and d.line == Duel.MID, a0.angle_to(-L.cam.global_basis.z))
+	await set_up.call(5.0); await tap("lock"); ok("first person: the lock button locks on", d.foe == v, d.foe); put.call(v, Vector3(4, 0, -1.5), PI * 0.5); await ticks(50); ok("and the eyes stay on who it is", d.foe == v and ahead.call() > 0.97, ahead.call())
+	var seen := [L.held._fp]
+	for e: Array in [[Vector2(0.9, 0), Duel.RIGHT], [Vector2(-0.9, 0), Duel.LEFT], [Vector2(0, -0.9), Duel.HIGH], [Vector2(0, 0.9), Duel.LOW]]:
+		rs.call(e[0].x, e[0].y); await ticks(30); ok("locked on, the right stick holds the weapon to that side, %d" % e[1], d.line == e[1] and ahead.call() > 0.97 and seen.all(func(o: Vector3) -> bool: return o.distance_to(L.held._fp) > 0.03), [d.line, ahead.call(), L.held._fp]); seen.append(L.held._fp)
+	rs.call(0.9, 0.0); await ticks(4); await tap("light"); ok("and the blow comes from there", d.act == Duel.SLASH, d.act); rs.call(0.0, 0.0); await ticks(90)
+	Game.data.set.melee_view = 0; await ticks(6); ok("changing the view keeps the lock", d.foe == v and L._out, d.foe); Game.data.set.melee_view = 1; await ticks(20); ok("both ways", d.foe == v and not L._out and ahead.call() > 0.97, ahead.call())
+	await tap("lock"); await ticks(3); ok("the same button lets go, and nothing jumps", d.foe == null and ahead.call() > 0.95, ahead.call())
+	await set_up.call(5.0); L._lock(null); lt.call(1.0); await ticks(10); a0 = -L.cam.global_basis.z; rs.call(-0.9, 0.0); await ticks(20); ok("a guard can be aimed without a lock", d.act == Duel.GUARD and d.line == Duel.LEFT and a0.angle_to(-L.cam.global_basis.z) < 0.02, [d.act, d.line, a0.angle_to(-L.cam.global_basis.z)])
+	rs.call(0.0, 0.0); await ticks(60); ok("and comes back to the middle", d.line == Duel.MID and d.act == Duel.GUARD, d.line); lt.call(0.0); await ticks(10); rs.call(0.9, 0.0); await ticks(20); ok("with the guard down one looks round again", a0.angle_to(-L.cam.global_basis.z) > 0.15 and d.line == Duel.MID, d.line)
+	rs.call(0.0, 0.0); await ticks(3); Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
+
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
 
@@ -364,6 +381,7 @@ func _mallets(m: Node) -> void:
 	await set_up.call(); v.duel.light = true; await until.call(func() -> bool: return v.duel.striking()); await until.call(func() -> bool: return v.duel.due() < 0.12); await tap("dodge"); await until.call(func() -> bool: return v.duel._hit); await ticks(3); ok("a dodge goes through the blow", left.call(p) >= p.hull_max + p.shield_max - 0.1 and d.act == Duel.DODGE, [left.call(p), d.act])
 	await set_up.call(); Input.action_press("right"); await ticks(2); await tap("dodge"); await ticks(36); Input.action_release("right"); ok("and four metres to the side, on the ground", p.global_position.x - at.x > 2.5 and absf(p.global_position.y - at.y) < 0.4, p.global_position - at)
 	await set_up.call(); d.servo = 0.0; d._rest = 1.0; await tap("dodge"); ok("not without servo power", d.act == Duel.IDLE, d.act); await tap("light"); ok("nor a blow", d.act == Duel.IDLE, d.act); await ticks(130); ok("which comes back", d.servo > 40.0, d.servo)
+	Game.data.set.melee_view = 1; await ticks(4); await _inside(p, v, set_up, put, lt); Game.data.set.melee_view = 0; await ticks(4)
 	# the ones that are left
 	await set_up.call(); put.call(w, Vector3(5, 0, -5), PI); await ticks(2); L._lock(v); v.shield = 0.0; v.hull = 1.0; v.hurt(50.0, p, "mallet", "core", Vector3.FORWARD); await ticks(12); ok("when one falls the lock goes on to the next", d.foe == w, d.foe)
 	var sounded := [L._told.size()]; await set_up.call(); put.call(w, Vector3(0, 0, -2), PI); w.duel.light = true; await until.call(func() -> bool: return w.duel._hit); ok("a blow on its way glints", L._told.size() > sounded[0] or L._told.has(w), L._told)
