@@ -7,6 +7,7 @@ uniform vec3 air_col = vec3(0.6, 0.65, 0.7); uniform vec3 air_sun = vec3(0.0); u
 uniform sampler2D shade_map : filter_nearest, repeat_disable, hint_default_white; uniform mat4 shade_xf; uniform float shade_on = 0.0;
 uniform sampler2D shade2_map : filter_nearest, repeat_disable, hint_default_white; uniform mat4 shade2_xf; uniform float shade2_on = 0.0;
 uniform float shafts = 1.0;
+uniform sampler2D near_map : filter_nearest, repeat_disable, hint_default_white; uniform mat4 near_xf; uniform float near_on = 0.0;   // the same once more, only for a village, so that even a gatepost has a shadow
 
 float _deep(sampler2D m, ivec2 q) { vec2 t = texelFetch(m, q, 0).rg; return t.r + t.g / 256.0; }
 // 1 in the light, 0 in the shade of anything that was drawn into the map.
@@ -16,7 +17,7 @@ float _lit(sampler2D m, mat4 xf, vec3 p, float bias, bool soft) {
 	if (!soft) return step(z, _deep(m, i));
 	vec4 a = vec4(step(z, _deep(m, i)), step(z, _deep(m, i + ivec2(1, 0))), step(z, _deep(m, i + ivec2(0, 1))), step(z, _deep(m, i + ivec2(1, 1)))); return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y);
 }
-float in_sun(vec3 p, vec3 n) { return shade_on > 0.5 ? _lit(shade_map, shade_xf, p + n * 2.2, 0.0007, true) : 1.0; }
+float in_sun(vec3 p, vec3 n) { float a = shade_on > 0.5 ? _lit(shade_map, shade_xf, p + n * 2.2, 0.0007, true) : 1.0; return near_on > 0.5 && a > 0.0 ? a * _lit(near_map, near_xf, p + n * 0.30, 0.0009, true) : a; }
 float in_sun2(vec3 p, vec3 n) { return shade2_on > 0.5 ? _lit(shade2_map, shade2_xf, p + n * 2.2, 0.0007, true) : 1.0; }
 
 // Light on a rough surface. see: how much of the sky it has over it.

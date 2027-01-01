@@ -13,13 +13,29 @@ static func build(a: Arena) -> void:
 	if not a.cfg.has("vista"): return
 	var v: Dictionary = a.cfg.vista; var mats: Array[ShaderMaterial] = []; var cast := [] # [mesh, where] of everything that throws a shadow
 	for e: Array in v.get("ruins", []) + around(v):
-		var m := ruin(a, v, e[0]); var s: float = e[4]; var x := Transform3D((Basis(Vector3.UP, deg_to_rad(e[5])) * Basis(Vector3.RIGHT, deg_to_rad(e[6] if e.size() > 6 else 0.0)) * Basis(Vector3.BACK, deg_to_rad(e[7] if e.size() > 7 else 0.0))).scaled_local(Vector3.ONE * s), Vector3(e[1], e[3], e[2]))
+		var m := ruin(a, v, e[0]); var x := place(e)
 		_put(a, m[0], m[1], x); if not mats.has(m[1]): mats.append(m[1])
 		cast.append([m[0], x])
 	if v.has("land"):
 		var m := _ground(v); var x := Transform3D(Basis(), Vector3(0, float(v.get("base", 0.0)), 0)); _put(a, net(), m, x); mats.append(m); if v.land != "sea": cast.append([net(), x, m])
+	if v.has("globe"): _globe(a, v, mats, cast)
 	if v.has("water"): var w := v.duplicate(); w.land = "sea"; w.still = true; w.erase("map"); var m := _ground(w); _put(a, net(), m, Transform3D(Basis(), Vector3(0, float(v.water), 0))); mats.append(m)
-	air(a, v, mats, cast)
+	air(a, v, mats, cast, Homes.build(a, v, mats, cast))
+
+## A small world from above: globe = {r, at, land, high, low, rim, clouds}, and what stands out from it: on = [[what, bearing from +z, degrees away, scale, turn, lean, roll]].
+static func _globe(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array) -> void:
+	var g: Dictionary = v.globe; var R: float = g.r; var at: Vector3 = g.at; var m := ShaderMaterial.new(); m.shader = load("res://shaders/globe.gdshader"); Arena.textured(m); var s := SphereMesh.new(); s.radius = R; s.height = R * 2.0; s.radial_segments = 320; s.rings = 160; m.set_shader_parameter("R", R)
+	for k: String in ["land", "high", "low", "rim"]: if g.has(k): m.set_shader_parameter(k, Color(g[k]))
+	m.set_shader_parameter("cloudy", float(g.get("clouds", 0.5))); var x := Transform3D(Basis.from_euler(Vector3(0.9, 0.4, 0.2)), at); _put(a, s, m, x); mats.append(m); cast.append([s, x])
+	var e := ShaderMaterial.new(); e.shader = load("res://shaders/rim.gdshader"); var s2 := SphereMesh.new(); s2.radius = R * 1.06; s2.height = R * 2.12; s2.radial_segments = 64; s2.rings = 32; for k: Array in [["mid", at], ["R", R], ["rim", Color(g.get("rim", "73a6ff"))]]: e.set_shader_parameter(k[0], k[1])
+	_put(a, s2, e, Transform3D(Basis(), at)); mats.append(e)
+	for q: Array in g.get("on", []):
+		var b := deg_to_rad(q[1]); var w := deg_to_rad(q[2]); var up := Vector3(sin(b) * sin(w), cos(w), cos(b) * sin(w)); var side := up.cross(Vector3(0.1, 0.2, 1.0)).normalized(); var f := Basis(side, up, side.cross(up)); var r := ruin(a, v, q[0]); var k: float = q[3]
+		var t := Transform3D((f * Basis(Vector3.UP, deg_to_rad(q[4])) * Basis(Vector3.RIGHT, deg_to_rad(q[5])) * Basis(Vector3.BACK, deg_to_rad(q[6]))).scaled_local(Vector3.ONE * k), at + up * R); _put(a, r[0], r[1], t); cast.append([r[0], t]); if not mats.has(r[1]): mats.append(r[1])
+
+## Where one entry of the list stands.
+static func place(e: Array) -> Transform3D:
+	var s: float = e[4]; return Transform3D((Basis(Vector3.UP, deg_to_rad(e[5])) * Basis(Vector3.RIGHT, deg_to_rad(e[6] if e.size() > 6 else 0.0)) * Basis(Vector3.BACK, deg_to_rad(e[7] if e.size() > 7 else 0.0))).scaled_local(Vector3.ONE * s), Vector3(e[1], e[3], e[2]))
 
 ## The same list by bearing and distance from the middle of an arena: [what, bearing, metres, y, scale, turn, lean, roll]; turn 0 shows its face.
 static func around(v: Dictionary) -> Array: return v.get("ring", []).map(func(e: Array) -> Array: var b := deg_to_rad(e[1]); var o := e.duplicate(); o[1] = sin(b) * float(e[2]); o[2] = cos(b) * float(e[2]); o[5] = float(e[1]) + 180.0 + float(e[5]); return o)
@@ -70,11 +86,13 @@ static func net() -> ArrayMesh:
 # ---------------------------------------------------------------- light and air
 
 ## Hands the sun, the sky and the haze of this world to everything far away, and draws once what stands in the light.
-static func air(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array) -> void:
+static func air(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array, close := []) -> void:
 	var c := a.cfg; var q: Dictionary = v.get("air", {}); var sd := a.sun.global_basis.z.normalized(); var P := {}
 	P.sun_dir = sd; P.sun_col = lin(c.sun, float(c.sun_e)); P.sky_top = lin(c.amb, float(c.amb_e) * float(q.get("top", 0.9))); P.sky_low = lin(c.amb, float(c.amb_e) * float(q.get("low", 0.55))); P.ground = lin(c.get("bounce", "4a4640"), float(c.amb_e) * 0.55)
 	P.air_col = lin(q.get("col", c.sky[1]), float(q.get("gain", 0.85))); P.air_sun = lin(q.get("sun", c.sun), float(q.get("glow", 0.30))); P.air_thick = float(q.get("thick", 0.0005)); P.air_h = float(q.get("h", 320.0)); P.air_y = float(q.get("y", v.get("base", 0.0))); P.shafts = float(q.get("shafts", 1.0))
 	var R := float(v.get("shade", 1800.0)); var s := _shade(a, cast, sd, R, v.get("shade_at", Vector3(0, 150, 0))); P.shade_map = s[0]; P.shade_xf = s[1]; P.shade_on = 1.0
+	if close.size() and v.has("homes"): # a village gets a finer picture of its own
+		var h: Dictionary = v.homes[0]; var r := float(h.r) * 1.5; var n := _shade(a, close, sd, r, Vector3(h.at[0], float(h.get("y", 20.0)), h.at[1])); P.near_map = n[0]; P.near_xf = n[1]; P.near_on = 1.0
 	if v.has("sun2"): # [bearing from the first one, height, colour, strength]
 		var e: Array = v.sun2; var d2 := a.sky_dir(e[0], e[1]); P.sun2_dir = d2; P.sun2_col = lin(e[2], e[3]); var s2 := _shade(a, cast, d2, R, v.get("shade_at", Vector3(0, 150, 0))); P.shade2_map = s2[0]; P.shade2_xf = s2[1]; P.shade2_on = 1.0
 	for m in mats: for k: String in P: m.set_shader_parameter(k, P[k])
@@ -87,6 +105,7 @@ static func _shade(a: Arena, cast: Array, sd: Vector3, R: float, mid: Vector3) -
 	var x := Transform3D(Basis(), mid + sd * R * 1.7).looking_at(mid, Vector3.UP if absf(sd.y) < 0.98 else Vector3.RIGHT); cam.transform = x; cam.current = true
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/depth.gdshader"); m.set_shader_parameter("near", near); m.set_shader_parameter("far", far)
 	for k: Array in cast:
+		if k[0] is MultiMesh: var many := MultiMeshInstance3D.new(); many.multimesh = k[0]; many.material_override = m; vp.add_child(many); continue
 		var mi := MeshInstance3D.new(); mi.mesh = k[0]; mi.transform = k[1]; mi.material_override = m; vp.add_child(mi); if k.size() < 3: continue
 		var g := m.duplicate() as ShaderMaterial; for q: String in ["p_from", "heights", "relief"]: g.set_shader_parameter(q, k[2].get_shader_parameter(q))
 		mi.material_override = g
