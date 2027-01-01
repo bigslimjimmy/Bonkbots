@@ -285,10 +285,13 @@ func rehearse() -> void:
 	var show_ := func(m: Mesh, k: Material, shadow := false) -> void:
 		if m == null or m.get_surface_count() == 0: return
 		if k == null: k = m.surface_get_material(0)
-		var id := [(k as ShaderMaterial).shader if k is ShaderMaterial else k, (m as ArrayMesh).surface_get_format(0) if m is ArrayMesh else 0, (m as ArrayMesh).surface_get_primitive_type(0) if m is ArrayMesh else -1, shadow]; if had.has(id): return
+		var id := [(k as ShaderMaterial).shader if k is ShaderMaterial else k, (m as ArrayMesh).surface_get_format(0) if m is ArrayMesh else 0, (m as ArrayMesh).surface_get_primitive_type(0) if m is ArrayMesh else (-2 if m is ImmediateMesh else -1), shadow]; if had.has(id): return
 		had[id] = true; var n := MeshInstance3D.new(); n.mesh = m; n.material_override = k; n.scale = Vector3.ONE * 0.0004; n.ignore_occlusion_culling = true; n.custom_aabb = AABB(Vector3.ONE * -300.0, Vector3.ONE * 600.0); R.add_child(n)
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false): show_.call(n.mesh, n.material_override)
 	show_.call(_fire(), _m.flame); for k: String in ["ball", "quad"]: show_.call(Energy._part(k), zap(1))
+	var air := ImmediateMesh.new(); air.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP) # what a blade leaves behind it (Rig._streak)
+	for i in 4: air.surface_set_uv(Vector2(i >> 1, i & 1)); air.surface_add_vertex(Vector3(i >> 1, i & 1, 0))
+	air.surface_end(); show_.call(air, mat(4))
 	for l: Array in Crate.looks(): show_.call(l[0], l[1], true); show_.call(l[0], l[1])
 	for kind: String in ["anthro", "xeno"]: for part: String in ["torso", "head"]: show_.call(Models.part(kind, "base", part), Wreck.mat(), true); show_.call(Models.part(kind, "base", part), Parts.material("emf")) # the glow that shows robots through walls
