@@ -9,7 +9,8 @@ The war moves to the ruins of the Archon, and every round now ends with its best
 # Better
 - Arenas load about twice as fast, some of them five times.
 - A hammer blow at the ground now also throws you into the air when you look straight down a steep slope.
-- No more short freeze the first time a robot glows through a wall.
+- No more short freeze the first time a robot glows through a wall, or the first time a hammer or sword is swung.
 - Brood Forge: the two highest staircases have a landing at their foot. Whoever ran down them used to fall into the melt, and bots never used them.
+- Whiteout: nobody starts right beside a launch pad any more and gets thrown before the first step.
 
 Friends who play together all need 0.17.0.

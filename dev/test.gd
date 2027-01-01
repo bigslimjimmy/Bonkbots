@@ -797,7 +797,8 @@ func _ready() -> void:
 			for j in range(0, A.spawns.size(), 7):
 				all += 1; var goal := A.grid.get_closest_point(A.spawns[j].pos); var path := A.grid.get_id_path(A.grid.get_closest_point(A.spawns[i].pos), goal, true)
 				if path.size() and path[-1] == goal: good += 1
-		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
+		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all])
+		var at_pad: Array = A.spawns.filter(func(s: Dictionary) -> bool: return A.pads.any(func(q: Dictionary) -> bool: return (q.pos as Vector3).distance_to(s.pos) < 2.5)); ok("%s: nobody comes in on a launch pad" % A.cfg.id, at_pad.is_empty() and A.spawns.size() >= 16, [A.spawns.size(), at_pad]); A.queue_free()
 	var uneven := func(s: Dictionary) -> float: # how much the ground rises and falls within two steps; 9 where some of it is missing
 		var l := []
 		for o: Vector3 in [Vector3.ZERO, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]: var at: Vector3 = s.pos + o * 2.0; var h := p._ray(at + Vector3.UP, at + Vector3.DOWN * 4.0); l.append(h.position.y if h else s.pos.y - 9.0)

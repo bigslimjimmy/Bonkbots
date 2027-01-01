@@ -76,6 +76,7 @@ func setup(c: Dictionary) -> void:
 	Archon.build(self)
 	_motes()
 	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
+	spawns = spawns.filter(func(s: Dictionary) -> bool: return pads.all(func(q: Dictionary) -> bool: return (q.pos as Vector3).distance_to(s.pos) > 2.5)) # whoever comes in beside a launch pad is thrown at once: a pad catches at 1.9
 	_gather()
 	if kind == "terrain" and cfg.has("vista") and not heavy_spots.is_empty(): lull = Lull.new(self); add_child(lull) # it asks what stands where
 
