@@ -100,9 +100,8 @@ static func _monolith(k: Kit, what: String) -> void:
 	var top: float = (H * 0.94 if v != 1 else hr * 0.96); var y := 9.8; var dark := Parts.solid("1d1c1c")
 	for i in 5: prism(b, bar(-2.72 + i * 1.24, -2.24 + i * 1.24, 9.2, top - 1.2 - (i % 2) * 1.6), 2.1, 3.9, k.vary(c, 0.06), OLD, I, 0.08)   # fins, dark between
 	for i in 4: Built.quad(b, Vector3(-2.24 + i * 1.24, 9.6, 2.24), Vector3(-1.48 + i * 1.24, 9.6, 2.24), Vector3(-1.48 + i * 1.24, top - 2.4, 2.24), Vector3(-2.24 + i * 1.24, top - 2.4, 2.24), Vector3(0, 20, 0), dark, OLD)
-	while y < top - 4.0: # floors showing behind the slits, a light still on here and there
+	while y < top - 4.0: # floors showing behind the slits. No light in any of them: whoever lived here took it along
 		y += 3.4; for i in 4: Built.cube(b, I, Vector3(-1.86 + i * 1.24, y, 2.4), Vector3(0.76, 0.34, 0.5), k.shade(c, 0.7), OLD)
-		if k.rng.randf() < 0.22 and y + 2.6 < top: Built.cube(b, I, Vector3(-1.86 + (k.rng.randi() % 4) * 1.24, y + 1.5, 2.27), Vector3(0.5, 1.4, 0.08), k.shade(k.lit, 0.5), LIT)
 	for s: float in [-1.0, 1.0]: # casting ribs up the outer faces, and slots
 		var h: float = hl if s < 0.0 else hr
 		for q in 3: Built.cube(b, I, Vector3(s * 7.22, m * 0.30, -3.2 + q * 3.2 + 0.8), Vector3(0.26, m * 0.52, 0.5), k.vary(c, 0.08), OLD)
