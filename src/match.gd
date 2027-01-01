@@ -44,6 +44,7 @@ var _beep := 0
 var load_ms := 0
 var host := true            # this Deck runs the bots, pickups, clock and score
 var link: Link              # only when friends are connected
+var replay: Replay          # the bonk of the round
 var roster: Array = []
 var _pid := 0
 
@@ -83,6 +84,7 @@ static func pack(r: Dictionary, people: Array) -> Dictionary:
 
 func _ready() -> void:
 	if link: add_child(link)
+	replay = Replay.new(); replay.g = self; add_child(replay)
 	for e: Dictionary in roster:
 		var r := Robot.new(); r.game = self; r.idx = robots.size(); r.pid = e.id; r.team = e.team; r.callsign = e.name; r.look_def = e.look.duplicate(true); r.skin = Defs.SKINS[e.look.kind][e.skin]; r.coat = e.skin; r.loadout = issued(e.loadout.duplicate()); r.traits = e.traits.duplicate()
 		if e.id == Net.me:
@@ -99,10 +101,12 @@ func _ready() -> void:
 					r.look_def.a[i] = own.lerp(Color(lum, lum, lum * 0.94), 0.45).lerp(Defs.TEAM_PAINT[r.team], 0.68).to_html(false); r.look_def.b[i] = alt.lerp(Color(lb, lb, lb), 0.5).lerp(Color("2a2c2c"), 0.45).to_html(false)
 		robots.append(r)
 
-func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)
+func tell(kind: String, args: Array, sure := true) -> void:
+	if link: link.tell(kind, args, sure)
+	if replay: replay.note(kind, args)
 
 func begin_round(n := 0, m := false) -> void:
-	round_no = n if n else round_no + 1; aired = false; state = "loading"; mallet = m if n else (rules.mallet == 2 or round_no == mallet_round)
+	replay.reset(); round_no = n if n else round_no + 1; aired = false; state = "loading"; mallet = m if n else (rules.mallet == 2 or round_no == mallet_round)
 	if host: tell("round", [round_no, mallet])
 	for s in get_tree().get_nodes_in_group("temp"): s.queue_free()
 	for r: Robot in robots: if r.is_inside_tree(): remove_child(r)
@@ -276,7 +280,7 @@ func _process(dt: float) -> void:
 			else: top = maxi(team_kills[0], team_kills[1])
 			if host and (clock <= 0.0 or (rules.cap > 0 and top >= rules.cap)): _end_round()
 		"over":
-			clock -= dt
+			clock -= dt / replay.pace
 			if clock <= 0.0 and host:
 				if _match_over(): _end_match()
 				else: state = "loading"; begin_round.call_deferred()
@@ -469,6 +473,7 @@ func killed(v: Robot, who: Robot, with: String, zone: String) -> void:
 	elif zone == "leg" and not with in ["explosive", "missile", "self-destruct"]: verb = "cut down"
 	feed.push_front({a = "" if own else who.callsign, at = -1 if own else who.team, verb = verb if not own else ("self-destructed" if with == "self-destruct" else (("missed the island" if arena.kind == "isles" else ("took the short way down" if arena.deadly else "got lost in space")) if with == "the void" else "went for a swim" if with == "the river" else ("ran out of oil" if with == "bled dry" else "scrapped themself"))), b = v.callsign, bt = v.team, t = 6.0, own = own, mine = who == player or v == player})
 	if feed.size() > 5: feed.pop_back()
+	replay.mark(v, who, with, zone, feed[0].verb)
 	if not mallet and not rockets and host:
 		_add_pickup("scrap", v.global_position, v.up); var s: Dictionary = v.gun_left
 		if s and s.mag + s.res > 0: _add_pickup("gun", v.global_position + v.aim_basis.x * 0.9, v.up, s.duplicate(), v.idx)
@@ -570,7 +575,7 @@ func _end_round() -> void:
 	tell("over", [headline, winner, team_wins, each]); apply_round(headline, winner, team_wins, each)
 
 func apply_round(head: String, winner: int, tw: Array, each: Array) -> void:
-	Game.note("round %d over: %s" % [round_no, head]); state = "over"; clock = 7.0; headline = head; if tw.size() == 2: team_wins = tw.duplicate()
+	Game.note("round %d over: %s" % [round_no, head]); state = "over"; clock = Replay.BOARD + replay.lasts(); headline = head; if tw.size() == 2: team_wins = tw.duplicate()
 	for i in mini(each.size(), robots.size()): var e: Variant = each[i]; if e is Array and e.size() == 4: robots[i].kills = int(e[0]); robots[i].deaths = int(e[1]); robots[i].total = int(e[2]); robots[i].wins = int(e[3])
 	var won := winner >= 0 and winner == (player.idx if ffa else player.team)
 	if mallet and player.kills > 0 and ranking()[0] == player: _bump("bonk_rounds"); _ach()

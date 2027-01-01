@@ -18,6 +18,18 @@ func ready_(m: Node) -> void:
 	while m.game == null or m.game.arena == null or m.game.state == "loading" or not m.game.player.alive: await get_tree().process_frame
 	await ticks(8)
 
+## The bonk of the round: the best one is kept, shown with puppets, and changes nothing.
+func _again(m: Node) -> void:
+	m.start({mode = 1, bots = 2, minutes = 5, rounds = 2, cap = 0, diff = 0, map = 6, mallet = 0}); await ready_(m); var g: Match = m.game; var p: Robot = g.player; for r: Robot in g.robots: if r != p: r.brain = null
+	g.clock = 0.01; await ticks(100); ok("no bonk, no replay", g.replay.best.is_empty() and g.replay.lasts() == 0.0)
+	var v: Robot = g.robots[1]; var w: Robot = g.robots[2]; v.protect_t = 0.0; w.protect_t = 0.0; v.hurt(999.0, p, "mallet", "head", Vector3.FORWARD); await ticks(100); w.protect_t = 0.0; w.hurt(999.0, p, "rifle", "limb", Vector3.FORWARD); await ticks(100)
+	var b: Dictionary = g.replay.best; ok("a hammer to the head beats a rifle", b.get("v", -1) == v.idx and b.kept.size() > 60 and b.notes.any(func(e: Array) -> bool: return e[1] == "die"), [b.get("v"), b.get("worth"), b.get("kept", []).size()])
+	var k := p.kills; var d := v.deaths; g.clock = 0.01; await ticks(4); ok("the round lasts as long as its replay", g.state == "over" and g.clock > Replay.BOARD + 4.0 and g.replay.soon(), g.clock)
+	await ticks(150); ok("the robots are puppets, and it is standing again", g.replay.on and g.robots.all(func(r: Robot) -> bool: return not r.mine) and v.alive, [g.replay.on, v.alive])
+	await ticks(190); ok("down it goes, and nobody scores twice", not v.alive and p.kills == k and v.deaths == d and g.fx.wrecks.bodies.size() > 0, [v.alive, p.kills, k, v.deaths, d])
+	g.clock = 0.01; await ticks(3); while g.state == "loading": await get_tree().process_frame
+	ok("after it everybody has their own robot back", g.round_no == 2 and not g.replay.on and g.robots.all(func(r: Robot) -> bool: return r.mine and r.alive) and p.pilot.process_mode == Node.PROCESS_MODE_INHERIT and Engine.time_scale == 1.0, [g.round_no, g.state, g.replay.on]); m.to_menu(); await ticks(3)
+
 func _crates(g: Match) -> void:
 	var p := g.player; var v: Robot = g.robots.filter(func(r: Robot) -> bool: return r != p and r.alive)[0]; g._sky = 1e9; p.protect_t = 99.0; var full: int = Defs.WEAPONS[p.slots.main.id].reserve
 	ok("supplies find a clear bit of sky", g.drop_in()); var d: Dictionary = g.pickups[-1]; var c: Crate = d.node; var empty := func(r: Robot) -> void: r.slots.main.res = 0; r.slots.side.res = 0; r.mun = 0
@@ -729,7 +741,7 @@ func _ready() -> void:
 	ok("munitions cap at 4", p.mun == 4); await _crates(g)
 	await tap("pause"); ok("pause works", get_tree().paused); m._pause(); ok("resume works", not get_tree().paused)
 	# launch pads reach their target planetoid, wall jump, wall-run is short
-	m.to_menu(); await ticks(3)
+	m.to_menu(); await ticks(3); await _again(m)
 	Engine.time_scale = 5.0; Engine.max_physics_steps_per_frame = 24
 	for mp: int in [1, 5]:
 		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = mp, mallet = 1}); await ready_(m); g = m.game; p = g.player; g.robots[1].brain = null; g.clock = 0.01; await ticks(4)

@@ -290,9 +290,7 @@ func _feed(W: float) -> void:
 		y += 27
 
 func _intro(c: Vector2, _W: float) -> void:
-	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
-	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
-	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper() + (" // ALL %s" % String(Defs.STARTS[int(game.rules.start)][0]).to_upper() if game.start.has("main") else ""); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
+	if not game.aired: _place_name(c) # the broadcast has just said it
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
 		var one := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var two := [["", "locked on:"], ["draw", "aim the " + ("blade" if game.player.bat() == "sword" else "hammer")], ["poke", "thrust"]]
@@ -302,6 +300,10 @@ func _intro(c: Vector2, _W: float) -> void:
 			for e: Array in l:
 				if e[0] != "": x += text(Vector2(x, y), key(e[0]).to_upper(), 19, P.pop, 0, bold) + 7.0
 				x += text(Vector2(x, y), e[1], 19, INK if e[0] != "" else DIM) + 27.0
+func _place_name(c: Vector2) -> void:
+	var note: String = game.arena.cfg.note; var nm: String = game.arena.cfg.name; var hw := maxf(maxf(300.0, Style.wide(wide, nm, 58) * 0.5 + 40.0), Style.wide(font, note, 21) * 0.5 + 40.0); var R := Rect2(c.x - hw, c.y - 200, hw * 2, 158); Style.frame(self, R, P, 1.0, 22.0)
+	text(Vector2(c.x - Style.wide(wide, nm, 58) * 0.5, R.position.y + 58), typed(nm, _age - 0.2, 26.0), 58, INK, 0, wide); text(Vector2(c.x - Style.wide(font, note, 21) * 0.5, R.position.y + 92), typed(note, _age - 0.7, 70.0), 21, DIM)
+	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper() + (" // ALL %s" % String(Defs.STARTS[int(game.rules.start)][0]).to_upper() if game.start.has("main") else ""); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 
 ## Brackets round the moons while you wait.
 func _sights(p: Pilot) -> void:

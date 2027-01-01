@@ -32,6 +32,7 @@ func _ready() -> void:
 	if "--readouts" in OS.get_cmdline_user_args(): add_child(load("res://dev/readouts.gd").new()); return
 	if "--walk" in OS.get_cmdline_user_args(): add_child(load("res://dev/walk.gd").new()); return
 	if "--opening" in OS.get_cmdline_user_args(): add_child(load("res://dev/opening.gd").new()); return
+	if "--again" in OS.get_cmdline_user_args(): add_child(load("res://dev/again.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return
 	to_menu()
 
@@ -84,11 +85,11 @@ func _process(dt: float) -> void:
 	var gone := clampf((0.92 - r.hull / maxf(r.hull_max, 1.0)) / 0.80, 0.0, 1.0) if r.alive else 0.75; if game.state in ["over", "done", "loading"] or hud.board: gone = 0.0
 	_wear = move_toward(_wear, gone, dt * 1.6); var jolt := p.glitch if on and game.state != "loading" else 0.0; hud.wear = _wear if on else 0.0; hud.hit = jolt; var c := Style.tint(game.arena.cfg.id if game.arena else "")
 	fm.set_shader_parameter("tint", c); fm.set_shader_parameter("wear", hud.wear); fm.set_shader_parameter("glitch", jolt); fm.set_shader_parameter("dead", 0.0 if r.alive or game.state != "live" else 1.0); fm.set_shader_parameter("emf", clampf(r.light_t * 2.0, 0.0, 1.0) if r.alive else 0.0)
-	fm.set_shader_parameter("zoom", p._ads if r.alive else 0.0); fm.set_shader_parameter("hurt", clampf(1.0 - r.hull / r.hull_max, 0.0, 1.0) if r.alive else 0.6); _flare(dt)
+	fm.set_shader_parameter("zoom", p._ads if r.alive else 0.0); fm.set_shader_parameter("hurt", 0.0 if game.replay.on else (clampf(1.0 - r.hull / r.hull_max, 0.0, 1.0) if r.alive else 0.6)); _flare(dt)
 	var f := r.view_dir() if not p._out else -p.cam.global_basis.z; var tv := 1.0 if Game.data.set.get("crt", true) else 0.0; fm.set_shader_parameter("crt", tv); gm.set_shader_parameter("crt", tv); fm.set_shader_parameter("look", Vector2(atan2(f.x, f.z), f.y * 1.4)); gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
 	var kin: String = r.build.get("kind", "anthro"); if kin == "anthro" and Game.data.set.get("hud", "rig") != "rig": kin = Game.data.set.hud
 	if _rimmed != kin + c.to_html(): _rimmed = kin + c.to_html(); rim.show_for(kin, Style.palette(c))
-	var aired := air != null and is_instance_valid(air) and air.on; rim.visible = game.state != "loading" and not aired; glass.visible = not aired
+	var aired := air != null and is_instance_valid(air) and air.on or game.replay.airing or game.replay.soon(); rim.visible = game.state != "loading" and not aired; glass.visible = not aired
 	if game.state == "done": done_t += dt
 	if done_t > 1.5 and Input.is_action_just_pressed("jump"): to_menu(); return
 	if pause and pause.quick and (game.state != "live" or r.alive): _resume(); return # too late for this one

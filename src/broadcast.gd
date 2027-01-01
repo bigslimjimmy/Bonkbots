@@ -57,17 +57,24 @@ func _over(A: Arena) -> Array:
 
 ## What the channel writes over the picture: bottom left, like any broadcast.
 class Card extends Control:
-	var _what := ""; var _k := 0.0; var _long := 1.0; var _m: Match
-	func show_for(what: String, t: float, long: float, m: Match) -> void: _what = what; _k = t; _long = long; _m = m; queue_redraw()
+	var _what := ""; var _k := 0.0; var _long := 1.0; var _m: Match; var _b := {}
+	func show_for(what: String, t: float, long: float, m: Match, b := {}) -> void: _what = what; _k = t; _long = long; _m = m; _b = b; queue_redraw()
 	func _draw() -> void:
 		if _m == null or not is_instance_valid(_m) or _m.arena == null: return
 		var P := Style.palette(Style.tint(_m.arena.cfg.id)); var big := Style.title(); var bold := Style.font("-Bold"); var font := Style.font(); var x := 64.0 - 26.0 * pow(1.0 - clampf(_k * 4.0, 0.0, 1.0), 3.0); var y := size.y - 92.0; var al := clampf(_k * 5.0, 0.0, 1.0) * clampf((_long - _k) * 7.0, 0.0, 1.0); var ink := Color(1, 1, 1, al)
 		draw_polygon([Vector2(0, size.y - 260), Vector2(size.x, size.y - 260), Vector2(size.x, size.y), Vector2(0, size.y)], [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.42 * al), Color(0, 0, 0, 0.62 * al)])
 		if _what == "world" and _k < 0.55: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, clampf((0.55 - _k) / 0.35, 0.0, 1.0))) # while the effects are rehearsed (Fx.rehearse), and because a programme fades in
-		var head := ""; var sub := ""
-		if _what == "world": head = _m.arena.cfg.name; sub = _m.arena.cfg.note; if _m.mallet or _m.rockets: sub = "Melee only. " + sub if _m.mallet else "Rockets only. " + sub
+		var head := ""; var sub := ""; var chip := "LIVE"; var line := "Round %d of %d, %s, %s watching" % [_m.round_no, _m.rules.rounds, String(Defs.MODES[clampi(int(_m.rules.mode), 0, 2)]).to_lower(), _thousands(int(_m.watching))]
+		if _what == "world":
+			head = _m.arena.cfg.name; sub = _m.arena.cfg.note
+			if _m.mallet: sub = ("%ss only. " % _m.forced().capitalize() if _m.forced() != "" else "Melee only. ") + sub
+			elif _m.start.has("main"): sub = "%s for everybody. " % Defs.STARTS[int(_m.rules.start)][0] + sub
+		elif _what == "over": head = _m.headline; sub = "Round %d of %d" % [_m.round_no, _m.rules.rounds]; line = "%s watching" % _thousands(int(_m.watching))
+		elif _what == "replay":
+			chip = "REPLAY"; line = "Bonk of the round"; head = String(_b.a).to_upper(); sub = "%s %s" % [{"caught in the blast of": "went off next to"}.get(_b.verb, _b.verb), _b.b]; if _b.far > 20.0: sub += ", %d m away" % roundi(_b.far)
+			if _b.row > 1: sub += ", %d in a row" % _b.row
 		else:
 			var r := _m.player; head = r.callsign.to_upper(); var gun := "" if _m.mallet else String(Defs.WEAPONS.get(r.weapon_id(), {}).get("name", "")); sub = "%s, %s" % ["Xenobot" if r.build.get("kind", "anthro") == "xeno" else "Anthrobot", gun] if gun != "" else ("Xenobot" if r.build.get("kind", "anthro") == "xeno" else "Anthrobot")
 		draw_string(big, Vector2(x, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 62, ink); draw_string(font, Vector2(x + 2, y + 32), sub, HORIZONTAL_ALIGNMENT_LEFT, size.x - x * 2.0, 23, Color(1, 1, 1, al * 0.86))
-		var w := Style.wide(bold, "LIVE", 20) + 20.0; draw_rect(Rect2(x, y - 92, w, 27), Color(P.hot, al)); draw_string(bold, Vector2(x + 10, y - 71), "LIVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.05, 0.05, 0.06, al)); draw_string(bold, Vector2(x + w + 12, y - 71), "Round %d of %d,  %s watching" % [_m.round_no, _m.rules.rounds, _thousands(int(_m.watching))], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ink)
+		var w := Style.wide(bold, chip, 20) + 20.0; draw_rect(Rect2(x, y - 92, w, 27), Color(P.hot, al)); draw_string(bold, Vector2(x + 10, y - 71), chip, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.05, 0.05, 0.06, al)); draw_string(bold, Vector2(x + w + 12, y - 71), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ink)
 	static func _thousands(n: int) -> String: return str(n) if n < 1000 else "%s,%03d" % [_thousands(n / 1000), n % 1000]

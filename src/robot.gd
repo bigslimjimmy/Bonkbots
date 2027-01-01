@@ -143,8 +143,8 @@ func _ready() -> void:
 func trod(speed: float) -> void:
 	if on_floor and alive and sliding <= 0.0 and duck_k < 0.5 and arena: Sfx.step(arena.surface(global_position, up)[0], global_position, pilot != null, speed)
 
-func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(id, at, db, pitch_); if game.link and mine: game.tell("snd", [id, at, db, pitch_], false)
-func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if game.link and mine: game.tell("ring", [at, r, c, d], false)
+func _say(id: String, at: Vector3, db := 0.0, pitch_ := 1.0) -> void: Sfx.play(id, at, db, pitch_); if mine: game.tell("snd", [id, at, db, pitch_], false)
+func _ring(at: Vector3, r: float, c: Color, d: float) -> void: game.fx.shell(at, r, c, d); if mine: game.tell("ring", [at, r, c, d], false)
 
 func lvl(k: String) -> int: return int(traits.get(k, 0))
 func gain(t: String, k: String) -> float: return lvl(t) * float(Defs.GAIN[k])
@@ -280,7 +280,7 @@ func eject() -> void: if alive and mine: Game.note("%s sent back by the host fro
 
 func _physics_process(dt: float) -> void:
 	if not alive: return
-	if not mine: duel.stop = maxf(0.0, duel.stop - dt); game.link.follow(self, dt); return
+	if not mine: duel.stop = maxf(0.0, duel.stop - dt); (game.replay if game.replay.on else game.link).follow(self, dt); return
 	if not _sound(): return
 	cool = maxf(0.0, cool - dt); swap_t = maxf(0.0, swap_t - dt); stun_t = maxf(0.0, stun_t - dt); light_t = maxf(0.0, light_t - dt); boost_t = maxf(0.0, boost_t - dt); jump_t = maxf(0.0, jump_t - dt)
 	over_t = maxf(0.0, over_t - dt); protect_t = maxf(0.0, protect_t - dt); swing_t = maxf(0.0, swing_t - dt); tactic_wait = maxf(0.0, tactic_wait - dt); dash_wait = maxf(0.0, dash_wait - dt); lunge_t = maxf(0.0, lunge_t - dt); throw_t = maxf(0.0, throw_t - dt)
@@ -490,7 +490,8 @@ func _step_up(dt: float) -> bool:
 func shove(v: Vector3) -> void:
 	if not v.is_finite(): return
 	v = v.limit_length(90.0)
-	if not mine: game.link.ask(self, "shove", [idx, v]); return
+	if not mine: if game.link: game.link.ask(self, "shove", [idx, v])
+	if not mine: return
 	velocity += v; if v.dot(up) > 1.0: on_floor = false; _coyote = 0.0
 
 # ---------------------------------------------------------------- combat
@@ -695,7 +696,7 @@ func dash() -> void:
 	var rise := way.dot(up); var v := velocity.dot(up); _dash = way - up * rise; _dash_v = clampf(velocity.dot(_dash.normalized()) + float(D.more), float(D.least), float(D.most)); _dash_from = global_position; _dash_paid = 1.0; dash_t = float(D.t); sliding = 0.0; _climb = 0.3
 	velocity = _dash * _dash_v + up * maxf(maxf(1.8, v) if on_floor or v >= 0.0 else v * 0.5, rise * _dash_v if rise > 0.0 else -99.0); on_floor = false; _coyote = 0.0
 	var alien: bool = build.kind == "xeno"; _say("dash", global_position, -5.0, 0.78 if alien else 1.06); if alien: _say("stun", global_position, -19.0, 2.1)
-	game.fx.dash(global_position, _dash, up, alien, pilot != null and not pilot.outside()); if game.link and mine: game.tell("dash", [idx, global_position, _dash], false)
+	game.fx.dash(global_position, _dash, up, alien, pilot != null and not pilot.outside()); if mine: game.tell("dash", [idx, global_position, _dash], false)
 
 # ---------------------------------------------------------------- new parts
 
@@ -767,14 +768,16 @@ func next_tactic(d: int) -> void:
 
 func stun(t: float, keep := 1.0) -> void: # keep: how much bandwidth is left afterwards
 	if protect_t > 0.0: return
-	if not mine: game.link.ask(self, "stun", [idx, t, keep]); return
+	if not mine: if game.link: game.link.ask(self, "stun", [idx, t, keep])
+	if not mine: return
 	band *= keep
 	stun_t = maxf(stun_t, t); reload_t = 0.0
 
 ## A plasma hit: the robot's clock runs slow for a moment.
 func slow(t: float, k: float) -> void:
 	if protect_t > 0.0 or not alive: return
-	if not mine: game.link.ask(self, "slow", [idx, t, k]); return
+	if not mine: if game.link: game.link.ask(self, "slow", [idx, t, k])
+	if not mine: return
 	slow_t = maxf(slow_t, t); slow_k = k
 
 ## Whoever hit it last: when it falls in somewhere a moment later, that was their doing.

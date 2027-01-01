@@ -56,7 +56,7 @@ func _catch_up(id: int) -> void: # someone who finished building after the start
 
 func _left(id: int) -> void:
 	waiting.erase(id); _maybe_go()
-	for r: Robot in g.robots: if r.pid == id: r.pid = 0; r.mine = true; r.snaps.clear(); r.brain = Bot.new(r, g.rules.diff); r.brain.reset(); r.taken_over(); var s := "%s left. A bot has the controls" % r.callsign; g.toast(s, "", 3.0); tell("says", [s])
+	for r: Robot in g.robots: if r.pid == id: r.pid = 0; r.mine = true; g.replay.keeps(r); r.snaps.clear(); r.brain = Bot.new(r, g.rules.diff); r.brain.reset(); r.taken_over(); var s := "%s left. A bot has the controls" % r.callsign; g.toast(s, "", 3.0); tell("says", [s])
 
 # ---------------------------------------------------------------- where everyone is
 
@@ -76,9 +76,10 @@ func _physics_process(dt: float) -> void:
 const SIZE := 43
 const SLOWED := 1 << 14      # bits of the flags field: caught in a time lag
 const RELOADS := 1 << 15
-func _pack(to: int) -> PackedByteArray:
-	var l: Array = g.robots.filter(func(r: Robot) -> bool: return r.alive and (r.pid != to if g.host else r.mine))
-	var b := PackedByteArray(); b.resize(6 + l.size() * SIZE); b[0] = 83; b.encode_u32(1, Time.get_ticks_msec()); b[5] = l.size(); var o := 6
+func _pack(to: int) -> PackedByteArray: return write(g.robots.filter(func(r: Robot) -> bool: return r.alive and (r.pid != to if g.host else r.mine)), Time.get_ticks_msec())
+## Everything that shows of these robots at this moment.
+static func write(l: Array, stamp: int) -> PackedByteArray:
+	var b := PackedByteArray(); b.resize(6 + l.size() * SIZE); b[0] = 83; b.encode_u32(1, stamp); b[5] = l.size(); var o := 6
 	for r: Robot in l:
 		b[o] = r.idx; b[o + 1] = r.life; var f := 0; var k := 0
 		for on: bool in [r.on_floor, r.sliding > 0.0, r.striding, r.fire, r.ads, r.light_t > 0.0, r.protect_t > 0.0, r.stun_t > 0.0, r.sd_fuse > 0.0, r.wall_side < 0.0, r.wall_side > 0.0, r.hurt_t < 0.12]: f |= int(on) << k; k += 1
@@ -93,23 +94,29 @@ func _pack(to: int) -> PackedByteArray:
 		o += SIZE
 	return b
 
+static func read(b: PackedByteArray, o: int, stamp: float, from: int) -> Dictionary:
+	return {t = stamp, f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], poise = float(b[o + 42]), limbs = b[o + 41], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
+
 func _state(b: PackedByteArray, from: int) -> void:
-	if b.size() < 6 or b[0] != 83 or b.size() != 6 + b[5] * SIZE or g.state == "loading": return
+	if b.size() < 6 or b[0] != 83 or b.size() != 6 + b[5] * SIZE or g.state == "loading" or g.replay.on: return
 	var stamp := b.decode_u32(1); var off := float(Time.get_ticks_msec() - stamp); var c: Array = _clock.get_or_add(from, [off, 0.0])
 	c[0] = off if off < c[0] else lerpf(c[0], off, 0.004); c[1] = maxf(absf(off - c[0]), lerpf(c[1], absf(off - c[0]), 0.02)); c[1] = minf(c[1], 160.0)
 	for n in b[5]:
 		var o := 6 + n * SIZE; var r := bot(b[o]); if r == null or r.mine or (g.host and r.pid != from) or not r.alive or r.life != b[o + 1]: continue
-		var s := {t = float(stamp), f = b.decode_u16(o + 2), p = Vector3(b.decode_float(o + 4), b.decode_float(o + 8), b.decode_float(o + 12)), q = Quaternion(b.decode_s16(o + 16), b.decode_s16(o + 18), b.decode_s16(o + 20), b.decode_s16(o + 22)), pitch = b.decode_s16(o + 24) / 10000.0, v = Vector3(b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30)) / 128.0, hull = b[o + 32], shield = b[o + 33], gun = b[o + 34], wind = b[o + 35] / 255.0, swing = b[o + 36] / 255.0, mun = b[o + 37], act = b[o + 38], poise = float(b[o + 42]), limbs = b[o + 41], act_t = b[o + 39] / 100.0, servo = b[o + 40], from = from}
+		var s := read(b, o, float(stamp), from)
 		if not s.p.is_finite() or s.p.length_squared() > 4e6 or s.q.length_squared() < 1000.0: continue
 		s.q = s.q.normalized()
 		var l: Array = r.snaps; if l.size() and l[-1].t >= s.t: continue # arrived late
 		l.append(s); if l.size() > 24: l.pop_front()
 
+## The moment that is shown of another Deck's robots, by that Deck's clock.
+func moment(from: int) -> float: var c: Array = _clock.get(from, [0.0, 0.0]); return Time.get_ticks_msec() - c[0] - DELAY - c[1] * 1.3
+
 ## Moves someone else's robot along the path its owner reported.
 func follow(r: Robot, dt: float) -> void:
 	for k in ["swing_t", "sd_fuse", "protect_t", "stun_t", "light_t", "throw_t"]: r.set(k, maxf(0.0, r.get(k) - dt))
 	r.hurt_t += dt; r.fired_t += dt; var l: Array = r.snaps; if l.is_empty(): r.velocity = Vector3.ZERO; return
-	var c: Array = _clock.get(l[-1].from, [0.0, 0.0]); var now: float = Time.get_ticks_msec() - c[0] - DELAY - c[1] * 1.3
+	var now := moment(l[-1].from)
 	while l.size() > 2 and l[1].t <= now: l.pop_front()
 	var a: Dictionary = l[0]; var b: Dictionary = l[1] if l.size() > 1 else a; var k := clampf((now - a.t) / maxf(1.0, b.t - a.t), 0.0, 1.0) if b.t > a.t else 0.0
 	var pos: Vector3 = a.p.lerp(b.p, k); var late: float = (now - b.t) / 1000.0
@@ -174,6 +181,29 @@ func _heard(kind: String, a: Array, from: int) -> void:
 			if a[1].size() == 2: g.team_kills = [int(a[1][0]), int(a[1][1])]
 			for i in mini(a[2].size(), g.robots.size()): var e: Variant = a[2][i]; if e is Array and e.size() == 4: var o: Robot = g.robots[i]; o.kills = int(e[0]); o.deaths = int(e[1]); o.total = int(e[2]); o.wins = int(e[3])
 		"spawn": r.life = a[4]; r.spawn({pos = a[1], up = a[2].normalized(), yaw = a[3]})
+		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
+		"blow": if r and r.mine and bot(a[1]) and r.enemy_of(bot(a[1])): r.duel.later(lag(bot(a[1])), bot(a[1]), a[2], clampf(a[3], 0.0, 1.0), clampf(a[4], 0.0, 999.0), a[5].limit_length(1.0), a[6] if a[6] in [-1, 0, 1] else 9)
+		"felt": if r and r.mine and bot(a[1]): r.duel.felt(bot(a[1]), a[2], clampf(a[3], 0.0, 1.0))
+		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
+		"slow": if r and r.mine: r.slow(clampf(a[1], 0.0, 2.0), clampf(a[2], 0.3, 1.0))
+		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
+		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
+		"die": g.replay.note(kind, a); r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
+		"doll":
+			var D := g.arena.dolls; if D and a[1] >= 0 and a[1] < D.groups.size() and a[3] in ["head", "core", "burst", "leg", "limb"]: var o := D.groups[a[1]].find(a[2]); if o: D.fell(o, a[3], a[4].limit_length(1.0))
+		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break
+		"drop": if g.host and _gun_ok(a[3]): g._add_pickup("gun", a[1], a[2], a[3], a[0])
+		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])
+		"took": for p: Dictionary in g.pickups: if p.id == a[0]: if bot(a[1]): g.give(bot(a[1]), p); break
+		"on": for p: Dictionary in g.pickups: if p.id == a[0]: g.back(p); break
+		"off": for p: Dictionary in g.pickups.filter(func(q: Dictionary) -> bool: return q.id == a[0]): Match.gone(p); g.pickups.erase(p)
+		"gone": if g.host: _left(from)
+		"says": g.toast(String(a[0]).left(80), "", 3.0)
+		_: show(kind, a, r); g.replay.note(kind, a)
+
+## What there is to see and hear of it, and nothing else.
+func show(kind: String, a: Array, r: Robot) -> void:
+	match kind:
 		"shot": if r.alive and a[1] in guns: _shot(r, a[1], a[2])
 		"launch": if a[1] in ["missile", "rocket", "explosive", "stun"] or Energy.SHELLS.has(a[1]): _ghosts[[a[0], a[4]]] = g.launch(a[1], a[2], a[3], r, true); if a[1] == r.loadout.get("mun", ""): r.throw_t = 0.3
 		"knock": var s: Variant = _ghosts.get([a[0], a[1]]); if is_instance_valid(s): s.global_position = a[2]; s.vel = a[3].limit_length(80.0) # it hit a robot over there
@@ -185,31 +215,13 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"snd": Sfx.play(a[0], a[1], clampf(a[2], -40, 8), clampf(a[3], 0.2, 4.0))
 		"ring": g.fx.shell(a[0], clampf(a[1], 0.1, 30), a[2], clampf(a[3], 0.05, 2))
 		"wall": g.firewall(a[0], true)
-		"hurt": if r and r.mine: r.hurt(clampf(a[1], 0, 999), bot(a[2]), a[3], a[4], a[5])
-		"blow": if r and r.mine and bot(a[1]) and r.enemy_of(bot(a[1])): r.duel.later(lag(bot(a[1])), bot(a[1]), a[2], clampf(a[3], 0.0, 1.0), clampf(a[4], 0.0, 999.0), a[5].limit_length(1.0), a[6] if a[6] in [-1, 0, 1] else 9)
-		"felt": if r and r.mine and bot(a[1]): r.duel.felt(bot(a[1]), a[2], clampf(a[3], 0.0, 1.0))
-		"shove": if r and r.mine: r.shove(a[1].limit_length(60.0))
 		"zap": if r.alive and Energy.is_one(a[1]) and a[2].size() <= 6 and a[2].all(func(q: Variant) -> bool: return q is Vector3 and q.is_finite()): r.energy.seen(a[1], a[2], clampf(a[3], 0.0, 1.0))
-		"slow": if r and r.mine: r.slow(clampf(a[1], 0.0, 2.0), clampf(a[2], 0.3, 1.0))
-		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
-		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
-		"die": r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
 		"leg":
 			if a[1] <= 0: r.regrow()
 			elif a[1] < 5: r.lose_leg(bot(a[2]), a[3], a[4].limit_length(1.0), a[1])
 		"arm":
 			if a[1] <= 0: r.regrow_arm()
 			elif a[1] > r.arm_code(): r.lose_arm(bot(a[2]), a[3], a[4].limit_length(1.0))
-		"doll":
-			var D := g.arena.dolls; if D and a[1] >= 0 and a[1] < D.groups.size() and a[3] in ["head", "core", "burst", "leg", "limb"]: var o := D.groups[a[1]].find(a[2]); if o: D.fell(o, a[3], a[4].limit_length(1.0))
-		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break
-		"drop": if g.host and _gun_ok(a[3]): g._add_pickup("gun", a[1], a[2], a[3], a[0])
-		"add": _add([a[0], a[1], a[2], a[3], a[4], a[5]])
-		"took": for p: Dictionary in g.pickups: if p.id == a[0]: if bot(a[1]): g.give(bot(a[1]), p); break
-		"on": for p: Dictionary in g.pickups: if p.id == a[0]: g.back(p); break
-		"off": for p: Dictionary in g.pickups.filter(func(q: Dictionary) -> bool: return q.id == a[0]): Match.gone(p); g.pickups.erase(p)
-		"gone": if g.host: _left(from)
-		"says": g.toast(String(a[0]).left(80), "", 3.0)
 
 func _gun_ok(d: Dictionary) -> bool: return d.get("id") is String and Defs.WEAPONS.has(d.id) and d.get("mag") is int and d.get("res") is int and d.get("make", "") is String and d.get("sight", "") is String
 func _add(e: Array) -> void: if Defs.PICKUPS.has(e[1]) and (e[1] != "gun" or _gun_ok(e[4])): g._add_pickup(e[1], e[2], e[3], e[4], e[5], e[0])

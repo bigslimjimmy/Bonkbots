@@ -21,7 +21,7 @@ func go() -> void:
 			var edge := false; for i in 8: var d := Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)); if ray(g + d * 9.0 * size + Vector3.UP * 3.0, g + d * 9.0 * size + Vector3.DOWN * 8.0).is_empty() and ray(g + Vector3.UP * 2.0, g + d * 9.0 * size + Vector3.UP * 2.0).is_empty(): edge = true
 			if edge: at.append(g)
 		for g in at: _tree(b, g, int(cfg[1]), size * rng.randf_range(0.8, 1.25), low if not float_ else bb.position.y - 60.0, float_)
-		ResourceSaver.save(H.mesh(b), "res://models/ruin/%s_roots.res" % what, ResourceSaver.FLAG_COMPRESS); print("ROOTS %s: %d trees of %d, %d tris, %d ms, box %s at %s" % [what, at.size(), cfg[0], b.v.size() / 3, Time.get_ticks_msec() - t0, bb.size.snapped(Vector3.ONE), bb.position.snapped(Vector3.ONE)]); body.free()
+		var st := SurfaceTool.new(); st.create_from(H.mesh(b), 0); st.index(); st.optimize_indices_for_cache(); ResourceSaver.save(st.commit(), "res://models/ruin/%s_roots.res" % what, ResourceSaver.FLAG_COMPRESS); print("ROOTS %s: %d trees of %d, %d tris, %d ms, box %s at %s" % [what, at.size(), cfg[0], b.v.size() / 3, Time.get_ticks_msec() - t0, bb.size.snapped(Vector3.ONE), bb.position.snapped(Vector3.ONE)]); body.free()
 	quit()
 func _tree(b: Variant, g: Vector3, n: int, s: float, low: float, floats: bool) -> void:
 	var lean := Vector3(rng.randfn(), 0, rng.randfn()) * 1.3 * s; var fork := g + Vector3.UP * 5.0 * s + lean; W.limb(b, rng, g - Vector3.UP * 0.5, fork, 1.5 * s, 0.9 * s, 0.0, "6e6252", 5, 8)
@@ -36,7 +36,9 @@ func _root(b: Variant, from: Vector3, out: Vector3, r0: float, low: float, float
 	while gone < long and p.y > low - 3.0 and P.size() < 90:
 		bend = bend * 0.72 + rng.randfn() * 0.34; var step := rng.randf_range(2.0, 3.2); var want := Vector3.DOWN * (1.15 if n.y < 0.75 else 0.0) + d * 0.55 + n.cross(Vector3.UP if absf(n.y) < 0.9 else out) * bend; want = (want - n * want.dot(n)).normalized(); var r := lerpf(r0, r0 * 0.25, gone / long)
 		var wall := ray(p + n * 0.4, p + n * 0.4 + want * step)
-		if wall.size(): p = (wall.position as Vector3) + (wall.normal as Vector3) * r * 0.3; d = (want - (wall.normal as Vector3) * want.dot(wall.normal)).normalized(); n = wall.normal; if d.length() < 0.5: d = Vector3.DOWN
+		if wall.size():
+			p = (wall.position as Vector3) + (wall.normal as Vector3) * r * 0.3; d = (want - (wall.normal as Vector3) * want.dot(wall.normal)).normalized(); n = wall.normal
+			if d.length() < 0.5: d = Vector3.DOWN
 		else:
 			var q := p + want * step; var hold := ray(q + n * 1.5, q - n * 3.0)
 			if hold.size(): p = (hold.position as Vector3) + (hold.normal as Vector3) * r * 0.3; n = hold.normal; d = want
@@ -49,8 +51,10 @@ func _root(b: Variant, from: Vector3, out: Vector3, r0: float, low: float, float
 					gone += q.distance_to(to); p = to; if drop.is_empty(): P.append(p); break
 					n = drop.normal; d = out
 		P.append(p); gone += step
-		if gen < 2 and P.size() > 6 and rng.randf() < 0.085: kids.append([p, n.cross(d) * (1.0 if rng.randf() < 0.5 else -1.0) + d, r * 0.75])
+		if gen < 1 and P.size() > 6 and rng.randf() < 0.07: kids.append([p, n.cross(d) * (1.0 if rng.randf() < 0.5 else -1.0) + d, r * 0.75])
 	if P.size() < 4: return
+	var L := [P[0]]; for i in range(1, P.size() - 1): if i % 2 == 0 or (P[i] as Vector3).distance_to(L[-1]) > 5.0: L.append(P[i]) # seen from hundreds of metres away: every second bend will do
+	L.append(P[-1]); P = L
 	var R := []; for i in P.size(): R.append(maxf(lerpf(r0, r0 * 0.16, pow(i / float(P.size() - 1), 0.8)), 0.10))
-	b.sweep(P, R, H.c("6e6252"), Vector2(H.BARK, 0), Transform3D.IDENTITY, 6, 1)
+	b.sweep(P, R, H.c("6e6252"), Vector2(H.BARK, 0), Transform3D.IDENTITY, 5, 1)
 	for k: Array in kids: _root(b, k[0], (k[1] as Vector3).normalized(), k[2], low, floats, gen + 1)
