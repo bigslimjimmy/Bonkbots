@@ -375,7 +375,7 @@ static func mat_for(a: Arena, part: String) -> Material: return a._build_mat("")
 ## Many copies of one small design. xs: [transform to draw it with, transform for its solid parts].
 static func lot(a: Arena, what: String, variant: int, xs: Array, reach: float, shadow := true) -> void:
 	if xs.is_empty(): return
-	var d := a._design(what, variant, ""); var T := xs.map(func(x: Array) -> Transform3D: return x[0])
+	var d := a._design(what, variant, ""); a._drawn(d); var T := xs.map(func(x: Array) -> Transform3D: return x[0])
 	if not d.has("lod"): d.lod = d.kit.base.done_far(d.kit.far, 0.075) if d.kit.far.v.size() else (d.kit.base.done() if what == "slabs" else d.kit.base.done_lod()) # thinned out by machine, a wall comes apart: walls bring their own far version
 	a._multi(d.lod, mat_for(a, "base"), T, reach, shadow); if d.det: a._multi(d.det, mat_for(a, "det"), T, 38.0)
 	for x: Array in xs: for s: Array in d.boxes: a._hit(s[0], x[1] * s[1])

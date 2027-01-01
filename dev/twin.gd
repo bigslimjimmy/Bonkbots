@@ -26,7 +26,7 @@ func _node(n: Node, at: String) -> void:
 func _props(o: Object) -> String:
 	var l: PackedStringArray = []
 	for p: Dictionary in o.get_property_list():
-		if not p.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE) or p.name in ["script", "name", "resource_name", "resource_scene_unique_id"]: continue
+		if not p.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE) or p.name in ["_mats", "_cache", "_late", "_heaps", "_laid", "script", "name", "resource_name", "resource_scene_unique_id"]: continue
 		l.append("%s=%s" % [p.name, _value(o.get(p.name))])
 	if o is ShaderMaterial and o.shader: # by name from the source: a shader this display can't compile lists none
 		var names := RegEx.create_from_string("\\buniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")

@@ -57,8 +57,14 @@ static func _cut(a: Arena, s: ConcavePolygonShape3D, xf: Transform3D) -> Array:
 
 static func lay(a: Arena) -> void:
 	var high: float = a.cfg.get("bank", 0.16); if high <= 0.0: return
-	var firm := PackedVector3Array(); var cells := {}; var nz := FastNoiseLite.new(); nz.seed = int(a.cfg.seed); nz.frequency = 0.22; var snow := 1.0 if float(a.cfg.get("snow", 0.0)) > 0.0 else 0.0; var n := OFF.size()
-	for e: Array in a._feet:
+	var strips := Arena.begin(a._feet.size(), _strips.bind(a, high), 2); var place := [a.get_child_count()]
+	a._laid = func() -> void: _lay(a, strips.call(), place[0])
+
+## The banks round a few of the feet: [where, which patch of ground they belong to, points, ways up, colours, whether left is right, high enough to stand on] each.
+static func _strips(from: int, to: int, a: Arena, high: float) -> Array:
+	var out := []; var nz := FastNoiseLite.new(); nz.seed = int(a.cfg.seed); nz.frequency = 0.22; var snow := 1.0 if float(a.cfg.get("snow", 0.0)) > 0.0 else 0.0; var n := OFF.size()
+	for k_ in range(from, to):
+		var e: Array = a._feet[k_]
 		for ring: Array in rings(a, e[0], e[1]):
 			var R: PackedVector3Array = ring[0]; if a.isles and range(R.size() * 8).any(func(q: int) -> bool: var p := R[q / 8].lerp(R[(q / 8 + 1) % R.size()], q % 8 / 8.0); return a.isles.on(p.x, p.z, -1.0) < 0): continue # it reaches out over the edge
 			var c := Vector3.ZERO; var wide := 0.0; for p in R: c += p / R.size()
@@ -90,18 +96,27 @@ static func lay(a: Arena) -> void:
 					if nn.dot(up) < 0.0: nn = -nn
 					rn.append(nn if nn.dot(up) > 0.2 else up)
 				N.append(rn)
-			var b: Dictionary = cells.get_or_add(Vector3i((c / CELL).floor()) if a.kind != "belt" else Vector3i(a.body_at(c), signi(int(c.x)), signi(int(c.y))), {v = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), i = PackedInt32Array(), at = c})
+			out.append([Vector3i((c / CELL).floor()) if a.kind != "belt" else Vector3i(a.body_at(c), signi(int(c.x)), signi(int(c.y))), V, N, C, sg, tall])
+	return out
+
+static func _lay(a: Arena, parts: Array, place: int) -> void:
+	var firm := PackedVector3Array(); var cells := {}; var n := OFF.size(); var out: Array[Node] = []
+	for part: Array in parts:
+		for s: Array in part:
+			var V: Array = s[1]; var N: Array = s[2]; var C: Array = s[3]; var m := V.size()
+			var b: Dictionary = cells.get_or_add(s[0], {v = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), i = PackedInt32Array()})
 			var at: int = b.v.size(); for i in m: b.v.append_array(V[i]); b.n.append_array(N[i]); b.c.append_array(C[i])
 			for i in m:
 				for j in n - 1:
-					var q0 := at + i * n + j; var q1 := at + ((i + 1) % m) * n + j; var T := [q0, q1, q1 + 1, q0, q1 + 1, q0 + 1]; if sg < 0.0: T.reverse()
-					b.i.append_array(PackedInt32Array(T)); if tall: for t: int in T: firm.append(b.v[t])
+					var q0 := at + i * n + j; var q1 := at + ((i + 1) % m) * n + j; var T := [q0, q1, q1 + 1, q0, q1 + 1, q0 + 1]; if s[4] < 0.0: T.reverse()
+					b.i.append_array(PackedInt32Array(T)); if s[5]: for t: int in T: firm.append(b.v[t])
 	if firm.size(): var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(firm); a._hit(sh, Transform3D.IDENTITY) # the high ones can be stood on
 	for k: Vector3i in cells:
 		var b: Dictionary = cells[k]; var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = b.v; r[Mesh.ARRAY_NORMAL] = b.n; r[Mesh.ARRAY_COLOR] = b.c; r[Mesh.ARRAY_INDEX] = b.i; var me := ArrayMesh.new(); me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
 		var mi := MeshInstance3D.new(); mi.mesh = me; mi.material_override = a._ground_mat(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.visibility_range_end = 85.0; mi.visibility_range_end_margin = 3.0
 		if a.kind == "belt": mi.set_instance_shader_parameter("core", a.bodies[k.x].c)
-		a.add_child(mi)
+		out.append(mi)
+	a._late.append([a, place, func() -> Array[Node]: return out])
 
 ## How the ground is coloured at a point: brightness, how trodden, how open to the sky.
 static func tone(a: Arena, p: Vector3) -> Color:

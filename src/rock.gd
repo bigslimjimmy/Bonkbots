@@ -63,7 +63,7 @@ static func design(what: String, v: int) -> Array:
 
 static func hull(what: String, v: int, s: float) -> ConvexPolygonShape3D:
 	var d := design(what, v)
-	if not d[2].has(s): var h := ConvexPolygonShape3D.new(); var P := PackedVector3Array(); for p: Vector3 in d[1]: P.append(p * s); h.points = P; d[2][s] = h
+	if not d[2].has(s): var h := ConvexPolygonShape3D.new(); h.points = Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3.ZERO) * (d[1] as PackedVector3Array); d[2][s] = h
 	return d[2][s]
 
 ## Rocks where rocks would be: at the foot of cliffs, breaking out of the faces, along the banks and beside the tracks.
