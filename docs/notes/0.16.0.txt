@@ -5,15 +5,15 @@ You draw your blows now: locked on, the right stick is the blade.
 - Steer a cut while it is on its way. Stick up takes it to the head for more damage, stick down to the feet for less.
 - The heavy blow follows the stick too: wound up over the shoulder, from the left, from the right, or from below, which throws them into the air.
 - Guards are drawn the same way. Held right where the blow comes from, a guard costs half the power, lets no damage through and gives you longer to parry. On the wrong side it stops nothing. Without the stick a guard works as before.
-- Click the right stick to thrust. It is quick, reaches a little further and slips past any guard that is held to a side. Only a guard in the middle stops it.
+- Click the left stick to thrust (R on a keyboard). It is quick, reaches a little further and slips past any guard that is held to a side. Only a guard in the middle stops it.
 - Marks around your opponent show where your weapon is held and, in red, where theirs is or where their blow is coming from.
 - Bots draw, steer, thrust and read your blade as well, the better ones more often.
 
 # Better
 - A sword is held upright while its robot stands or walks. Once it runs or dashes the blade drops and trails behind.
 
-# Controls while locked on
-- Let go of an opponent by holding the right stick button down instead of tapping it.
-- D-pad left and right take the next opponent. With a mouse it is the wheel.
+# Controls with a sword or hammer
+- The left stick button thrusts. At a run with nobody locked on it still slides.
+- D-pad left and right take the next opponent while you are locked on. With a mouse it is the wheel.
 
 Friends who play together all need 0.16.0.

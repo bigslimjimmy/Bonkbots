@@ -134,6 +134,8 @@ const ARM := {"anthro": [0.075 + EDGE, 0.070 + EDGE, 0.062 + EDGE], "xeno": [0.0
 const QUICK := 20.0       # how fast an elbow gets round its arm, in radians a second
 var _side := PackedVector3Array([Vector3.ZERO, Vector3.ZERO]) # which way each elbow points, in the space of the chest
 var _aside := PackedFloat32Array([0.0, 0.0]) # how far each elbow had to go round to be clear of the body
+var _again: Array[float] = [0.0, 0.0] # when it looks for a better way the next time, and how tight the one it has was when it found it
+var _kept: Array[float] = [0.0, 0.0]
 var _even := false
 var _dt := 0.0
 ## The shortest way out of its own body for a point that wants r of room, in the space of the chest. Nothing where there is room.
@@ -164,6 +166,7 @@ func _clear(i: int, S: Vector3, w: Vector3, along: Vector3, u: Vector3, h: float
 	var held := live and both and fight != null and fight.act == Duel.IDLE # a weapon that is only carried: the elbows keep still and low. In a blow they go where they must
 	if least <= (0.001 if held and _aside[i] != 0.0 else 0.004): _aside[i] = 0.0 # once aside it stays there until there is room to spare: else an elbow on the brink twitches
 	elif live and _even == bool(i) and _aside[i] != 0.0: best = u.rotated(n, _aside[i]) # looks for a better way with one arm at a time, the other stays with what it has found
+	elif held and _aside[i] != 0.0 and _t < _again[i] and _press(T, S, m + u.rotated(n, _aside[i]) * h, w, A) < _kept[i] + 0.002: best = u.rotated(n, _aside[i]) # carried along it sits as well as it did: no need to look all the way round every time
 	else:
 		var v := n.cross(u); var had := _aside[i]; var stay := 0.004 if held and had != 0.0 else 0.0; var rise := h * 0.08 if held else 0.0; least += absf(had) * stay; _aside[i] = 0.0 # it would rather stay where it is than swap between two ways that are as good
 		for q in 14:
@@ -171,6 +174,7 @@ func _clear(i: int, S: Vector3, w: Vector3, along: Vector3, u: Vector3, h: float
 			var d := u * cos(th) + v * sin(th); var b := _press(T, S, m + d * h, w, A) + absf(th) * 0.006 + absf(th - had) * stay + maxf(0.0, (T.basis * (d - u)).y) * rise; # an elbow goes up only for a good reason
 			if a != Vector3.ZERO: b += maxf(0.0, absf((m + d * h - w).angle_to(a) - acos(c)) - STIFF) * 0.05
 			if b < least: least = b; best = d; _aside[i] = th
+		_again[i] = _t + 0.2; if _aside[i] != 0.0: _kept[i] = _press(T, S, m + best * h, w, A)
 	if live and _side[i] != Vector3.ZERO:
 		var was := T.basis.inverse() * _side[i]; was -= n * was.dot(n)
 		if was.length_squared() > 0.02: was = was.normalized(); var turn := was.signed_angle_to(best, n); if absf(turn) > _dt * QUICK: best = was.rotated(n, signf(turn) * _dt * QUICK)

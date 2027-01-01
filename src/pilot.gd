@@ -51,7 +51,6 @@ var pen := Vector2.ZERO     # locked on: which way the weapon is being drawn. Do
 var _pen_t := 9.0           # how long ago that was
 var _brush := Vector2.ZERO  # what the mouse has added up to of late, and since when it has lain still
 var _brush_t := 9.0
-var _prod := -1.0           # how long the button of the thrust has been down
 var _walk := false          # keyboard: slowly
 var _next := ""             # a throw or a punch that has to wait for the hands
 var _next_t := 0.0
@@ -310,7 +309,8 @@ func _spar(dt: float) -> void:
 	if Input.is_action_just_pressed("jump"): r.jump = true
 	r.jump_held = Input.is_action_pressed("jump"); r.fire = Input.is_action_pressed("fire") and live; d.guard = Game.guarding() and live
 	_next = "" # what the hands were about to do with the gun
-	if Input.is_action_just_pressed("low") and r.velocity.length() > 4.0: _slideb = 0.35
+	if Input.is_action_just_pressed("low") and d.foe == null and r.velocity.length() > 4.0: _slideb = 0.35 # one button: at a run with nobody locked on it slides, else it thrusts
+	elif Input.is_action_just_pressed("poke") and live: d.poke = true
 	r.self_destruct = false; _slideb -= dt; if _slideb > 0.0: r.slide = true; if r.sliding > 0.0: _slideb = 0.0
 	var on := d.foe != null and _out; var other := 0.0 # locked on, the buttons that choose a tactic choose an opponent
 	if on: other = -1.0 if Input.is_action_just_pressed("foe_l") else (1.0 if Input.is_action_just_pressed("foe_r") else 0.0)
@@ -318,12 +318,7 @@ func _spar(dt: float) -> void:
 		if Input.is_action_just_pressed("next_tactic"): r.next_tactic(1)
 		if Input.is_action_just_pressed("prev_tactic"): r.next_tactic(-1)
 	if other != 0.0: _switch(other)
-	if Input.is_action_just_pressed("lock"):
-		if on and live: d.poke = true; _prod = 0.0 # locked on already: straight in
-		else: _toggle_lock(); on = false
-	if _prod >= 0.0: # held down it was not meant that way
-		_prod += dt; if not Input.is_action_pressed("lock") or d.foe == null: _prod = -1.0
-		elif _prod > float(Defs.DUEL.line.off): _prod = -1.0; d.call_off(); _lock(null)
+	if Input.is_action_just_pressed("lock"): _toggle_lock()
 	_draw(dt)
 	if live:
 		if Input.is_action_just_pressed("light"): d.light = true

@@ -295,7 +295,7 @@ func _intro(c: Vector2, _W: float) -> void:
 	var k := (game.forced().to_upper() + "S ONLY" if game.forced() != "" else "MELEE ONLY") if game.mallet else String(Defs.MODES[clampi(int(game.rules.mode), 0, 2)]).to_upper() + (" // ALL %s" % String(Defs.STARTS[int(game.rules.start)][0]).to_upper() if game.start.has("main") else ""); var kw := Style.wide(bold, k, 21) + 26; draw_rect(Rect2(c.x - kw * 0.5, R.position.y + 113, kw, 28), P.hot if game.mallet or game.rockets else P.line); draw_string(bold, Vector2(c.x - kw * 0.5 + 13, R.position.y + 134), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, P.dark)
 	text(Vector2(c.x, c.y + 140), str(ceili(game.clock)), 104, INK, 1, bold)
 	if game.mallet: # what the hands have to know, before it starts
-		var one := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var two := [["", "locked on:"], ["draw", "aim the " + ("blade" if game.player.bat() == "sword" else "hammer")], ["lock", "thrust"]]
+		var one := [["lock", "lock on"], ["light", String(Defs.MELEE[game.player.bat()].shout).to_lower()], ["heavy", "wind up"], ["guard", "guard, late = parry"], ["dodge", "dodge"]]; var two := [["", "locked on:"], ["draw", "aim the " + ("blade" if game.player.bat() == "sword" else "hammer")], ["poke", "thrust"]]
 		for l: Array in [one, two]:
 			var w := 0.0; for e: Array in l: w += (Style.wide(bold, key(e[0]).to_upper(), 19) + 7.0 if e[0] != "" else 0.0) + Style.wide(font, e[1], 19) + 27.0
 			var x := c.x - (w - 27.0) * 0.5; var y := c.y + (184.0 if l == one else 214.0)
@@ -491,7 +491,7 @@ func _ammo(W: float, H: float, r: Robot) -> void:
 	var hands := func(at: Vector2, z: int) -> void: # with a mallet: what the two buttons one lives by are
 		if r.cur != "mallet": return
 		var l := [["light", "HIT"], ["guard", "GUARD"], ["dodge", "DODGE"]]; if r.pilot._out and r.duel.foe == null: l.push_front(["lock", "LOCK"]) # until it is locked on to somebody
-		elif r.pilot._out: l[2] = ["lock", "THRUST"]
+		elif r.pilot._out: l[2] = ["poke", "THRUST"]
 		var gap := 12.0 if l.size() < 4 else 8.0; var x := 0.0; for e: Array in l: x += text(at + Vector2(x, 0), "[%s]" % key(e[0]).to_upper(), z, P.pop, 0, bold) + 4.0; x += text(at + Vector2(x, 0), e[1], z, INK, 0, bold) + gap
 	if xeno: # goes on where the gauges leave off
 		o = Vector2(76, H - 304); for q: Array in [[Vector2(14, 158), 10.0], [Vector2(25, 146), 6.5], [Vector2(6, 143), 4.5]]: draw_circle(o + q[0], q[1], Style.soft(P.line, 0.35), true, -1, true); draw_circle(o + q[0], q[1] * 0.62, P.line.lightened(0.5) if not low else P.hot, true, -1, true)

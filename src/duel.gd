@@ -167,10 +167,6 @@ func _next() -> int: var n: int = LIGHTS.get(line, [SLASH, BACKSLASH, SMASH][_ch
 ## Drawn up or down on its way, a blow goes there; anywhere else and it goes where it was going.
 func _bend(dt: float) -> void: tall = move_toward(tall, {HIGH: 1.0, LOW: -1.0}.get(line, float(level(act))) if act != RIPOSTE else 0.0, dt / float(Defs.DUEL.line.bend))
 func height() -> int: return roundi(tall)
-## Thinks better of it, as long as nothing has come of it yet.
-func call_off() -> void:
-	poke = false; if _want == POKE: _want = IDLE
-	if act == POKE and not _hit: servo = minf(most(), servo + worth(table().poke.cost, 0.0)); _rest = 0.0; _go(IDLE)
 
 func _strike(w: Dictionary, a: int) -> void:
 	var m := row(w, a); if a != RIPOSTE: _at = mark(w)

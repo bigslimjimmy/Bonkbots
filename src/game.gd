@@ -223,7 +223,7 @@ const BINDS := {
 	"fire": ["m1", "+5"], "ads": ["m2"], "zoom": [JOY_BUTTON_RIGHT_STICK], "throw": [KEY_G, "+4"], "tactic": [KEY_X, JOY_BUTTON_X],
 	"dash": [KEY_SHIFT, KEY_E, "m8", "m9", JOY_BUTTON_LEFT_SHOULDER], "kit": [KEY_H, JOY_BUTTON_DPAD_UP], # each of them on a button of its own, whatever it is doing
 	"next_tactic": [KEY_Z, JOY_BUTTON_DPAD_RIGHT], "prev_tactic": [JOY_BUTTON_DPAD_LEFT], "melee": [KEY_V, JOY_BUTTON_B],
-	"light": [JOY_BUTTON_RIGHT_SHOULDER], "guard": ["m2", "+4"], "sweep": [KEY_F, KEY_ALT, JOY_BUTTON_Y], "dodge": [KEY_V, KEY_C, KEY_CTRL, JOY_BUTTON_B], "lock": [KEY_T, "m3", JOY_BUTTON_RIGHT_STICK], "foe_l": ["m4", JOY_BUTTON_DPAD_LEFT], "foe_r": [KEY_Z, "m5", JOY_BUTTON_DPAD_RIGHT], # with something to hit people with
+	"light": [JOY_BUTTON_RIGHT_SHOULDER], "guard": ["m2", "+4"], "sweep": [KEY_F, KEY_ALT, JOY_BUTTON_Y], "dodge": [KEY_V, KEY_C, KEY_CTRL, JOY_BUTTON_B], "lock": [KEY_T, "m3", JOY_BUTTON_RIGHT_STICK], "poke": [KEY_R, JOY_BUTTON_LEFT_STICK], "foe_l": ["m4", JOY_BUTTON_DPAD_LEFT], "foe_r": [KEY_Z, "m5", JOY_BUTTON_DPAD_RIGHT], # with something to hit people with
 	"selfdestruct": [KEY_K, JOY_BUTTON_DPAD_DOWN], "board": [KEY_TAB, JOY_BUTTON_BACK], "view": [KEY_B], "pause": [KEY_ESCAPE, JOY_BUTTON_START],
 	"kind": [KEY_X, JOY_BUTTON_Y], "tab_l": [KEY_Q, JOY_BUTTON_LEFT_SHOULDER], "tab_r": [KEY_E, JOY_BUTTON_RIGHT_SHOULDER],
 	"ui_accept": [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, JOY_BUTTON_A], "ui_cancel": [KEY_ESCAPE, JOY_BUTTON_B], "ui_select": [KEY_SPACE],
@@ -238,8 +238,8 @@ const CLASSIC := {
 
 ## Name of the control for an action, for whatever device and layout is in use.
 func label(k: String, held := false) -> String:
-	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "X", "swap": "Q", "reload": "R", "next": "Z", "dash": "Shift", "kit": "H", "sweep": "F", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "low": "Ctrl", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T", "view": "B", "draw": "Mouse", "other": "Wheel"}[k]
-	return {"fire": "RT", "swap": "Y", "dash": "LB", "kit": "↑", "sweep": "Y", "sd": "hold ↓", "jump": "A", "low": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3", "draw": "Right stick"}.get(k, {"other": ["← →", "←"], "throw": ["LT", "RB"], "tactic": ["X", "→"], "next": ["← →", "←"], "reload": ["RB", "X"], "interact": ["hold RB", "hold X"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
+	if not pad: return {"fire": "LMB", "throw": "G", "tactic": "X", "swap": "Q", "reload": "R", "next": "Z", "dash": "Shift", "kit": "H", "sweep": "F", "sd": "hold K", "jump": "Space", "interact": "F", "melee": "V", "low": "Ctrl", "zoom": "RMB", "board": "Tab", "light": "LMB", "heavy": "hold LMB", "guard": "RMB", "dodge": "V", "lock": "T", "poke": "R", "view": "B", "draw": "Mouse", "other": "Wheel"}[k]
+	return {"fire": "RT", "swap": "Y", "dash": "LB", "kit": "↑", "sweep": "Y", "sd": "hold ↓", "jump": "A", "low": "L3", "board": "hold View" if held else "View", "view": "View", "light": "RB", "heavy": "hold RT", "guard": "LT", "dodge": "B", "lock": "R3", "poke": "L3", "draw": "Right stick"}.get(k, {"other": ["← →", "←"], "throw": ["LT", "RB"], "tactic": ["X", "→"], "next": ["← →", "←"], "reload": ["RB", "X"], "interact": ["hold RB", "hold X"], "melee": ["B", "R3"], "zoom": ["R3", "LT"]}.get(k, ["", ""])[int(data.set.layout)])
 
 func bind() -> void:
 	for a: String in BINDS: if InputMap.has_action(a) and Input.is_action_pressed(a): Input.action_release(a) # bound anew, nobody would hear it come up again: it would stay down for ever

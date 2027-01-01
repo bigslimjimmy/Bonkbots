@@ -284,7 +284,7 @@ func _lines(m: Node) -> void:
 	var rs := func(x: Vector2) -> void: for k in 2: var q := InputEventJoypadMotion.new(); q.device = 6; q.axis = [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y][k]; q.axis_value = x[k]; Input.parse_input_event(q)
 	var dress := func(o: Robot, arm: String) -> void: o.loadout.arm = arm; o.arm()
 	var face := func(gap: float) -> void:
-		rs.call(Vector2.ZERO); put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -gap), PI); put(w, Vector3(30, 0.02, 30)); L.view = Basis(); L._prod = -1.0; for o: Robot in [p, v, w]: o.regrow_arm(); o.kits = 1; o.steady = 0.0; o.trip_t = 0.0; o.duel.guard = false
+		rs.call(Vector2.ZERO); put(p, Vector3(0, 0.02, 0)); put(v, Vector3(0, 0.02, -gap), PI); put(w, Vector3(30, 0.02, 30)); L.view = Basis(); for o: Robot in [p, v, w]: o.regrow_arm(); o.kits = 1; o.steady = 0.0; o.trip_t = 0.0; o.duel.guard = false
 		await ticks(30); d.foe = v; await ticks(2)
 	var full := func(o: Robot) -> float: return o.shield + o.hull
 	# where it is held
@@ -335,10 +335,13 @@ func _lines(m: Node) -> void:
 		await ticks(1); thrown[N[i]] = [e.act == Duel.REEL, d.act]; d.guard = false; L.set_process(true); await ticks(110)
 	ok("a guard raised a quarter of a second ahead throws the blow back if it is held right there", thrown.left[0] and not thrown.middle[0], thrown)
 	# the thrust
-	await face.call(2.1); await T.tap("lock"); var act := d.act; for k in 60: await ticks(1); if d._hit: break
-	await ticks(2); ok("locked on, the lock button thrusts", act == Duel.POKE and d.foe == v and full.call(v) < v.shield_max + v.hull_max - 20.0, [act, full.call(v)]); await ticks(50)
-	await face.call(2.1); var sv0 := d.servo; Input.action_press("lock"); await ticks(30); Input.action_release("lock"); await ticks(3); ok("held down it lets go of them instead, and nothing comes of it", d.foe == null and d.act == Duel.IDLE and full.call(v) >= v.shield_max + v.hull_max - 0.1 and d.servo >= sv0 - 0.5, [d.act, d.servo, full.call(v)])
-	await T.tap("lock"); ok("and pressed again it locks on", d.foe == v and d.act == Duel.IDLE, d.act)
+	var l3 := func(down: bool) -> void: var b_ := InputEventJoypadButton.new(); b_.button_index = JOY_BUTTON_LEFT_STICK; b_.device = maxi(Game.pad_dev, 0); b_.pressed = down; Input.parse_input_event(b_)
+	var click := func() -> void: l3.call(true); await ticks(3); await T.get_tree().process_frame; l3.call(false); await ticks(1)
+	await face.call(2.1); await click.call(); var act := d.act; for k in 60: await ticks(1); if d._hit: break
+	await ticks(2); ok("locked on, a click of the left stick thrusts", act == Duel.POKE and d.foe == v and full.call(v) < v.shield_max + v.hull_max - 20.0, [act, full.call(v)]); await ticks(50)
+	await face.call(2.1); await T.tap("lock"); ok("the lock button only lets go of them", d.foe == null and d.act == Duel.IDLE, d.act); await T.tap("lock"); ok("and pressed again it locks on", d.foe == v and d.act == Duel.IDLE, d.act)
+	await face.call(2.1); await T.tap("lock"); await click.call(); ok("with nobody locked on it thrusts as well", d.foe == null and d.act == Duel.POKE and p.sliding <= 0.0, d.act); await ticks(60)
+	await face.call(2.1); await T.tap("lock"); put(v, Vector3(30, 0.02, -30)); p.velocity = Vector3(0, 0, -7); Input.action_press("fwd"); await ticks(40); await click.call(); ok("but at a run it slides", p.sliding > 0.0 and d.act == Duel.IDLE, [p.sliding, d.act, p.velocity.length()]); Input.action_release("fwd"); await ticks(60); await face.call(2.1)
 	# the others
 	put(w, Vector3(2.5, 0.02, -5), PI); await ticks(20); await T.tap("foe_r"); var one := d.foe; await T.tap("foe_l"); ok("left and right on the pad take the next one over", one == w and d.foe == v, [one, d.foe])
 	# online: one byte
