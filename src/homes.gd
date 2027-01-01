@@ -192,7 +192,7 @@ static func _tree(b: Parts.Builder, rng: RandomNumberGenerator, what: String) ->
 			for i in 26: var a := i * 2.4; var r := 4.1 * sqrt((i + 0.5) / 26.0); var n := Vector3(cos(a) * r * 0.22, 1, sin(a) * r * 0.22).normalized(); var x := n.cross(Vector3(0, 0, 1)).normalized(); card(b, Transform3D(Basis(x, n.cross(x), n) * Basis(Vector3(0, 0, 1), a), Vector3(0.3 + cos(a) * r, 8.0 - r * r * 0.085, 0.2 + sin(a) * r)), 2.2, 2.2, [14, 1, 6][i % 3], n, Color(1, 1, 1, 0.95))
 			for i in 15: var a := i * TAU / 15.0; var d := Vector3(cos(a), 0, sin(a)); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP), Vector3(0.3, 5.5, 0.2) + d * 3.9), 1.8, 2.3, [11, 3][i % 2], (d + Vector3.UP * 0.4).normalized(), Color(1, 1, 1, 0.8))
 			for i in 7: var a := i * TAU / 7.0; lamp(b, Vector3(0.3 + cos(a) * 3.7, 5.3, 0.2 + sin(a) * 3.7), Vector3.DOWN, 0.07, Parts.glow("b48cff"))
-		"fan": for i in 9: var a := i * 2.4; var d := Vector3(cos(a), 0, sin(a)); var l := rng.randf_range(1.8, 3.4); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.RIGHT, 0.5), d * l * 0.28 + Vector3.UP * l * 0.42), l * 0.9, l, [9, 7, 5][i % 3], (d * 0.4 + Vector3.UP).normalized(), Color(1, 1, 1, 0.9))
+		"fan": for i in 9: var a := i * 2.4; var d := Vector3(cos(a), 0, sin(a)); var l := rng.randf_range(1.2, 2.5); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.RIGHT, 0.5), d * l * 0.28 + Vector3.UP * l * 0.42), l * 0.9, l, [9, 7, 5][i % 3], (d * 0.4 + Vector3.UP).normalized(), Color(0.55, 0.55, 0.62, 0.8))
 
 # ---------------------------------------------------------------- the others
 
@@ -462,6 +462,7 @@ static func _village(a: Arena, g: Ground, h: Dictionary, all: Dictionary, near: 
 	for i in int(h.get("trees", 0)):
 		var d := sqrt(rng.randf()) * R * 1.35; var w := rng.randf() * TAU; var p := mid + Vector2(cos(w), sin(w)) * d; var what: String = T[rng.randi() % T.size()]; var free := true
 		for e: Array in got: if Vector2(e[0].x, e[0].z).distance_to(p) < float(e[1]) * (0.72 if what == "bush" or what == "fan" else 0.95) + (0.0 if what == "bush" or what == "fan" else 2.5): free = false
+		if what not in ["bush", "fan"] and p.dot(mid.normalized()) < mid.length() + R * 0.1 and absf(p.cross(mid.normalized())) < R * 0.85 and rng.randf() < 0.9: free = false # nobody plants a wood in front of the view
 		if not free: continue
 		var f := g.at(p.x, rng.randf_range(maxf(lo, g.land(p.x, p.y) + 2.0), hi) if h.has("hi") else 1e4, p.y); if float(f[0]) < lo or float(f[1]) < 14.0 or (h.has("dry") and float(f[0]) < float(h.dry)): continue
 		_add(all, what, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.35)), Vector3(p.x, float(f[0]) - 0.2, p.y)))

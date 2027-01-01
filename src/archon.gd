@@ -63,7 +63,11 @@ static func _ground(v: Dictionary) -> ShaderMaterial:
 
 const NEAR := 71.0; const BEND := 5.2   # the same as in shaders/polar.gdshaderinc
 static func out(t: float, from: float) -> float: return from + NEAR * t + (FAR - from) * (exp(t * BEND) - 1.0) / (exp(BEND) - 1.0)
-static func heights(v: Dictionary) -> Image: return load("res://models/vista/%s.res" % v.map) if v.has("map") else null
+static var _lie := [] # [map, its picture]: the last one asked for, or every question would read the file again
+static func heights(v: Dictionary) -> Image:
+	if not v.has("map"): return null
+	if _lie.is_empty() or _lie[0] != v.map: _lie = [v.map, load("res://models/vista/%s.res" % v.map)]
+	return _lie[1]
 ## Height of the land at a place. For a picture or a plan; nothing in a match asks for it.
 static func height(v: Dictionary, x: float, z: float) -> float:
 	var im := heights(v); if im == null: return float(v.get("base", 0.0))
@@ -89,7 +93,7 @@ static func net() -> ArrayMesh:
 static func air(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array, close := []) -> void:
 	var c := a.cfg; var q: Dictionary = v.get("air", {}); var sd := a.sun.global_basis.z.normalized(); var P := {}
 	P.sun_dir = sd; P.sun_col = lin(c.sun, float(c.sun_e)); P.sky_top = lin(c.amb, float(c.amb_e) * float(q.get("top", 0.9))); P.sky_low = lin(c.amb, float(c.amb_e) * float(q.get("low", 0.55))); P.ground = lin(c.get("bounce", "4a4640"), float(c.amb_e) * 0.55)
-	P.air_col = lin(q.get("col", c.sky[1]), float(q.get("gain", 0.85))); P.air_sun = lin(q.get("sun", c.sun), float(q.get("glow", 0.30))); P.air_thick = float(q.get("thick", 0.0005)); P.air_h = float(q.get("h", 320.0)); P.air_y = float(q.get("y", v.get("base", 0.0))); P.shafts = float(q.get("shafts", 1.0))
+	P.air_col = lin(q.get("col", c.sky[1]), float(q.get("gain", 0.85))); P.air_high = lin(q.get("high", c.sky[0]), float(q.get("gain", 0.85))); P.air_rise = float(c.get("rise", 0.45)); P.air_sun = lin(q.get("sun", c.sun), float(q.get("glow", 0.30))); P.air_thick = float(q.get("thick", 0.0005)); P.air_h = float(q.get("h", 320.0)); P.air_y = float(q.get("y", v.get("base", 0.0))); P.shafts = float(q.get("shafts", 1.0))
 	var R := float(v.get("shade", 1800.0)); var s := _shade(a, cast, sd, R, v.get("shade_at", Vector3(0, 150, 0))); P.shade_map = s[0]; P.shade_xf = s[1]; P.shade_on = 1.0
 	if close.size() and v.has("homes"): # a village gets a finer picture of its own
 		var h: Dictionary = v.homes[0]; var r := float(h.r) * 1.5; var n := _shade(a, close, sd, r, Vector3(h.at[0], float(h.get("y", 20.0)), h.at[1])); P.near_map = n[0]; P.near_xf = n[1]; P.near_on = 1.0

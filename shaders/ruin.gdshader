@@ -42,7 +42,7 @@ void fragment() {
 	if (kind != 2) n = normalize(n + (vec3(w2, w3, tnoise(mp * 0.11 + 61.0)) - 0.5) * 0.16);
 	float see = 1.0; if (ao_on > 0.5) { vec3 q = (mp + m * ao_size.x / float(textureSize(ao, 0).x) * 0.9 - ao_from) / ao_size; see = textureLod(ao, q, 0.0).r; see = pow(clamp(see * 1.25, 0.0, 1.0), 1.5); } see *= 1.0 - dent;
 	float up = gn.y; if (cap_on > 0.0) { float s = cap_on * smoothstep(0.42, 0.74, up + (w2 - 0.5) * 0.55 + (w3 - 0.5) * 0.25) * smoothstep(0.15, 0.55, see); c = mix(c, cap * (0.70 + 0.55 * w3), s); n = normalize(mix(n, gn, s * 0.5)); }
-	if (hang_on > 0.0) { float fall = tnoise(mp * vec3(0.19, 0.022, 0.19) + 51.0) * 0.6 + tnoise(mp * vec3(0.71, 0.05, 0.71) + 7.0) * 0.4; float s = hang_on * wall * smoothstep(0.56, 0.68, fall + (w0 - 0.5) * 0.45 + (w3 - 0.5) * 0.10); c = mix(c, hang * (0.55 + 0.9 * w3) * (0.7 + 0.5 * w2), s * 0.9); }
+	if (hang_on > 0.0) { float fall = tnoise(mp * vec3(0.24, 0.011, 0.24) + 51.0) * 0.50 + tnoise(mp * vec3(0.95, 0.040, 0.95) + 7.0) * 0.30 + w3 * 0.20; float s = hang_on * wall * smoothstep(0.52, 0.66, fall + (w0 - 0.5) * 0.75 + (w1 - 0.5) * 0.25); c = mix(c, hang * (0.55 + 0.9 * w3) * (0.7 + 0.5 * w2), s * 0.9); }
 	if (dust_h > 0.0) c = mix(c, dust * l, 0.80 * exp(-max(wp.y - foot_y, 0.0) / dust_h) * (0.55 + 0.6 * w1));
 	c *= 1.0 - 0.45 * dent; vec3 o = lit_by(c, n, wp, gn, see); o += c * under * exp(-max(wp.y - foot_y, 0.0) / under_h) * clamp(0.65 - 0.5 * n.y, 0.0, 1.0);
 	ALBEDO = through_air(o, wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy);
