@@ -224,7 +224,7 @@ func draws() -> bool: return r.duel.foe != null or (not _out and r.duel.guard)
 ## what a guard keeps out. Let go of, it counts for a moment longer and then the weapon comes back to the middle.
 func _draw(dt: float) -> void:
 	var d := r.duel; var D: Dictionary = Defs.DUEL.line; _pen_t += dt; _brush_t += dt; if _brush_t > 0.7: _brush = _brush.move_toward(Vector2.ZERO, dt * 5.0)
-	d.freely = d.foe == null and draws(); if not draws(): d.line = Duel.MID; pen = Vector2.ZERO; _pen_t = 9.0; return
+	d.freely = d.foe == null and draws(); if not draws(): d.line = Duel.MID; pen = Vector2.ZERO; _brush = Vector2.ZERO; _pen_t = 9.0; return
 	var v := Game.stick(true); if v.length() > float(D.dead): _brush = Vector2.ZERO
 	elif _brush.length() > 0.5: v = _brush
 	else: v = Vector2.ZERO

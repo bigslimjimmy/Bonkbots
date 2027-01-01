@@ -1,0 +1,8 @@
+A small fix for mouse players
+- In first person, a guard you lower and raise again quickly starts in the middle. With a mouse it used to jump back to the side you had aimed at before.
+- Plays online with 0.17.0 and 0.17.1.
+
+New in 0.17.1: sword and hammer through the robot's own eyes
+- Lock on in first person: click the right stick (T or the middle mouse button on a keyboard and mouse).
+- Locked on, the right stick or the mouse aims your weapon. That is where the next blow comes from.
+- Hold guard and aim it the same way, locked on or not.

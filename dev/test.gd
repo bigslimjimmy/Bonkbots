@@ -321,7 +321,17 @@ func _inside(p: Robot, v: Robot, set_up: Callable, put: Callable, lt: Callable) 
 	await tap("lock"); await ticks(3); ok("the same button lets go, and nothing jumps", d.foe == null and ahead.call() > 0.95, ahead.call())
 	await set_up.call(5.0); L._lock(null); lt.call(1.0); await ticks(10); a0 = -L.cam.global_basis.z; rs.call(-0.9, 0.0); await ticks(20); ok("a guard can be aimed without a lock", d.act == Duel.GUARD and d.line == Duel.LEFT and a0.angle_to(-L.cam.global_basis.z) < 0.02, [d.act, d.line, a0.angle_to(-L.cam.global_basis.z)])
 	rs.call(0.0, 0.0); await ticks(60); ok("and comes back to the middle", d.line == Duel.MID and d.act == Duel.GUARD, d.line); lt.call(0.0); await ticks(10); rs.call(0.9, 0.0); await ticks(20); ok("with the guard down one looks round again", a0.angle_to(-L.cam.global_basis.z) > 0.15 and d.line == Duel.MID, d.line)
-	rs.call(0.0, 0.0); await ticks(3); Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
+	rs.call(0.0, 0.0); await ticks(3)
+	if DisplayServer.get_name() != "headless": # the same with a mouse; that takes a window which can hold on to it
+		Game.pad_dev = -1; Game.pad = false; Game.bind(); var was := Input.mouse_mode; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; await ticks(3)
+		var push := func(by: Vector2, k := 8) -> void: for i in k: var e := InputEventMouseMotion.new(); e.screen_relative = by; e.relative = by; Input.parse_input_event(e); await get_tree().process_frame
+		var rmb := func(on: bool) -> void: var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_RIGHT; e.pressed = on; Input.parse_input_event(e)
+		await set_up.call(5.0); L._lock(null); await ticks(4); a0 = -L.cam.global_basis.z; await push.call(Vector2(30, 0)); await ticks(4); ok("mouse, first person, not locked on: it looks round", a0.angle_to(-L.cam.global_basis.z) > 0.15 and d.line == Duel.MID, a0.angle_to(-L.cam.global_basis.z))
+		await set_up.call(5.0); await tap("lock"); await ticks(20)
+		for e: Array in [[Vector2(20, 0), Duel.RIGHT], [Vector2(-20, 0), Duel.LEFT], [Vector2(0, -20), Duel.HIGH], [Vector2(0, 20), Duel.LOW]]: await push.call(e[0]); await ticks(3); ok("mouse: locked on, it holds the weapon to that side, %d" % e[1], d.foe == v and d.line == e[1] and ahead.call() > 0.97, [d.foe, d.line, ahead.call()])
+		await tap("lock"); await set_up.call(5.0); L._lock(null); rmb.call(true); await ticks(10); a0 = -L.cam.global_basis.z; await push.call(Vector2(-20, 0)); await ticks(3); ok("mouse: a guard can be aimed without a lock", d.act == Duel.GUARD and d.line == Duel.LEFT and a0.angle_to(-L.cam.global_basis.z) < 0.02, [d.act, d.line, a0.angle_to(-L.cam.global_basis.z)])
+		rmb.call(false); await ticks(16); rmb.call(true); await ticks(6); ok("mouse: raised again it starts in the middle", d.act == Duel.GUARD and d.line == Duel.MID, [d.act, d.line]); rmb.call(false); await ticks(10); Input.mouse_mode = was
+	Game.pad_dev = pads[0]; Game.pad = pads[1]; Game.bind()
 
 func _only_mallets(m: Node) -> void: # --test --mallets
 	await _mallets(m)
