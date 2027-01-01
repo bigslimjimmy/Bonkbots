@@ -12,7 +12,7 @@ class Watch extends Node: # one before everybody else and one after
 		else: boss.q0 = Time.get_ticks_usec(); boss.mark("before a tick")
 const Still := preload("res://dev/chip.gd")
 var _chip := Still.chip()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", start = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false, still = false, moments = "10", only = "", rows = "", spin = false, parts = false}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", start = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false, still = false, moments = "10", only = "", same = "", flip = "", rows = "", spin = false, parts = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 

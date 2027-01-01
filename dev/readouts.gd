@@ -14,8 +14,10 @@ func go() -> void:
 	get_tree().paused = true; var g: Match = m.game; var h: Hud = m.hud; var r := g.player; m.set_process(false); g.visible = false; m.feed.visible = false; m.rim.visible = false; m.glass.material = null; m.glass.process_mode = PROCESS_MODE_ALWAYS
 	for l: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): if l != m.layer: l.visible = false
 	h.set_process(false); h.set_physics_process(false); RenderingServer.set_default_clear_color(Color("39434d")); g.arena.sun.visible = false; for w: Node in m.find_children("*", "WorldEnvironment", true, false): w.environment = null
+	for o: Robot in g.robots: o.up = Vector3.UP; o.global_transform = Transform3D(Basis(), Vector3(0, 60, 0)); o.reset_physics_interpolation() # always in the same place, or names and marks stand somewhere else each time
+	r.aim_basis = Basis(Vector3.UP, 0.3); var heavy: Array = g.get_heavies(); for i in heavy.size(): heavy[i].global_position = r.global_position + Vector3(12 + i * 9, 0, 7 - i * 11)
 	for o: Robot in g.robots: o.global_position = r.global_position + Vector3.RIGHT.rotated(Vector3.UP, o.idx * 1.1) * (6.0 + o.idx * 3.0); o.alive = true; o.fired_t = 0.0; o.kills = (o.idx * 5) % 7; o.deaths = o.idx % 4
-	r.global_position += Vector3(1, 0, 2); g.watching = 123456.0; g.team_kills = [7, 12]; g.team_wins = [1, 0]; var foes: Array = g.robots.filter(func(o: Robot) -> bool: return r.enemy_of(o)); var gun: Dictionary = r.slots.main.duplicate(true); var bad := 0
+	r.global_position += Vector3(1, 0, 2); r.pilot.cam.global_transform = Transform3D(r.aim_basis, r.global_position + Vector3.UP * 1.6); g.watching = 123456.0; g.team_kills = [7, 12]; g.team_wins = [1, 0]; var foes: Array = g.robots.filter(func(o: Robot) -> bool: return r.enemy_of(o)); var gun: Dictionary = r.slots.main.duplicate(true); var bad := 0
 	if opt.cost: await _cost(h, g, r); get_tree().quit(); return
 	for look: String in LOOKS:
 		r.build.kind = "xeno" if look == "grown" else "anthro"; Game.data.set.hud = look if look != "grown" else "rig"
@@ -27,7 +29,7 @@ func go() -> void:
 				"intro": h._age = 1.4
 				"low": r.hull = r.hull_max * 0.22; r.shield = 0.0; r.slots.main.mag = 3; r.band = 20.0; h.say("SHIELD DOWN", h.P.hot); h.say("HULL BREACH // 22%", h.P.hot); h._log[1][2] = 0.12; h._log[0][2] = 4.1; h._age = 21.1; r.near = {kind = "missile"}
 				"wrecked": r.hull = r.hull_max * 0.41; r.shield = r.shield_max * 0.63; h.wear = 0.8; h.hit = 0.4; r.stun_t = 1.0; r.lost = 1; r.pilot.hurts.append({dir = Vector3(1, 0, 0.4), t = 0.7}); r.sd_hold = 0.4
-				"reload": r.reload_t = r.weapon().reload * 0.4; r.slots.main.mag = 0; r.mun = 0; r.pilot.marker = {t = 0.2, zone = "head", dead = true}; r.sd_used = true
+				"reload": r.reload_t = r.weapon().reload * 0.4; r.slots.main.mag = 0; r.mun = 0; r.pilot.marker = {t = 0.2, zone = "head", dead = true, plate = 0}; r.sd_used = true
 				"busy": r.light_t = 6.0; r.boost_t = 4.0; r.over_t = 2.0; r.jump_t = 7.0; h._met = {foes[0]: 1.0, foes[1]: 3.0}; g.toast("+100 XP", "SHOW-OFF", 2.0, Color("ffd166")); g.feed.append_array([{a = r.callsign, at = r.team, verb = "scrapped", b = foes[0].callsign, bt = foes[0].team, own = false, mine = true, t = 5.0}, {a = "", at = -1, verb = "got lost in space", b = foes[1].callsign, bt = foes[1].team, own = true, mine = false, t = 0.6}])
 				"mallet": r.duel.servo = r.duel.most() * 0.6; r.duel.foe = foes[0]; h._servo = 1.0
 				"rifle", "sighted": r.slots.main.merge({id = "rifle", mag = 21, res = 90, make = "", sight = "holo"}, true)
