@@ -64,7 +64,7 @@ static func grid(k: Kit, f: Transform3D, w: float, h: float) -> void:
 ## Growth spilling over an edge from p to q, down a face that looks towards `out`: a ragged fringe that still reads from a long way off.
 static func drape(k: Kit, p: Vector3, q: Vector3, out: Vector3, deep: float, much := 0.75) -> void:
 	if k.leafy <= 0.0: return
-	var L := p.distance_to(q); var n := maxi(4, int(L / 0.24)); var green := k.moss_tone(); var D := []; var ph := k.rng.randf() * 9.0; var ph2 := k.rng.randf() * 9.0
+	deep *= k.droop; var L := p.distance_to(q); var n := maxi(4, int(L / 0.24)); var green := k.moss_tone(); var D := []; var ph := k.rng.randf() * 9.0; var ph2 := k.rng.randf() * 9.0
 	for i in n + 1: var s := i * L / n; var on := 0.5 + 0.30 * sin(s * 0.9 + ph) + 0.24 * sin(s * 2.3 + ph2) + 0.12 * sin(s * 5.9 + ph); D.append(clampf((on - (1.0 - much)) / much, 0.0, 1.0) * deep * k.rng.randf_range(0.30, 1.0) * smoothstep(0.0, 0.8, minf(s, L - s)))
 	for i in n:
 		if D[i] + D[i + 1] < 0.12: continue

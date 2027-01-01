@@ -33,9 +33,10 @@ var lamps: Array = []
 var strewn := []           # loose stones, laid on the ground where the thing is put: [position, size, colour, material, turn]
 var loose := false        # whether there is uneven ground to lay them on
 var rng := RandomNumberGenerator.new()
+var droop := 1.0          # how long moss hangs. On a small planet half of it points at the sky, and long hair doesn't do that
 
 func _init(c: Dictionary, s: int) -> void:
-	style = c.style; clean = c.get("clean", false); face = Vector2(c.get("face", 12), 0.0); finish = c.get("finish", ""); lamp_at = c.get("windows", 0.4); leafy = c.get("leafy", 0.0); barren = c.get("barren", false); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s
+	style = c.style; clean = c.get("clean", false); face = Vector2(c.get("face", 12), 0.0); finish = c.get("finish", ""); lamp_at = c.get("windows", 0.4); leafy = c.get("leafy", 0.0); barren = c.get("barren", false); cast = c.get("cast", cast); pool = c.water_col[0] if c.has("still") else pool; shell_col = c.get("shell_col", shell_col); root_col = c.get("root_col", root_col); growth = c.get("growth", growth); rng.seed = s; droop = 0.32 if c.get("kind", "") == "belt" else 1.0
 	main = Parts.solid(c.build[0]); trim = Parts.solid(c.build[1]); lit = Parts.glow(c.build[2]); extra = Parts.solid(c.get("third", {"human": "7a4a2c", "alien": "c9a04a", "stone": "8d8473"}[style]))
 
 static func sides(s: Vector3) -> Array:
