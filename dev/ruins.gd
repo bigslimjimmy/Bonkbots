@@ -97,8 +97,9 @@ func _chips(src: ArrayMesh, to: Node, n: int, r0: float, r1: float) -> void:
 		var nn := (V[i + 2] - V[i]).cross(V[i + 1] - V[i]).normalized()
 		for q in 3:
 			var a := V[i + q]; var b := V[i + (q + 1) % 3]; var k := [a.snapped(Vector3.ONE * 0.05), b.snapped(Vector3.ONE * 0.05)]; var o := [k[1], k[0]]
-			if E.has(o): var e: Array = E[o]; var mid: Vector3 = V[i + (q + 2) % 3]; if nn.dot(e[0]) < 0.5 and (mid - a).dot(e[0]) < -0.01 and a.y > -5.0: var l := a.distance_to(b); sum += l; L.append([a, b, (nn + e[0]).normalized(), sum])
-			else: E[k] = [nn]
+			if not E.has(o): E[k] = [nn]; continue
+			var e: Array = E[o]; var mid: Vector3 = V[i + (q + 2) % 3]
+			if nn.dot(e[0]) < 0.5 and (mid - a).dot(e[0]) < -0.01 and a.y > -5.0: var l := a.distance_to(b); sum += l; L.append([a, b, (nn + e[0]).normalized(), sum])
 	if L.is_empty(): return
 	for i in n:
 		var x := rng.randf() * sum; var e: Array = L[0]; for q: Array in L: if q[3] >= x: e = q; break
@@ -146,8 +147,7 @@ func _occlude(m: ArrayMesh, what: String) -> void:
 		if p.y < -cell * 2.0: G[i] = 0.25; continue
 		for d: Vector3 in dirs:
 			q.to = p + d * reach; var h := space.intersect_ray(q); var w := 0.45 + maxf(d.y, 0.0)
-			if h.is_empty(): if d.y < 0.0 and p.y + d.y * reach < 0.0: sum += w * 0.5
-			else: sum += w
+			if h.is_empty(): sum += w * (0.5 if d.y < 0.0 and p.y + d.y * reach < 0.0 else 1.0)
 			elif (h.normal as Vector3).dot(d) > 0.0: in_ += 1
 			else: sum += w * pow(p.distance_to(h.position) / reach, 1.5) * 0.8
 		G[i] = -1.0 if in_ > 11 else sum / all

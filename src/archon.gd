@@ -104,8 +104,9 @@ static func _shade(a: Arena, cast: Array, sd: Vector3, R: float, mid: Vector3) -
 	var near := 10.0; var far := R * 3.4; var cam := Camera3D.new(); cam.projection = Camera3D.PROJECTION_ORTHOGONAL; cam.size = R * 2.0; cam.near = near; cam.far = far; vp.add_child(cam)
 	var x := Transform3D(Basis(), mid + sd * R * 1.7).looking_at(mid, Vector3.UP if absf(sd.y) < 0.98 else Vector3.RIGHT); cam.transform = x; cam.current = true
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/depth.gdshader"); m.set_shader_parameter("near", near); m.set_shader_parameter("far", far)
+	var w := m.duplicate() as ShaderMaterial; w.set_shader_parameter("twigs", 1.0); w.set_shader_parameter("leaves", Arena._tex("leaves"))
 	for k: Array in cast:
-		if k[0] is MultiMesh: var many := MultiMeshInstance3D.new(); many.multimesh = k[0]; many.material_override = m; vp.add_child(many); continue
+		if k[0] is MultiMesh: var many := MultiMeshInstance3D.new(); many.multimesh = k[0]; many.material_override = w; vp.add_child(many); continue
 		var mi := MeshInstance3D.new(); mi.mesh = k[0]; mi.transform = k[1]; mi.material_override = m; vp.add_child(mi); if k.size() < 3: continue
 		var g := m.duplicate() as ShaderMaterial; for q: String in ["p_from", "heights", "relief"]: g.set_shader_parameter(q, k[2].get_shader_parameter(q))
 		mi.material_override = g

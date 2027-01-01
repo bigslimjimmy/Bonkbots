@@ -7,7 +7,7 @@ class_name Homes
 ## Scenery like the ruins themselves: drawn with their light (shaders/home.gdshader), one draw for each kind of house.
 
 const PLASTER := 0; const BOARD := 1; const GLASS := 2; const STONE := 3; const SEDUM := 4; const SOLAR := 5; const CONC := 6; const IRON := 7; const LEAF := 8; const BARK := 9
-const SHELL := 10; const LAMP := 11; const WATER := 12; const PAINT := 13; const PLANK := 14; const GREENHOUSE := 15; const WIND := 16; const HULL := 17
+const SHELL := 10; const LAMP := 11; const WATER := 12; const PAINT := 13; const PLANK := 14; const GREENHOUSE := 15; const WIND := 16; const HULL := 17; const CARD := 18; const PANE := 19
 const I := Transform3D.IDENTITY
 const HUMAN := ["pavilion", "butterfly", "stack", "aframe", "patio"]; const XENO := ["dome", "domes", "pyramid", "terrace", "pod"]
 const PAINTS := ["d9a02c", "c8512c", "2f7f86", "e8e0cc", "5c7a4a", "d06a3a", "3b5f86"]       # one panel by every front door
@@ -34,7 +34,7 @@ static func walls(b: Parts.Builder, at: Vector3, s: Vector3, K: Array, over: Arr
 	for i in 4:
 		if K[i] == null: continue
 		var o: Vector3 = [Vector3(0, 0, s.z * 0.5), Vector3(s.x * 0.5, 0, 0), Vector3(0, 0, -s.z * 0.5), Vector3(-s.x * 0.5, 0, 0)][i]; var e := at + o; var w := s.x if i % 2 == 0 else s.z
-		wall(b, side(e.x, at.y + s.y, e.z, i * 90.0), w, s.y, K[i][0], K[i][1], over[i])
+		wall(b, side(e.x, at.y + s.y, e.z, i * 90.0), w, s.y, K[i][0], K[i][1] if K[i][1] is Color else Color.WHITE, over[i])
 		if K[i][0] == GLASS: bars(b, side(e.x, at.y + s.y, e.z, i * 90.0), w, s.y)
 static func bars(b: Parts.Builder, f: Transform3D, w: float, h: float, step := 1.9) -> void:
 	var n := maxi(1, roundi(w / step)); for i in n + 1: box(b, Vector3((i / float(n) - 0.5) * w, -h * 0.5, 0.02), Vector3(0.07, h, 0.13), IRON, c("2c2a28"), Vector3.ZERO, f)
@@ -49,6 +49,15 @@ static func blob(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, r: V
 		for q in segs: var a := q * TAU / segs + o; var k := 1.0 + rng.randf_range(-rough, rough); row.append(at + Vector3(cos(a) * cos(e) * r.x, sin(e) * r.y, sin(a) * cos(e) * r.z) * k)
 		L.append(row)
 	b.skin(L, col, Vector2(kind, 0), I, false)
+## A crown of photographed leaves round a dark heart. mid: the middle of the whole tree, which decides how much light gets there. cell: which picture (tex/leaves.res).
+static func tuft(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, r: Vector3, mid: Vector3, n := 9, cells_ := [6, 0], tone := 1.0) -> void:
+	blob(b, rng, at, r * 0.66, Color(0.30 * tone, 0.30 * tone, 0.30 * tone, 0), LEAF, 0.15, 6, 4)
+	for i in n:
+		var a := i * 2.4 + rng.randf() * 0.5; var u := 1.0 - 2.0 * (i + 0.5) / n; var d := Vector3(cos(a) * sqrt(1.0 - u * u), u, sin(a) * sqrt(1.0 - u * u)); var p := at + d * r * 0.72; var out := ((p - mid).normalized() + Vector3.UP * 0.35).normalized(); var see := clampf(0.50 + out.y * 0.34 + rng.randf() * 0.16, 0.2, 1.0); var w := (r.x + r.y + r.z) / 3.0 * rng.randf_range(1.15, 1.6)
+		var z := (d + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.35).normalized(); var x := z.cross(Vector3(0.1, 1, 0.2)).normalized(); var bs := Basis(x, z.cross(x), z) * Basis(Vector3(0, 0, 1), rng.randf() * TAU); card(b, Transform3D(bs, p), w, w, cells_[i % cells_.size()], out, Color(tone, tone, tone, see))
+static func card(b: Parts.Builder, f: Transform3D, w: float, h: float, cell: int, n: Vector3, col: Color) -> void:
+	for q: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, 0.5), Vector2(0.5, -0.5), Vector2(-0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]: b.v.append(f * Vector3(q.x * w, q.y * h, 0)); b.n.append(n); b.c.append(col); b.uv.append(Vector2(CARD, cell)); b.uv2.append(Vector2(q.x + 0.5, 0.5 - q.y))
+static func shrub(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, r: Vector3) -> void: tuft(b, rng, at, r, at - Vector3.UP * r.y, 7, [4, 0, 6])
 static func legs(b: Parts.Builder, w: float, d: float, y: float, deep: float, col: Color) -> void: # what a terrace stands on where the ground falls away
 	for x: float in [-0.5, 0.0, 0.5]: for z: float in [-0.5, 0.5]: box(b, Vector3(x * w, y - deep * 0.5, z * d), Vector3(0.28, deep, 0.28), IRON, col)
 static func rail(b: Parts.Builder, P: Array, h := 1.0) -> void:
@@ -58,7 +67,7 @@ static func rail(b: Parts.Builder, P: Array, h := 1.0) -> void:
 
 # ---------------------------------------------------------------- people
 
-const WHITE := "e9e4d8"; const CEDAR := "a5653a"; const DARKWOOD := "6e4428"; const ROCKS := "a89c8a"; const PAVE := "b9b3a6"
+const WHITE := "b9b4a8"; const CEDAR := "8f5834"; const DARKWOOD := "5a3822"; const ROCKS := "9a8e7c"; const PAVE := "9c968a"; const ENAMEL := "b4aea2"
 ## The flat roof they all share: a thin white edge, boards under it, grass on top.
 static func roof(b: Parts.Builder, at: Vector3, w: float, d: float, grass := true, edge := WHITE) -> void:
 	box(b, at + Vector3(0, 0.15, 0), Vector3(w, 0.30, d), PLASTER, c(edge)); box(b, at + Vector3(0, -0.012, 0), Vector3(w - 0.1, 0.02, d - 0.1), PLANK, c(CEDAR))
@@ -76,7 +85,7 @@ static func _pavilion(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # o
 	walls(b, Vector3(-1.2, y, 0), Vector3(L - 2.4, H, D), [[GLASS, null], [STONE, c(ROCKS)], [BOARD, c(CEDAR)], [GLASS, null]], [2.2, 1.0, 1.1, 2.4]); wall(b, side(L * 0.5 - 2.38, y + H, 0.8, 90.0), 2.4, H - 0.4, PAINT, c(WHITE), 1.6)
 	roof(b, Vector3(0.4, y + H, 0.5), L + 4.4, D + 3.6); for i in 6: box(b, Vector3(-L * 0.5 + 0.6 + i * 3.5, y + H - 0.16, 0.5), Vector3(0.14, 0.30, D + 3.9), BOARD, c(DARKWOOD)); if i % 2 == 0: box(b, Vector3(-L * 0.5 + 0.6 + i * 3.5, y + H * 0.5, D * 0.5 + 1.9), Vector3(0.13, H, 0.13), IRON, c("2c2a28"))
 	chimney(b, Vector3(2.4, -0.5, -0.6), Vector3(0.9, H + 3.4, D + 0.6)); cells(b, Vector3(-4.6, y + H + 0.42, -0.6), 5); box(b, Vector3(L * 0.5 + 1.0, 0.36, 1.0), Vector3(4.6, 0.10, 6.4), CONC, c(PAVE))
-	chair(b, Vector3(-5.6, y, D * 0.5 + 2.6), 0.5, "d9a02c"); chair(b, Vector3(-3.6, y, D * 0.5 + 2.9), -0.3, "2f7f86"); blob(b, rng, Vector3(4.9, 0.8, D * 0.5 + 1.4), Vector3(1.5, 0.8, 0.8), c("ffffff")); lamp(b, Vector3(L * 0.5 - 1.6, y + H - 0.5, D * 0.5 + 0.3), Vector3(0, 0, 1), 0.13, Parts.glow("ffc98a"))
+	chair(b, Vector3(-5.6, y, D * 0.5 + 2.6), 0.5, "d9a02c"); chair(b, Vector3(-3.6, y, D * 0.5 + 2.9), -0.3, "2f7f86"); shrub(b, rng, Vector3(4.9, 0.8, D * 0.5 + 1.4), Vector3(1.5, 0.8, 0.8)); lamp(b, Vector3(L * 0.5 - 1.6, y + H - 0.5, D * 0.5 + 0.3), Vector3(0, 0, 1), 0.13, Parts.glow("ffc98a"))
 
 static func _butterfly(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a roof like two wings: the rain runs to the middle and is kept
 	var D := 9.0; var y := 0.45; var V := -2.2; var lo := 2.75; var S := [-9.0, -5.6, V, 2.2, 6.0, 9.6]; var h := func(x: float) -> float: return lo + (V - x) * 0.20 if x < V else lo + (x - V) * 0.24
@@ -92,7 +101,7 @@ static func _butterfly(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # 
 		box(b, Vector3(0, 0.16, 0), Vector3(len_ + 0.1, 0.28, D + 3.2), PLASTER, c(WHITE), Vector3.ZERO, f); box(b, Vector3(0, 0.0, 0), Vector3(len_ - 0.1, 0.03, D + 3.0), PLANK, c(CEDAR), Vector3.ZERO, f)
 		if x0 == V: for i in 5: for k in 2: box(b, Vector3(-4.6 + i * 2.3, 0.36, -2.0 + k * 3.3), Vector3(2.15, 0.06, 3.1), SOLAR, c("ffffff"), Vector3.ZERO, f)
 		else: box(b, Vector3(0, 0.34, 0), Vector3(len_ - 0.8, 0.14, D + 2.4), SEDUM, c("ffffff"), Vector3.ZERO, f)
-	box(b, Vector3(V, y + lo + 0.10, 0.4), Vector3(0.5, 0.30, D + 3.8), IRON, c("3a3632")); blob(b, rng, Vector3(-7.4, 0.8, D * 0.5 + 1.2), Vector3(1.4, 0.9, 0.8), c("ffffff")); chair(b, Vector3(5.2, y, D * 0.5 + 2.4), 0.2, "c8512c"); lamp(b, Vector3(1.9, y + 2.5, D * 0.5 + 0.2), Vector3(0, 0, 1), 0.13, Parts.glow("ffc98a"))
+	box(b, Vector3(V, y + lo + 0.10, 0.4), Vector3(0.5, 0.30, D + 3.8), IRON, c("3a3632")); shrub(b, rng, Vector3(-7.4, 0.8, D * 0.5 + 1.2), Vector3(1.4, 0.9, 0.8)); chair(b, Vector3(5.2, y, D * 0.5 + 2.4), 0.2, "c8512c"); lamp(b, Vector3(1.9, y + 2.5, D * 0.5 + 0.2), Vector3(0, 0, 1), 0.13, Parts.glow("ffc98a"))
 
 static func _stack(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # two boxes, the upper one pushed out over nothing
 	var y := 0.4; var H := 2.9
@@ -103,7 +112,7 @@ static func _stack(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # two 
 	wall(b, side(-1.0, u + 2.75, 2.84, 0.0), 2.6, 2.75, BOARD, c(CEDAR), 1.7); rail(b, [Vector3(-6.1, u, -3.9), Vector3(-6.1, u, 4.7), Vector3(10.1, u, 4.7), Vector3(10.1, u, -3.9)])
 	for s: float in [-1.0, 1.0]: pipe(b, Vector3(8.4, 0.2, s * 2.6), Vector3(8.4 + s * 0.0, u - 0.3, s * 3.6 - 0.2), 0.20, IRON, c("2c2a28"))
 	for i in 9: box(b, Vector3(-7.6, y + i * 0.34, 3.4 - i * 0.62), Vector3(1.5, 0.08, 0.5), PLANK, c(CEDAR))
-	chimney(b, Vector3(-4.6, -0.4, -3.4), Vector3(2.0, 8.4, 0.9)); blob(b, rng, Vector3(3.9, 0.9, 1.2), Vector3(1.0, 1.0, 1.0), c("ffffff")); blob(b, rng, Vector3(-4.0, u + 0.5, -2.2), Vector3(0.9, 0.6, 0.7), c("ffffff")); lamp(b, Vector3(3.4, y + H - 0.2, 2.2), Vector3(0, -1, 0), 0.15, Parts.glow("ffc98a"))
+	chimney(b, Vector3(-4.6, -0.4, -3.4), Vector3(2.0, 8.4, 0.9)); shrub(b, rng, Vector3(3.9, 0.9, 1.2), Vector3(1.0, 1.0, 1.0)); shrub(b, rng, Vector3(-4.0, u + 0.5, -2.2), Vector3(0.9, 0.6, 0.7)); lamp(b, Vector3(3.4, y + H - 0.2, 2.2), Vector3(0, -1, 0), 0.15, Parts.glow("ffc98a"))
 
 static func _aframe(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a roof that goes all the way down
 	var W := 9.4; var H := 8.2; var D := 11.5; var y := 0.5; var half := W * 0.5; var q := Vector2(half, H).length(); var a := atan2(H, half)
@@ -116,7 +125,7 @@ static func _aframe(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a r
 		var zz := z * D * 0.5; var kind := GLASS if z > 0.0 else BOARD; face(b, [Vector3(-half, y, zz), Vector3(half, y, zz), Vector3(0, y + H, zz)], [Vector2(-half, -2.9), Vector2(half, -2.9), Vector2(0, 5.3)] if z > 0.0 else [Vector2(-half, -H), Vector2(half, -H), Vector2(0, 0)], Vector3(0, 0, z), kind, Color(0.29, 0, 0, 1) if z > 0.0 else c(CEDAR), 0.0)
 		if z > 0.0: for x: float in [-3.0, -1.5, 0.0, 1.5, 3.0]: var t := H * (1.0 - absf(x) / half); box(b, Vector3(x, y + t * 0.5, zz + 0.02), Vector3(0.09, t, 0.14), IRON, c("2c2a28"))
 	box(b, Vector3(0, y + 2.95, D * 0.5 + 0.6), Vector3(W * 0.62, 0.22, 1.5), PLANK, c(CEDAR)); rail(b, [Vector3(-W * 0.27, y + 3.05, D * 0.5 + 1.25), Vector3(W * 0.27, y + 3.05, D * 0.5 + 1.25)], 0.9); chimney(b, Vector3(2.3, 2.0, -2.0), Vector3(1.1, 7.4, 0.9))
-	chair(b, Vector3(-3.6, y, D * 0.5 + 2.4), 0.4, "2f7f86"); blob(b, rng, Vector3(4.4, y + 0.5, D * 0.5 + 3.0), Vector3(0.8, 0.7, 0.8), c("ffffff")); lamp(b, Vector3(0, y + 2.6, D * 0.5 + 0.2), Vector3(0, 0, 1), 0.14, Parts.glow("ffc98a"))
+	chair(b, Vector3(-3.6, y, D * 0.5 + 2.4), 0.4, "2f7f86"); shrub(b, rng, Vector3(4.4, y + 0.5, D * 0.5 + 3.0), Vector3(0.8, 0.7, 0.8)); lamp(b, Vector3(0, y + 2.6, D * 0.5 + 0.2), Vector3(0, 0, 1), 0.14, Parts.glow("ffc98a"))
 
 static func _patio(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # rooms round a garden, and a pool that waters it
 	var y := 0.4; var H := 2.75
@@ -124,7 +133,7 @@ static func _patio(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # room
 	walls(b, Vector3(0, y, -5.0), Vector3(18.0, H, 6.0), [[GLASS, null], [PLASTER, c(WHITE)], [BOARD, c(CEDAR)], [PAINT, c(WHITE)]], [1.9, 0.9, 0.9, 0.9]); roof(b, Vector3(0, y + H, -4.6), 20.0, 8.4)
 	walls(b, Vector3(-6.2, y, 3.0), Vector3(5.6, H, 10.0), [[GLASS, null], [GLASS, null], null, [STONE, c(ROCKS)]], [1.5, 1.6, 0.0, 0.8]); roof(b, Vector3(-5.9, y + H + 0.02, 3.9), 8.0, 9.0, true); cells(b, Vector3(3.6, y + H + 0.42, -5.2), 5)
 	box(b, Vector3(3.6, 0.46, 2.6), Vector3(8.4, 0.16, 3.4), CONC, c(WHITE)); box(b, Vector3(3.6, 0.50, 2.6), Vector3(7.8, 0.10, 2.8), WATER, c("1d5a5c")); box(b, Vector3(9.0, 1.3, 2.4), Vector3(0.35, 2.0, 10.0), STONE, c(ROCKS))
-	box(b, Vector3(-1.0, 0.8, 0.6), Vector3(0.24, 0.9, 0.24), BARK, c("6a5240")); blob(b, rng, Vector3(6.8, 1.6, 6.2), Vector3(1.5, 1.6, 1.4), c("ffffff")); blob(b, rng, Vector3(5.0, 0.9, 6.8), Vector3(1.6, 0.7, 0.9), c("ffffff")); chair(b, Vector3(0.6, 0.4, 5.0), 0.6, "d9a02c"); chair(b, Vector3(2.4, 0.4, 5.4), 0.1, "e8e0cc"); chimney(b, Vector3(-3.0, 0.0, -5.6), Vector3(1.0, 5.0, 2.4)); lamp(b, Vector3(3.6, 0.62, 2.6), Vector3.UP, 0.2, Parts.glow("9fe8e0", 1.0))
+	box(b, Vector3(-1.0, 0.8, 0.6), Vector3(0.24, 0.9, 0.24), BARK, c("6a5240")); shrub(b, rng, Vector3(6.8, 1.6, 6.2), Vector3(1.5, 1.6, 1.4)); shrub(b, rng, Vector3(5.0, 0.9, 6.8), Vector3(1.6, 0.7, 0.9)); chair(b, Vector3(0.6, 0.4, 5.0), 0.6, "d9a02c"); chair(b, Vector3(2.4, 0.4, 5.4), 0.1, "e8e0cc"); chimney(b, Vector3(-3.0, 0.0, -5.6), Vector3(1.0, 5.0, 2.4)); lamp(b, Vector3(3.6, 0.62, 2.6), Vector3.UP, 0.2, Parts.glow("9fe8e0", 1.0))
 
 static func _hall(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # where the village meets: a folded roof over one big room
 	var n := 7; var P := 4.4; var L := n * P; var D := 15.0; var y := 0.5; var lo := 4.0; var hi := 6.0
@@ -137,7 +146,7 @@ static func _hall(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # where
 		for s: float in [-1.0, 1.0]: var w := Vector2(P * 0.5, hi - lo).length(); var f := Transform3D(Basis(Vector3(0, 0, 1), -s * atan2(hi - lo, P * 0.5)), Vector3(x + s * P * 0.25, y + (lo + hi) * 0.5, 0.6)); box(b, Vector3(0, 0.12, 0), Vector3(w + 0.06, 0.22, D + 5.2), PLASTER, c(WHITE), Vector3.ZERO, f); box(b, Vector3(0, 0.25, -0.4), Vector3(w - 0.5, 0.05, D + 3.0), SOLAR if s > 0.0 else SEDUM, c("ffffff"), Vector3.ZERO, f)
 	for s: float in [-1.0, 1.0]: wall(b, side(s * L * 0.5, y + lo, 0, s * 90.0), D, lo, STONE, c(ROCKS), 0.5)
 	box(b, Vector3(-L * 0.22, 0.58, D * 0.5 + 6.0), Vector3(12.0, 0.2, 5.0), CONC, c(WHITE)); box(b, Vector3(-L * 0.22, 0.63, D * 0.5 + 6.0), Vector3(11.2, 0.14, 4.2), WATER, c("1d5a5c")); for i in 6: lamp(b, Vector3(-L * 0.45 + i * L * 0.18, y + 3.4, D * 0.5 + 1.2), Vector3.DOWN, 0.16, Parts.glow("ffc98a"))
-	for i in 3: box(b, Vector3(L * 0.12 + i * 4.0, 0.75, D * 0.5 + 6.2), Vector3(2.6, 0.5, 2.6), CONC, c(WHITE)); blob(b, rng, Vector3(L * 0.12 + i * 4.0, 1.6, D * 0.5 + 6.2), Vector3(1.2, 1.0, 1.2), c("ffffff"))
+	for i in 3: box(b, Vector3(L * 0.12 + i * 4.0, 0.75, D * 0.5 + 6.2), Vector3(2.6, 0.5, 2.6), CONC, c(WHITE)); shrub(b, rng, Vector3(L * 0.12 + i * 4.0, 1.6, D * 0.5 + 6.2), Vector3(1.2, 1.0, 1.2))
 
 static func _glasshouse(b: Parts.Builder, _rng: RandomNumberGenerator) -> void: # what they eat
 	var L := 22.0; var R := 3.6; var rows := []; box(b, Vector3(0, -2.3, 0), Vector3(L + 0.6, 5.2, R * 2.0 + 0.6), CONC, c(PAVE))
@@ -164,27 +173,31 @@ static func _mill(b: Parts.Builder, _rng: RandomNumberGenerator) -> void: # thre
 
 static func _tree(b: Parts.Builder, rng: RandomNumberGenerator, what: String) -> void:
 	match what:
-		"cypress": pipe(b, Vector3(0, -1.5, 0), Vector3(0, 2.0, 0), 0.30, BARK, c("6a5240")); blob(b, rng, Vector3(0, 5.6, 0), Vector3(1.25, 5.0, 1.25), Color(0.62, 0.72, 0.62, 0), LEAF, 0.10, 9, 9)
+		"cypress":
+			pipe(b, Vector3(0, -1.5, 0), Vector3(0, 2.0, 0), 0.30, BARK, c("6a5240")); blob(b, rng, Vector3(0, 5.6, 0), Vector3(0.85, 4.6, 0.85), Color(0.28, 0.30, 0.28, 0), LEAF, 0.10, 7, 6)
+			for i in 30: var a := i * 2.4; var t := (i + 0.5) / 30.0; var k := 1.15 * pow(sin(pow(t, 0.72) * PI), 0.6) + 0.12; var d := Vector3(cos(a), 0, sin(a)); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.RIGHT, 0.25), Vector3(0, 0.9 + t * 9.6, 0) + d * k * 0.75), 1.5, 2.2, 6, (d + Vector3.UP * 0.3).normalized(), Color(0.62, 0.72, 0.62, 0.55 + 0.4 * t))
 		"pine": # an umbrella on a long stem
 			pipe(b, Vector3(0, -2.0, 0), Vector3(0.5, 4.6, 0.2), 0.42, BARK, c("7a5a44")); pipe(b, Vector3(0.5, 4.6, 0.2), Vector3(0.2, 9.0, -0.1), 0.34, BARK, c("7a5a44"))
-			for i in 7: var a := i * 2.4; var r := 0.6 + i * 0.52; var p := Vector3(cos(a) * r, 9.4 + rng.randf_range(-0.3, 0.7) - r * 0.16, sin(a) * r); pipe(b, Vector3(0.3, 7.4, 0), p, 0.12, BARK, c("7a5a44")); blob(b, rng, p, Vector3(2.3, 0.95, 2.3) * rng.randf_range(0.8, 1.15), Color(0.72, 0.82, 0.68, 0))
+			for i in 7: var a := i * 2.4; var r := 0.6 + i * 0.52; var p := Vector3(cos(a) * r, 9.4 + rng.randf_range(-0.3, 0.7) - r * 0.16, sin(a) * r); pipe(b, Vector3(0.3, 7.4, 0), p, 0.12, BARK, c("7a5a44")); tuft(b, rng, p, Vector3(2.3, 1.0, 2.3) * rng.randf_range(0.85, 1.15), Vector3(0.3, 7.6, 0), 11, [1, 6], 0.80)
 		"oak":
 			pipe(b, Vector3(0, -2.0, 0), Vector3(0.2, 3.4, 0), 0.50, BARK, c("6a5240"))
-			for i in 8: var a := i * 2.4; var r := 0.5 + 0.42 * i; var p := Vector3(cos(a) * r, 5.6 + rng.randf_range(-0.8, 1.9) - r * 0.25, sin(a) * r); pipe(b, Vector3(0.1, 2.6, 0), p, 0.16, BARK, c("6a5240")); blob(b, rng, p, Vector3(2.3, 1.8, 2.3) * rng.randf_range(0.75, 1.2), Color(1, 1, 1, 0))
-		"bush": for i in 3: blob(b, rng, Vector3(rng.randf_range(-1, 1), 0.4, rng.randf_range(-1, 1)), Vector3(1.3, 0.9, 1.3) * rng.randf_range(0.7, 1.2), Color(0.9, 0.95, 0.8, 0), LEAF, 0.2, 7, 5)
-		"parasol": # what the others plant: one thin stem, one broad cap with its edge turned down
-			pipe(b, Vector3(0, -2.0, 0), Vector3(0.3, 7.0, 0.2), 0.26, BARK, c("8a7a94")); var rows := []
-			for e: Array in [[7.9, 0.15], [7.7, 1.6], [7.1, 3.2], [6.2, 4.2], [5.6, 4.3], [6.3, 3.3], [6.8, 1.5], [6.9, 0.2]]:
-				var row := PackedVector3Array(); for q in 14: var a := q * TAU / 14.0; row.append(Vector3(0.3 + cos(a) * float(e[1]) * (1.0 + 0.10 * sin(a * 3.0)), float(e[0]) + 0.25 * sin(a * 2.0 + 1.0), 0.2 + sin(a) * float(e[1])))
+			for i in 8: var a := i * 2.4; var r := 0.5 + 0.42 * i; var p := Vector3(cos(a) * r, 5.6 + rng.randf_range(-0.8, 1.9) - r * 0.25, sin(a) * r); pipe(b, Vector3(0.1, 2.6, 0), p, 0.16, BARK, c("6a5240")); tuft(b, rng, p, Vector3(2.3, 1.9, 2.3) * rng.randf_range(0.8, 1.15), Vector3(0.1, 4.4, 0), 12)
+		"bush": for i in 3: var p := Vector3(rng.randf_range(-1, 1), 0.5, rng.randf_range(-1, 1)); tuft(b, rng, p, Vector3(1.2, 0.9, 1.2) * rng.randf_range(0.7, 1.2), Vector3(0, -0.5, 0), 7, [4, 0, 7], 0.9)
+		"parasol": # what the others plant: one thin stem, one broad cap with fringes hanging from its edge
+			pipe(b, Vector3(0, -2.0, 0), Vector3(0.3, 7.0, 0.2), 0.26, BARK, c("6a5a74")); var rows := []
+			for e: Array in [[7.7, 0.15], [7.5, 1.5], [7.0, 2.9], [6.5, 3.7], [6.6, 2.6], [6.8, 1.2], [6.9, 0.2]]:
+				var row := PackedVector3Array(); for q in 12: var a := q * TAU / 12.0; row.append(Vector3(0.3 + cos(a) * float(e[1]), float(e[0]), 0.2 + sin(a) * float(e[1])))
 				rows.append(row)
-			b.skin(rows, Color(1, 1, 1, 0), Vector2(LEAF, 0), I, false)
-			for i in 7: var a := i * TAU / 7.0; lamp(b, Vector3(0.3 + cos(a) * 4.2, 5.5, 0.2 + sin(a) * 4.2), Vector3.DOWN, 0.07, Parts.glow("b48cff"))
-		"fan": for i in 9: var a := i * 2.4; var l := rng.randf_range(1.6, 3.2); pipe(b, Vector3(0, -0.4, 0), Vector3(cos(a) * l * 0.45, l, sin(a) * l * 0.45), 0.10, LEAF, Color(1, 1, 1, 0)); blob(b, rng, Vector3(cos(a) * l * 0.5, l, sin(a) * l * 0.5), Vector3(0.5, 0.16, 0.5), Color(1.2, 1.0, 1.3, 0), LEAF, 0.1, 6, 4)
+			b.skin(rows, Color(0.5, 0.5, 0.5, 0), Vector2(LEAF, 0), I, false)
+			for i in 26: var a := i * 2.4; var r := 4.1 * sqrt((i + 0.5) / 26.0); var n := Vector3(cos(a) * r * 0.22, 1, sin(a) * r * 0.22).normalized(); var x := n.cross(Vector3(0, 0, 1)).normalized(); card(b, Transform3D(Basis(x, n.cross(x), n) * Basis(Vector3(0, 0, 1), a), Vector3(0.3 + cos(a) * r, 8.0 - r * r * 0.085, 0.2 + sin(a) * r)), 2.2, 2.2, [14, 1, 6][i % 3], n, Color(1, 1, 1, 0.95))
+			for i in 15: var a := i * TAU / 15.0; var d := Vector3(cos(a), 0, sin(a)); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP), Vector3(0.3, 5.5, 0.2) + d * 3.9), 1.8, 2.3, [11, 3][i % 2], (d + Vector3.UP * 0.4).normalized(), Color(1, 1, 1, 0.8))
+			for i in 7: var a := i * TAU / 7.0; lamp(b, Vector3(0.3 + cos(a) * 3.7, 5.3, 0.2 + sin(a) * 3.7), Vector3.DOWN, 0.07, Parts.glow("b48cff"))
+		"fan": for i in 9: var a := i * 2.4; var d := Vector3(cos(a), 0, sin(a)); var l := rng.randf_range(1.8, 3.4); card(b, Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.RIGHT, 0.5), d * l * 0.28 + Vector3.UP * l * 0.42), l * 0.9, l, [9, 7, 5][i % 3], (d * 0.4 + Vector3.UP).normalized(), Color(1, 1, 1, 0.9))
 
 # ---------------------------------------------------------------- the others
 
-const BONE := "b9a9c4"; const DUSK := "6d5f86"; const CYAN := "7fe8ff"; const ROSE := "ff9ad8"; const GOLD := "ffd08a"
-static func _hue(rng: RandomNumberGenerator) -> Color: var k := rng.randf(); return Parts.glow(CYAN if k < 0.68 else (ROSE if k < 0.86 else GOLD))
+const BONE := "8b8596"; const DUSK := "3b374a"; const CYAN := "7fe8ff"; const ROSE := "ff9ad8"; const GOLD := "ffd08a"
+static func _hue(rng: RandomNumberGenerator) -> Color: var k := rng.randf(); return Parts.glow(CYAN if k < 0.80 else (GOLD if k < 0.93 else ROSE))
 ## A turned shape with ribs: profile [[y, radius], ...] from the foot up, n ribs, each standing out by `rib` of the radius. sq: 0 round, 1 a square with soft corners.
 static func grown(b: Parts.Builder, at: Vector3, prof: Array, col: Color, n := 0, rib := 0.0, sq := 0.0, segs := 32, twist := 0.0) -> void:
 	var rows := []
@@ -214,26 +227,56 @@ static func porch(b: Parts.Builder, at: Vector3, r: float, turn: float, w: float
 	b.skin(rows, col, Vector2(SHELL, 0), I, false); box(b, Vector3(0, h * 0.34, r + w * 0.10), Vector3(w * 0.66, h * 0.86, 0.05), HULL, Parts.solid("1a1426"), Vector3.ZERO, f)
 	for q in 9: var a := (q + 0.5) * PI / 9.0; lamp(b, f * Vector3(cos(a) * w * 0.36, pow(sin(a), 0.75) * h * 0.74 - 0.1, r + w * 0.3), f.basis.z, 0.055, gl)
 
-static func _domeprof(R: float, H: float) -> Array: return [[-4.0, R * 1.02], [0.0, R * 1.10], [H * 0.06, R * 1.03], [H * 0.16, R * 0.995], [H * 0.34, R * 0.945], [H * 0.52, R * 0.85], [H * 0.68, R * 0.72], [H * 0.82, R * 0.55], [H * 0.92, R * 0.38], [H * 0.975, R * 0.25], [H * 1.0, R * 0.19]]
-static func dome(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, R: float, H: float, n: int, door := 0.0) -> void:
-	var P := _domeprof(R, H); grown(b, at, P, c(BONE), n, 0.05, 0.0, 36); b.lathe([[H, R * 0.19], [H * 1.03, R * 0.17], [H * 1.03, R * 0.12], [H * 0.95, R * 0.11]], 18, c(DUSK), Vector2(SHELL, 0), Transform3D(Basis(), at)); lamp(b, at + Vector3(0, H * 1.0, 0), Vector3.UP, R * 0.085, Parts.glow(CYAN, 1.0))
-	dots(b, rng, at, P, H * 0.14, H * 0.86, maxi(4, int(H / 1.05)), 1.25, 0.60); porch(b, at, R * 0.98, door, R * 0.42, minf(R * 0.42, 3.4), c(DUSK))
-static func _dome(b: Parts.Builder, rng: RandomNumberGenerator) -> void: dome(b, rng, Vector3.ZERO, 8.0, 6.4, 9)
-static func _pod(b: Parts.Builder, rng: RandomNumberGenerator) -> void: dome(b, rng, Vector3.ZERO, 4.4, 3.9, 7)
-static func _domes(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a family that grew
-	dome(b, rng, Vector3(-3.0, 0, -2.0), 9.0, 7.8, 11, 0.5); dome(b, rng, Vector3(8.6, 0, 1.6), 5.6, 4.6, 8, 0.2); dome(b, rng, Vector3(-9.6, 0, 7.4), 4.6, 3.8, 7, 0.6); dome(b, rng, Vector3(3.6, 0, 9.0), 3.6, 3.0, 7, 0.1)
+static func _wide(prof: Array, y: float) -> float: # how far out the wall is at a height
+	for k in prof.size() - 1: if float(prof[k][0]) <= y and float(prof[k + 1][0]) >= y: return lerpf(prof[k][1], prof[k + 1][1], inverse_lerp(float(prof[k][0]), float(prof[k + 1][0]), y))
+	return float(prof[-1][1])
+## A place on the wall and which way it faces there.
+static func _on(prof: Array, y: float, a: float, sq := 0.0) -> Array:
+	var p := _skin([y, _wide(prof, y)], a, 0, 0.0, sq, 0.0); var u := _skin([y + 0.3, _wide(prof, y + 0.3)], a, 0, 0.0, sq, 0.0) - p; var t := _skin([y, _wide(prof, y)], a + 0.05, 0, 0.0, sq, 0.0) - p; var n := u.cross(t).normalized(); return [p, n if n.dot(Vector3(p.x, 0, p.z)) > 0.0 else -n]
+## An eye of a window, lit from inside. Flush with the wall.
+static func pane(b: Parts.Builder, at: Vector3, n: Vector3, w: float, h: float, col: Color) -> void:
+	var x := Vector3.UP.cross(n).normalized(); var y := n.cross(x)
+	for q: Vector2 in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]: b.v.append(at + n * 0.10 + x * q.x * w * 0.5 + y * q.y * h * 0.5); b.n.append(n); b.c.append(col); b.uv.append(Vector2(PANE, 0)); b.uv2.append(q)
+## A rib up the wall, standing out of it like the keel of a boat, with lights along one side.
+static func rib(b: Parts.Builder, at: Vector3, prof: Array, a: float, y0: float, y1: float, w: float, foot: float, sq := 0.0, lit := 0.8) -> void:
+	var P := []; var R := []; var n := 9; var side_ := Vector3(-sin(a), 0, cos(a))
+	for i in n: var t := i / (n - 1.0); var y := lerpf(y0, y1, t); var e := _on(prof, maxf(y, 0.05), a, sq); P.append(at + (e[0] as Vector3) * Vector3(1, 0, 1) + Vector3.UP * y + (e[1] as Vector3) * (w * 0.35 + foot * pow(1.0 - t, 4.0))); R.append(w * (1.0 - 0.55 * t))
+	b.sweep(P, R, c(DUSK), Vector2(SHELL, 0), I, 5, 1); var d := 0.0
+	for i in n - 1:
+		var p: Vector3 = P[i]; var q: Vector3 = P[i + 1]; var l := p.distance_to(q)
+		while lit > 0.0 and d < l: var o := p.lerp(q, d / l); var m := ((o - at) * Vector3(1, 0.3, 1)).normalized(); d += lit; if o.y > at.y + 0.6: lamp(b, o + side_ * w * 0.9 + m * w * 0.5, m, 0.065, Parts.glow(CYAN))
+		d -= l
 
-static func _pyrprof(R: float, H: float) -> Array: return [[-4.0, R * 1.06], [0.0, R * 1.10], [H * 0.05, R * 0.98], [H * 0.18, R * 0.81], [H * 0.36, R * 0.60], [H * 0.55, R * 0.405], [H * 0.72, R * 0.25], [H * 0.86, R * 0.13], [H * 0.96, R * 0.055], [H * 1.0, R * 0.012]]
-static func _pyramid(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # four soft edges drawn up to a point, and a seam of light down each side
-	var R := 9.0; var H := 13.5; var P := _pyrprof(R, H); grown(b, Vector3.ZERO, P, c(BONE), 0, 0.0, 1.0, 40); dots(b, rng, Vector3.ZERO, P, 1.6, H * 0.90, 12, 1.15, 0.62, 1.0)
+static func _domeprof(R: float, H: float) -> Array: return [[-4.0, R * 1.02], [0.0, R * 1.06], [H * 0.08, R * 1.01], [H * 0.18, R * 0.985], [H * 0.34, R * 0.94], [H * 0.52, R * 0.85], [H * 0.68, R * 0.72], [H * 0.82, R * 0.55], [H * 0.92, R * 0.38], [H * 0.975, R * 0.25], [H * 1.0, R * 0.19]]
+static func dome(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, R: float, H: float, n: int, door := 0.0) -> void:
+	var P := _domeprof(R, H); grown(b, at, P, c(BONE), 0, 0.0, 0.0, 32); b.lathe([[H * 0.97, R * 0.27], [H * 1.03, R * 0.24], [H * 1.05, R * 0.17], [H * 0.95, R * 0.12]], 18, c(DUSK), Vector2(SHELL, 0), Transform3D(Basis(), at)); lamp(b, at + Vector3(0, H * 1.0, 0), Vector3.UP, R * 0.085, Parts.glow(CYAN, 1.0))
+	var off := PI / 2.0 - door + PI / n # a gap between two ribs for the door
+	for i in n:
+		var a := off + i * TAU / n; rib(b, at, P, a, -1.0, H * 0.96, R * 0.045, R * 0.10)
+		for k: Array in [[0.26, 0.66, 0.9], [0.40, 0.50, 0.7], [0.66, 0.36, 0.6]]:
+			if i == n - 1 and k[0] < 0.5: continue
+			var e := _on(P, H * float(k[0]), a + PI / n); var w := _wide(P, H * float(k[0])) * TAU / n * float(k[1]); pane(b, at + e[0], e[1], w, clampf(w * 0.20, 0.28, 0.62), _hue(rng) * Color(1, 1, 1, float(k[2]) * rng.randf_range(0.4, 1.0)))
+	dots(b, rng, at, P, H * 0.40, H * 0.90, maxi(3, int(H / 1.3)), 1.1, 0.45); porch(b, at, R * 0.98, door, R * 0.42, minf(R * 0.42, 3.4), c(DUSK))
+static func _dome(b: Parts.Builder, rng: RandomNumberGenerator) -> void: dome(b, rng, Vector3.ZERO, 8.0, 5.4, 9)
+static func _pod(b: Parts.Builder, rng: RandomNumberGenerator) -> void: dome(b, rng, Vector3.ZERO, 4.4, 3.4, 7)
+static func _domes(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a family that grew
+	dome(b, rng, Vector3(-3.0, 0, -2.0), 9.0, 6.6, 11, 0.5); dome(b, rng, Vector3(8.6, 0, 1.6), 5.6, 4.2, 8, 0.2); dome(b, rng, Vector3(-9.6, 0, 7.4), 4.6, 3.4, 7, 0.6); dome(b, rng, Vector3(3.6, 0, 9.0), 3.6, 2.8, 7, 0.1)
+
+static func _pyrprof(R: float, H: float, up := 1.0) -> Array: # up: where it is cut off
+	var o := []; for e: Array in [[0.0, 1.10], [0.05, 0.98], [0.18, 0.81], [0.36, 0.60], [0.55, 0.405], [0.72, 0.25], [0.86, 0.13], [0.96, 0.055], [1.0, 0.012]]: if float(e[0]) < up: o.append([H * float(e[0]), R * float(e[1])])
+	var all := [[0.0, 1.10], [0.05, 0.98], [0.18, 0.81], [0.36, 0.60], [0.55, 0.405], [0.72, 0.25], [0.86, 0.13], [0.96, 0.055], [1.0, 0.012]]; o.append([H * up, R * _wide(all, up)]); o.push_front([-4.0, R * 1.06]); return o
+static func pyramid(b: Parts.Builder, rng: RandomNumberGenerator, at: Vector3, R: float, H: float, up: float) -> void: # four soft sides, a keel up each edge, and lights in rows where the floors are
+	var P := _pyrprof(R, H, up); var top := H * up; grown(b, at, P, c(BONE), 0, 0.0, 1.0, 40)
 	for s in 4:
-		var a := s * PI / 2.0
-		for i in 15:
-			var y := 3.9 + i * 0.58; var r := 0.0
-			for k in P.size() - 1:
-				if float(P[k][0]) <= y and float(P[k + 1][0]) > y: r = lerpf(P[k][1], P[k + 1][1], inverse_lerp(float(P[k][0]), float(P[k + 1][0]), y))
-			lamp(b, Vector3(cos(a) * (r + 0.05), y, sin(a) * (r + 0.05)), Vector3(cos(a), 0.4, sin(a)), 0.075, Parts.glow(CYAN))
-	porch(b, Vector3.ZERO, R * 0.95, 0.0, 3.4, 3.2, c(DUSK)); lamp(b, Vector3(0, H + 0.15, 0), Vector3.UP, 0.20, Parts.glow(CYAN))
+		rib(b, at, P, PI / 4.0 + s * PI / 2.0, -1.0, top * 0.97, R * 0.030, R * 0.05, 1.0); var a := s * PI / 2.0
+		for f in int(top / 3.1):
+			var y := 2.0 + f * 3.0; if y > top * 0.9: break
+			var w := _wide(P, y) * 2.0; var n := maxi(1, int((w - 2.4) / 2.3))
+			for i in n:
+				if (s == 1 and f == 0 and absf(i - (n - 1) * 0.5) < 1.2) or rng.randf() < 0.18: continue
+				var x := (i - (n - 1) * 0.5) * 2.3; var e := _on(P, y, a + atan2(x, w * 0.5), 1.0); var q := _on(P, y, a, 1.0); pane(b, at + e[0], q[1], 1.9, 0.42, _hue(rng) * Color(1, 1, 1, rng.randf_range(0.35, 1.0)))
+	dots(b, rng, at, P, 1.2, top * 0.95, maxi(4, int(top / 1.5)), 1.15, 0.50, 1.0)
+static func _pyramid(b: Parts.Builder, rng: RandomNumberGenerator) -> void: pyramid(b, rng, Vector3.ZERO, 9.0, 12.5, 1.0); porch(b, Vector3.ZERO, 8.5, 0.0, 3.4, 3.2, c(DUSK)); lamp(b, Vector3(0, 12.65, 0), Vector3.UP, 0.20, Parts.glow(CYAN))
 
 static func _terrace(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a pyramid in steps, with a garden on every one
 	var R := 12.0; var H := 3.1; var y := 0.0
@@ -241,23 +284,25 @@ static func _terrace(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # a 
 		var r := R * (1.0 - s * 0.235); var P := [[y - (4.0 if s == 0 else 0.2), r * 1.0], [y, r * 1.02], [y + H * 0.30, r * 0.955], [y + H * 0.86, r * 0.90], [y + H * 0.97, r * 0.885], [y + H, r * 0.85]]; grown(b, Vector3.ZERO, P, c(BONE), 0, 0.0, 0.92, 40)
 		var top := PackedVector3Array(); for q in 40: top.append(_skin([y + H * 0.995, r * 0.85], q * TAU / 40, 0, 0.0, 0.92, 0.0))
 		for q in range(1, 39): b.tri(top[0], top[q], top[q + 1], Vector3(0, y - 5.0, 0), I, c(DUSK), Vector2(SHELL, 0))
-		dots(b, rng, Vector3.ZERO, P, y + H * 0.28, y + H * 0.80, 2, 1.05, 0.95, 0.92); var n := int(r * 4.4)
-		for q in n: var p := _skin([y + H + 0.05, r * 0.875], q * TAU / n, 0, 0.0, 0.92, 0.0); lamp(b, p, Vector3.UP, 0.05, Parts.glow("b48cff"))
-		if s < 3: for q in 14: var a := rng.randf() * TAU; var p := _skin([y + H + 0.3, r * 0.79], a, 0, 0.0, 0.92, 0.0); blob(b, rng, p, Vector3(0.9, 0.55, 0.9) * rng.randf_range(0.6, 1.2), Color(1, 1, 1, 0), LEAF, 0.2, 7, 5)
+		for k in 4:
+			rib(b, Vector3.ZERO, P, PI / 4.0 + k * PI / 2.0, y - 0.3, y + H, 0.34, 0.30, 0.92, 0.0); var n := int(r / 1.5)
+			for i in n:
+				if (s == 0 and k == 1 and absf(i - (n - 1) * 0.5) < 1.2) or rng.randf() < 0.12: continue
+				var q := _on(P, y + H * 0.52, k * PI / 2.0 + atan2((i - (n - 1) * 0.5) * 2.1, r), 0.92); var m := _on(P, y + H * 0.52, k * PI / 2.0, 0.92); pane(b, q[0], m[1], 1.75, 0.46, _hue(rng) * Color(1, 1, 1, rng.randf_range(0.4, 1.0)))
+		var n := int(r * 3.2)
+		for q in n: lamp(b, _skin([y + H + 0.05, r * 0.875], q * TAU / n, 0, 0.0, 0.92, 0.0), Vector3.UP, 0.055, Parts.glow(CYAN if q % 4 else ROSE))
+		if s < 3: for q in 16: var p := _skin([y + H + 0.35, r * 0.78], rng.randf() * TAU, 0, 0.0, 0.92, 0.0); tuft(b, rng, p, Vector3(0.9, 0.6, 0.9) * rng.randf_range(0.7, 1.3), p - Vector3.UP, 6, [7, 11, 1])
 		y += H
-	dome(b, rng, Vector3(0, y - 0.1, 0), 2.5, 2.3, 6, 0.0); porch(b, Vector3.ZERO, R * 0.97, 0.0, 3.8, 3.0, c(DUSK))
+	dome(b, rng, Vector3(0, y - 0.1, 0), 2.5, 2.0, 6, 0.0); porch(b, Vector3.ZERO, R * 0.97, 0.0, 3.8, 3.0, c(DUSK))
 
-static func _temple(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # the big one in the middle: a pyramid standing open over a dome
-	var R := 19.0; var H := 30.0
-	for s in 4:
-		var a := s * PI / 2.0 + PI / 4.0; var f := Transform3D(Basis(Vector3.UP, -a), Vector3.ZERO); var rows := []
-		for i in 13:
-			var t := i / 12.0; var w := 7.6 * pow(1.0 - t, 0.85) + 0.15; var o := Vector3(R * 1.12 * (1.0 - t) * (1.0 - 0.28 * sin(t * PI)) + 0.25, t * H - 1.5 * (1.0 - t) * 2.0, 0); var d := 1.1 * (1.0 - t) + 0.12; var row := PackedVector3Array()
-			for q: Vector2 in [Vector2(0.35, -1.0), Vector2(1.0, -0.55), Vector2(1.25, 0.0), Vector2(1.0, 0.55), Vector2(0.35, 1.0), Vector2(-0.2, 0.5), Vector2(-0.35, 0.0), Vector2(-0.2, -0.5)]: row.append(f * (o + Vector3(q.x * d - absf(q.y) * w * 0.34, 0, q.y * w)))
-			rows.append(row)
-			if i > 0: for k: float in [-0.8, -0.4, 0.0, 0.4, 0.8]: if rng.randf() < 0.85: lamp(b, f * (o + Vector3(d * 1.35 - absf(k) * w * 0.34, 0.2, k * w)), f.basis.x, 0.12, _hue(rng))
-		b.skin(rows, c(BONE), Vector2(SHELL, 0))
-	dome(b, rng, Vector3.ZERO, 9.5, 8.6, 12); lamp(b, Vector3(0, H + 0.3, 0), Vector3.UP, 0.5, Parts.glow(CYAN))
+static func _temple(b: Parts.Builder, rng: RandomNumberGenerator) -> void: # the big one in the middle. Its top stays where it is without touching the rest
+	var R := 18.0; var H := 25.0; var cut_ := 0.66; pyramid(b, rng, Vector3.ZERO, R, H, cut_); var r := R * 0.30; var y := H * cut_
+	var P := [[y, r * 0.86], [y + 0.02, r * 0.5], [y + 0.05, 0.02]]; grown(b, Vector3.ZERO, [[y - 0.1, _wide(_pyrprof(R, H, cut_), y - 0.1)], [y + 0.25, r * 0.92], [y + 0.25, r * 0.70], [y - 0.6, r * 0.60], [y - 0.6, 0.05]], c(DUSK), 0, 0.0, 1.0, 40); P.clear()
+	for q in 26: lamp(b, _skin([y + 0.35, r * 0.80], q * TAU / 26.0, 0, 0.0, 1.0, 0.0), Vector3.UP, 0.12, Parts.glow(CYAN))
+	lamp(b, Vector3(0, y + 0.9, 0), Vector3.UP, 1.3, Parts.glow(CYAN)); var z := y + 2.3; grown(b, Vector3.ZERO, [[z + 0.5, 0.05], [z, r * 0.45], [z + 0.1, r * 0.80], [z + 0.7, r * 0.84], [z + 2.2, r * 0.56], [z + 4.4, r * 0.28], [z + 6.4, r * 0.09], [z + 7.4, 0.03]], c(BONE), 0, 0.0, 1.0, 40)
+	for q in 20: lamp(b, _skin([z + 0.45, r * 0.85], q * TAU / 20.0, 0, 0.0, 1.0, 0.0), Vector3.UP, 0.09, Parts.glow(ROSE if q % 5 == 0 else CYAN))
+	for s in 4: var a := PI / 4.0 + s * PI / 2.0; dome(b, rng, Vector3(cos(a) * R * 1.5, 0, sin(a) * R * 1.5), 4.6, 3.5, 7, PI / 4.0 + s * PI / 2.0)
+	porch(b, Vector3.ZERO, R * 0.96, 0.0, 5.4, 4.6, c(DUSK))
 
 static func _stalk(b: Parts.Builder, _rng: RandomNumberGenerator) -> void: b.sweep([Vector3(0, -1, 0), Vector3(0, 1.6, 0), Vector3(0.1, 2.9, 0), Vector3(0.5, 3.5, 0), Vector3(0.95, 3.4, 0)], [0.13, 0.09, 0.07, 0.05, 0.04], c(DUSK), Vector2(SHELL, 0), I, 6, 2); lamp(b, Vector3(1.0, 3.25, 0), Vector3.DOWN, 0.17, Parts.glow(CYAN))
 
@@ -266,9 +311,9 @@ static func _stalk(b: Parts.Builder, _rng: RandomNumberGenerator) -> void: b.swe
 ## People's: a working boat with its engines on the ends of a wing. Nose towards +z.
 static func _hopper(b: Parts.Builder, _rng: RandomNumberGenerator) -> void:
 	var lie := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO); b.soft = true
-	b.loft([[-7.2, 0.7, 0.8, 0.5, 0, -0.9], [-6.4, 1.2, 1.2, 0.7, 0, -0.5], [-3.0, 1.7, 1.55, 0.8, 0, -0.1], [2.6, 1.7, 1.55, 0.8], [5.4, 1.45, 1.25, 0.8, 0, 0.2], [7.2, 0.8, 0.6, 0.5, 0, 0.55]], c("e6e0d2"), Vector2(HULL, 0), lie)
+	b.loft([[-7.2, 0.7, 0.8, 0.5, 0, -0.9], [-6.4, 1.2, 1.2, 0.7, 0, -0.5], [-3.0, 1.7, 1.55, 0.8, 0, -0.1], [2.6, 1.7, 1.55, 0.8], [5.4, 1.45, 1.25, 0.8, 0, 0.2], [7.2, 0.8, 0.6, 0.5, 0, 0.55]], c(ENAMEL), Vector2(HULL, 0), lie)
 	b.loft([[4.1, 1.15, 0.5, 0.4, 0, -0.85], [5.6, 1.05, 0.5, 0.4, 0, -0.55], [6.6, 0.6, 0.3, 0.3, 0, -0.1]], c("101418"), Vector2(SOLAR, 0), lie); b.soft = false
-	box(b, Vector3(0, 1.3, -0.6), Vector3(13.0, 0.30, 2.6), HULL, c("e6e0d2")); box(b, Vector3(0, 1.48, -0.6), Vector3(9.0, 0.05, 2.2), SOLAR, c("ffffff")); for s: float in [-1.0, 1.0]: box(b, Vector3(s * 1.74, 0.2, -0.4), Vector3(0.06, 0.55, 8.6), HULL, c("d0682c")); box(b, Vector3(s * 1.5, 2.2, -6.0), Vector3(0.16, 2.6, 1.9), HULL, c("d0682c"), Vector3(-0.35, 0, -s * 0.25)); b.tube(Vector3(s * 6.6, 1.2, -0.5), 1.15, 4.4, c("d8d2c4"), Vector2(HULL, 0), 0.95); b.tube(Vector3(s * 6.6, 1.2, -2.8), 0.80, 0.4, c("2c2a28"), Vector2(IRON, 0)); lamp(b, Vector3(s * 6.6, 1.2, -3.1), Vector3(0, 0, -1), 0.55, Parts.glow("ffb37a")); lamp(b, Vector3(s * 1.2, -0.9, 6.2), Vector3(0, 0, 1), 0.22, Parts.glow("fff0d8")); lamp(b, Vector3(s * 7.7, 1.3, 0.6), Vector3(s, 0, 0), 0.14, Parts.glow("ff4a3a" if s < 0.0 else "4aff8a"))
+	box(b, Vector3(0, 1.3, -0.6), Vector3(13.0, 0.30, 2.6), HULL, c(ENAMEL)); box(b, Vector3(0, 1.48, -0.6), Vector3(9.0, 0.05, 2.2), SOLAR, c("ffffff")); for s: float in [-1.0, 1.0]: box(b, Vector3(s * 1.74, 0.2, -0.4), Vector3(0.06, 0.55, 8.6), HULL, c("b4562a")); box(b, Vector3(s * 1.5, 2.2, -6.0), Vector3(0.16, 2.6, 1.9), HULL, c("b4562a"), Vector3(-0.35, 0, -s * 0.25)); b.tube(Vector3(s * 6.6, 1.2, -0.5), 1.15, 4.4, c("a8a296"), Vector2(HULL, 0), 0.95); b.tube(Vector3(s * 6.6, 1.2, -2.8), 0.80, 0.4, c("2c2a28"), Vector2(IRON, 0)); lamp(b, Vector3(s * 6.6, 1.2, -3.1), Vector3(0, 0, -1), 0.55, Parts.glow("ffb37a")); lamp(b, Vector3(s * 1.2, -0.9, 6.2), Vector3(0, 0, 1), 0.22, Parts.glow("fff0d8")); lamp(b, Vector3(s * 7.7, 1.3, 0.6), Vector3(s, 0, 0), 0.14, Parts.glow("ff4a3a" if s < 0.0 else "4aff8a"))
 ## The others': a shell like a ray, and not a straight line on it.
 static func _ray(b: Parts.Builder, rng: RandomNumberGenerator) -> void:
 	var rows := []; var n := 17
@@ -285,29 +330,31 @@ static func _hauler(b: Parts.Builder, rng: RandomNumberGenerator) -> void:
 	for i in 6:
 		for s: float in [-1.0, 1.0]:
 			if rng.randf() < 0.15: continue
-			box(b, Vector3(s * 5.0, 0, -26.0 + i * 6.6), Vector3(5.6, 5.0, 5.8), HULL, c(["e6e0d2", "d0682c", "c8c2b4", "2f7f86"][rng.randi() % 4]))
-	b.soft = true; b.loft([[32, 3.2, 3.2, 1.6], [36, 4.6, 4.0, 2.0], [46, 4.4, 3.6, 2.0], [51, 2.6, 2.0, 1.2]], c("e6e0d2"), Vector2(HULL, 0), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO)); b.soft = false
+			box(b, Vector3(s * 5.0, 0, -26.0 + i * 6.6), Vector3(5.6, 5.0, 5.8), HULL, c([ENAMEL, "b4562a", "9c968a", "2f6f76"][rng.randi() % 4]))
+	b.soft = true; b.loft([[32, 3.2, 3.2, 1.6], [36, 4.6, 4.0, 2.0], [46, 4.4, 3.6, 2.0], [51, 2.6, 2.0, 1.2]], c(ENAMEL), Vector2(HULL, 0), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO)); b.soft = false
 	for s: float in [-1.0, 1.0]: for i in 7: lamp(b, Vector3(s * 4.5, 0.6, 37.0 + i * 1.4), Vector3(s, 0, 0), 0.22, Parts.glow("ffd8a0"))
-	var n := 28; var col := c("e6e0d2")
+	var n := 28; var col := c(ENAMEL)
 	for i in n: var a0 := i * TAU / n; var f := Transform3D(Basis(Vector3(0, 0, 1), a0), Vector3(0, 0, 22)); box(b, Vector3(15.0, 0, 0), Vector3(2.8, TAU * 15.0 / n + 0.35, 3.8), HULL, col, Vector3.ZERO, f)
 	for i in range(0, n, 2): lamp(b, Transform3D(Basis(Vector3(0, 0, 1), i * TAU / n), Vector3(0, 0, 22)) * Vector3(15.0, 0.6, 2.0), Vector3(0, 0, 1), 0.20, Parts.glow("ffd8a0"))
-	for i in 4: box(b, Vector3(7.4, 0, 0), Vector3(13.0, 0.9, 0.9), HULL, c("c8c2b4"), Vector3.ZERO, Transform3D(Basis(Vector3(0, 0, 1), i * PI / 2.0), Vector3(0, 0, 22)))
+	for i in 4: box(b, Vector3(7.4, 0, 0), Vector3(13.0, 0.9, 0.9), HULL, c("9c968a"), Vector3.ZERO, Transform3D(Basis(Vector3(0, 0, 1), i * PI / 2.0), Vector3(0, 0, 22)))
 	for s: float in [-1.0, 1.0]: for i in 2: box(b, Vector3(s * 23.0, 0, -12.0 - i * 15.0), Vector3(28.0, 0.25, 12.5), SOLAR, c("ffffff"), Vector3(0.5, 0, 0)); pipe(b, Vector3(0, 0, -12.0 - i * 15.0), Vector3(s * 37.0, 0, -12.0 - i * 15.0), 0.45, IRON, c("8d9296"))
 	for k in 3: var a0 := k * TAU / 3.0; b.tube(Vector3(cos(a0) * 2.8, sin(a0) * 2.8, -42.0), 1.5, 7.0, c("5a5c60"), Vector2(IRON, 0), 2.5); lamp(b, Vector3(cos(a0) * 2.8, sin(a0) * 2.8, -46.0), Vector3(0, 0, -1), 1.7, Parts.glow("9fd0ff"))
-## The others', for the same way: a crown of shells round nothing at all. Seventy metres across.
+## The others', for the same way: three thin crescents one inside the other, sharp on both edges, and a house where they meet. Seventy metres across.
 static func _crown(b: Parts.Builder, rng: RandomNumberGenerator) -> void:
-	var rows := []; var n := 44
-	for i in n + 1:
-		var t := i / float(n); var a := lerpf(0.42, TAU - 0.42, t); var s := sin(t * PI); var r := 30.0 + 3.0 * sin(a * 2.0); var o := Vector3(sin(a) * r, 5.0 * cos(a * 2.0), cos(a) * r); var out := Vector3(sin(a), 0, cos(a)); var w := 0.5 + 6.2 * pow(s, 0.8); var h := 0.4 + 3.4 * pow(s, 0.9); var k := 1.0 + 0.10 * pow(absf(sin(t * PI * 11.0)), 6.0); var row := PackedVector3Array()
-		for q in 14: var e := q * TAU / 14.0; row.append(o + out * cos(e) * w * k + Vector3.UP * (sin(e) * h * k + 1.3 * cos(e) * s))
-		rows.append(row)
-		if i > 1 and i < n - 1: for q in 5: if rng.randf() < 0.75: var e := 0.5 + q * 0.62; lamp(b, o + out * cos(e) * w * 1.03 + Vector3.UP * (sin(e) * h * 1.05 + 1.3 * cos(e) * s), (out * cos(e) + Vector3.UP * sin(e)).normalized(), 0.26 * rng.randf_range(0.6, 1.4), _hue(rng))
-	b.skin(rows, c("9a8db4"), Vector2(SHELL, 0)); dome(b, rng, Vector3(0, 3.4, -31.5), 7.0, 5.4, 9)
-	for i in 6: var a := PI + (i - 2.5) * 0.30; lamp(b, Vector3(sin(a) * 24.0, 1.0, cos(a) * 24.0), Vector3(0, 0, 1), 0.9, Parts.glow("9a7cff"))
+	for k in 3:
+		var R: float = [33.0, 24.0, 15.5][k]; var gap: float = [0.55, 0.95, 1.35][k]; var W: float = [7.5, 5.6, 4.0][k]; var tip: float = [7.0, 3.0, -2.5][k]; var n := 30; var rows := []; var col := c([BONE, DUSK, BONE][k])
+		for i in n + 1:
+			var t := i / float(n); var a := lerpf(gap, TAU - gap, t); var s := sin(t * PI); var out := Vector3(sin(a), 0, cos(a)); var o: Vector3 = out * R * (1.0 + 0.10 * cos(a)) + Vector3.UP * (tip * (1.0 - s) * (1.0 - s) + [0.0, 1.3, 2.4][k]); var w := 0.3 + W * pow(s, 0.7) * (1.0 - 0.16 * float(i % 5 == 0)); var h: float = 0.12 + [1.15, 0.9, 0.8][k] * pow(s, 0.8); var row := PackedVector3Array()
+			for q: Vector2 in [Vector2(-1.0, 0.0), Vector2(-0.45, 0.62), Vector2(0.15, 1.0), Vector2(0.55, 0.60), Vector2(1.0, 0.05), Vector2(0.50, -0.40), Vector2(-0.10, -0.62), Vector2(-0.60, -0.38)]: row.append(o + out * q.x * w * 0.5 + Vector3.UP * (q.y * h - q.x * w * 0.10))
+			rows.append(row)
+			if i % 2 == 0 and i > 1 and i < n - 1: lamp(b, o + out * w * 0.51 - Vector3.UP * w * 0.05, out, 0.30, Parts.glow(CYAN if i % 6 else ROSE)); lamp(b, o + Vector3.UP * (h + 0.1), Vector3.UP, 0.18, _hue(rng))
+		b.skin(rows, col, Vector2(SHELL, 0))
+	for i in 7: var a := PI + (i - 3) * 0.34; var d := Vector3(sin(a), 0, cos(a)); b.sweep([d * 12.0 + Vector3.UP * 1.6, d * 22.0 + Vector3.UP * 0.6, d * 33.0 - Vector3.UP * 0.4], [0.8, 0.55, 0.30], c(DUSK), Vector2(SHELL, 0), I, 6, 3)
+	dome(b, rng, Vector3(0, 2.6, -14.5), 5.6, 3.6, 9); for i in 6: var a := PI + (i - 2.5) * 0.26; lamp(b, Vector3(sin(a) * 30.0, -1.3, cos(a) * 30.0), Vector3(0, 0, -1), 0.9, Parts.glow("9a7cff"))
 ## Somebody, two metres tall, for everything else to be measured by.
 static func _figure(b: Parts.Builder, _rng: RandomNumberGenerator) -> void:
 	for s: float in [-1.0, 1.0]: box(b, Vector3(s * 0.15, 0.48, s * 0.10), Vector3(0.17, 0.96, 0.20), HULL, c("3a3c40"), Vector3(-s * 0.16, 0, 0)); box(b, Vector3(s * 0.34, 1.18, -s * 0.06), Vector3(0.12, 0.74, 0.15), HULL, c("4a4c50"), Vector3(s * 0.2, 0, s * 0.10))
-	box(b, Vector3(0, 1.28, 0), Vector3(0.50, 0.66, 0.30), PAINT, c("ffffff")); box(b, Vector3(0, 0.95, 0), Vector3(0.34, 0.16, 0.24), HULL, c("3a3c40")); box(b, Vector3(0, 1.80, 0.02), Vector3(0.24, 0.28, 0.27), PAINT, c("ffffff")); lamp(b, Vector3(0, 1.82, 0.18), Vector3(0, 0, 1), 0.03, Parts.glow("bfe8ff"))
+	box(b, Vector3(0, 1.63, 0), Vector3(0.14, 0.14, 0.14), HULL, c("3a3c40")); box(b, Vector3(0, 1.28, 0), Vector3(0.50, 0.66, 0.30), PAINT, c("ffffff")); box(b, Vector3(0, 0.95, 0), Vector3(0.34, 0.16, 0.24), HULL, c("3a3c40")); box(b, Vector3(0, 1.80, 0.02), Vector3(0.24, 0.28, 0.27), PAINT, c("ffffff")); lamp(b, Vector3(0, 1.82, 0.18), Vector3(0, 0, 1), 0.03, Parts.glow("bfe8ff"))
 
 # ---------------------------------------------------------------- putting them there
 
@@ -369,7 +416,7 @@ class Ground:
 
 static func build(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array) -> Array:
 	if not v.has("homes") and not v.has("craft") and not v.has("folk"): return []
-	var g := Ground.new(a, v); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); Arena.textured(m); var t: Dictionary = v.get("tones", {}); var near := []; var all := {} # what -> [[where, colour]]
+	var g := Ground.new(a, v); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); Arena.textured(m); m.set_shader_parameter("leaves", Arena._tex("leaves")); var t: Dictionary = v.get("tones", {}); var near := []; var all := {} # what -> [[where, colour]]
 	for k: String in ["leaf_a", "leaf_b"]: if t.has(k): m.set_shader_parameter(k, Color(t[k]))
 	for k: String in ["lamp_gain", "cosy"]: if t.has(k): m.set_shader_parameter(k, float(t[k]))
 	for h: Dictionary in v.get("homes", []): _village(a, g, h, all, near, m)

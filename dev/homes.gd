@@ -7,7 +7,7 @@ func go() -> void:
 	for s in OS.get_cmdline_user_args(): var p := s.trim_prefix("--").split("=", true, 1); a[p[0]] = p[1] if p.size() > 1 else "1"
 	var only: Array = Array(str(a.only).split(",", false)); if only.is_empty(): only = ALL
 	var A: Node3D = load("res://src/arena.gd").new(); A.set_process(false); root.add_child(A); var P: Dictionary = load("res://dev/panels.gd").BASE.merged({sun_up = 34.0, sun_az = 62.0, sky = ["3a74b4", "dfe6ea", "3a6a98", "6a90b0"], vista = {air = {thick = 0.0002, h = 200.0, col = "c4d8e4"}, shade = 120.0, shade_at = Vector3.ZERO}}, true); A.cfg = P; A.kind = "terrain"; A._environment()
-	var H: Variant = load("res://src/homes.gd"); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); load("res://src/arena.gd").textured(m); var mats: Array[ShaderMaterial] = [m]; var sheet: Array[Image] = []
+	var H: Variant = load("res://src/homes.gd"); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); load("res://src/arena.gd").textured(m); m.set_shader_parameter("leaves", load("res://tex/leaves.res")); var mats: Array[ShaderMaterial] = [m]; var sheet: Array[Image] = []
 	for l: CanvasLayer in root.find_children("*", "CanvasLayer", true, false): l.visible = false
 	var b: Variant = load("res://src/parts.gd").Builder.new(); H.box(b, Vector3(0, -0.5, 0), Vector3(400, 1, 400), H.SEDUM, Color(1, 1, 1, 0)); var floor_: ArrayMesh = H.mesh(b); var cam := Camera3D.new(); cam.far = 3000.0; root.add_child(cam); cam.make_current(); cam.fov = 42.0
 	for what: String in only:
