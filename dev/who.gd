@@ -48,4 +48,4 @@ func _physics_process(dt: float) -> void: _go(1, dt)
 func _exit_tree() -> void:
 	for k in 2:
 		var K: Array = sum[k].keys(); K.sort_custom(func(a: String, b: String) -> bool: return sum[k][a] > sum[k][b])
-		print("WHO on average per %s: %s" % ["tick" if k else "frame", "  ".join(K.slice(0, 12).map(func(w: String) -> String: return "%s %.2f" % [w, sum[k][w] * 0.001 / maxi(1, frames[k])]))])
+		print("STRESS WHO on average per %s: %s" % ["tick" if k else "frame", "  ".join(K.slice(0, 12).map(func(w: String) -> String: return "%s %.2f" % [w, sum[k][w] * 0.001 / maxi(1, frames[k])]))])
