@@ -60,8 +60,7 @@ func setup(c: Dictionary) -> void:
 	noise.seed = c.seed; noise.frequency = 0.012; noise.fractal_octaves = 3
 	_solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0
 	_solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_solid)
-	_seen = StaticBody3D.new(); _seen.collision_layer = SEEN; _seen.collision_mask = 0; _seen.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(_seen)
+	_seen = StaticBody3D.new(); _seen.collision_layer = SEEN; _seen.collision_mask = 0; _seen.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # both are put together before the world sees them: many times quicker
 	_loose = Kit.new(cfg, c.seed)
 	_environment()
 	match kind:
@@ -75,6 +74,14 @@ func setup(c: Dictionary) -> void:
 	if not kind in ["halls", "stack"]: _backdrop(); Footing.lay(self)
 	_motes()
 	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
+	add_child(_solid); move_child(_solid, 0); add_child(_seen); move_child(_seen, 1)
+
+## Work for all of the processor's cores at once: f(from, to) for each stretch of 0..n, and what they return, in order.
+## Only for what looks things up and changes nothing that others can see. Never dice: they have to fall in the same order on every Deck.
+static func share(n: int, f: Callable, least := 16) -> Array:
+	var k := clampi(n / least, 1, OS.get_processor_count() * 3); var out := []; out.resize(k)
+	if k == 1: out[0] = f.call(0, n); return out
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = f.call(n * i / k, n * (i + 1) / k), k, -1, true); WorkerThreadPool.wait_for_group_task_completion(job); return out
 
 # ---------------------------------------------------------------- questions
 
@@ -238,25 +245,32 @@ func _environment() -> void:
 	if kind == "cyl": sun.visible = false # the axis lamps do the work
 	add_child(sun)
 
-## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
-func _sheet(st: Dictionary, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> void:
-	var W := nx + 3; var at: int = st.v.size()
-	var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var F := PackedVector3Array()
-	for y in ny + 1:
+const ROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+static func _sheet_rows(y0: int, y1: int, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> Array:
+	var W := nx + 3; var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var sg := -1.0 if flip else 1.0
+	for y in range(y0, y1):
 		for x in nx + 1:
-			var i := (y + 1) * W + x + 1; var n := (P[i + W] - P[i - W]).cross(P[i + 1] - P[i - 1]).normalized() * (-1.0 if flip else 1.0)
-			V.append(P[i]); N.append(n); var c: Color = shade.call(P[i], n); var open := 0.0 # how much sky this point can see past its neighbours
-			for o: Vector2i in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]:
-				var worst := 0.0
-				for r: int in [1, 3, 6]: var d := P[(clampi(y + o.y * r, -1, ny + 1) + 1) * W + clampi(x + o.x * r, -1, nx + 1) + 1] - P[i]; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+			var i := (y + 1) * W + x + 1; var p := P[i]; var n := (P[i + W] - P[i - W]).cross(P[i + 1] - P[i - 1]).normalized() * sg
+			V.append(p); N.append(n); var c: Color = shade.call(p, n); var open := 0.0 # how much sky this point can see past its neighbours
+			for o in ROUND:
+				var worst := 0.0; var d := P[(clampi(y + o.y, -1, ny + 1) + 1) * W + clampi(x + o.x, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+				d = P[(clampi(y + o.y * 3, -1, ny + 1) + 1) * W + clampi(x + o.x * 3, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
+				d = P[(clampi(y + o.y * 6, -1, ny + 1) + 1) * W + clampi(x + o.x * 6, -1, nx + 1) + 1] - p; worst = maxf(worst, d.dot(n) / maxf(d.length(), 0.01))
 				open += (1.0 - worst) * 0.125
 			c.b = clampf(open * 1.15 - 0.10, 0.0, 1.0); C.append(c)
+	return [V, N, C]
+
+## Adds one grid of points (with a border of one extra point all round, for clean normals) to a landscape.
+func _sheet(st: Dictionary, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> void:
+	var W := nx + 3; var at: int = st.v.size(); var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var F := PackedVector3Array()
+	for r: Array in share(ny + 1, _sheet_rows.bind(P, nx, ny, flip, shade), maxi(1, 1500 / (nx + 1))): V.append_array(r[0]); N.append_array(r[1]); C.append_array(r[2])
+	I.resize(nx * ny * 6); F.resize(nx * ny * 6); var j := 0
 	for y in ny:
 		for x in nx:
 			var a := y * (nx + 1) + x; var b := a + 1; var d := a + nx + 1; var c := d + 1
 			var q := [a, b, c, a, c, d] if (x + y) % 2 else [a, b, d, b, c, d]
 			if flip: q = [a, c, b, a, d, c] if (x + y) % 2 else [a, d, b, b, d, c]
-			for k: int in q: I.append(at + k); F.append(V[k])
+			for k: int in q: I[j] = at + k; F[j] = V[k]; j += 1
 	st.v.append_array(V); st.n.append_array(N); st.c.append_array(C); st.i.append_array(I); st.f.append_array(F)
 
 func _land(st: Dictionary, twosided := false, core := Vector3.ZERO) -> void:
@@ -618,15 +632,24 @@ func _grass(spots: Array) -> void:
 		for k in 3: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 3 + 0.2 + v) * Basis(Vector3.RIGHT, 0.14 * (k - 1)), Vector3(cos(k * 2.1 + v), -0.07, sin(k * 2.1 + v)) * 0.17), 0.80 + 0.10 * k, [0.66, 0.50, 0.74][v] + k * 0.06, 0.8 + k * 0.1, 1.0, 1.0, CARD.hay if v == 2 else CARD.grass)
 		_multi(b.done(), mat, piles[v], 62.0)
 
+func _meadow_rows(z0: int, z1: int, n: int, st: float, size: float, wet: float, y: PackedFloat32Array, lush: PackedFloat64Array) -> PackedFloat32Array:
+	var d := PackedFloat32Array(); d.resize((z1 - z0) * n * 2); var k := 0; var last := n * n - 1; var green := lush.size() > 0
+	for z in range(z0, z1):
+		for x in n:
+			var i := z * n + x; var h := y[i]; d[k] = h; k += 2
+			if green and lush[i] == 0.0 or h <= wet + 0.25: continue # nothing grows here, whatever else is true of it
+			var gx := (y[mini(i + 1, last)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, last)] - y[maxi(i - n, 0)]) / (2.0 * st); var flat_ := smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz))
+			if flat_ == 0.0: continue
+			d[k - 1] = clampf(1.0 - path_at(Vector3((x + 0.5) * st - size * 0.5, h, (z + 0.5) * st - size * 0.5)) * 1.5, 0.0, 1.0) * flat_ * smoothstep(wet + 0.25, wet + 0.7, h) * (lush[i] if green else 1.0)
+	return d
+
 ## Dense low cover around the camera (terrain only): see shaders/meadow.gdshader.
 func _meadow() -> void:
 	if not cfg.has("meadow"): return
 	var g: Dictionary = cfg.meadow; var n := 384; var size: float = half.x * 2.0 + 5.0; var d := PackedFloat32Array(); d.resize(n * n * 2); var st := size / n; var wet: float = cfg.get("water", -99.0); var y := PackedFloat32Array(); y.resize(n * n)
-	for z in n: for x in n: y[z * n + x] = height((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5) if isles == null else isles.wide((x + 0.5) * st - size * 0.5, (z + 0.5) * st - size * 0.5)
-	for z in n:
-		for x in n:
-			var i := z * n + x; var px := (x + 0.5) * st - size * 0.5; var pz := (z + 0.5) * st - size * 0.5; var gx := (y[mini(i + 1, n * n - 1)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, n * n - 1)] - y[maxi(i - n, 0)]) / (2.0 * st)
-			d[i * 2] = y[i]; d[i * 2 + 1] = clampf(1.0 - path_at(Vector3(px, y[i], pz)) * 1.5, 0.0, 1.0) * smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz)) * smoothstep(wet + 0.25, wet + 0.7, y[i]) * (1.0 if isles == null else isles.lush(px, pz))
+	var lush := PackedFloat64Array(); y.clear()
+	for r: Array in share(n, (isles.strip if isles else land.strip).bind(n, st, size)): y.append_array(r[0]); if isles: lush.append_array(r[1])
+	d.clear(); for r: PackedFloat32Array in share(n, _meadow_rows.bind(n, st, size, wet, y, lush)): d.append_array(r)
 	for t: Array in _taken: # nothing grows through a floor
 		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
 		if r < 2.2 and t.size() < 3: continue
@@ -639,8 +662,10 @@ func _meadow() -> void:
 ## The same on the inside of a cylinder: around it, and along it.
 func _meadow_round() -> void:
 	var R: float = cfg.radius; var L: float = cfg.length; var na := 512; var nz := 320; var d := PackedFloat32Array(); d.resize(na * nz * 2)
-	for z in nz:
-		for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := (z * na + x) * 2; d[i] = R - Vector2(p.x, p.y).length(); d[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+	d.clear(); for r: PackedFloat32Array in share(nz, func(z0: int, z1: int) -> PackedFloat32Array:
+		var d_ := PackedFloat32Array(); d_.resize((z1 - z0) * na * 2)
+		for z in range(z0, z1): for x in na: var p := _cyl((x + 0.5) * TAU / na, ((z + 0.5) / nz - 0.5) * L); var i := ((z - z0) * na + x) * 2; d_[i] = R - Vector2(p.x, p.y).length(); d_[i + 1] = clampf(1.0 - path_at(p) * 1.5, 0.0, 1.0) * smoothstep(0.5, 0.485, absf((z + 0.5) / nz - 0.5))
+		return d_): d.append_array(r)
 	for t: Array in _taken:
 		var r: float = float(t[1]) * 0.72; if r < 2.2: continue
 		var q: Vector3 = t[0]; var ax := (q.z / L + 0.5) * nz; var cx := fposmod(atan2(q.y, q.x), TAU) / TAU * na; var sx := TAU * R / na; var sz := L / nz

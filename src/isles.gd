@@ -62,6 +62,25 @@ func wide(x: float, z: float) -> float:
 func lush(x: float, z: float) -> float:
 	var k := on(x, z); if k < 0 or L[k].green < 0.5: return 0.0
 	var dx: float = x - L[k].c.x; var dz: float = z - L[k].c.z; return smoothstep(0.35, 1.1, edge(k, atan2(dz, dx)) - sqrt(dx * dx + dz * dz))
+## Both for rows z0 to z1 of a square of n by n places, each `st` metres wide: the same numbers, without looking everything up again for each of them.
+func strip(z0: int, z1: int, n: int, st: float, size: float) -> Array:
+	var Y := PackedFloat32Array(); var G := PackedFloat64Array(); Y.resize((z1 - z0) * n); Y.fill(-99.0); G.resize((z1 - z0) * n); var m := 0
+	for z in range(z0, z1):
+		var wz := (z + 0.5) * st - size * 0.5; var row: Array[PackedFloat64Array] = [] # the isles this row comes near: [which, where, how far they reach]
+		for k in L.size(): var I := L[k]; if absf(wz - I.c.z) < float(I.most) + 5.1: row.append(PackedFloat64Array([k, I.c.x, wz - I.c.z, I.most]))
+		for x in n:
+			var wx := (x + 0.5) * st - size * 0.5; var k := -1; var e := 0.0; var r := 0.0
+			for q in row:
+				var dx := wx - q[1]; var dz := q[2]; var d := dx * dx + dz * dz; var far := q[3]
+				if d < far * far: e = edge(int(q[0]), atan2(dz, dx)); if d < pow(e, 2.0): k = int(q[0]); r = sqrt(d); break
+			if k >= 0:
+				Y[m] = _lay(k, wx - L[k].c.x, wz - L[k].c.z, minf(1.0, r / e)); if L[k].green >= 0.5: G[m] = smoothstep(0.35, 1.1, e - r)
+			else:
+				var best := 5.0
+				for q in row: var u := wx - q[1]; var w := q[2]; var d := sqrt(u * u + w * w); if d - q[3] < best: var far := edge(int(q[0]), atan2(w, u)); if d - far < best: best = d - far; k = int(q[0]); e = far; r = d
+				if k >= 0: Y[m] = _lay(k, wx - L[k].c.x, wz - L[k].c.z, minf(1.0, r / e))
+			m += 1
+	return [Y, G]
 ## A place on isle k: bearing, and how far out of the way to the rim.
 func spot(k: int, an: float, t: float) -> Vector3: var r := edge(k, an) * t; var x := cos(an) * r; var z := sin(an) * r; return Vector3(L[k].c.x + x, _lay(k, x, z, t), L[k].c.z + z)
 ## The same, so many metres in from the rim.
