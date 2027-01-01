@@ -1,5 +1,5 @@
 extends SceneTree
-## Dev only: every house, tree and craft of src/homes.gd on its own, in the light of an afternoon. T=200 tool/gs.sh 1280x800 dev/homes.gd out=DIR [only=pavilion,dome] [name=h] [high=0.35] [turn=35]
+## Dev only: every house, tree and craft of src/homes.gd on its own, in the light of an afternoon. T=200 tool/gs.sh 1280x800 dev/homes.gd out=DIR [only=pavilion,dome] [name=h] [high=0.35] [turn=35] [keep]
 const ALL := ["pavilion", "butterfly", "stack", "aframe", "patio", "hall", "glasshouse", "mill", "pine", "oak", "cypress", "bush", "dome", "domes", "pod", "pyramid", "terrace", "temple", "parasol", "fan", "stalk", "hopper", "ray", "hauler", "crown", "figure"]
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
@@ -10,6 +10,10 @@ func go() -> void:
 	var H: Variant = load("res://src/homes.gd"); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); load("res://src/arena.gd").textured(m); m.set_shader_parameter("leaves", load("res://tex/leaves.res")); var mats: Array[ShaderMaterial] = [m]; var sheet: Array[Image] = []
 	for l: CanvasLayer in root.find_children("*", "CanvasLayer", true, false): l.visible = false
 	var b: Variant = load("res://src/parts.gd").Builder.new(); H.box(b, Vector3(0, -0.5, 0), Vector3(400, 1, 400), H.SEDUM, Color(1, 1, 1, 0)); var floor_: ArrayMesh = H.mesh(b); var cam := Camera3D.new(); cam.far = 3000.0; root.add_child(cam); cam.make_current(); cam.fov = 42.0
+	if a.has("keep"): # what the game loads instead of making it: models/home/
+		DirAccess.make_dir_recursive_absolute("res://models/home"); H.fresh = true
+		for what: String in ALL: ResourceSaver.save(H.model(what), "res://models/home/%s.res" % what, ResourceSaver.FLAG_COMPRESS)
+		print("HOME kept"); quit(); return
 	for what: String in only:
 		var t0 := Time.get_ticks_usec(); var me: ArrayMesh = H.model(what); var ms := (Time.get_ticks_usec() - t0) / 1000.0; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = me; mm.instance_count = 1; var fly: bool = what in ["hopper", "ray", "hauler", "crown"]; var bb := me.get_aabb(); var R := bb.size.length() * 0.5 if fly else Vector2(maxf(absf(bb.position.x), bb.end.x), maxf(absf(bb.position.z), bb.end.z)).length() * 0.86 + bb.end.y * 0.35
 		mm.set_instance_transform(0, Transform3D(Basis(), Vector3(0, 60.0 if fly else 0.0, 0))); mm.set_instance_custom_data(0, Color("c8512c").srgb_to_linear() * Color(1, 1, 1, 0.37)); var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; A.add_child(mi); var g := MeshInstance3D.new(); g.mesh = floor_; g.material_override = m; A.add_child(g)

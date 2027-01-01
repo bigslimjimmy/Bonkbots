@@ -118,6 +118,7 @@ var p := {}
 var n := 0
 var step := 2.0
 var half := 0.0
+var beyond: Array[ArrayMesh] = [] # the land out of reach as it is drawn, for whatever is to stand on it
 var g := PackedVector3Array()      # the grid, with a border of one extra point all round
 var track := PackedFloat32Array()  # how trodden each point is
 var trails: Array = []             # ways up, over and through for the bots: PackedVector3Array each
@@ -265,9 +266,9 @@ func show() -> void:
 	if p.size(): _beyond(mat)
 	if a.cfg.has("lava"): _lava()
 
-func _piece(V: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, I: PackedInt32Array, mat: Material, shadow: bool) -> void:
+func _piece(V: PackedVector3Array, N: PackedVector3Array, C: PackedColorArray, I: PackedInt32Array, mat: Material, shadow: bool) -> ArrayMesh:
 	var r := []; r.resize(Mesh.ARRAY_MAX); r[Mesh.ARRAY_VERTEX] = V; r[Mesh.ARRAY_NORMAL] = N; r[Mesh.ARRAY_COLOR] = C; r[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
-	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi)
+	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a._solid.add_child(mi); return m
 
 ## Molten rock running down the bed, with light of its own.
 func _lava() -> void:
@@ -313,4 +314,4 @@ func _beyond(mat: Material) -> void:
 				V.append(c); N.append(nn); C.append(Color(1.0, 0.0, 0.9))
 		for k in K - 1:
 			for q in M: var i := k * (M + 1) + q; I.append_array([i, i + M + 2, i + 1, i, i + M + 1, i + M + 2])
-		_piece(V, N, C, I, mat, false)
+		beyond.append(_piece(V, N, C, I, mat, false))

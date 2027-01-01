@@ -13,6 +13,7 @@ const HUMAN := ["pavilion", "butterfly", "stack", "aframe", "patio"]; const XENO
 const PAINTS := ["d9a02c", "c8512c", "2f7f86", "e8e0cc", "5c7a4a", "d06a3a", "3b5f86"]       # one panel by every front door
 static func c(hex: String) -> Color: return Parts.solid(hex)
 static var _made := {}
+static var fresh := false # dev: make everything anew, whatever is kept in models/
 
 # ---------------------------------------------------------------- tools
 
@@ -360,6 +361,7 @@ static func _figure(b: Parts.Builder, _rng: RandomNumberGenerator) -> void:
 
 static func model(what: String, v := 0) -> ArrayMesh:
 	var key := "%s/%d" % [what, v]; if _made.has(key): return _made[key]
+	var kept := "res://models/home/%s.res" % what; if v == 0 and not fresh and ResourceLoader.exists(kept): _made[key] = load(kept); return _made[key]
 	var b := Parts.Builder.new(); var rng := RandomNumberGenerator.new(); rng.seed = hash(key)
 	match what:
 		"pavilion": _pavilion(b, rng)
@@ -394,12 +396,28 @@ const SIZE := {pavilion = 13.0, butterfly = 13.0, stack = 12.0, aframe = 10.0, p
 class Ground:
 	var v: Dictionary; var hard := [] # [TriangleMesh, where, and back]
 	var near: Land # the arena's own hills, as far as they go
+	var eyes: Array[Vector3] = []
+	var rim: Array[TriangleMesh] = [] # and the land it goes on with, as it is drawn: much coarser than the sum it was made from
 	func _init(a: Arena, v_: Dictionary) -> void:
 		v = v_; near = a.land
+		if near: for m: ArrayMesh in near.beyond: rim.append(m.generate_triangle_mesh())
 		for e: Array in v.get("ruins", []) + Archon.around(v): var m: Mesh = Archon.ruin(a, v, e[0])[0]; var x := Archon.place(e); hard.append([m.generate_triangle_mesh(), x, x.affine_inverse(), x * m.get_aabb()])
 	func land(x: float, z: float) -> float:
-		if near and x * x + z * z < pow(float(v.get("from", 0.0)), 2.0): return near.at(x, z) if maxf(absf(x), absf(z)) < near.half else near._wide(x, z)
+		if near and x * x + z * z < pow(float(v.get("from", 0.0)), 2.0): return near.at(x, z) if maxf(absf(x), absf(z)) < near.half - 1.5 else _rim(x, z)
 		return maxf(Archon.height(v, x, z), float(v.get("water", -1e6)) - 1.0)
+	## From how many of nine places in the arena a spot can be seen, as far as the land is concerned.
+	func seen(t: Vector3) -> int:
+		if near == null: return 0
+		if eyes.is_empty(): for x: float in [-60.0, 0.0, 60.0]: for z: float in [-60.0, 0.0, 60.0]: eyes.append(Vector3(x, land(x, z) + 3.0, z))
+		var n := 0
+		for e in eyes:
+			var ok := true; var k := 0.1
+			while ok and k < 0.97: var m := e.lerp(t, k); k += 0.02; ok = land(m.x, m.z) < m.y
+			n += int(ok)
+		return n
+	func _rim(x: float, z: float) -> float:
+		for m in rim: var hit := m.intersect_ray(Vector3(x, 900.0, z), Vector3.DOWN); if hit.size(): return (hit.position as Vector3).y
+		return -1e6
 	## [height, metres free above it, whether it is a ruin]
 	func at(x: float, y: float, z: float) -> Array:
 		var g := land(x, z); var ruin := false; var p := Vector3(x, y, z); var best := g if g <= y else -1e9; var roof_ := 1e9
@@ -416,26 +434,37 @@ class Ground:
 
 static func build(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array) -> Array:
 	if not v.has("homes") and not v.has("craft") and not v.has("folk"): return []
-	var g := Ground.new(a, v); var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); Arena.textured(m); m.set_shader_parameter("leaves", Arena._tex("leaves")); var t: Dictionary = v.get("tones", {}); var near := []; var all := {} # what -> [[where, colour]]
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/home.gdshader"); Arena.textured(m); m.set_shader_parameter("leaves", Arena._tex("leaves")); var t: Dictionary = v.get("tones", {}); var near := []; var all := {} # what -> [[where, colour]]
 	for k: String in ["leaf_a", "leaf_b"]: if t.has(k): m.set_shader_parameter(k, Color(t[k]))
 	for k: String in ["lamp_gain", "cosy"]: if t.has(k): m.set_shader_parameter(k, float(t[k]))
-	for h: Dictionary in v.get("homes", []): _village(a, g, h, all, near, m)
-	for e: Array in v.get("craft", []): var s: float = e[6] if e.size() > 6 else 1.0; _add(all, e[0], Transform3D(Basis.from_euler(Vector3(deg_to_rad(e[5]), deg_to_rad(e[4]), deg_to_rad(e[7] if e.size() > 7 else 0.0))).scaled(Vector3.ONE * s), Vector3(e[1], float(e[2]) + (0.0 if v.has("globe") else g.land(e[1], e[3])), e[3])))
-	for e: Array in v.get("folk", []): _add(all, "figure", Transform3D(Basis(Vector3.UP, deg_to_rad(e[3])), Vector3(e[0], float(g.at(e[0], e[1], e[2])[0]), e[2])), Color(PAINTS[all.get("figure", []).size() % PAINTS.size()]))
+	var o := plan(a, v); for w: ArrayMesh in o.ways: Archon._put(a, w, m, I); near.append([w, I])
+	all = o.all
 	for what: String in all:
 		var L: Array = all[what]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = model(what); mm.instance_count = L.size()
 		for i in L.size(): mm.set_instance_transform(i, L[i][0]); mm.set_instance_custom_data(i, L[i][1])
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(mi); near.append([mm, I])
 	mats.append(m); near.append_array(cast); return near
 
+## Where every house, tree, walk and ship goes: {all: {what: [[where, colour], ...]}, ways: [mesh, ...], of: what was asked for}. Finding that out takes a second or two, so
+## dev/vistas.gd keeps the answer of every arena beside its heights; asked for something else than what is kept, it is worked out on the spot.
+static func plan(a: Arena, v: Dictionary) -> Dictionary:
+	var of := var_to_str([v.get("homes", []), v.get("craft", []), v.get("folk", []), v.get("ring", []), v.get("ruins", [])]).hash(); var kept := "res://models/vista/%s_homes.res" % v.get("map", "-")
+	if not fresh and ResourceLoader.exists(kept): var k: Dictionary = load(kept).get_meta("plan"); if k.of == of: return k
+	var g := Ground.new(a, v); var all := {}; var ways: Array[ArrayMesh] = []
+	for h: Dictionary in v.get("homes", []): _village(g, h, all, ways)
+	for e: Array in v.get("craft", []): var s: float = e[6] if e.size() > 6 else 1.0; _add(all, e[0], Transform3D(Basis.from_euler(Vector3(deg_to_rad(e[5]), deg_to_rad(e[4]), deg_to_rad(e[7] if e.size() > 7 else 0.0))).scaled(Vector3.ONE * s), Vector3(e[1], float(e[2]) + (0.0 if v.has("globe") else g.land(e[1], e[3])), e[3])))
+	for e: Array in v.get("folk", []): _add(all, "figure", Transform3D(Basis(Vector3.UP, deg_to_rad(e[3])), Vector3(e[0], float(g.at(e[0], e[1], e[2])[0]), e[2])), Color(PAINTS[all.get("figure", []).size() % PAINTS.size()]))
+	return {all = all, ways = ways, of = of}
+
 static func _add(all: Dictionary, what: String, x: Transform3D, col := Color.WHITE) -> void:
 	if not all.has(what): all[what] = []
 	var L: Array = all[what]; var q := col.srgb_to_linear(); q.a = fposmod(L.size() * 0.618 + what.length() * 0.137, 1.0); L.append([x, q])
 
-static func _village(a: Arena, g: Ground, h: Dictionary, all: Dictionary, near: Array, m: ShaderMaterial) -> void:
+static func _village(g: Ground, h: Dictionary, all: Dictionary, ways: Array[ArrayMesh]) -> void:
 	var human: bool = h.get("who", "human") == "human"; var rng := RandomNumberGenerator.new(); rng.seed = int(h.get("seed", 1)); var mid := Vector2(h.at[0], h.at[1]); var R: float = h.r; var lo: float = h.get("lo", -1e5); var hi: float = h.get("hi", 1e5); var axis := deg_to_rad(h.get("turn", 0.0)); var got := [] # [place, room round it, what, turn]
 	var order: Array = h.get("first", ["hall"] if human else ["temple"]).duplicate(); var kinds: Array = h.get("kinds", HUMAN if human else XENO); var other := ["glasshouse", "mill"] if human else ["pod", "pod"]
 	for i in int(h.n): order.append(other[(i / 5) % 2] if i % 5 == 4 else kinds[rng.randi() % kinds.size()])
+	var b := Parts.Builder.new(); var steep: float = h.get("steep", 0.0)
 	for what: String in order:
 		var room: float = SIZE[what]; var best := []; var score := 1e9
 		for i in 90:
@@ -446,18 +475,22 @@ static func _village(a: Arena, g: Ground, h: Dictionary, all: Dictionary, near: 
 			for o: Vector2 in [Vector2.ZERO, Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 				var f := g.at(p.x + o.x * room * 0.62, from, p.y + o.y * room * 0.62); if float(f[0]) < lo or float(f[1]) < (30.0 if what == "temple" else 9.0): ok = false; break
 				Y.append(f[0]); under = minf(under, f[0]); over = maxf(over, f[0])
-			if not ok or over - under > (5.0 if room < 15.0 else 7.5): continue
+			if not ok or over - under > maxf(steep, 5.0 if room < 15.0 else 7.5): continue
 			if h.has("dry") and under < float(h.dry): continue
-			var s := (over - under) * 2.0 + d * (0.05 if what not in ["hall", "temple"] else 0.3) + rng.randf() * 3.0; if s >= score: continue
+			var s := (over - under) * (2.0 if steep == 0.0 else 0.8) + d * (0.05 if what not in ["hall", "temple"] else 0.3) + rng.randf() * 3.0; if s - 22.5 >= score: continue
+			s -= g.seen(Vector3(p.x, over + 4.5, p.y)) * 2.5; if s >= score: continue
 			score = s; var fall := Vector2(float(Y[2]) + float(Y[4]) - float(Y[1]) - float(Y[3]), float(Y[3]) + float(Y[4]) - float(Y[1]) - float(Y[2])) # points downhill
 			var turn := axis; var most := -1e9
-			for q in 4: var b := axis + q * PI / 2.0; var k := Vector2(sin(b), cos(b)).dot(fall) + Vector2(sin(b), cos(b)).dot(mid - p) * 0.015 + (1.5 if q == 0 else 0.0); if k > most: most = k; turn = b
-			best = [Vector3(p.x, over + 0.15, p.y), room, what, turn + rng.randf_range(-0.05, 0.05) if human else rng.randf() * TAU]
+			for q in 4: var y := axis + q * PI / 2.0; var k := Vector2(sin(y), cos(y)).dot(fall) + Vector2(sin(y), cos(y)).dot(mid - p) * 0.015 + (1.5 if q == 0 else 0.0); if k > most: most = k; turn = y
+			best = [Vector3(p.x, over + 0.15, p.y), room, what, turn + rng.randf_range(-0.05, 0.05) if human else rng.randf() * TAU, over - under]
 		if best.is_empty(): continue
 		if not human and what != "pod": best[3] = axis + rng.randf_range(-0.5, 0.5)
+		if human and float(best[4]) > 1.5: # on a slope it stands on a base of field stone
+			var bb := model(what).get_aabb(); var t := float(best[4]) + 1.2; Built.cube(b, Transform3D(Basis(Vector3.UP, best[3]), best[0]), Vector3(bb.get_center().x, -t * 0.5 - 0.02, bb.get_center().z), Vector3(bb.size.x * 0.96, t, bb.size.z * 0.92), c(ROCKS), Vector2(STONE, 0))
 		got.append(best); var big := rng.randf_range(0.9, 1.15) if human == false else 1.0
 		_add(all, what, Transform3D(Basis(Vector3.UP, best[3]).scaled(Vector3.ONE * big), best[0]), Color(PAINTS[rng.randi() % PAINTS.size()]))
-	_ways(a, g, got, human, rng, all, near, m)
+	_ways(b, g, got, human, rng, all); if b.v.size(): ways.append(mesh(b))
+	if OS.has_feature("editor") and OS.get_cmdline_user_args().has("count"): print("VILLAGE %s: %d of %d houses, %s" % [h.at, got.size(), order.size(), got.map(func(e: Array) -> String: return "%s %d %d %d" % [e[2], e[0].x, e[0].y, e[0].z])])
 	var T: Array = h.get("plants", ["pine", "oak", "cypress", "bush"] if human else ["parasol", "fan", "fan"])
 	for i in int(h.get("trees", 0)):
 		var d := sqrt(rng.randf()) * R * 1.35; var w := rng.randf() * TAU; var p := mid + Vector2(cos(w), sin(w)) * d; var what: String = T[rng.randi() % T.size()]; var free := true
@@ -465,12 +498,14 @@ static func _village(a: Arena, g: Ground, h: Dictionary, all: Dictionary, near: 
 		if what not in ["bush", "fan"] and p.dot(mid.normalized()) < mid.length() + R * 0.1 and absf(p.cross(mid.normalized())) < R * 0.85 and rng.randf() < 0.9: free = false # nobody plants a wood in front of the view
 		if not free: continue
 		var f := g.at(p.x, rng.randf_range(maxf(lo, g.land(p.x, p.y) + 2.0), hi) if h.has("hi") else 1e4, p.y); if float(f[0]) < lo or float(f[1]) < 14.0 or (h.has("dry") and float(f[0]) < float(h.dry)): continue
+		var tilt := 0.0; for q: Vector2 in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]: tilt = maxf(tilt, absf(float(g.at(p.x + q.x, float(f[0]) + 8.0, p.y + q.y)[0]) - float(f[0])))
+		if tilt > 2.6: continue
 		_add(all, what, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.35)), Vector3(p.x, float(f[0]) - 0.2, p.y)))
 
 ## Walks from house to house, each to the nearest that is already joined. People lay boards on posts and leave the ground alone; the others string lights along theirs.
-static func _ways(a: Arena, g: Ground, got: Array, human: bool, rng: RandomNumberGenerator, all: Dictionary, near: Array, m: ShaderMaterial) -> void:
+static func _ways(b: Parts.Builder, g: Ground, got: Array, human: bool, rng: RandomNumberGenerator, all: Dictionary) -> void:
 	if got.size() < 2: return
-	var b := Parts.Builder.new(); var joined := [0]; var left := range(1, got.size()); var gate := func(i: int) -> Vector3: var e: Array = got[i]; return (e[0] as Vector3) + Vector3(sin(e[3]), 0, cos(e[3])) * float(e[1]) * 0.92
+	var joined := [0]; var left := range(1, got.size()); var gate := func(i: int) -> Vector3: var e: Array = got[i]; return (e[0] as Vector3) + Vector3(sin(e[3]), 0, cos(e[3])) * float(e[1]) * 0.92
 	while left.size():
 		var bi := -1; var bj := -1; var bd := 1e9
 		for i: int in left:
@@ -492,5 +527,3 @@ static func _ways(a: Arena, g: Ground, got: Array, human: bool, rng: RandomNumbe
 				Built.cube(b, f, Vector3(0, -0.2, 0), Vector3(2.4, 0.30, s.distance_to(e) + 0.3), c(DUSK), Vector2(SHELL, 0)); for w: float in [-1.15, 1.15]: for k in 2: lamp(b, s.lerp(e, k * 0.5) + f.basis.x * w + Vector3.UP * 0.05, Vector3.UP, 0.055, Parts.glow(CYAN))
 				if i % 5 == 2: _add(all, "stalk", Transform3D(f.basis.orthonormalized().rotated(Vector3.UP, 0.0), s + f.basis.x * 1.6))
 		for i in 2: if rng.randf() < 0.7: var k := rng.randi_range(0, n); var o: Vector3 = P[k]; _add(all, "figure", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), o + Vector3(rng.randf_range(-0.5, 0.5), 0.06, rng.randf_range(-0.5, 0.5))), Color(PAINTS[rng.randi() % PAINTS.size()]) if human else Color("b9a9c4"))
-	if b.v.is_empty(): return
-	var me := mesh(b); Archon._put(a, me, m, I); near.append([me, I])
