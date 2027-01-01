@@ -463,6 +463,7 @@ func limp(r: Robot, dt: float) -> void: # the stump that spits next: any of thos
 var _shard: MultiMesh
 var _sp: Array = []          # {p, v, b, a, s, t, h heat, z size, g ground, n its normal, still}
 var _spi := 0
+var _busy := PackedInt32Array(); var _doze := PackedInt32Array(); var _wake := INF # which of them fly, glow or fade, which only lie there, and when the first of those is due again
 const SHARDS := 96
 var _arcs: Array = []
 var _ai := 0
@@ -535,6 +536,8 @@ func shards(p: Vector3, v: Vector3, n: int, heat: float, wild: float, big := 1.0
 	var g := arena.gravity_at(p); var up := -g.normalized() if g.length() > 0.1 else Vector3.UP; var h := _ray(p, p - up * 5.0)
 	for i in n:
 		_spi = (_spi + 1) % SHARDS; var d := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized(); var e: Dictionary = _sp[_spi]
+		var q := _doze.find(_spi); if q >= 0: _doze.remove_at(q)
+		if not _busy.has(_spi): _busy.append(_spi)
 		e.p = p + d * 0.08; e.v = v + d * wild * randf_range(0.4, 1.0) + up * randf() * 1.5; e.b = Basis(d, randf() * TAU); e.a = d; e.s = randf_range(8, 24); e.t = randf_range(5.0, 7.0); e.h = heat * randf_range(0.5, 1.0); e.z = randf_range(0.012, 0.046) * big; e.d = randf(); e.g = h.position if h else p - up * 50.0; e.n = h.normal if h else up; e.still = false; e.k = g; _shard.set_instance_custom_data(_spi, Color(e.h * e.h, e.d, 0, 0))
 
 ## The plasma flash itself: a blue-white star with an orange fringe, always facing you.
@@ -553,11 +556,16 @@ func _process(dt: float) -> void:
 		if not b.still or b.heat > 0.0 or b.life - b.t < 1.0: _dress(b)
 		_leaks(b, dt)
 	for i in range(loose.size() - 1, -1, -1): _fly(loose[i], dt); if loose[i].t <= 0.0: loose[i].n.queue_free(); loose.remove_at(i)
-	for i in SHARDS:
-		var e: Dictionary = _sp[i]; if e.t <= 0.0: continue
-		e.t -= dt
-		if e.t <= 0.0: _shard.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -900, 0))); continue
-		var going: bool = not e.still or e.t < 0.5; if not going and e.h <= 0.0: continue # lies there, cold
+	if _clock >= _wake: # one of those that lie about cold has come to its last half second
+		_wake = INF
+		for k in range(_doze.size() - 1, -1, -1):
+			var e: Dictionary = _sp[_doze[k]]; if float(e.end) - _clock < 0.5: e.t = float(e.end) - _clock + dt; _busy.append(_doze[k]); _doze.remove_at(k)
+			else: _wake = minf(_wake, float(e.end) - 0.5)
+	for k in range(_busy.size() - 1, -1, -1):
+		var i := _busy[k]; var e: Dictionary = _sp[i]; e.t -= dt
+		if e.t <= 0.0: _shard.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -900, 0))); _busy.remove_at(k); continue
+		var going: bool = not e.still or e.t < 0.5
+		if not going and e.h <= 0.0: e.end = _clock + float(e.t); _wake = minf(_wake, e.end - 0.5); _doze.append(i); _busy.remove_at(k); continue # lies there, cold: nobody has to look at it until it goes
 		if not e.still:
 			e.v += e.k * dt; e.p += e.v * dt; e.b = Basis(e.a, e.s * dt) * (e.b as Basis)
 			if (e.p - e.g).dot(e.n) < 0.012 and e.v.dot(e.n) < 0.0:

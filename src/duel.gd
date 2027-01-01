@@ -251,7 +251,9 @@ func _land(w: Dictionary, m: Dictionary) -> void:
 
 ## It bounces: bonk a wall, or the ground when looking down at it or out of a jump, and off you go.
 func _bounce(reach: float, k: float) -> void:
-	var from := r.eye(); var d := r.view_dir() if r.on_floor else (-r.aim_basis.z - r.up * 1.7).normalized(); var h := r._ray(from, from + d * (reach + 1.1), 1); if h.is_empty(): return
+	var from := r.eye(); var d := r.view_dir() if r.on_floor else (-r.aim_basis.z - r.up * 1.7).normalized(); var h := r._ray(from, from + d * (reach + 1.1), 1)
+	if h.is_empty() and r.on_floor and d.dot(r.up) < -0.35: h = r._ray(from, from + (d - r.up).normalized() * (reach + 1.1), 1) # downhill the ground falls away from where it looks
+	if h.is_empty(): return
 	r.shove(h.normal * lerpf(5.0, 17.0, _power) * k); r._ring(h.position, 1.6 + _power * 2.0, Color("ff8a7a"), 0.3)
 	if k <= 0.0: return
 	if k >= 1.0: r._say("boing", h.position, 1.0, 1.3 - _power * 0.5)

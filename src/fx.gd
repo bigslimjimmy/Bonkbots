@@ -291,4 +291,4 @@ func rehearse() -> void:
 	for n: MeshInstance3D in find_children("*", "MeshInstance3D", true, false): show_.call(n.mesh, n.material_override)
 	show_.call(_fire(), _m.flame); for k: String in ["ball", "quad"]: show_.call(Energy._part(k), zap(1))
 	for l: Array in Crate.looks(): show_.call(l[0], l[1], true); show_.call(l[0], l[1])
-	for kind: String in ["anthro", "xeno"]: for part: String in ["torso", "head"]: show_.call(Models.part(kind, "base", part), Wreck.mat(), true)
+	for kind: String in ["anthro", "xeno"]: for part: String in ["torso", "head"]: show_.call(Models.part(kind, "base", part), Wreck.mat(), true); show_.call(Models.part(kind, "base", part), Parts.material("emf")) # the glow that shows robots through walls
