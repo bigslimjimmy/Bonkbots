@@ -49,6 +49,7 @@ func _over(A: Arena) -> Array:
 		if not clear: continue
 		for e: Array in ruins: var to := Vector2(float(e[1]) - p.x, float(e[2]) - p.z); var off := absf(angle_difference(atan2(to.x, to.y), b)); s += float(e[4]) * 300.0 / maxf(to.length(), 60.0) * exp(-pow((off - 0.14) / 0.24, 2.0))
 		for h: Dictionary in A.cfg.vista.get("homes", []): var to := Vector2(float(h.at[0]) - p.x, float(h.at[1]) - p.z); s += 1.3 * exp(-pow((absf(angle_difference(atan2(to.x, to.y), b)) - 0.1) / 0.24, 2.0)) # people like to see where somebody lives
+		for k: float in [-14.0, 0.0, 14.0]: q = PhysicsRayQueryParameters3D.create(p, p + d * 42.0 + d.cross(Vector3.UP) * k + Vector3.DOWN * 11.0, 1); if space.intersect_ray(q): s -= 0.35 # a rock in front of everything
 		s -= 0.9 * pow(maxf(d.dot(Vector3(sun.x, 0, sun.z).normalized()), 0.0), 6.0) * (1.0 if sun.y < 0.45 else 0.3)
 		if s > top: top = s; best = [p, d]
 	if best.is_empty(): return []
