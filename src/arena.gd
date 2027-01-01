@@ -184,7 +184,7 @@ static func _noise3() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 77; var l: Array[Image] = []
 	for z in 32: var d := PackedByteArray(); d.resize(1024); for i in 1024: d[i] = r.randi() & 255; if i == 1023: l.append(Image.create_from_data(32, 32, false, Image.FORMAT_R8, d))
 	var t := ImageTexture3D.new(); t.create(Image.FORMAT_R8, 32, 32, 32, false, l)
-	for n: String in ["ground", "build", "leaf", "water", "lava", "magma", "melt", "ridge", "plume", "pad", "aurora", "bone", "plasma", "blade", "bladeglow", "cloth", "ruin", "vista", "home", "globe"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
+	for n: String in ["ground", "build", "leaf", "water", "lava", "magma", "melt", "ridge", "plume", "pad", "aurora", "bone", "plasma", "blade", "bladeglow", "cloth", "ruin", "vista", "home", "globe", "vapor"]: var s: Shader = load("res://shaders/%s.gdshader" % n); s.set_default_texture_parameter("noise3", t); _nz.append(s)
 
 static func textured(m: ShaderMaterial) -> ShaderMaterial:
 	if _nz.is_empty(): _noise3()

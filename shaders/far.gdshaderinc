@@ -35,5 +35,8 @@ vec3 through_air(vec3 c, vec3 p, vec3 eye, vec2 px) {
 	float t = air_between(eye, p), f = 1.0 - exp(-t); vec3 d = normalize(p - eye); float s = max(dot(d, sun_dir), 0.0), g = 0.22 + 0.9 * pow(s, 3.0) + 2.6 * pow(s, 22.0), open = 1.0;
 	if (shade_on > 0.5 && shafts > 0.0 && f > 0.04) { // where something stands in the sun the air behind it stays dark: that is all a ray of light is
 		float j = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))), sum = 0.0; for (int i = 0; i < 7; i++) { float k = (float(i) + j) / 7.0; sum += _lit(shade_map, shade_xf, mix(eye, p, k), 0.0007, false); } open = mix(1.0, sum / 7.0, shafts); }
+#ifndef CUTOUT
+	vec2 q = 1.0 - 2.0 * mod(floor(px), 2.0); open += 0.5 * q.x * dFdxFine(open); open += 0.5 * q.y * dFdyFine(open); // four neighbours share what they found: as good as four times the steps. Not where pixels are thrown away: a neighbour that is gone has nothing to share
+#endif
 	vec3 air_ = mix(air_col, air_high, 0.9 * pow(clamp(d.y, 0.0, 1.0), air_rise + 0.12)); return mix(c, air_ * mix(0.80, 1.0, open) + air_sun * g * open, f);
 }

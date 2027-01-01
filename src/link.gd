@@ -45,7 +45,7 @@ func hold() -> void: # host: the arena is up here; wait for the others
 
 func _maybe_go() -> void:
 	if g.state != "loading" or (waiting.size() and _wait_t > 0.0): return
-	tell("items", [_items()]); tell("go", ["intro", 4.0]); g.go()
+	tell("items", [_items()]); tell("go", ["intro", Match.INTRO]); g.go()
 
 func who_waits() -> String: return "" if waiting.is_empty() else Net.name_of(waiting.keys()[0])
 func _items() -> Array: return g.pickups.filter(func(p: Dictionary) -> bool: return p.on or p.kind not in ["scrap", "gun", "drop"]).map(func(p: Dictionary) -> Array: return [p.id, p.kind, p.pos, p.up, p.gun, p.by, p.on])

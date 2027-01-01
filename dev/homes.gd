@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dev only: every house, tree and craft of src/homes.gd on its own, in the light of an afternoon. T=200 tool/gs.sh 1280x800 dev/homes.gd out=DIR [only=pavilion,dome] [name=h] [high=0.35] [turn=35] [keep]
-const ALL := ["pavilion", "butterfly", "stack", "aframe", "patio", "hall", "glasshouse", "mill", "pine", "oak", "cypress", "bush", "dome", "domes", "pod", "pyramid", "terrace", "temple", "parasol", "fan", "stalk", "hopper", "ray", "hauler", "crown", "figure"]
+const ALL := ["pavilion", "butterfly", "stack", "aframe", "patio", "hall", "glasshouse", "mill", "pine", "oak", "cypress", "bush", "dome", "domes", "pod", "pyramid", "terrace", "temple", "parasol", "fan", "stilt", "stilt2", "stilt3", "snag", "reeds", "fern", "pads", "stalk", "hopper", "ray", "hauler", "crown", "figure"]
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var a := {out = ".", only = "", name = "h", high = "0.35", turn = "35"}

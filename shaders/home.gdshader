@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled, cull_disabled;
 #include "lib.gdshaderinc"
 #include "noise.gdshaderinc"
+#define CUTOUT
 #include "far.gdshaderinc"
 // Houses, gardens and small craft beyond the fence, lit like everything else out there (far.gdshaderinc). Built by src/homes.gd.
 // UV.x what it is made of: 0 plaster, 1 upright boards, 2 glass with a room behind it, 3 field stone, 4 planted roof, 5 solar cells, 6 concrete, 7 dark steel, 8 leaves, 9 bark,

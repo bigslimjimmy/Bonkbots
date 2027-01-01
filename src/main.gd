@@ -9,6 +9,7 @@ var feed: ColorRect
 var glass: CanvasGroup          # what the read-outs are drawn on; it cracks up with the robot
 var _wear := 0.0
 var rim: Rim                   # the lights in the visor
+var air: Broadcast              # the opening of a round, as the people at home see it
 var _rimmed := ""
 var pause: Pause
 var done_t := 0.0
@@ -30,6 +31,7 @@ func _ready() -> void:
 	if "--stress" in OS.get_cmdline_user_args(): add_child(load("res://dev/stress.gd").new()); return
 	if "--readouts" in OS.get_cmdline_user_args(): add_child(load("res://dev/readouts.gd").new()); return
 	if "--walk" in OS.get_cmdline_user_args(): add_child(load("res://dev/walk.gd").new()); return
+	if "--opening" in OS.get_cmdline_user_args(): add_child(load("res://dev/opening.gd").new()); return
 	if "--dev" in OS.get_cmdline_user_args(): add_child(load("res://dev/harness.gd").new()); return
 	to_menu()
 
@@ -63,7 +65,7 @@ func start(rules: Dictionary, ai := false, pack := {}) -> void:
 	glass = CanvasGroup.new(); glass.fit_margin = 0.0; glass.clear_margin = 0.0; m = ShaderMaterial.new(); m.shader = load("res://shaders/visor.gdshader"); glass.material = m; layer.add_child(glass)
 	hud = Hud.new(); hud.game = game; glass.add_child(hud); if pause: pause.queue_free()
 	pause = null; _wear = 0.0
-	add_child(game)
+	add_child(game); air = Broadcast.new(); air.game = game; game.add_child(air)
 	await get_tree().process_frame; await get_tree().process_frame
 	if game and game.host and game.round_no == 0: game.begin_round()
 
@@ -86,7 +88,7 @@ func _process(dt: float) -> void:
 	var f := r.view_dir() if not p._out else -p.cam.global_basis.z; var tv := 1.0 if Game.data.set.get("crt", true) else 0.0; fm.set_shader_parameter("crt", tv); gm.set_shader_parameter("crt", tv); fm.set_shader_parameter("look", Vector2(atan2(f.x, f.z), f.y * 1.4)); gm.set_shader_parameter("tint", c); gm.set_shader_parameter("wear", hud.wear); gm.set_shader_parameter("hit", jolt)
 	var kin: String = r.build.get("kind", "anthro"); if kin == "anthro" and Game.data.set.get("hud", "rig") != "rig": kin = Game.data.set.hud
 	if _rimmed != kin + c.to_html(): _rimmed = kin + c.to_html(); rim.show_for(kin, Style.palette(c))
-	rim.visible = game.state != "loading"
+	var aired := air != null and is_instance_valid(air) and air.on; rim.visible = game.state != "loading" and not aired; glass.visible = not aired
 	if game.state == "done": done_t += dt
 	if done_t > 1.5 and Input.is_action_just_pressed("jump"): to_menu(); return
 	if pause and pause.quick and (game.state != "live" or r.alive): _resume(); return # too late for this one

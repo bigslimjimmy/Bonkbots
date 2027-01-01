@@ -20,7 +20,7 @@ static func build(a: Arena) -> void:
 		var m := _ground(v); var x := Transform3D(Basis(), Vector3(0, float(v.get("base", 0.0)), 0)); _put(a, net(), m, x); mats.append(m); if v.land != "sea": cast.append([net(), x, m])
 	if v.has("globe"): _globe(a, v, mats, cast)
 	if v.has("water"): var w := v.duplicate(); w.land = "sea"; w.still = true; w.erase("map"); var m := _ground(w); _put(a, net(), m, Transform3D(Basis(), Vector3(0, float(v.water), 0))); mats.append(m)
-	air(a, v, mats, cast, Homes.build(a, v, mats, cast))
+	Thicket.build(a, v, mats, cast); air(a, v, mats, cast, Homes.build(a, v, mats, cast))
 
 ## A small world from above: globe = {r, at, land, high, low, rim, clouds}, and what stands out from it: on = [[what, bearing from +z, degrees away, scale, turn, lean, roll]].
 static func _globe(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Array) -> void:
@@ -112,7 +112,7 @@ static func _shade(a: Arena, cast: Array, sd: Vector3, R: float, mid: Vector3) -
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/depth.gdshader"); m.set_shader_parameter("near", near); m.set_shader_parameter("far", far)
 	var w := m.duplicate() as ShaderMaterial; w.set_shader_parameter("twigs", 1.0); w.set_shader_parameter("leaves", Arena._tex("leaves"))
 	for k: Array in cast:
-		if k[0] is MultiMesh: var many := MultiMeshInstance3D.new(); many.multimesh = k[0]; many.material_override = w; vp.add_child(many); continue
+		if k[0] is MultiMesh: var many := MultiMeshInstance3D.new(); many.multimesh = k[0]; many.transform = k[1]; many.material_override = w; vp.add_child(many); continue
 		var mi := MeshInstance3D.new(); mi.mesh = k[0]; mi.transform = k[1]; mi.material_override = m; vp.add_child(mi); if k.size() < 3: continue
 		var g := m.duplicate() as ShaderMaterial; for q: String in ["p_from", "heights", "relief"]: g.set_shader_parameter(q, k[2].get_shader_parameter(q))
 		mi.material_override = g

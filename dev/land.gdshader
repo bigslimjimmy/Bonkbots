@@ -2,7 +2,7 @@ shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 #include "res://shaders/polar.gdshaderinc"
 // Dev only: heights of a country, for dev/lands.gd. Out: metres + 1024, split into whole and broken parts.
-uniform int kind = 0; uniform vec2 seed = vec2(0.0); uniform float high = 600.0; uniform float calm = 300.0; uniform float wide = 1400.0; uniform vec4 cones[4];
+uniform int kind = 0; uniform vec2 seed = vec2(0.0); uniform float high = 600.0; uniform float calm = 300.0; uniform float wide = 1400.0; uniform vec4 cones[4]; uniform vec4 heaps[8]; uniform float rough = 1.0;
 vec2 h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030) + 0.5); p += dot(p, p.yx + 33.33); return fract((p.xx + p.yx) * p.yx) * 2.0 - 1.0; }
 vec3 noised(vec2 x) { // value and slope
 	vec2 i = floor(x), f = fract(x), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f * (f - 2.0) + 1.0); vec2 ga = h2(i), gb = h2(i + vec2(1, 0)), gc = h2(i + vec2(0, 1)), gd = h2(i + 1.0); float va = dot(ga, f), vb = dot(gb, f - vec2(1, 0)), vc = dot(gc, f - vec2(0, 1)), vd = dot(gd, f - 1.0);
@@ -24,7 +24,9 @@ float country(vec2 p) {
 	if (kind == 2) { // a gorge along z, its walls in steps, each step cut by water
 		float mid = 130.0 * sin(p.y / 640.0) + 110.0 * fbm(vec2(q.y / 430.0, 3.0), 3), cut = ridged(q / 150.0, 5), t = clamp((abs(p.x - mid) * (1.0 + 0.5 * fbm(q / 330.0, 3)) + 70.0 * (fbm(q / 140.0, 5)) - 62.0 * (cut - 0.35) - calm) / wide, 0.0, 1.0), s5 = t * 5.0 + 0.5 * fbm(q / 520.0 + 9.0, 2), s = (floor(s5) + mix(smoothstep(0.50, 0.90, fract(s5)), fract(s5), 0.16)) / 5.0;
 		return high * clamp(s, 0.0, 1.1) + 10.0 * fbm(q / 70.0, 6) * (0.3 + t) + 46.0 * smoothstep(0.9, 1.0, t) * fbm(q / 800.0, 4) + 3.0 * fbm(q / 14.0, 3); }
-	float h = 10.0 * fbm(q / 200.0, 6) + 6.0 * (ridged(q / 120.0, 5) - 0.45); // a lava field with cones on it
+	float h = (10.0 * fbm(q / 200.0, 6) + 6.0 * (ridged(q / 120.0, 5) - 0.45)) * rough; // a lava field with cones on it
 	for (int i = 0; i < 4; i++) { vec4 k = cones[i]; if (k.z < 1.0) continue; vec2 o = p - k.xy; float an = atan(o.y, o.x), e = length(o) * (1.0 + 0.22 * fbm(o / (k.z * 0.5) + seed, 4)), g = clamp(1.0 - e / k.z, 0.0, 1.0); h += k.w * pow(g, 1.75) - k.w * 0.24 * smoothstep(k.z * 0.13, 0.0, e) + k.w * 0.10 * smoothstep(0.02, 0.3, g) * smoothstep(0.95, 0.6, g) * (gully(vec2(an * 5.0, e / k.z * 1.4), vec2(0.9, 0.12)).x + 0.5 * gully(vec2(an * 12.0, e / k.z * 3.0), vec2(0.9, 0.1)).x); }
 	float cc; return h + high * smoothstep(calm, calm + wide, d) * max(eroded(q, 1500.0, cc) * 1.3 - 0.2, 0.0); }
-void fragment() { float h = clamp(country(p_place(vec2(UV.x, UV.y))) + 1024.0, 0.0, 8000.0); COLOR = vec4(floor(h) / 1024.0, fract(h), 0.0, 1.0); }
+// What the wind piles up against something that stands in its way: a steep side to windward, a long tail behind. x, z, how wide, how high.
+float heaped(vec2 p) { float h = 0.0; for (int i = 0; i < 8; i++) { vec4 k = heaps[i]; if (k.z < 1.0) continue; vec2 o = p - k.xy, w = vec2(0.80, 0.60), e = vec2(dot(o, w), dot(o, vec2(-w.y, w.x))); e.x /= e.x > 0.0 ? 1.9 : 0.85; float d = length(e) / k.z * (1.0 + 0.35 * fbm((p + seed * 300.0) / (k.z * 0.9), 3)); h += k.w * exp(-d * d * 1.6) * (1.0 + 0.12 * fbm(p / 40.0, 3)); } return h; }
+void fragment() { vec2 pp = p_place(vec2(UV.x, UV.y)); float h = clamp(country(pp) + heaped(pp) + 1024.0, 0.0, 8000.0); COLOR = vec4(floor(h) / 1024.0, fract(h), 0.0, 1.0); }

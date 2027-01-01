@@ -10,6 +10,8 @@ var fx: Fx
 var robots: Array = []
 var player: Robot
 var pickups: Array = []     # {kind, pos, up, on, t, node}
+const INTRO := 5.6          # seconds between the robots standing there and the start: the broadcast opens with the first 3.7 of them (src/broadcast.gd)
+var aired := false          # the opening has shown where this is, so the read-outs need not say it again
 var state := "loading"      # loading, intro, live, over, done
 var clock := 0.0
 var round_no := 0
@@ -100,7 +102,7 @@ func _ready() -> void:
 func tell(kind: String, args: Array, sure := true) -> void: if link: link.tell(kind, args, sure)
 
 func begin_round(n := 0, m := false) -> void:
-	round_no = n if n else round_no + 1; state = "loading"; mallet = m if n else (rules.mallet == 2 or round_no == mallet_round)
+	round_no = n if n else round_no + 1; aired = false; state = "loading"; mallet = m if n else (rules.mallet == 2 or round_no == mallet_round)
 	if host: tell("round", [round_no, mallet])
 	for s in get_tree().get_nodes_in_group("temp"): s.queue_free()
 	for r: Robot in robots: if r.is_inside_tree(): remove_child(r)
@@ -124,7 +126,7 @@ func begin_round(n := 0, m := false) -> void:
 	else: Net.send("ready", [round_no, arena.fingerprint()], 1)
 
 func go() -> void: # every Deck has the arena up
-	state = "intro"; clock = 4.0; _beep = 4; Sfx.radio.round_(clock)
+	state = "intro"; clock = INTRO; _beep = 4; Sfx.radio.round_(clock)
 	for r: Robot in robots: if r.mine: r.spawn(_spawn_for(r))
 
 ## What the player takes along was changed while the match was on: their next robot brings it. Before the start, this one still can.
@@ -262,7 +264,7 @@ func _process(dt: float) -> void:
 	watching = maxf(30000.0, watching - watching * dt * 0.006 + randf_range(-300, 330) * dt * 20.0)
 	match state:
 		"intro":
-			clock -= dt
+			clock -= minf(dt, 0.1) # the first frames after loading are long ones
 			if int(ceilf(clock)) < _beep: _beep = int(ceilf(clock)); Sfx.play("beep", null, -4.0)
 			if clock <= 0.0 and host: begin_play()
 		"live":

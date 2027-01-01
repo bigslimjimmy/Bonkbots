@@ -173,6 +173,7 @@ static func _mill(b: Parts.Builder, _rng: RandomNumberGenerator) -> void: # thre
 # ---------------------------------------------------------------- what grows
 
 static func _tree(b: Parts.Builder, rng: RandomNumberGenerator, what: String) -> void:
+	if what in ["stilt", "stilt2", "stilt3", "snag", "reeds", "fern", "pads"]: Thicket.tree(b, rng, what); return
 	match what:
 		"cypress":
 			pipe(b, Vector3(0, -1.5, 0), Vector3(0, 2.0, 0), 0.30, BARK, c("6a5240")); blob(b, rng, Vector3(0, 5.6, 0), Vector3(0.85, 4.6, 0.85), Color(0.28, 0.30, 0.28, 0), LEAF, 0.10, 7, 6)

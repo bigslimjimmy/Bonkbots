@@ -19,7 +19,7 @@ func go() -> void:
 	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; nz.fractal_octaves = 5; nz.frequency = 1.0
 	DirAccess.make_dir_recursive_absolute(OUT)
 	var only: PackedStringArray = str(a.only).split(",", false)
-	for what: String in ["sill", "yoke", "comb", "bore", "bank", "hollow", "span", "needle", "shard_a", "shard_b", "shard_c"]:
+	for what: String in ["sill", "yoke", "comb", "bore", "bank", "hollow", "span", "needle", "shard_a", "shard_b", "shard_c", "world_a", "world_b"]:
 		if only.size() and not what in only: continue
 		var t0 := Time.get_ticks_msec(); rng.seed = hash(what); nz.seed = hash(what) % 9999
 		var root_ := CSGCombiner3D.new(); root.add_child(root_); call("_" + what.get_slice("_", 0), root_, what)
@@ -140,14 +140,15 @@ func _occlude(m: ArrayMesh, what: String) -> void:
 	var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var sh := ConcavePolygonShape3D.new(); sh.backface_collision = true; sh.set_faces(m.get_faces()); cs.shape = sh; body.add_child(cs); root.add_child(body)
 	await physics_frame; await physics_frame
 	var bb := m.get_aabb(); var cell := maxf(bb.size.x, maxf(bb.size.y, bb.size.z)) / 72.0; bb = bb.grow(cell * 1.5); var D := Vector3i((bb.size / cell).ceil()); var space := root.world_3d.direct_space_state; var reach := cell * 26.0; var dirs := []
-	for i in 30: var y := 1.0 - (i + 0.5) / 30.0 * 1.55; var a := i * 2.39996; var r := sqrt(1.0 - y * y); dirs.append(Vector3(cos(a) * r, y, sin(a) * r))
+	var floats := what.get_slice("_", 0) in ["shard", "world"] # no ground under these: the light comes from below as well
+	for i in 30: var y := 1.0 - (i + 0.5) / 30.0 * (2.0 if floats else 1.55); var a := i * 2.39996; var r := sqrt(1.0 - y * y); dirs.append(Vector3(cos(a) * r, y, sin(a) * r))
 	var G := PackedFloat32Array(); G.resize(D.x * D.y * D.z); var q := PhysicsRayQueryParameters3D.new(); q.hit_back_faces = true; var all := 0.0; for d: Vector3 in dirs: all += 0.45 + maxf(d.y, 0.0)
 	for z in D.z: for y in D.y: for x in D.x:
 		var p := bb.position + (Vector3(x, y, z) + Vector3.ONE * 0.5) * cell; var sum := 0.0; var in_ := 0; var i := (z * D.y + y) * D.x + x; q.from = p
-		if p.y < -cell * 2.0: G[i] = 0.25; continue
+		if p.y < -cell * 2.0 and not floats: G[i] = 0.25; continue
 		for d: Vector3 in dirs:
 			q.to = p + d * reach; var h := space.intersect_ray(q); var w := 0.45 + maxf(d.y, 0.0)
-			if h.is_empty(): sum += w * (0.5 if d.y < 0.0 and p.y + d.y * reach < 0.0 else 1.0)
+			if h.is_empty(): sum += w * (0.5 if d.y < 0.0 and p.y + d.y * reach < 0.0 and not floats else 1.0)
 			elif (h.normal as Vector3).dot(d) > 0.0: in_ += 1
 			else: sum += w * pow(p.distance_to(h.position) / reach, 1.5) * 0.8
 		G[i] = -1.0 if in_ > 11 else sum / all
@@ -306,3 +307,27 @@ func _shard(c: CSGCombiner3D, w: String) -> void:
 		2: _sill(k, ""); k.transform = Transform3D(Basis(Vector3(0, 0, 1), 1.35), Vector3(210, -6, 0))
 	var R: Vector3 = [Vector3(150, 62, 96), Vector3(74, 52, 58), Vector3(120, 52, 40)][v]; var salt := v * 11.0
 	for e: Array in [[Vector3(1, 0.1, 0.2), R.x], [Vector3(-1, -0.2, 0.15), R.x], [Vector3(0.1, -1, 0.1), R.y], [Vector3(0.1, -0.5, 1), R.z], [Vector3(-0.1, -0.4, -1), R.z], [Vector3(0.7, -0.7, 0.1), R.y * 1.25], [Vector3(-0.6, -0.8, -0.1), R.y * 1.2]]: var d: Vector3 = (e[0] as Vector3).normalized(); salt += 2.0; snap(c, d * float(e[1]), d, 760.0, 0.035, false, salt, 64)
+
+## A planetoid: so much of it came to rest in one place that it pulls. Broken stone in the middle, and whatever fell towards it stuck in from every side.
+func _world(c: CSGCombiner3D, w: String) -> void:
+	c.set_meta("wear", [150, 2.0, 10.0]); var v := 0 if w.ends_with("a") else 1; var T := PackedVector3Array(); var at := {}; var F: Array = []
+	for i in range(0, _ico().size(), 3): # the lump itself: an icosahedron cut up twice more, and pushed about
+		var a: Vector3 = _ico()[i]; var b: Vector3 = _ico()[i + 1]; var d: Vector3 = _ico()[i + 2]; F.append([a, b, d])
+	for pass_ in 2:
+		var G: Array = []; for f: Array in F: var ab: Vector3 = ((f[0] + f[1]) as Vector3).normalized().snapped(Vector3.ONE * 1e-5); var bc: Vector3 = ((f[1] + f[2]) as Vector3).normalized().snapped(Vector3.ONE * 1e-5); var ca: Vector3 = ((f[2] + f[0]) as Vector3).normalized().snapped(Vector3.ONE * 1e-5); G.append_array([[f[0], ab, ca], [f[1], bc, ab], [f[2], ca, bc], [ab, bc, ca]])
+		F = G
+	for f: Array in F: for q: Vector3 in f:
+		if not at.has(q): at[q] = q * Vector3(104, 86, 98) * (1.0 + 0.26 * nz.get_noise_3d(q.x * 1.1, q.y * 1.1, q.z * 1.1 + v * 9.0) + 0.16 * (0.5 - absf(nz.get_noise_3d(q.x * 2.9, q.y * 2.9, q.z * 2.9 + v * 9.0)) * 2.0) + 0.05 * nz.get_noise_3d(q.x * 9.0, q.y * 9.0, q.z * 9.0))
+		T.append(at[q])
+	_mesh(_outward(T), CSGShape3D.OPERATION_UNION, "break", c)
+	var whole: Array = [["_hollow", Vector3(-0.35, 0.95, 0.1), 74.0, 0.58, 0.4], ["_yoke", Vector3(0.95, 0.25, 0.25), 84.0, 0.30, 1.2], ["_sill", Vector3(0.1, -0.4, 0.95), 40.0, 0.26, 0.3]] if v == 0 else [["_needle", Vector3(0.25, 1.0, 0.0), 86.0, 0.80, 0.2], ["_comb", Vector3(-0.9, 0.35, 0.3), 76.0, 0.50, 0.9], ["_bore", Vector3(0.6, -0.2, 0.85), 70.0, 0.34, 2.0]]
+	for e: Array in whole:
+		var up: Vector3 = (e[1] as Vector3).normalized(); var x := up.cross(Vector3.BACK if absf(up.z) < 0.9 else Vector3.RIGHT).normalized(); var k := CSGCombiner3D.new(); c.add_child(k); call(e[0], k, ""); k.transform = Transform3D((Basis(x, up, x.cross(up)) * Basis(Vector3.UP, e[4])).scaled_local(Vector3.ONE * float(e[3])), up * float(e[2]))
+	for i in 17: # slabs and stumps, standing off it the way each of them came down
+		var y := 1.0 - 2.0 * (i + 0.5) / 17.0; var a := i * 2.39996 + v * 1.1; var up := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)); var x := up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT).normalized(); var h: float = [46.0, 88.0, 30.0, 64.0, 112.0][(i * 3 + v) % 5]; var f := Vector2([34.0, 52.0, 70.0, 24.0][i % 4], [22.0, 14.0, 40.0, 30.0, 12.0][i % 5])
+		var xf := Transform3D(Basis(x, up, x.cross(up)) * Basis(Vector3.UP, [0.0, 0.3, 1.57, 1.2][i % 4]) * Basis(Vector3.RIGHT, rng.randf_range(-0.32, 0.32)), up * 58.0); mass(c, Vector3.ZERO, f, f * Vector2(0.78, 0.82), h, Vector2(rng.randf_range(-6, 6), 0), "stone", false, xf)
+		if i % 2 == 0: mass(c, Vector3(f.x * 0.62, 0, 0), Vector2(5, f.y * 0.9), Vector2(4, f.y * 0.7), h * 0.82, Vector2(-f.x * 0.08, 0), "stone", false, xf)
+		if h > 60.0: row(c, xf * Transform3D(Basis(), Vector3(-f.x * 0.14, 50.0, f.y * 0.44)), 3, 9.0, 7.0, 4.5, 9.0)
+	for e: Array in ([[14.0, 0.0, 292.0, 120.0, 8.0], [-26.0, 0.5, 236.0, 150.0, 12.0]] if v == 0 else [[-6.0, 0.9, 310.0, 96.0, 10.0], [34.0, 0.2, 190.0, 140.0, 7.0]]): # the great floors, still level with each other after all this time
+		var k := CSGCombiner3D.new(); c.add_child(k); box(k, Vector3.ZERO, Vector3(e[2], e[4], e[3])); box(k, Vector3(float(e[2]) * 0.16, 0, float(e[3]) * 0.42), Vector3(float(e[2]) * 0.34, 60, 26), "cut", true); k.transform = Transform3D(Basis(Vector3.UP, e[1]), Vector3(0, e[0], 0))
+		for s: float in [-1.0, 1.0]: snap(k, Vector3(s * float(e[2]) * 0.44, 0, 0), Vector3(s, 0.1, 0.3 * s), 380.0, 0.06, false, float(e[0]) + s * 3.0)
