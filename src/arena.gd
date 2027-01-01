@@ -54,7 +54,7 @@ func fit() -> void:
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if sc < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; get_viewport().scaling_3d_scale = sc
 
 func setup(c: Dictionary) -> void:
-	cfg = c; kind = c.kind; grav = c.grav; deadly = cfg.has("burn")
+	cfg = c; kind = c.kind; grav = c.grav; _worn = 0.0 if kind == "halls" else float(cfg.get("paths", 1.0)); deadly = cfg.has("burn")
 	get_viewport().use_occlusion_culling = false; get_viewport().fsr_sharpness = 0.25; fit(); get_window().size_changed.connect(fit)
 	rng.seed = c.seed
 	noise.seed = c.seed; noise.frequency = 0.012; noise.fractal_octaves = 3
@@ -82,20 +82,29 @@ static func share(n: int, f: Callable, least := 16) -> Array:
 	var k := clampi(n / least, 1, OS.get_processor_count() * 3); var out := []; out.resize(k)
 	if k == 1: out[0] = f.call(0, n); return out
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = f.call(n * i / k, n * (i + 1) / k), k, -1, true)); return out
-## The same without waiting: what it returns has to be called to get the results, once.
+## The same without waiting: what it returns has to be called to get the results.
 static func begin(n: int, f: Callable, least := 16) -> Callable:
 	var k := clampi(n / least, 1, OS.get_processor_count() * 3); var out := []; out.resize(k)
 	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = f.call(n * i / k, n * (i + 1) / k), k, -1, true)
-	return func() -> Array: WorkerThreadPool.wait_for_group_task_completion(job); return out
+	var open := [true]; return func() -> Array:
+		if open[0]: open[0] = false; WorkerThreadPool.wait_for_group_task_completion(job)
+		return out
 
 var _late: Array = [] # what is still being worked on: [whose children they will be, before which of them, what hands over the finished nodes]
+var _banks: Array = []; var _banked := 0 # banks of soil being worked out, and how many feet they cover
 var _laid := func() -> void: pass # the banks of soil, which are also stood on
+var _soon: Array = [] # solid shapes whose faces are still being worked out: [shape, what hands them over]
 var _heaps: Array = [] # bodies with so many shapes that the world takes its time over them
 ## For what other cores are working on: the nodes that `make` returns go where they would have gone if they had been ready by now.
 func _later(home: Node, make: Callable) -> void: _late.append([home, home.get_child_count(), make])
 
+func _faces() -> void:
+	for e: Array in _soon: e[0].set_faces(e[1].call()[0])
+	_soon.clear()
+
 ## The last step: the world takes in the big heaps of shapes while the others finish, then everything gets its place.
 func _gather() -> void:
+	_faces()
 	for b: Node in _heaps: add_child(b)
 	_laid.call()
 	var homes := [_solid, self]; for e: Array in _late: if not e[0] in homes: homes.push_front(e[0])
@@ -106,12 +115,15 @@ func _gather() -> void:
 			for n: Node in e[2].call():
 				if n.get_parent() == null: home.add_child(n)
 				home.move_child(n, e[1] + more); more += 1
-	add_child(_solid); move_child(_solid, 0); add_child(_seen); move_child(_seen, 1); _late.clear(); _heaps.clear(); _laid = func() -> void: pass
+	add_child(_solid); move_child(_solid, 0); add_child(_seen); move_child(_seen, 1); _late.clear(); _heaps.clear(); _banks.clear(); _laid = func() -> void: pass
 
 # ---------------------------------------------------------------- questions
 
 func body_at(p: Vector3) -> int:
 	var best := 0; var bd := INF
+	if _ball.size():
+		for i in _ball.size(): var d := p.distance_to(_ball[i]) - _ball_r[i]; if d < bd: bd = d; best = i
+		return best
 	for i in bodies.size():
 		var d: float = p.distance_to(bodies[i].c) - bodies[i].r
 		if d < bd: bd = d; best = i
@@ -289,14 +301,18 @@ static func _sheet_rows(y0: int, y1: int, P: PackedVector3Array, nx: int, ny: in
 func _sheet(st: Dictionary, P: PackedVector3Array, nx: int, ny: int, flip: bool, shade: Callable) -> void:
 	var W := nx + 3; var at: int = st.v.size(); var V := PackedVector3Array(); var N := PackedVector3Array(); var C := PackedColorArray(); var I := PackedInt32Array(); var F := PackedVector3Array()
 	for r: Array in share(ny + 1, _sheet_rows.bind(P, nx, ny, flip, shade), maxi(1, 1500 / (nx + 1))): V.append_array(r[0]); N.append_array(r[1]); C.append_array(r[2])
-	I.resize(nx * ny * 6); F.resize(nx * ny * 6); var j := 0
-	for y in ny:
+	for r: Array in share(ny, _sheet_faces.bind(at, V, nx, flip), maxi(1, 1500 / (nx + 1))): I.append_array(r[0]); F.append_array(r[1])
+	st.v.append_array(V); st.n.append_array(N); st.c.append_array(C); st.i.append_array(I); st.f.append_array(F)
+
+static func _sheet_faces(y0: int, y1: int, at: int, V: PackedVector3Array, nx: int, flip: bool) -> Array:
+	var I := PackedInt32Array(); var F := PackedVector3Array(); I.resize(nx * (y1 - y0) * 6); F.resize(nx * (y1 - y0) * 6); var j := 0
+	for y in range(y0, y1):
 		for x in nx:
 			var a := y * (nx + 1) + x; var b := a + 1; var d := a + nx + 1; var c := d + 1
 			var q := [a, b, c, a, c, d] if (x + y) % 2 else [a, b, d, b, c, d]
 			if flip: q = [a, c, b, a, d, c] if (x + y) % 2 else [a, d, b, b, d, c]
 			for k: int in q: I[j] = at + k; F[j] = V[k]; j += 1
-	st.v.append_array(V); st.n.append_array(N); st.c.append_array(C); st.i.append_array(I); st.f.append_array(F)
+	return [I, F]
 
 func _land(st: Dictionary, twosided := false, core := Vector3.ZERO) -> void:
 	var a := []; a.resize(Mesh.ARRAY_MAX)
@@ -341,10 +357,12 @@ func _decal_mat() -> ShaderMaterial:
 	return _mats.decal
 
 ## Trodden ground: a web of tracks, 1 in the middle of one.
+var _worn := 1.0 # how much there is of paths
 func path_at(p: Vector3) -> float:
-	if kind == "halls" or cfg.get("paths", 1.0) <= 0.0: return 0.0
+	if _worn <= 0.0: return 0.0
+	if _track.size(): return _track[(clampi(roundi((p.z + _reach) / _step), -1, _wide - 2) + 1) * _wide + clampi(roundi((p.x + _reach) / _step), -1, _wide - 2) + 1] # see Land.worn
 	if land and land.p.size(): return land.worn(p.x, p.z)
-	var q := p * 0.5 if not _level() else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if _level() else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * float(cfg.get("paths", 1.0))
+	var q := p * 0.5 if not _level() else Vector3(p.x, 0, p.z) * 0.36; return smoothstep(0.085 if _level() else 0.05, 0.012, absf(noise.get_noise_3dv(q + Vector3(700, 0, 700))) + 0.012 * noise.get_noise_3dv(p * 7.0)) * _worn
 
 func _shade(p: Vector3, _n: Vector3) -> Color:
 	return Color(1.0 + 0.16 * noise.get_noise_3dv(p * 9.0), path_at(p), 1.0)
@@ -419,11 +437,11 @@ func _shown(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> Arr
 func _design(what: String, variant: int, theme: String) -> Dictionary:
 	var key := "%s/%d/%s" % [what, variant, theme]
 	if not _cache.has(key):
-		var d := {blocks = [], boxes = [], veils = [], spots = [], heavy = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
+		var d := {blocks = [], boxes = [], veils = [], spots = [], heavy = [], soon = [], kit = Kit.new(_theme(theme), hash(key) + int(cfg.seed))}
 		d.kit.loose = kind in ["terrain", "belt", "isles"]
 		var city := Facade.has(what); _rec = d; if city: Facade.solid(d, what, variant)
 		if not city: _blocks(what, Transform3D.IDENTITY)
-		_rec = null; d.plain = what in Facade.FLUSH; _cache[key] = d
+		_rec = null; _soon.append_array(d.soon); d.plain = what in Facade.FLUSH; _cache[key] = d
 		if city or what.begins_with("horn"): _draw(d.kit, d.blocks, what, variant); d.job = -1 # these bring finished meshes, which is nothing for another core
 		else: d.job = WorkerThreadPool.add_task(_draw.bind(d.kit, d.blocks, what, variant), true)
 	return _cache[key]
@@ -677,7 +695,7 @@ func _grass(spots: Array) -> void:
 		for k in 3: _cards(b, Transform3D(Basis(Vector3.UP, k * PI / 3 + 0.2 + v) * Basis(Vector3.RIGHT, 0.14 * (k - 1)), Vector3(cos(k * 2.1 + v), -0.07, sin(k * 2.1 + v)) * 0.17), 0.80 + 0.10 * k, [0.66, 0.50, 0.74][v] + k * 0.06, 0.8 + k * 0.1, 1.0, 1.0, CARD.hay if v == 2 else CARD.grass)
 		_multi(b.done(), mat, piles[v], 62.0)
 
-func _meadow_rows(z0: int, z1: int, n: int, st: float, size: float, wet: float, y: PackedFloat32Array, lush: PackedFloat64Array) -> PackedFloat32Array:
+func _meadow_rows(z0: int, z1: int, n: int, st: float, size: float, wet: float, y: PackedFloat32Array, lush: PackedFloat64Array, full: Array) -> PackedFloat32Array:
 	var d := PackedFloat32Array(); d.resize((z1 - z0) * n * 2); var k := 0; var last := n * n - 1; var green := lush.size() > 0
 	for z in range(z0, z1):
 		for x in n:
@@ -686,6 +704,11 @@ func _meadow_rows(z0: int, z1: int, n: int, st: float, size: float, wet: float, 
 			var gx := (y[mini(i + 1, last)] - y[maxi(i - 1, 0)]) / (2.0 * st); var gz := (y[mini(i + n, last)] - y[maxi(i - n, 0)]) / (2.0 * st); var flat_ := smoothstep(1.05, 0.55, sqrt(gx * gx + gz * gz))
 			if flat_ == 0.0: continue
 			d[k - 1] = clampf(1.0 - path_at(Vector3((x + 0.5) * st - size * 0.5, h, (z + 0.5) * st - size * 0.5)) * 1.5, 0.0, 1.0) * flat_ * smoothstep(wet + 0.25, wet + 0.7, h) * (lush[i] if green else 1.0)
+	for t: Array in full: # nothing grows through a floor
+		var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
+		if r < 2.2 and t.size() < 3: continue
+		var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
+		for z in range(maxi(z0, int(a.z - r / st)), mini(z1, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[((z - z0) * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
 	return d
 
 ## Dense low cover around the camera (terrain only): see shaders/meadow.gdshader.
@@ -694,15 +717,10 @@ func _meadow() -> void:
 	var g: Dictionary = cfg.meadow; var n := 384; var size: float = half.x * 2.0 + 5.0; var d := PackedFloat32Array(); d.resize(n * n * 2); var st := size / n; var wet: float = cfg.get("water", -99.0); var y := PackedFloat32Array(); y.resize(n * n)
 	var lush := PackedFloat64Array(); y.clear()
 	for r: Array in share(n, (isles.strip if isles else land.strip).bind(n, st, size)): y.append_array(r[0]); if isles: lush.append_array(r[1])
-	var rows := begin(n, _meadow_rows.bind(n, st, size, wet, y, lush)); var full := _taken.duplicate(); var walls := []
+	var rows := begin(n, _meadow_rows.bind(n, st, size, wet, y, lush, _taken.duplicate())); var walls := []
 	for k: String in _mats: if _mats[k] is ShaderMaterial and _mats[k].shader.resource_path.ends_with("build.gdshader"): walls.append(_mats[k])
 	_later(self, func() -> Array[Node]:
 		d.clear(); for r: PackedFloat32Array in rows.call(): d.append_array(r)
-		for t: Array in full: # nothing grows through a floor
-			var r: float = float(t[1]) * (0.72 if t.size() < 3 else 1.0)
-			if r < 2.2 and t.size() < 3: continue
-			var a: Vector3 = (Vector3(t[0].x, 0, t[0].z) + Vector3(1, 0, 1) * size * 0.5) / st
-			for z in range(maxi(0, int(a.z - r / st)), mini(n, int(a.z + r / st) + 2)): for x in range(maxi(0, int(a.x - r / st)), mini(n, int(a.x + r / st) + 2)): d[(z * n + x) * 2 + 1] *= smoothstep(r * 0.75, r, Vector2(x + 0.5 - a.x, z + 0.5 - a.z).length() * st)
 		var tx := ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RGF, d.to_byte_array()))
 		for m: ShaderMaterial in walls: m.set_shader_parameter("land", tx); m.set_shader_parameter("land_size", size); m.set_shader_parameter("soil", Color(cfg.get("dirt", "6a5238")))
 		return [_meadow_show(tx, size)])
@@ -857,6 +875,10 @@ func _process(_dt: float) -> void:
 # ---------------------------------------------------------------- belt
 
 func _surf(i: int, dir: Vector3) -> Vector3:
+	if _ball.size(): # the same from tables, see height
+		var R := _ball_r[i]; var even := 1.0; var c := _ball[i]
+		for k in range(_even[i], _even[i + 1]): even = minf(even, smoothstep(3.0, 9.0, dir.angle_to(_evens[k]) * R))
+		return c + dir * (R + noise.get_noise_3dv(dir * R * 2.6 + c) * R * _amp * 2.4 * even)
 	var b: Dictionary = bodies[i]; var r: float = b.r
 	var flat := 1.0
 	for q: Vector3 in b.flats: flat = minf(flat, smoothstep(3.0, 9.0, dir.angle_to(q) * r))
@@ -906,6 +928,7 @@ func _make_belt() -> void:
 				var up_: Vector3 = e[2].rotated(ax, 5.0 / e[3].r); var p: Vector3 = e[3].c + up_ * (e[3].r + 0.1)
 				var land: Vector3 = e[4].c + (-e[2]).rotated(ax, -5.0 / e[4].r) * e[4].r
 				e[3].flats.append(up_); links[e[0]][e[1]] = p; _pad(p, up_, _lob(p + up_ * 1.25, land, e[1]))
+	_take_bodies()
 	for i in n: # hop table by breadth-first search
 		var from := []; from.resize(n); from.fill(-1); from[i] = i
 		var q := [i]
@@ -932,7 +955,7 @@ func _make_belt() -> void:
 		for k in int(r * 2.2):
 			var d := _rand_dir(); var p := _surf(i, d)
 			if _free(p, 0.5): scatter.append({pos = p, up = d})
-	_scatter(scatter); _flora(func():
+	Footing.start(self); _scatter(scatter); _flora(func():
 		var i := rng.randi() % n; if rng.randf() > pow(float(bodies[i].r) / float(bodies[0].r), 2.0): return {}
 		var d := _rand_dir(); return {pos = _surf(i, d), up = d})
 	if cfg.has("turf"): _turf()
@@ -1020,20 +1043,38 @@ func _sphere(i: int, n: int) -> void:
 	var st := _fresh()
 	for ax: Basis in [Basis(), Basis(Vector3.UP, PI / 2), Basis(Vector3.UP, PI), Basis(Vector3.UP, -PI / 2), Basis(Vector3.RIGHT, PI / 2), Basis(Vector3.RIGHT, -PI / 2)]:
 		var g := PackedVector3Array()
-		for y in range(-1, n + 2):
-			for x in range(-1, n + 2):
-				g.append(_surf(i, (ax * Vector3(tan((x * 2.0 / n - 1.0) * PI / 4), tan((y * 2.0 / n - 1.0) * PI / 4), 1.0)).normalized()))
+		for r: PackedVector3Array in share(n + 3, func(from: int, to: int) -> PackedVector3Array:
+			var o := PackedVector3Array()
+			for y in range(from - 1, to - 1):
+				for x in range(-1, n + 2):
+					o.append(_surf(i, (ax * Vector3(tan((x * 2.0 / n - 1.0) * PI / 4), tan((y * 2.0 / n - 1.0) * PI / 4), 1.0)).normalized()))
+			return o, 6): g.append_array(r)
 		_sheet(st, g, n, n, true, _shade)
 	_land(st, false, bodies[i].c)
 
 # ---------------------------------------------------------------- terrain
 
-func height(x: float, z: float) -> float: return land.at(x, z) if land else (isles.at(x, z) if isles else 0.0)
+func height(x: float, z: float) -> float:
+	if _wide == 0: return land.at(x, z) if land else (isles.at(x, z) if isles else 0.0)
+	var n := _wide - 3; var fx := clampf((x + _reach) / _step, -1.0, n + 0.999); var fz := clampf((z + _reach) / _step, -1.0, n + 0.999); var ix := floori(fx); var iz := floori(fz); fx -= ix; fz -= iz # see Land.at
+	var i := (iz + 1) * _wide + ix + 1; var A := _high[i].y; var B := _high[i + 1].y; var D := _high[i + _wide].y; var C := _high[i + _wide + 1].y
+	if (ix + iz) & 1: return A + fx * (B - A) + fz * (C - B) if fx >= fz else A + fx * (C - D) + fz * (D - A)
+	return A + fx * (B - A) + fz * (D - A) if fx + fz <= 1.0 else C + (1.0 - fx) * (D - C) + (1.0 - fz) * (B - C)
+
+## The landscape's own tables, kept here as well. Everything that is asked of a RefCounted object, of a dictionary or of a small array made on the spot
+## counts references in memory that all cores share, and then four of them are slower than one. A node, and packed arrays of its own, are free of that.
+var _high := PackedVector3Array(); var _track := PackedFloat32Array(); var _tone := PackedColorArray(); var _wide := 0; var _step := 1.0; var _reach := 0.0
+var _ball := PackedVector3Array(); var _ball_r := PackedFloat64Array(); var _even := PackedInt32Array(); var _evens := PackedVector3Array(); var _amp := 0.0 # the same for the bodies of a belt
+func _take_bodies() -> void:
+	_amp = cfg.amp; _even.append(0)
+	for b: Dictionary in bodies: _ball_r.append(b.r); _evens.append_array(PackedVector3Array(b.flats)); _even.append(_evens.size())
+	for b: Dictionary in bodies: _ball.append(b.c)
+func _take_land() -> void: _high = land.g; _wide = land.W; _step = land.step; _reach = land.half; if land.p.size(): _track = land.track
 
 func _make_terrain() -> void:
 	var size: float = cfg.size; var half := size * 0.5; var m: float = cfg.mesa
 	limit = half + 30.0; self.half = Vector2.ONE * (half - 2.5); roof = 46.0 + float(cfg.mesa) + 24.0
-	land = Land.new(self); land.show()
+	land = Land.new(self); _take_land(); land.show(); _tone = land.tone
 	var pt := func(r: float) -> Vector3:
 		var x := rng.randf_range(-half * r, half * r); var z := rng.randf_range(-half * r, half * r)
 		return Vector3(x, height(x, z), z)
@@ -1043,9 +1084,11 @@ func _make_terrain() -> void:
 		for k in 6: if absf(height(p.x + cos(k * TAU / 6) * r, p.z + sin(k * TAU / 6) * r) - p.y) > 1.6: return false
 		return true
 	if land.p.size():
-		for q: Array in land.p.get("arches", []): Rock.arch(self, q)
+		var big := []; for q: Array in land.p.get("arches", []): big.append(Rock.arch_job(self, q))
+		var tall := land.p.get("stacks", []).map(func(q: Array) -> Array: return [Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4]]) as Array; var far := tall.map(func(q: Array) -> Callable: return Rock.stack_job(self, q[0], q[1], q[2], q[3], q[4]))
+		for k in big.size(): Rock.arch(self, land.p.arches[k], true, big[k])
 		for q: Array in land.p.get("tables", []): Rock.table(self, q)
-		for q: Array in land.p.get("stacks", []): Rock.stack(self, Vector3(q[0], height(q[0], q[1]) - 2.5, q[1]), q[2], q[3], float(q[0]) * 0.137, q[4])
+		for k in tall.size(): var q: Array = tall[k]; Rock.stack(self, q[0], q[1], q[2], q[3], q[4], far[k])
 		Built.lay_out(self); Rock.water(self)
 		var firm := _solid; _solid = StaticBody3D.new(); _solid.collision_layer = 1; _solid.collision_mask = 0; _solid.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # a body of their own, put together before the world sees it: many times quicker
 		Rock.terrace(self); Rock.strew(self, float(cfg.get("rocks", 1.0))); var heap := _solid; _solid = firm; _heaps.append(heap); _later(self, func() -> Array[Node]: return [heap])
@@ -1072,7 +1115,7 @@ func _make_terrain() -> void:
 		var p: Vector3 = pt.call(0.8)
 		if _free(p, 2.0) and level.call(p, 1.5):
 			spawns.append({pos = p + Vector3.UP * 0.4, up = Vector3.UP}); if t % 3 == 0: item_spots.append({pos = p + Vector3.UP * 0.3, up = Vector3.UP})
-	_water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
+	Footing.start(self); _water(half); _taken.append_array(_wet); var sc := [] # nothing grows in the bed of a stream or a fall
 	for k in 420:
 		var p: Vector3 = pt.call(0.9)
 		if _free(p, 0.5): sc.append({pos = p, up = Vector3.UP})
@@ -1083,29 +1126,33 @@ func _make_terrain() -> void:
 		var y := height(x, z); return {} if y < wet_y + 0.05 or (cfg.has("lava") and y < float(cfg.lava) + 0.5) else {pos = Vector3(x, y, z), up = Vector3.UP})
 	_meadow()
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
-	var at := PackedVector3Array()
+	var at := PackedVector3Array(); var cost := PackedFloat32Array()
 	for r: Array in share(grid_n, _grid_points, 4):
-		for k in r[0].size(): grid.add_point(at.size() + k, r[0][k], r[1][k])
-		at.append_array(r[0])
+		at.append_array(r[0]); cost.append_array(r[1])
+	for t: Array in _taken: # whoever walks there has to go round something
+		var c: Vector3 = t[0]; var r: float = t[1]; var x0 := c.x / grid_step + grid_n * 0.5; var z0 := c.z / grid_step + grid_n * 0.5; var w := r / grid_step
+		for z in range(maxi(0, floori(z0 - w)), mini(grid_n, ceili(z0 + w) + 1)):
+			for x in range(maxi(0, floori(x0 - w)), mini(grid_n, ceili(x0 + w) + 1)): var i := z * grid_n + x; if cost[i] == 1.0 and at[i].distance_to(c) < r: cost[i] = 4.0
+	for i in at.size(): grid.add_point(i, at[i], cost[i])
 	for r: PackedInt32Array in share(grid_n, _grid_ways.bind(at), 4): for k in range(0, r.size(), 2): grid.connect_points(r[k], r[k + 1], false)
 	for p: Dictionary in pads: _link(p) # let paths use launchers
 	_join_up(level)
 
-## Some rows of the path grid: [where, how unwelcome].
+## Some rows of the path grid: [where, how unwelcome the ground itself is].
 func _grid_points(from: int, to: int) -> Array:
-	var at := PackedVector3Array(); var cost := PackedFloat32Array()
+	var at := PackedVector3Array(); var cost := PackedFloat32Array(); var lava: bool = cfg.has("lava")
 	for z in range(from, to):
 		for x in grid_n:
 			var wx := (x - grid_n * 0.5) * grid_step; var wz := (z - grid_n * 0.5) * grid_step
-			var p := Vector3(wx, height(wx, wz), wz); at.append(p); cost.append(45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
+			var p := Vector3(wx, height(wx, wz), wz); at.append(p); cost.append(45.0 if lava and hot(p) else 1.0)
 	return [at, cost]
 
 ## Which neighbours can be walked to from there: from, to, from, to.
 func _grid_ways(from: int, to: int, at: PackedVector3Array) -> PackedInt32Array:
-	var out := PackedInt32Array()
+	var out := PackedInt32Array(); var ways := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 	for z in range(from, to):
 		for x in grid_n:
-			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			for o: Vector2i in ways:
 				var q := Vector2i(x, z) + o
 				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_n: continue
 				var i := z * grid_n + x; var j := q.y * grid_n + q.x
@@ -1185,7 +1232,7 @@ func _make_isles() -> void:
 			var w := isles.spot(k, rng.randf() * TAU, rng.randf_range(0.0, 0.55)); if not _free(w, 1.2): continue
 			item_spots.append({pos = w + Vector3.UP * 0.3, up = Vector3.UP}); _taken.append([w, 1.4]); break
 	var sc := []; for k in 260: var s := isles.any(rng, 0.7, true); if s.size() and _free(s.pos, 0.5): sc.append(s)
-	_scatter(sc); _flora(func() -> Dictionary: return isles.any(rng, 1.0)); _meadow(); isles.roads(); isles.dress()
+	Footing.start(self); _scatter(sc); _flora(func() -> Dictionary: return isles.any(rng, 1.0)); _meadow(); isles.roads(); isles.dress()
 
 # ---------------------------------------------------------------- cylinder
 
@@ -1254,7 +1301,7 @@ func _make_cyl() -> void:
 		if k < 60:
 			spawns.append({pos = p + up * 0.4, up = up}); if k % 3 == 0: item_spots.append({pos = p + up * 0.3, up = up})
 		elif k > 160: sc.append({pos = p, up = up})
-	_scatter(sc)
+	Footing.start(self); _scatter(sc)
 	_flora(func():
 		var a := rng.randf() * TAU; var z := rng.randf_range(-0.48, 0.48) * L; return {pos = _cyl(a, z), up = -Vector3(cos(a), sin(a), 0)})
 	if cfg.has("meadow"): _meadow_round()

@@ -5,6 +5,7 @@ extends SceneTree
 var seen := {}   # object -> its number: a thing used twice is written once
 var lines: PackedStringArray = []
 var blind := false
+const TOOLS := ["_mats", "_cache", "_late", "_heaps", "_laid", "_soon", "_banks", "_banked", "_high", "_tone", "_wide", "_step", "_reach", "_track", "_worn", "_ball", "_ball_r", "_even", "_evens", "_amp"] # what an arena only needs while it is built: how it gets there may change
 func _initialize() -> void: go.call_deferred()
 func go() -> void:
 	var a := {map = "1", out = ""}
@@ -26,7 +27,7 @@ func _node(n: Node, at: String) -> void:
 func _props(o: Object) -> String:
 	var l: PackedStringArray = []
 	for p: Dictionary in o.get_property_list():
-		if not p.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE) or p.name in ["_mats", "_cache", "_late", "_heaps", "_laid", "script", "name", "resource_name", "resource_scene_unique_id"]: continue
+		if not p.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE) or p.name in ["script", "name", "resource_name", "resource_scene_unique_id"] or (at_work(o) and p.name in TOOLS): continue
 		l.append("%s=%s" % [p.name, _value(o.get(p.name))])
 	if o is ShaderMaterial and o.shader: # by name from the source: a shader this display can't compile lists none
 		var names := RegEx.create_from_string("\\buniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(\\w+)")
@@ -38,6 +39,8 @@ func _props(o: Object) -> String:
 	if o is MultiMesh and o.instance_count > 0 and o.buffer.is_empty(): blind = true # without a display the engine forgets where the copies stand
 	if o is GeometryInstance3D or o is MultiMesh: l.append(_raw(o.get_aabb()))
 	return "\n".join(l).md5_text()
+
+func at_work(o: Object) -> bool: return o.get_script() != null and (o.get_script() as Script).resource_path == "res://src/arena.gd"
 
 func _source(code: String) -> String: # with what it includes
 	var out := code
