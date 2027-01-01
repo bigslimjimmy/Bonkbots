@@ -100,6 +100,7 @@ func think(dt: float) -> void:
 	if _way_up.size(): _leap(dt, want)
 	r.alert = 2 if fight and (firing or _tell > 0.0) else (1 if visible_ or _lost < 3.0 else 0)
 	if r.duel.dodge: return # it is on its way already
+	if fight and r.arena.lull and r.on_floor and r.arena.lull.k(r.global_position) < 0.5 and randf() < dt * 0.9: r.jump = true # so would you
 	_drive(dt, want.dir, want.face)
 
 # ---------------------------------------------------------------- fighting

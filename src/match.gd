@@ -114,6 +114,7 @@ func begin_round(n := 0, m := false) -> void:
 	for p in pickups: p.node.queue_free()
 	pickups.clear(); feed.clear(); _fell.clear(); _sky = randf_range(20.0, 32.0)
 	var t0 := Time.get_ticks_msec(); arena = Arena.new(); add_child(arena); arena.setup(Defs.MAPS[order[(round_no - 1) % order.size()]])
+	if arena.lull: arena.lull.begin(hash([order, round_no]), rules.minutes * 60.0)
 	load_ms = Time.get_ticks_msec() - t0; Game.note("round %d on %s, %d robots, %s, built in %d ms" % [round_no, arena.cfg.id, robots.size(), "alone" if link == null else ("hosting %d" % Net.peers.size() if host else "guest"), load_ms])
 	fx = Fx.new(); fx.arena = arena; add_child(fx); Sfx.place(arena.cfg.id)
 	if arena.dolls: arena.dolls.game = self
@@ -273,6 +274,7 @@ func _process(dt: float) -> void:
 			if clock <= 0.0 and host: begin_play()
 		"live":
 			var was := clock; clock -= dt
+			if arena.lull: arena.lull.age = rules.minutes * 60.0 - clock
 			Sfx.rush = clock < 30.0
 			if clock < 10.0 and int(was) != int(clock): Sfx.play("beep", null, -6.0, 1.3)
 			var top := 0
@@ -281,6 +283,7 @@ func _process(dt: float) -> void:
 			if host and (clock <= 0.0 or (rules.cap > 0 and top >= rules.cap)): _end_round()
 		"over":
 			clock -= dt / replay.pace
+			if arena.lull and not replay.on: arena.lull.age += dt
 			if clock <= 0.0 and host:
 				if _match_over(): _end_match()
 				else: state = "loading"; begin_round.call_deferred()

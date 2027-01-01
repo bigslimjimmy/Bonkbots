@@ -21,6 +21,7 @@ var roof := 1e9             # flat worlds: nobody flies higher than this
 var noise := FastNoiseLite.new()
 var grid: AStar3D
 var motes: CPUParticles3D
+var lull: Lull             # where gravity gives out now and then, if there are ruins that do that
 var dolls: Dolls           # robots that only stand around, where there are any
 var sun: DirectionalLight3D
 var grid_n := 0
@@ -73,7 +74,7 @@ func setup(c: Dictionary) -> void:
 		_: _make_terrain()
 	_show(_loose, Transform3D.IDENTITY, "")
 	if not kind in ["halls", "stack"]: _backdrop(); Footing.lay(self)
-	Archon.build(self)
+	Archon.build(self); if kind == "terrain" and cfg.has("vista") and not heavy_spots.is_empty(): lull = Lull.new(self); add_child(lull)
 	_motes()
 	for p: Dictionary in pads: if not p.has("hook"): _pad_visual(p)
 
@@ -105,7 +106,7 @@ func gravity_at(p: Vector3, held := -1) -> Vector3:
 			var o := Vector3(p.x, p.y, 0); var r := o.length()
 			if r < 0.1: return Vector3.ZERO
 			return o / r * grav * minf(1.0, r / 15.0)
-	return Vector3.DOWN * grav
+	return Vector3.DOWN * grav * (lull.k(p) if lull else 1.0)
 
 ## Worlds with one fixed down and a path grid.
 func flat() -> bool: return kind in ["terrain", "halls", "stack", "isles"]

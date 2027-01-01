@@ -55,7 +55,7 @@ func mark(v: Robot, who: Robot, with: String, zone: String, verb: String) -> voi
 	if not v.on_floor: w += 1.5
 	if not who.on_floor: w += 1.5
 	if not hand and d > 30.0: w += minf((d - 30.0) / 15.0, 3.0)
-	_open.append({t = _time, v = v.idx, who = who.idx, worth = w + 3.0 * (n - 1), far = d, verb = verb, row = n, a = who.callsign, b = v.callsign})
+	_open.append({t = _time, age = g.arena.lull.age if g.arena.lull else 0.0, v = v.idx, who = who.idx, worth = w + 3.0 * (n - 1), far = d, verb = verb, row = n, a = who.callsign, b = v.callsign})
 
 func _physics_process(dt: float) -> void:
 	if g.arena == null: return
@@ -92,7 +92,7 @@ func _hide(r: Robot) -> void: r.alive = false; r.rig.visible = false; r._col.dis
 func moment(_from: int) -> float: return _at * 1000.0
 
 func _play(dt: float) -> void:
-	_at += dt; var N: Array = best.notes
+	_at += dt; var N: Array = best.notes; if g.arena.lull: g.arena.lull.age = best.age + _at - best.t
 	while _fi < _states.size() and best.kept[_fi][0] <= _at + 0.12:
 		var s: Dictionary = _states[_fi]; _fi += 1
 		for i: int in s:

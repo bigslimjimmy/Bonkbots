@@ -205,6 +205,7 @@ func look(yaw: float, p: float) -> void:
 func pull() -> Vector3:
 	var mid := global_position + global_basis.y * 0.95
 	if arena.kind == "belt": home = arena.hold_body(mid, home)
+	if _flung and arena.lull: return Vector3.DOWN * arena.grav # a launch pad knows where it throws
 	return arena.gravity_at(mid, home if on_floor else -1)
 
 ## Falling to another planetoid, or across the Spindle: where the feet will be next, and when. {} as long as it stays on this one.

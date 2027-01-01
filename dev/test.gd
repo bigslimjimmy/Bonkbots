@@ -30,6 +30,21 @@ func _again(m: Node) -> void:
 	g.clock = 0.01; await ticks(3); while g.state == "loading": await get_tree().process_frame
 	ok("after it everybody has their own robot back", g.round_no == 2 and not g.replay.on and g.robots.all(func(r: Robot) -> bool: return r.mine and r.alive) and p.pilot.process_mode == Node.PROCESS_MODE_INHERIT and Engine.time_scale == 1.0, [g.round_no, g.state, g.replay.on]); m.to_menu(); await ticks(3)
 
+## Gravity gives out near the ruins (src/lull.gd): the same for everybody, up you go, and it comes back.
+func _lull(m: Node) -> void:
+	m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = 6, mallet = 0}); await ready_(m); var g: Match = m.game; var p: Robot = g.player; var L := g.arena.lull; for r: Robot in g.robots: if r != p: r.brain = null
+	ok("there are places where gravity gives out", L != null and L.spots.size() > 2 and L.plan.size() > 3); if L == null: return
+	var was := L.plan.duplicate(true); L.begin(5, 300.0); var a := L.plan.duplicate(true); L.begin(6, 300.0); var b := L.plan.duplicate(true); L.begin(5, 300.0); ok("the same on every Deck, another one every round", a == L.plan and a != b and was.size() > 0)
+	while g.state != "live": await get_tree().process_frame
+	var c: Vector3 = L.spots[0]; var hop := func() -> float:
+		p.pilot.process_mode = Node.PROCESS_MODE_DISABLED; p.mv = Vector2.ZERO; p.velocity = Vector3.ZERO; p.global_position = Vector3(c.x + 6.0, g.arena.height(c.x + 6.0, c.z + 3.0) + 0.2, c.z + 3.0); await ticks(30)
+		var y := p.global_position.y; var top := 0.0; p.jump = true; await ticks(3); p.jump = false
+		for i in 300: await ticks(1); top = maxf(top, p.global_position.y - y); if p.on_floor: break
+		return top
+	L.plan = []; await ticks(3); var low: float = await hop.call(); L.plan = [[L.age, 9.0, 0, 0.0]]; await ticks(40); var high: float = await hop.call()
+	ok("a jump there goes several times as high", low > 1.3 and low < 2.6 and high > low * 3.0 and high < 14.0, [low, high]); ok("but only there", absf(g.arena.gravity_at(c + Vector3(L.R + 1.0, 2, 0)).length() - g.arena.grav) < 0.01)
+	L.plan = [[L.age - 9.0, 5.0, 0, 0.0]]; await ticks(3); ok("and it comes back", absf(g.arena.gravity_at(c).length() - g.arena.grav) < 0.01); p.pilot.process_mode = Node.PROCESS_MODE_INHERIT
+
 func _crates(g: Match) -> void:
 	var p := g.player; var v: Robot = g.robots.filter(func(r: Robot) -> bool: return r != p and r.alive)[0]; g._sky = 1e9; p.protect_t = 99.0; var full: int = Defs.WEAPONS[p.slots.main.id].reserve
 	ok("supplies find a clear bit of sky", g.drop_in()); var d: Dictionary = g.pickups[-1]; var c: Crate = d.node; var empty := func(r: Robot) -> void: r.slots.main.res = 0; r.slots.side.res = 0; r.mun = 0
@@ -540,6 +555,7 @@ func _ready() -> void:
 	if "--dolls" in OS.get_cmdline_user_args(): await _only_dolls(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--menus" in OS.get_cmdline_user_args(): await _only_menus(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
+	if "--slips" in OS.get_cmdline_user_args(): await _lull(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--isles" in OS.get_cmdline_user_args(): await _isles(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--dash" in OS.get_cmdline_user_args(): await _only_dash(m); print("RESULT %d checks, %d failed" % [n, bad]); get_tree().quit(); return
 	if "--feel" in OS.get_cmdline_user_args(): for a in OS.get_cmdline_user_args(): if a.begins_with("--pics="): _dir = a.substr(7)
@@ -742,6 +758,7 @@ func _ready() -> void:
 	await tap("pause"); ok("pause works", get_tree().paused); m._pause(); ok("resume works", not get_tree().paused)
 	# launch pads reach their target planetoid, wall jump, wall-run is short
 	m.to_menu(); await ticks(3); await _again(m)
+	m.to_menu(); await ticks(3); await _lull(m)
 	Engine.time_scale = 5.0; Engine.max_physics_steps_per_frame = 24
 	for mp: int in [1, 5]:
 		m.start({mode = 1, bots = 1, minutes = 5, rounds = 1, cap = 0, diff = 0, map = mp, mallet = 1}); await ready_(m); g = m.game; p = g.player; g.robots[1].brain = null; g.clock = 0.01; await ticks(4)
