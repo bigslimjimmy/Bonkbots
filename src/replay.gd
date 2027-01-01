@@ -148,7 +148,7 @@ func _stand(V: Dictionary, K: Dictionary, near: bool, T: float) -> Dictionary:
 		for h: Array in [[0.0, 0.35], [0.7, 0.2], [1.7, 0.0]]:
 			for far: float in ([3.9, 5.2] if near else [3.4, 4.6]):
 				var p: Vector3 = c + d * far + up * h[0]; if not _free(_mid(V), p) or (near and not _free(_mid(K), p)): continue
-				var s: float = h[1] - absf(d.dot(line)) * 1.1 + 0.5 * d.dot(sun) + (0.1 if far > 4.0 else 0.0)
+				var s: float = h[1] - (0.45 if h[0] == 0.0 and g.arena.cfg.has("meadow") else 0.0) - absf(d.dot(line)) * 1.1 + 0.5 * d.dot(sun) + (0.1 if far > 4.0 else 0.0)
 				if not V0.is_empty() and _free(_mid(V0), p): s += 0.5
 				if near and not K0.is_empty() and _free(_mid(K0), p): s += 0.4
 				if not _free(p, p - up * 0.35) or not _free(p, p + d * 0.5): s -= 0.6
