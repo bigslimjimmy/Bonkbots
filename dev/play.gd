@@ -30,7 +30,7 @@ func put(o: Robot, q: Vector3, face := 0.0) -> void:
 	o.duel.reset(); o.wind = 0.0; o.fire = false; o.stun_t = 0.0; o.global_position = at + q; o.velocity = Vector3.ZERO; o.aim_basis = Basis(Vector3.UP, face); o.up = Vector3.UP; o.pitch = 0.0; o.shield = o.shield_max; o.hull = o.hull_max; o.protect_t = 0.0; o.mv = Vector2.ZERO; o._flung = false; o.reset_physics_interpolation()
 
 func _moves(m: Node) -> void:
-	await floor_(m); var L := p.pilot; L.set_process(false); put(v, Vector3(40, 0, 40)); p.traits = {}; p.boost_t = 0.0; p.over_t = 0.0; p.light_t = 0.0; var dt := 1.0 / 60.0; var top := float(Defs.MOVE.run)
+	await floor_(m); var L := p.pilot; L.set_process(false); put(v, Vector3(40, 0, 40)); p.traits = {}; p.boost_t = 0.0; p.over_t = 0.0; p.light_t = 0.0; p.jump_t = 0.0; var dt := 1.0 / 60.0; var top := float(Defs.MOVE.run)
 	var go := func(stick: Vector2, k: int, f: Callable) -> void: for i in k: p.mv = stick; await ticks(1); if f.call(i): return
 	# from standing
 	put(p, Vector3(0, 0.02, 30)); await ticks(6); var full := {t = 0.0, at = []}
