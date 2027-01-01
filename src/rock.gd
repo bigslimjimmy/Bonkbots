@@ -286,7 +286,7 @@ static func shard(a: Arena, at: Vector3, R: float, seed_: float, turn: Basis) ->
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _crown(); mm.instance_count = trees.size(); for i in trees.size(): mm.set_instance_transform(i, trees[i])
 	var tm := MultiMeshInstance3D.new(); tm.multimesh = mm; tm.material_override = a._leaf_mat(true, t0.low, t0.high, 0.0, 2000.0); tm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; a.add_child(tm)
 	for k in 2: # what somebody built there
-		var an := r.randf() * TAU; var p: Vector3 = top.call(an, r.randf_range(0.2, 0.6)); var d := a._design(["tower", "ruin", "arch", "obelisk"][int(seed_ * 7.0 + k) % 4], 0, ""); a._show(d.kit, f * Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * (0.7 + R * 0.016)), p), "", d, true)
+		var an := r.randf() * TAU; var p: Vector3 = top.call(an, r.randf_range(0.2, 0.6)); var d := a._design(["tower", "ruin", "arch", "obelisk"][int(seed_ * 7.0 + k) % 4], 0, ""); a._show_design(d, f * Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * (0.7 + R * 0.016)), p), "", true)
 	if int(seed_ * 10.0) % 3 != 2: # the river
 		var an := seed_ * 2.0; var wide := R * 0.13; var b := Parts.Builder.new(); var rows := []; var side := Vector3(-sin(an), 0, cos(an)); var lip: Vector3 = top.call(an, 1.0); var out := Vector3(cos(an), 0, sin(an))
 		for i in 22:

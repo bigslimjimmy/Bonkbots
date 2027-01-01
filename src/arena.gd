@@ -98,7 +98,8 @@ func _later(home: Node, make: Callable) -> void: _late.append([home, home.get_ch
 func _gather() -> void:
 	for b: Node in _heaps: add_child(b)
 	_laid.call()
-	for home: Node in [_solid, self]:
+	var homes := [_solid, self]; for e: Array in _late: if not e[0] in homes: homes.push_front(e[0])
+	for home: Node in homes:
 		var more := 0
 		for e: Array in _late:
 			if e[0] != home: continue
@@ -397,6 +398,8 @@ func _spot(f: Transform3D, at: Vector3) -> void:
 	else: item_spots.append({pos = f * at, up = f.basis.y})
 
 func _show(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> void: for n in _shown(k, f, theme, d, far): _solid.add_child(n)
+## The same for a design that may still be on the drawing board.
+func _show_design(d: Dictionary, f: Transform3D, theme: String, far := false) -> void: _build_mat(theme); _later(_solid, func() -> Array[Node]: return _shown(d.kit, f, theme, d, far))
 func _shown(k: Kit, f: Transform3D, theme: String, d := {}, far := false) -> Array[Node]:
 	var out: Array[Node] = []; _drawn(d)
 	if d.is_empty():
@@ -442,8 +445,7 @@ func _drawn(d: Dictionary) -> void:
 
 ## Places one structure. Its design is drawn the first time and shared after that.
 func _structure(what: String, f: Transform3D, theme := "", variants := 2) -> void:
-	var d := _design(what, rng.randi() % variants, theme); _build_mat(theme)
-	_later(_solid, func() -> Array[Node]: return _shown(d.kit, f, theme, d))
+	var d := _design(what, rng.randi() % variants, theme); _show_design(d, f, theme)
 	for b: Array in d.boxes: _hit(b[0], f * b[1])
 	for b: Array in d.veils: var cs := CollisionShape3D.new(); cs.shape = b[0]; cs.transform = f * b[1]; _seen.add_child(cs)
 	for p: Vector3 in d.spots: item_spots.append({pos = f * p, up = f.basis.y})
@@ -613,8 +615,9 @@ static func _pad_shape(how: String) -> Array: # [frame, lit face with UV -1..1]
 ## Is this knee-deep in lava?
 func hot(p: Vector3) -> bool: return p.y < float(cfg.get("lava", -99.0)) + 0.25 if city else cfg.has("lava") and p.y < float(cfg.lava) + 0.25 and absf(p.x - land.molten(p.z)) < Land.MOLTEN + 1.2
 
-func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void:
-	if xs.is_empty(): return
+func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> void: for n in _many(mesh, mat, xs, reach, shadow): add_child(n)
+func _many(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false) -> Array[Node]:
+	var out: Array[Node] = []
 	var cells := {} # split by area so whole patches can be skipped
 	for x: Transform3D in xs: cells.get_or_add(Vector3i((x.origin / 24.0).floor()), []).append(x)
 	for c: Vector3i in cells:
@@ -623,7 +626,8 @@ func _multi(mesh: Mesh, mat: Material, xs: Array, reach: float, shadow := false)
 		for i in l.size(): mm.set_instance_transform(i, Transform3D(l[i].basis, l[i].origin - mid))
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.position = mid; mi.visibility_range_end = reach; mi.visibility_range_end_margin = 2.0
 		if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+		out.append(mi)
+	return out
 
 func _place_at(s: Dictionary, k0: float, k1: float) -> Transform3D:
 	var f := frame(s.pos, s.up, rng.randf() * TAU); return Transform3D(f.basis.scaled(Vector3.ONE * rng.randf_range(k0, k1)), f.origin)
@@ -818,16 +822,21 @@ func _backdrop() -> void:
 	for e: Array in cfg.get("backs", []): # kind, bearing, distance, height, scale, roll, pitch
 		var a: float = e[1]
 		if e[0] == "islet" and kind in ["belt", "isles"]:
-			var was := get_children() + _solid.get_children(); Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5]))
+			var was := get_children() + _solid.get_children(); var late := _late.size(); Rock.shard(self, Vector3(sin(a) * e[2], e[3], cos(a) * e[2]), 7.5 * float(e[4]), e[1] * 3.0, Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5]))
 			if kind == "isles" and Vector3(sin(a), 0, cos(a)).dot(Vector3(sun.global_basis.z.x, 0, sun.global_basis.z.z).normalized()) > 0.5: # it hangs in front of the sun, and shadows don't reach that far: the light would come out on this side in patches
 				sun.light_cull_mask &= ~UNLIT; for m: Node in get_children() + _solid.get_children(): if m is GeometryInstance3D and not m in was: m.layers = UNLIT
+				for l: Array in _late.slice(late): var make: Callable = l[2]; l[2] = func() -> Array[Node]: return _unlit(make.call())
 			continue
 		if kind == "terrain" and e[0] == "rockarch": Rock.arch(self, ["natural", sin(a) * e[2], cos(a) * e[2], rad_to_deg(a), float(e[4]) * 1.1, float(e[3]) * 0.25 - 4.0], false); continue
 		if kind == "terrain" and e[0] == "spire":
 			for k in 3: Rock.stack(self, Vector3(sin(a + k * 0.09) * (float(e[2]) + k * 14.0), -6.0, cos(a + k * 0.09) * (float(e[2]) + k * 14.0)), [15.5, 9.0, 6.5][k] * float(e[4]) + 6.0, [2.5, 1.7, 2.6][k] * float(e[4]), a + k)
 			continue
 		var d := _design(e[0], 0, ""); var at := Vector3(sin(a) * e[2], e[3], cos(a) * e[2])
-		_show(d.kit, Transform3D((Basis(Vector3.UP, a + PI + float(e[7] if e.size() > 7 else 0.0)) * Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])).scaled_local(Vector3.ONE * float(e[4])), at), "", d, true)
+		_show_design(d, Transform3D((Basis(Vector3.UP, a + PI + float(e[7] if e.size() > 7 else 0.0)) * Basis(Vector3.RIGHT, e[6]) * Basis(Vector3.BACK, e[5])).scaled_local(Vector3.ONE * float(e[4])), at), "", true)
+
+func _unlit(l: Array[Node]) -> Array[Node]:
+	for m: GeometryInstance3D in l: m.layers = UNLIT
+	return l
 
 func _motes() -> void: # pollen, snow, embers: whatever is in the air
 	if not cfg.has("motes"): return
@@ -1074,20 +1083,34 @@ func _make_terrain() -> void:
 		var y := height(x, z); return {} if y < wet_y + 0.05 or (cfg.has("lava") and y < float(cfg.lava) + 0.5) else {pos = Vector3(x, y, z), up = Vector3.UP})
 	_meadow()
 	grid = AStar3D.new(); grid_n = int(size * 0.88 / grid_step)
-	for z in grid_n:
+	var at := PackedVector3Array()
+	for r: Array in share(grid_n, _grid_points, 4):
+		for k in r[0].size(): grid.add_point(at.size() + k, r[0][k], r[1][k])
+		at.append_array(r[0])
+	for r: PackedInt32Array in share(grid_n, _grid_ways.bind(at), 4): for k in range(0, r.size(), 2): grid.connect_points(r[k], r[k + 1], false)
+	for p: Dictionary in pads: _link(p) # let paths use launchers
+	_join_up(level)
+
+## Some rows of the path grid: [where, how unwelcome].
+func _grid_points(from: int, to: int) -> Array:
+	var at := PackedVector3Array(); var cost := PackedFloat32Array()
+	for z in range(from, to):
 		for x in grid_n:
 			var wx := (x - grid_n * 0.5) * grid_step; var wz := (z - grid_n * 0.5) * grid_step
-			var p := Vector3(wx, height(wx, wz), wz)
-			grid.add_point(z * grid_n + x, p, 45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
-	for z in grid_n:
+			var p := Vector3(wx, height(wx, wz), wz); at.append(p); cost.append(45.0 if hot(p) else (1.0 if _free(p, 0.0) else 4.0))
+	return [at, cost]
+
+## Which neighbours can be walked to from there: from, to, from, to.
+func _grid_ways(from: int, to: int, at: PackedVector3Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for z in range(from, to):
 		for x in grid_n:
 			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
 				var q := Vector2i(x, z) + o
 				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_n: continue
 				var i := z * grid_n + x; var j := q.y * grid_n + q.x
-				if _walkable(grid.get_point_position(i), grid.get_point_position(j)): grid.connect_points(i, j, false)
-	for p: Dictionary in pads: _link(p) # let paths use launchers
-	_join_up(level)
+				if _walkable(at[i], at[j]): out.append(i); out.append(j)
+	return out
 
 ## Launch pad at a that lands exactly on b, clearing whatever is in between.
 func _throw(a: Vector3, b: Vector3) -> void:
@@ -1097,9 +1120,9 @@ func _throw(a: Vector3, b: Vector3) -> void:
 	var vy := sqrt(2.0 * grav * (top - from.y)); var t := vy / grav + sqrt(2.0 * (top - b.y) / grav); var flat := b - from; flat.y = 0.0
 	_pad(a + Vector3.UP * 0.1, Vector3.UP, flat / t + Vector3.UP * vy, b)
 
-func _link(p: Dictionary) -> void:
-	var i := grid.get_closest_point(p.pos); var j := grid.get_closest_point(p.land)
-	if i != j: grid.connect_points(i, j, false)
+func _link(p: Dictionary) -> Array: # [from, to], or nothing if it is the same point
+	var i := grid.get_closest_point(p.pos); var j := grid.get_closest_point(p.land); if i == j: return []
+	grid.connect_points(i, j, false); return [i, j]
 
 func _flood(root: int, reverse: Array) -> Dictionary:
 	var seen := {root: true}; var q := [root]
@@ -1112,13 +1135,12 @@ func _flood(root: int, reverse: Array) -> Dictionary:
 ## Every place robots can end up must be reachable, and must have a way out. Adds launch pads where walking won't do.
 func _join_up(level: Callable) -> void:
 	var root := -1; var most := 0
-	for k in 8:
-		var c := grid.get_closest_point(spawns[k * spawns.size() / 8].pos); var n := _flood(c, []).size()
-		if n > most: most = n; root = c
+	for l: Array in share(8, func(from: int, to: int) -> Array: return range(from, to).map(func(k: int) -> Array: var c := grid.get_closest_point(spawns[k * spawns.size() / 8].pos); return [c, _flood(c, []).size()]), 1):
+		for e: Array in l: if e[1] > most: most = e[1]; root = e[0]
+	var rev := []; for i in grid.get_point_count(): rev.append([])
+	for i in grid.get_point_count(): for j in grid.get_point_connections(i): rev[j].append(i)
 	for attempt in 40:
-		var rev := []; for i in grid.get_point_count(): rev.append([])
-		for i in grid.get_point_count(): for j in grid.get_point_connections(i): rev[j].append(i)
-		var into := _flood(root, []); var out := _flood(root, rev); var fixed := false
+		var both := share(2, func(from: int, _to: int) -> Dictionary: return _flood(root, rev if from else []), 1); var into: Dictionary = both[0]; var out: Dictionary = both[1]; var fixed := false
 		for s: Dictionary in spawns + item_spots + heavy_spots:
 			var c := grid.get_closest_point(s.pos); var cut: bool = not into.has(c)
 			if not cut and out.has(c): continue
@@ -1132,7 +1154,9 @@ func _join_up(level: Callable) -> void:
 					var d := a.distance_to(grid.get_point_position(j))
 					if d > 16.0 and d < bd: bd = d; best = [i, j]
 			if best.is_empty(): continue
-			_throw(grid.get_point_position(best[0]), grid.get_point_position(best[1])); _link(pads[-1]); fixed = true; break
+			_throw(grid.get_point_position(best[0]), grid.get_point_position(best[1])); var way := _link(pads[-1]); fixed = true
+			if way.size() and not rev[way[1]].has(way[0]): rev[way[1]].append(way[0]); rev[way[1]].sort()
+			break
 		if not fixed: # nothing left to join: don't use the spots that are still cut off
 			var joined := func(s): var c := grid.get_closest_point(s.pos); return into.has(c) and out.has(c)
 			spawns = spawns.filter(joined); item_spots = item_spots.filter(joined); heavy_spots = heavy_spots.filter(joined); return
