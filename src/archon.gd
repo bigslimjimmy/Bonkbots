@@ -99,7 +99,9 @@ static func air(a: Arena, v: Dictionary, mats: Array[ShaderMaterial], cast: Arra
 		var h: Dictionary = v.homes[0]; var r := float(h.r) * 1.5; var n := _shade(a, close, sd, r, Vector3(h.at[0], float(h.get("y", 20.0)), h.at[1])); P.near_map = n[0]; P.near_xf = n[1]; P.near_on = 1.0
 	if v.has("sun2"): # [bearing from the first one, height, colour, strength]
 		var e: Array = v.sun2; var d2 := a.sky_dir(e[0], e[1]); P.sun2_dir = d2; P.sun2_col = lin(e[2], e[3]); var s2 := _shade(a, cast, d2, R, v.get("shade_at", Vector3(0, 150, 0))); P.shade2_map = s2[0]; P.shade2_xf = s2[1]; P.shade2_on = 1.0
-	for m in mats: for k: String in P: m.set_shader_parameter(k, P[k])
+	for m in mats:
+		for k: String in P: m.set_shader_parameter(k, P[k])
+		if Homes._hazy and m.shader == Homes._hazy: m.set_shader_parameter("air_thick", 0.0)
 
 ## A picture of everything from the sun's side, in which each dot is how far away it is. Taken once.
 static func _shade(a: Arena, cast: Array, sd: Vector3, R: float, mid: Vector3) -> Array:

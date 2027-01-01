@@ -6,6 +6,7 @@ func go() -> void:
 	for c: Dictionary in (load("res://src/defs.gd") as GDScript).MAPS: if c.has("vista") and c.vista.has("map") and only in ["", c.id]: 
 		if not OS.get_cmdline_user_args().has("homes"): await load("res://dev/lands.gd").bake(self, c.vista.map, c.vista); print("LAND ", c.id)
 		if not (c.vista.has("homes") or c.vista.has("craft")): continue
-		var H: GDScript = load("res://src/homes.gd"); H.fresh = true; var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); A.setup(c); var t := Time.get_ticks_msec(); var o: Dictionary = H.plan(A, c.vista); var r := Resource.new(); r.set_meta("plan", o)
+		var H: GDScript = load("res://src/homes.gd"); H.fresh = true; var A: Node3D = load("res://src/arena.gd").new(); root.add_child(A); A.setup(c); for i in 3: await physics_frame
+		var t := Time.get_ticks_msec(); var o: Dictionary = H.plan(A, c.vista); var r := Resource.new(); r.set_meta("plan", o)
 		ResourceSaver.save(r, "res://models/vista/%s_homes.res" % c.vista.map, ResourceSaver.FLAG_COMPRESS); print("HOMES %s: %d ms" % [c.id, Time.get_ticks_msec() - t]); A.free()
 	quit()
