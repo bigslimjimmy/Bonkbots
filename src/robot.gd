@@ -76,6 +76,7 @@ var hurt_t := 99.0
 var fired_t := 99.0
 var _fired_was := 99.0; var _swing_was := 0.0; var _throw_was := 0.0 # what the body has already shown
 var on_floor := false
+var verdict: Array = [0.0, 1] # what its last end was worth to the replay, and the how manieth in a row that was for whoever did it
 var sliding := 0.0
 var wallrun := 0.0          # seconds left this jump
 var wall_side := 0.0
@@ -818,7 +819,7 @@ func die(who: Robot, with: String, zone: String, dir: Vector3, quiet := false) -
 	if not alive: return
 	if mine:
 		gun_left = {} if cur == "mallet" else Match.as_found(slots[cur])
-		game.tell("die", [idx, who.idx if who else -1, with, zone, dir, velocity, global_position, gun_left])
+		verdict = game.replay.judge(self, who, with, zone); game.tell("die", [idx, who.idx if who else -1, with, zone, dir, velocity, global_position, gun_left, verdict[0], verdict[1]])
 	else:
 		if who and who.pilot and who != self: who.pilot.confirm(zone, true, 0.0)
 		if with == "self-destruct": game.fx.blast(chest(), 12.0, Color("ff5a14")); Sfx.bang("boom", chest(), 5.0, 0.86); quiet = true

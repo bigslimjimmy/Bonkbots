@@ -16,7 +16,7 @@ static func _pack_gun(r: Robot) -> int: # what it holds, in one byte: five bits 
 
 ## What each message carries: i whole number, f number, s text, v vector, c colour, t transform, a list, d dictionary, b yes/no
 const FORM := {"round": "ib", "ready": "ii", "items": "a", "go": "sf", "live": "", "over": "siaa", "done": "si", "score": "faa", "spawn": "ivvfi", "shot": "isa", "launch": "isvvi", "knock": "iivv", "burst": "isvi", "dash": "ivv", "snd": "svff", "ring": "vfcf", "wall": "t",
-	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvd", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
+	"hurt": "ifissv", "shove": "iv", "stun": "iff", "eject": "i", "kit": "id", "die": "iissvvvdfi", "grab": "ii", "drop": "ivvd", "add": "isvvdi", "took": "ii", "on": "i", "off": "i", "gone": "", "says": "s",
 	"blow": "iiiffvi", "felt": "iiif", # hand to hand: who is hit, by whom, with which blow, how hard, for how much, which way, at what height. What became of it: whose blow, on whom, how it went
 	"leg": "iiisv", "arm": "iiisv", "doll": "iiisv", "zap": "isaf", "slow": "iff"} # energy weapons: who, which, where it went, how strong. A time lag for the robot's owner
 const TYPES := {"i": [TYPE_INT], "f": [TYPE_FLOAT, TYPE_INT], "s": [TYPE_STRING], "v": [TYPE_VECTOR3], "c": [TYPE_COLOR], "t": [TYPE_TRANSFORM3D], "a": [TYPE_ARRAY], "d": [TYPE_DICTIONARY], "b": [TYPE_BOOL]}
@@ -188,7 +188,7 @@ func _heard(kind: String, a: Array, from: int) -> void:
 		"slow": if r and r.mine: r.slow(clampf(a[1], 0.0, 2.0), clampf(a[2], 0.3, 1.0))
 		"eject": if r and r.mine and from == 1 and not g.host: r.eject()
 		"stun": if r and r.mine: r.stun(clampf(a[1], 0, 4), a[2])
-		"die": g.replay.note(kind, a); r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.die(bot(a[1]), a[2], a[3], a[4])
+		"die": g.replay.note(kind, a); r.global_position = a[6]; r.velocity = a[5]; r.gun_left = a[7] if _gun_ok(a[7]) else {}; r.verdict = [clampf(a[8], 0.0, 99.0), clampi(a[9], 1, 99)]; r.die(bot(a[1]), a[2], a[3], a[4])
 		"doll":
 			var D := g.arena.dolls; if D and a[1] >= 0 and a[1] < D.groups.size() and a[3] in ["head", "core", "burst", "leg", "limb"]: var o := D.groups[a[1]].find(a[2]); if o: D.fell(o, a[3], a[4].limit_length(1.0))
 		"grab": if g.host: for p: Dictionary in g.pickups: if p.id == a[1]: if p.on and r.alive and p.pos.distance_to(r.global_position) < 6.0: g.give(r, p); break

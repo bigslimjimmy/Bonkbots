@@ -49,6 +49,11 @@ func _physics_process(dt: float) -> void:
 	if g and g.arena and g.state in ["live", "over", "done"] and t > log_t:
 		log_t = t + 0.1; var row := {at = Time.get_unix_time_from_system(), st = g.state, clock = g.clock, tk = g.team_kills, items = g.pickups.filter(func(p: Dictionary) -> bool: return p.on).size(), r = g.robots.map(func(r: Robot) -> Array: var p := r.global_position; return [int(r.mine), int(r.alive), p.x, p.y, p.z, r.kills, r.deaths, ceili(r.hull), r.weapon_id() if r.slots else "", r.life, r.leg_code(), r.arm_code(), int(r.duck_k > 0.5)])}
 		out.store_line(JSON.stringify(row))
+	if g and g.arena and g.arena.lull and g.state == "live": # the same gravity on every Deck, and at the same time
+		var L: Lull = g.arena.lull; var gone: bool = L._k < 0.5
+		if used.get("plan", 0) != g.round_no: used.plan = g.round_no; note("gravity plan of round %d: %d" % [g.round_no, hash(str(L.plan))])
+		if gone != used.get("gone", false): used.gone = gone; note("gravity %s at %s, clock %.2f" % ["out" if gone else "back", Vector3i(L._at), g.clock])
+	if g and g.state == "over" and g.replay.on and used.get("again", 0) != g.round_no: used.again = g.round_no; var b: Dictionary = g.replay.best; note("replay of round %d: %s %s %s, worth %.1f, %d frames" % [g.round_no, b.a, b.verb, b.b, b.worth, b.kept.size()])
 	if g: for q: Dictionary in g.toasts: if ("match" in q.text or "left" in q.text) and not used.has(q.text): used[q.text] = 1; note("toast: " + q.text)
 	if a.has("fetch") and g and g.state == "live": # --fetch: supplies come down early, and every Deck puts its own robot next to them with nothing left to shoot
 		if g.host and g._sky > 6.0 and not used.has("sky"): used.sky = 1; g._sky = 6.0

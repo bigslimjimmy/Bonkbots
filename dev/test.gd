@@ -501,7 +501,8 @@ func _feel(m: Node) -> void:
 
 ## Every flight of stairs of the arenas with storeys, up in three lanes and down again, without a jump.
 func _stairs(m: Node) -> void:
-	for map in range(10, 14):
+	var maps: Array = range(10, 14); for a: String in OS.get_cmdline_user_args(): if a.begins_with("--brood="): maps = range(int(a.substr(8))).map(func(_i: int) -> int: return 13)
+	for map: int in maps:
 		m.start({mode = 1, bots = 15, minutes = 60, rounds = 1, cap = 0, diff = 1, map = map, mallet = 0}); await ready_(m); var g: Match = m.game; if g.state != "live": g.begin_play()
 		var c: City = g.arena.city; var jobs := []; var stuck := []; var rs: Array = g.robots.filter(func(r: Robot) -> bool: return r.pilot == null)
 		for r: Robot in rs: r.brain = null; r.collision_layer = 0; r.collision_mask = 1
@@ -513,13 +514,16 @@ func _stairs(m: Node) -> void:
 			var now := []
 			for r: Robot in rs:
 				if jobs.is_empty(): break
-				var j: Array = jobs.pop_back(); r.alive = true; r.spawn({pos = j[1] + Vector3.UP * 0.2, up = Vector3.UP}); r.protect_t = 999.0; r.traits = {}; var d: Vector3 = j[2] - j[1]; d.y = 0.0; r.aim_basis = Basis.looking_at(d.normalized(), Vector3.UP); now.append([r, j, d.normalized(), false])
+				var j: Array = jobs.pop_back(); r.alive = true; r.spawn({pos = j[1] + Vector3.UP * 0.2, up = Vector3.UP}); r.protect_t = 999.0; r.traits = {}; var d: Vector3 = j[2] - j[1]; d.y = 0.0; r.aim_basis = Basis.looking_at(d.normalized(), Vector3.UP); now.append([r, j, d.normalized(), false, []])
 			for i in 260:
 				for n: Array in now: n[0].mv = Vector2.ZERO if n[3] else Vector2(0, 1)
 				await get_tree().physics_frame
-				for n: Array in now: var e: Vector3 = n[1][2] - n[0].global_position; if absf(e.y) < 0.5 and e.dot(n[2]) < 0.6: n[3] = true
+				for n: Array in now: var e: Vector3 = n[1][2] - n[0].global_position; if absf(e.y) < 0.5 and e.dot(n[2]) < 0.6 and n[0].on_floor: n[3] = true # on its feet: two flights once ended over the melt, and whoever fell past the place had been there too
+				if i % 8 == 0: for n: Array in now: n[4].append("%s %s%s" % [n[0].global_position.snapped(Vector3.ONE * 0.1), snappedf(n[0].velocity.length(), 0.1), "" if n[0].on_floor else " air"])
+			for n: Array in now: if not n[3]: print("TRACE ", n[0].kind if "kind" in n[0] else "", " boost ", n[0].boost_t, " ", n[4])
 			for n: Array in now: if not n[3]: stuck.append("%s %s %s lane %d stopped at %s" % [n[1][0][0], n[1][0][1], n[1][3], n[1][4], n[0].global_position.snapped(Vector3.ONE * 0.1)])
-		ok("%s: all %d flights of stairs can be walked up and down" % [g.arena.cfg.id, c.flights.size()], stuck.is_empty(), "%d ways do not: %s" % [stuck.size(), stuck])
+		for f: Array in c.flights: for e: Array in [[f[0], f[1] - f[2]], [f[0] + 1, f[1] + f[2] * 2]]: if c.stands(e[0], e[1]) in [City.AIR, City.LAVA]: stuck.append("%s %s has nothing at %s" % [f[0], f[1], e])
+		ok("%s: all %d flights of stairs can be walked up and down, and every one has floor at both ends" % [g.arena.cfg.id, c.flights.size()], stuck.is_empty(), "%d ways do not: %s" % [stuck.size(), stuck])
 
 ## --barrels: where on the screen every shot starts, measured from the light itself, against where the barrel of the gun in hand is.
 func _only_barrels(m: Node) -> void:

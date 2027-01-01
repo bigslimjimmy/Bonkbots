@@ -1,0 +1,15 @@
+The war moves to the ruins of the Archon, and every round now ends with its best bonk in slow motion.
+
+# New
+- Nine arenas look out on what the Archon left behind: stone gates and towers the size of mountains, broken fortresses in the clouds, small planets that have gathered ruins. Two of them have neighbours now, a human village on Verdant and a Xeno one on Vesper.
+- Gravity gives out. On Redline, Whiteout, Verdant, The Overgrowth and Vesper it fails round one of the heavy weapons every half minute or so. The ground trembles three seconds before it happens. Then a jump goes nine metres high, until everything comes down at once.
+- A round opens like a broadcast: the arena, then your robot, then you are behind its eyes. Jump or fire skips it.
+- Bonk of the round: when a round is over, everybody sees its best hit once more, in slow motion. Jump or fire skips it.
+
+# Better
+- Arenas load about twice as fast, some of them five times.
+- A hammer blow at the ground now also throws you into the air when you look straight down a steep slope.
+- No more short freeze the first time a robot glows through a wall.
+- Brood Forge: the two highest staircases have a landing at their foot. Whoever ran down them used to fall into the melt, and bots never used them.
+
+Friends who play together all need 0.17.0.

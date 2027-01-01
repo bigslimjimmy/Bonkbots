@@ -45,7 +45,14 @@ func note(kind: String, a: Array) -> void: if (g.state == "live" or (g.state == 
 ## Somebody went down. Is it worth showing? The same sum on every Deck, so that everybody sees the same one.
 func mark(v: Robot, who: Robot, with: String, zone: String, verb: String) -> void:
 	if on or g.state != "live" or who == null or who == v: return
-	var hand := Defs.MELEE.has(with) or with == "riposte"; var d := who.global_position.distance_to(v.global_position); var w := 1.0; var l: Array = _row.get(who.idx, [-99.0, 0]); var n: int = l[1] + 1 if _time - l[0] < 4.5 else 1; _row[who.idx] = [_time, n]
+	_row[who.idx] = [_time, v.verdict[1]]
+	_open.append({t = _time, age = g.arena.lull.age if g.arena.lull else 0.0, v = v.idx, who = who.idx, worth = v.verdict[0], far = who.global_position.distance_to(v.global_position), verb = verb, row = v.verdict[1], a = who.callsign, b = v.callsign})
+
+## What a bonk is worth, and the how manieth in a row it is. Only the Deck the loser runs on works this out, and tells the others with the news:
+## who was in the air and how far apart they were looks a little different from everywhere else.
+func judge(v: Robot, who: Robot, with: String, zone: String) -> Array:
+	if on or g.state != "live" or who == null or who == v: return [0.0, 1]
+	var hand := Defs.MELEE.has(with) or with == "riposte"; var d := who.global_position.distance_to(v.global_position); var w := 1.0; var l: Array = _row.get(who.idx, [-99.0, 0]); var n: int = l[1] + 1 if _time - l[0] < 4.5 else 1
 	if hand: w += 5.0
 	if with == "riposte": w += 3.0
 	if with == "the void": w += 5.0 # over the edge
@@ -55,7 +62,7 @@ func mark(v: Robot, who: Robot, with: String, zone: String, verb: String) -> voi
 	if not v.on_floor: w += 1.5
 	if not who.on_floor: w += 1.5
 	if not hand and d > 30.0: w += minf((d - 30.0) / 15.0, 3.0)
-	_open.append({t = _time, age = g.arena.lull.age if g.arena.lull else 0.0, v = v.idx, who = who.idx, worth = w + 3.0 * (n - 1), far = d, verb = verb, row = n, a = who.callsign, b = v.callsign})
+	return [w + 3.0 * (n - 1), n]
 
 func _physics_process(dt: float) -> void:
 	if g.arena == null: return
