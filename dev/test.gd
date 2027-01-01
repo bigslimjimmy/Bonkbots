@@ -763,6 +763,11 @@ func _ready() -> void:
 				all += 1; var goal := A.grid.get_closest_point(A.spawns[j].pos); var path := A.grid.get_id_path(A.grid.get_closest_point(A.spawns[i].pos), goal, true)
 				if path.size() and path[-1] == goal: good += 1
 		ok("%s: spawn points reach each other" % A.cfg.id, good == all, "%d of %d" % [good, all]); A.queue_free()
+	var uneven := func(s: Dictionary) -> float: # how much the ground rises and falls within two steps; 9 where some of it is missing
+		var l := []
+		for o: Vector3 in [Vector3.ZERO, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]: var at: Vector3 = s.pos + o * 2.0; var h := p._ray(at + Vector3.UP, at + Vector3.DOWN * 4.0); l.append(h.position.y if h else s.pos.y - 9.0)
+		return l.max() - l.min()
+	await ticks(2); p.global_position = g.arena.spawns.reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return b if uneven.call(b) < uneven.call(a) else a).pos; p.velocity = Vector3.ZERO; await ticks(20) # level ground: looking down an icy peak it is further off than a hammer reaches, and one start in sixty was like that
 	for r: Robot in g.robots: if r != p: r.global_position = p.global_position + Vector3(20.0 + r.idx * 3.0, 40.0, 0) # nobody in reach, or it hits them instead
 	p.pilot.tilt = -1.25; await ticks(12); Input.action_press("fire"); await ticks(50); Input.action_release("fire"); var leap := 0.0; for i in 40: await ticks(1); leap = maxf(leap, p.velocity.dot(p.up))
 	ok("bonking the ground launches you", leap > 6.0, leap)
