@@ -1,6 +1,6 @@
 extends Node
 ## Dev only: twelve robots, and a player who never stands still. Counts every frame from the first one on, and says where the slow ones were and what they
-## were busy with. godot --path . -- --sandbox --stress --map=N [--secs=60] [--bots=11] [--mode=1] [--mallet=1] [--free: no limit, to see how much is left] [--view=chase] [--who: whose _process it was, see who.gd] [--still: see still.gd]
+## were busy with. godot --path . -- --sandbox --stress --map=N [--secs=60] [--bots=11] [--mode=1] [--mallet=1] [--free: no limit, to see how much is left] [--view=chase] [--who: whose _process it was, see who.gd] [--still: see still.gd] [--lull: gravity is out at the first heavy weapon place all the time, and the player stays there]
 ## Every ten seconds the player is somewhere else on the map, looks all the way round once, runs as far as it can for a while, then fights.
 class Watch extends Node: # one before everybody else and one after
 	var boss: Node; var last := false
@@ -12,7 +12,7 @@ class Watch extends Node: # one before everybody else and one after
 		else: boss.q0 = Time.get_ticks_usec(); boss.mark("before a tick")
 const Still := preload("res://dev/chip.gd")
 var _chip := Still.chip()
-var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", start = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false, still = false, moments = "10", only = "", same = "", flip = "", rows = "", spin = false, parts = false}
+var opt := {map = "1", secs = "60", bots = "11", mode = "1", mallet = "1", arms = "0", start = "0", diff = "2", free = false, seed = "3", tell = "8", cuts = false, who = false, taught = false, still = false, moments = "10", only = "", same = "", flip = "", lull = false, rows = "", spin = false, parts = false}
 var g: Match; var p0 := 0; var q0 := 0; var p_proc := 0; var p_phys := 0; var steps := 0
 var t := 0.0; var prev := 0; var rows := []; var pipes := 0; var kills := 0; var ev := 0.0; var hop := 0; var goal := Vector3.ZERO; var vp: RID; var vsync_wait := 0
 
@@ -80,12 +80,17 @@ func done() -> void: # the last thing in every frame
 	var now := Time.get_ticks_usec(); var dt := now - prev; prev = now; g = get_parent().game
 	if g == null or g.state in ["loading"] or g.arena == null: p_phys = 0; steps = 0; pipes = _pipes(); return
 	if g.state == "live": t += dt * 0.000001
+	if opt.lull and g.state == "live" and g.arena.get("lull") and g.arena.lull.plan.size() != 1: g.arena.lull.plan = [[5.0, float(opt.secs) + 30.0, 0, 3.2]]
 	if opt.still: p_phys = 0; steps = 0; return
 	if opt.cuts and t > 4.0: _cuts(dt * 0.000001); return
 	var k := 0; for r: Robot in g.robots: k += r.deaths
 	if k != kills: kills = k; ev = 0.5
 	ev -= dt * 0.000001; var np := _pipes()
 	rows.append([dt * 0.001, RenderingServer.viewport_get_measured_render_time_gpu(vp), p_phys * 0.001, p_proc * 0.001, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), steps, np - pipes, t, g.player.global_position, ev > 0.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), g.state, Still.ghz(_chip) * 1000.0 if opt.rows else 0.0])
+	var kinds := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION].map(func(k: int) -> int: return RenderingServer.get_rendering_info(k))
+	if opt.taught and t > 0.0 and kinds != _kinds: print("STRESS TAUGHT at t=%.2f, frame %.0f ms, drawing %.0f: read-outs %d, mesh %d, surface %d, drawn %d, made faster %d" % ([t, dt * 0.001, rows[-1][4]] + range(5).map(func(i: int) -> int: return kinds[i] - _kinds[i]))); _seen_now(true)
+	elif opt.taught: _seen_now(false)
+	_kinds = kinds
 	if opt.taught and np > pipes: _taught(np - pipes, dt * 0.001, rows[-1][4])
 	pipes = np; p_phys = 0; steps = 0; _news.push_front([]); _news.resize(mini(_news.size(), 5))
 	if t >= float(opt.secs): _tell(); get_tree().quit()
@@ -96,12 +101,14 @@ func _physics_process(_dt: float) -> void:
 	if k != hop and r.alive:
 		hop = k; var s: Dictionary = g.arena.spawns[(k * 7) % g.arena.spawns.size()]; r.global_position = s.pos + s.up * 0.3; r.velocity = Vector3.ZERO; r.up = s.up; r.reset_physics_interpolation(); var far := -1.0
 		for q: Dictionary in g.arena.spawns: var d: float = q.pos.distance_to(r.global_position); if d > far and d < 160.0: far = d; goal = q.pos
+		if opt.lull and g.arena.get("lull"): var c: Vector3 = g.arena.lull.spots[0]; var w := Vector3.FORWARD.rotated(Vector3.UP, k * 2.4) * 9.0; r.global_position = c + w; r.global_position.y = g.arena.height(c.x + w.x, c.z + w.z) + 0.5; goal = c - w; r.reset_physics_interpolation()
 	if not r.alive: return
 	if u < 0.8: r.aim_basis = r.aim_basis.rotated(r.up, TAU / 48.0).orthonormalized()
 	elif u < 5.0 and hop > 0: r.brain._scan = 0.5; r.brain.target = null; r.brain.visible_ = false; r.brain._lost = 99.0; r.brain.goal = goal; r.brain.goal_t = 5.0
 
 func _q(i: int, k: float, L: Array) -> float: var v := L.map(func(x: Array) -> float: return x[i]); v.sort(); return v[mini(v.size() - 1, int(v.size() * k))]
 func _tell() -> void:
+	if opt.lull and g.arena.get("lull"): print("STRESS    pull left where the player is: %.2f, %.0f m from the middle of the place" % [g.arena.lull.k(g.player.global_position), g.arena.lull.spots[0].distance_to(g.player.global_position)])
 	var L := rows.slice(3); var n := L.size(); var sum := 0.0; for x: Array in L: sum += x[0]
 	if opt.rows: # every frame as a line of a table: ms, graphics, tick, scripts, drawing, ticks, draws, MHz
 		var f := FileAccess.open(opt.rows, FileAccess.WRITE); for x: Array in L: f.store_line("%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%.0f" % [x[0], x[1], x[2], x[3], x[4], x[5], x[10], x[12]])
@@ -116,7 +123,22 @@ func _tell() -> void:
 
 ## --taught: what had just come into the picture when the graphics card had to be taught something in the middle of a match. Run it with an empty shader cache:
 ## MESA_SHADER_CACHE_DIR=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) ...
-var _news := [[]]
+var _news := [[]]; var _kinds := [0, 0, 0, 0, 0]; var _vis := {}
+var _vis_n := 0
+func _seen_now(tell: bool) -> void: # what shows for the first time, in the picture or only in a shadow: kind of node, material, form of the mesh, mirrored or not, see-through or not
+	var c := get_viewport().get_camera_3d(); if c == null: return
+	_vis_n += 1; var F := c.get_frustum()
+	for x: VisualInstance3D in get_tree().root.find_children("*", "VisualInstance3D", true, false):
+		if not x.is_visible_in_tree(): continue
+		var b := x.global_transform * x.get_aabb(); var inside := true
+		for p: Plane in F: if p.distance_to(b.get_support(-p.normal)) > 0.0: inside = false; break
+		var me: Mesh = x.mesh if x is MeshInstance3D else (x.multimesh.mesh if x is MultiMeshInstance3D and x.multimesh else null)
+		for k in maxi(1, me.get_surface_count() if me else 0):
+			var m: Material = x.material_override if x is GeometryInstance3D else null; if m == null and me and me.get_surface_count(): m = x.get_active_material(k) if x is MeshInstance3D else me.surface_get_material(k)
+			var s := "%s %s form %x kind %d%s%s%s%s%s" % [x.get_class().left(5), m.shader.resource_path.get_file() if m is ShaderMaterial and m.shader else (m.get_class() if m else "-"), me.surface_get_format(k) if me is ArrayMesh and me.get_surface_count() else 0, me.surface_get_primitive_type(k) if me is ArrayMesh and me.get_surface_count() else -1, " mirrored" if x.global_basis.determinant() < 0.0 else "", " seethrough" if x is GeometryInstance3D and x.transparency > 0.0 else "", " over" if x is GeometryInstance3D and x.material_overlay else "", " next" if m and m.next_pass else "", " seen" if inside else (" shadow" if x is GeometryInstance3D and x.cast_shadow != 0 else "")]
+			if not _vis.has(s): _vis[s] = [_vis_n, str(x.get_path()).right(90), me.resource_path.get_file() if me else ""]
+	if tell:
+		for s: String in _vis: if _vis[s][0] > _vis_n - 8: print("STRESS TAUGHT     first shown %d frames ago: %s   %s %s" % [_vis_n - _vis[s][0], s, _vis[s][1], _vis[s][2]])
 func _taught(n: int, ms: float, cpu: float) -> void:
 	var what := {}
 	for f in _news.size():

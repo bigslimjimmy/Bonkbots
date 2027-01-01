@@ -140,6 +140,8 @@ func _off(w: String) -> Callable:
 		"occlusion": return _swap(get_viewport(), "use_occlusion_culling", false)
 		"lamps": return _hide(g.find_children("*", "OmniLight3D", true, false) + g.find_children("*", "SpotLight3D", true, false))
 		"sun shadows": return _swap(A.sun, "shadow_enabled", false)
+		"gravity places": # the loose stones, their shadows and the dust (src/lull.gd)
+			var l: Node3D = A.get("lull"); l.visible = false; l.process_mode = Node.PROCESS_MODE_DISABLED; return func() -> void: l.visible = true; l.process_mode = Node.PROCESS_MODE_INHERIT
 		"the arena": return _hide(A.find_children("*", "GeometryInstance3D", true, false))
 		"soft edges": return _swap(get_viewport(), "msaa_3d", 0)
 		"glow": return _swap(e, "glow_enabled", false)
